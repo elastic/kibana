@@ -13,7 +13,10 @@ import dedent from 'dedent';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   compareByFailedBuilds,
+  describeScope,
   formatCounts,
+  recentBuildsRule,
+  scopeKey,
   type FlakyTestBranchStats,
   type FlakyTestClassification,
   type FlakyTestEntry,
@@ -112,6 +115,15 @@ export const formatAge = (from: Date, to: Date): string => {
 
 const formatRate = (rate: number): string => `${(rate * 100).toFixed(1)}%`;
 
+/** `3 failed of a branch's newest 15 builds qualify a test too`, or `off`. */
+const recentBuildsLine = (thresholds: FlakyTestReport['thresholds']): string => {
+  const rule = recentBuildsRule(thresholds);
+  return rule
+    ? `${rule.minRecentFailedBuilds} failed of a branch's newest ${rule.recentBuilds} builds ` +
+        `qualify a test too`
+    : 'off';
+};
+
 /**
  * Branch with the highest build failure rate. Branches with fewer builds than `minBuilds` only
  * count when no branch has enough, so one failure on a barely exercised branch does not win.
@@ -140,12 +152,12 @@ export const qualifyingBranch = (
   if (!entry.flakiestBranch) {
     return flakiestBranch(entry.byBranch, minBuilds);
   }
-  const { branch } = entry.flakiestBranch;
-  return entry.byBranch.find((stats) => stats.branch === branch) ?? entry.flakiestBranch;
+  const key = scopeKey(entry.flakiestBranch);
+  return entry.byBranch.find((stats) => scopeKey(stats) === key) ?? entry.flakiestBranch;
 };
 
 const formatFlakiestBranch = (flakiest: FlakyTestBranchStats | undefined): string =>
-  flakiest ? `${flakiest.branch} (${formatRate(flakiest.buildFailRate)})` : '-';
+  flakiest ? `${describeScope(flakiest)} (${formatRate(flakiest.buildFailRate)})` : '-';
 
 /** Latest run on the flakiest branch, falling back to the latest run on any branch. */
 const formatLatestRun = (
@@ -301,6 +313,7 @@ export const displaySummary = (
           Min fail rate     : ${formatRate(
             thresholds.minFailRate
           )} (failed / all builds on the branch)
+          Recent builds     : ${recentBuildsLine(thresholds)}
           Max tests         : ${thresholds.maxTests} per list
           Flaky                = qualifying test with at least one pass or in-run retry recovery
           Consistently failing = qualifying test that never passed in the window
@@ -311,12 +324,12 @@ export const displaySummary = (
       dedent(`\
         Results
           Flaky                : ${summary.totalFlaky}${
-        flakyByFramework ? ` (${flakyByFramework})` : ''
-      }${
-        flakyByBranch
-          ? `\n          Flaky by branch      : ${flakyByBranch} (branch each test qualified on)`
-          : ''
-      }
+            flakyByFramework ? ` (${flakyByFramework})` : ''
+          }${
+            flakyByBranch
+              ? `\n          Flaky by branch      : ${flakyByBranch} (branch each test qualified on)`
+              : ''
+          }
           Consistently failing : ${summary.totalConsistentlyFailing}
         `),
     ]

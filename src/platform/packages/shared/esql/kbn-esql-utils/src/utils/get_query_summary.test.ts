@@ -7,8 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { Parser } from '@elastic/esql';
+import { DESCRIBE_COLUMNS, esqlCommandRegistry } from '@kbn/esql-language';
 import {
+  getComputedColumnsInOutput,
+  createQuerySummaryContext,
   getQuerySummary,
+  getQuerySummaryFromCommands,
   getQuerySummaryPerCommandType,
   isComputedColumn,
 } from './get_query_summary';
@@ -26,6 +31,12 @@ describe('getQuerySummary', () => {
     const result = getQuerySummary(query);
 
     expect(result.newColumns).toEqual(new Set(['avg_price', 'max_price']));
+  });
+
+  it('returns the schema columns introduced by DESCRIBE', () => {
+    const { newColumns } = getQuerySummary('FROM logs | DESCRIBE');
+
+    expect(newColumns).toEqual(new Set(Object.values(DESCRIBE_COLUMNS)));
   });
 
   it('returns generated columns from DENSE_VECTOR command', () => {
@@ -178,6 +189,27 @@ describe('getQuerySummary', () => {
 
     expect(result.newColumns).toEqual(new Set());
   });
+
+  it('includes only the LET bindings referenced by the sources', () => {
+    const query =
+      'LET a = (FROM logs | EVAL total = bytes * 2); LET b = (FROM (FROM a)); LET unused = (FROM logs | EVAL ignored = 1); FROM b';
+    const result = getQuerySummary(query);
+
+    expect(result.newColumns).toEqual(new Set(['total']));
+  });
+
+  it('summarizes shared LET dependencies only once', () => {
+    const query = 'LET a = (FROM logs | RENAME bytes AS size); LET b = (FROM a, a); FROM b, b';
+    const { root } = Parser.parseQuery(query);
+    const summarizeBinding = jest.fn(getQuerySummaryFromCommands);
+    const context = createQuerySummaryContext(root, query, summarizeBinding);
+
+    const result = getQuerySummaryFromCommands(root.commands, query, context);
+
+    expect(result.newColumns).toEqual(new Set(['size']));
+    expect(result.renamedColumnsPairs).toEqual(new Set([['size', 'bytes']]));
+    expect(summarizeBinding).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('isComputedColumn', () => {
@@ -247,5 +279,96 @@ describe('getQuerySummaryPerCommandType', () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].newColumns).toEqual(new Set(['computed']));
+  });
+});
+
+describe('getComputedColumnsInOutput', () => {
+  const getColumns = async (query: string) => [...(await getComputedColumnsInOutput(query))].sort();
+
+  it('returns the columns created by EVAL', async () => {
+    expect(await getColumns('FROM logs | EVAL a = bytes * 2, b = "x"')).toEqual(['a', 'b']);
+  });
+
+  it('returns no columns for a query that does not create any', async () => {
+    expect(await getColumns('FROM logs | WHERE bytes > 1 | LIMIT 10')).toEqual([]);
+  });
+
+  it('keeps an EVAL column that STATS groups by, even with commands after it', async () => {
+    expect(
+      await getColumns(
+        'FROM logs | EVAL size = CASE(bytes > 1, "big", "small") | STATS c = COUNT(*) BY size | SORT c DESC | LIMIT 10'
+      )
+    ).toEqual(['c', 'size']);
+  });
+
+  it('does not return the EVAL columns that STATS does not output', async () => {
+    expect(await getColumns('FROM logs | EVAL a = bytes * 2 | STATS c = COUNT(*)')).toEqual(['c']);
+    expect(await getColumns('FROM logs | EVAL a = bytes * 2 | STATS c = COUNT(*) BY host')).toEqual(
+      ['c', 'host']
+    );
+  });
+
+  it('uses the last STATS, and the commands after it', async () => {
+    expect(
+      await getColumns(
+        'FROM logs | EVAL a = 1 | STATS c = COUNT(*) BY a | STATS d = COUNT(*) | EVAL ratio = d / 2'
+      )
+    ).toEqual(['d', 'ratio']);
+  });
+
+  it('returns the aliases of the STATS groupings', async () => {
+    expect(
+      await getColumns('FROM logs | STATS c = COUNT(*) BY hour = BUCKET(@timestamp, 1 hour), host')
+    ).toEqual(['c', 'host', 'hour']);
+  });
+
+  it('keeps the STATS columns after a KEEP', async () => {
+    expect(
+      await getColumns('FROM logs | EVAL size = 1 | STATS c = COUNT(*) BY size | KEEP size, c')
+    ).toEqual(['c', 'size']);
+  });
+
+  it('does not return the columns that DROP or KEEP remove', async () => {
+    expect(await getColumns('FROM logs | EVAL a = 1, b = 2 | DROP a')).toEqual(['b']);
+    expect(await getColumns('FROM logs | EVAL a = 1, b = 2 | KEEP bytes, b')).toEqual(['b']);
+  });
+
+  it('does not return the old name of a renamed column', async () => {
+    expect(await getColumns('FROM logs | EVAL a = 1 | RENAME a AS b')).toEqual(['b']);
+  });
+
+  it('returns the columns created by DISSECT, GROK and ROW', async () => {
+    expect(await getColumns('FROM logs | DISSECT message "%{x} %{y}"')).toEqual(['x', 'y']);
+    expect(await getColumns('FROM logs | GROK message "%{WORD:w}"')).toEqual(['w']);
+    expect(await getColumns('ROW a = 1 | EVAL b = a + 1')).toEqual(['a', 'b']);
+  });
+
+  it('does not return columns for a query with syntax errors', async () => {
+    // without the check, the columns before the error would be returned
+    expect(await getColumns('FROM logs | EVAL a = | STATS')).toEqual([]);
+    expect(await getColumns('FROM logs | EVAL syntax_error = 1 | WHERE')).toEqual([]);
+  });
+
+  describe('unmapped fields', () => {
+    it('passes the strategy that the query sets to the commands', async () => {
+      const evalCommand = esqlCommandRegistry.getCommandByName('eval');
+      const columnsAfter = jest.spyOn(evalCommand!.methods, 'columnsAfter');
+
+      await getComputedColumnsInOutput(
+        'SET unmapped_fields = "LOAD"; FROM logs | EVAL strategy_load = 1'
+      );
+      await getComputedColumnsInOutput('FROM logs | EVAL strategy_default = 1');
+
+      expect(columnsAfter.mock.calls.map((args) => args[4])).toEqual(['LOAD', 'DEFAULT']);
+      columnsAfter.mockRestore();
+    });
+
+    it('returns the columns of a query that sets how to handle the unmapped fields', async () => {
+      expect(
+        await getColumns(
+          'SET unmapped_fields = "LOAD"; FROM logs | EVAL a = not_mapped | STATS c = COUNT(*) BY a'
+        )
+      ).toEqual(['a', 'c']);
+    });
   });
 });

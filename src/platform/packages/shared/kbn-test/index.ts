@@ -62,13 +62,24 @@ export * from './src/functional_test_runner';
 
 export { getUrl } from './src/get_url';
 
+export {
+  kibanaSupertest,
+  wrapKibanaSupertestAgent,
+  isEluRateLimiter429,
+  getEluRateLimiterRetryDelayMs,
+} from './src/supertest/kibana_supertest';
+export type {
+  EluRetryInfo,
+  WrapKibanaSupertestAgentOptions,
+} from './src/supertest/kibana_supertest';
+
 export { getCallsites } from './src/callsites';
 
 export * from './src/kbn_archiver_cli';
 
 export * from '@kbn/kbn-client';
 
-export { findTestPluginPaths } from '@kbn/test-kibana-server';
+export { findTestPluginPaths, PRODUCT_DOC_STUB_REPOSITORY_URL } from '@kbn/test-kibana-server';
 
 export { getDockerFileMountPath } from '@kbn/es';
 

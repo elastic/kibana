@@ -9,7 +9,6 @@ import { putSLOServerlessSettingsParamsSchema, putSLOSettingsParamsSchema } from
 import { assign } from 'lodash';
 import { DEFAULT_SETTINGS } from '../services/slo_settings_repository';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const updateSloSettings = (isServerless?: boolean) =>
   createSloServerRoute({
@@ -21,8 +20,7 @@ export const updateSloSettings = (isServerless?: boolean) =>
       },
     },
     params: isServerless ? putSLOServerlessSettingsParamsSchema : putSLOSettingsParamsSchema,
-    handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-      await assertPlatinumLicense(plugins);
+    handler: async ({ request, logger, params, getScopedClients }) => {
       const { settingsRepository } = await getScopedClients({
         request,
         logger,

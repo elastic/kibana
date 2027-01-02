@@ -34,11 +34,19 @@ const getOnboardingRoute = createNightshiftInvestigationsServerRoute({
     description:
       "Returns the space's latest onboarding suggestions workflow execution and the first investigations it suggested.",
   },
-  security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+      // The agent's live progress is read as the internal user, so only managers get it.
+      extendedPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage],
+    },
+  },
   params: z.object({}),
   handler: async ({ request, onboardingClient }): Promise<GetOnboardingResponse> => {
     try {
-      return await onboardingClient.get(request);
+      return await onboardingClient.get(request, {
+        includeProgress: request.authzResult?.[NIGHTSHIFT_API_PRIVILEGES.manage] === true,
+      });
     } catch (error) {
       return rethrowOnboardingError(error);
     }
@@ -49,7 +57,7 @@ const enableOnboardingRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/onboarding/enable',
   options: {
     access: 'internal',
-    summary: 'Enable Nightshift in the space',
+    summary: 'Enable nightshift in the space',
     description:
       'The first onboarding step: installs the investigation agent in the current space, so it ' +
       'can be configured in Agent Builder and run investigations there. Idempotent.',

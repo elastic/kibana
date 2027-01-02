@@ -38,18 +38,17 @@ import { useDataCascadeRowExpansionHandlers, useGroupedCascadeData } from './hoo
 import { useCascadedDocumentsContext } from './cascaded_documents_provider';
 import { useCascadedDocumentsTelemetry } from './telemetry';
 
-export interface ESQLDataCascadeProps
-  extends Pick<
-    UnifiedDataTableProps,
-    | 'rows'
-    | 'columns'
-    | 'dataGridDensityState'
-    | 'showTimeCol'
-    | 'dataView'
-    | 'showKeyboardShortcuts'
-    | 'externalCustomRenderers'
-    | 'onUpdateDataGridDensity'
-  > {
+export interface ESQLDataCascadeProps extends Pick<
+  UnifiedDataTableProps,
+  | 'rows'
+  | 'columns'
+  | 'dataGridDensityState'
+  | 'showTimeCol'
+  | 'dataView'
+  | 'showKeyboardShortcuts'
+  | 'externalCustomRenderers'
+  | 'onUpdateDataGridDensity'
+> {
   togglePopover: ReturnType<typeof useEsqlDataCascadeRowActionHelpers>['togglePopover'];
   queryMeta: ESQLStatsQueryMeta;
 }
@@ -109,7 +108,16 @@ const ESQLDataCascade = React.memo(
     const cascadeLeafRowRenderer = useCallback<
       DataCascadeRowCellProps<ESQLDataGroupNode, DataTableRecord>['children']
     >(
-      ({ data: cellData, cellId, virtualizerController, rowIndex, nodePath, nodePathMap }) => (
+      ({
+        data: cellData,
+        cellId,
+        virtualizerController,
+        rowIndex,
+        row,
+        nodePath,
+        nodePathMap,
+        stickyHeaderExtensionPoint,
+      }) => (
         <ESQLDataCascadeLeafCell
           {...props}
           dataView={dataView}
@@ -117,8 +125,10 @@ const ESQLDataCascade = React.memo(
           cellId={cellId}
           virtualizerController={virtualizerController}
           rowIndex={rowIndex}
+          row={row}
           nodePath={nodePath}
           nodePathMap={nodePathMap}
+          stickyHeaderExtensionPoint={stickyHeaderExtensionPoint}
         />
       ),
       [dataView, props]
@@ -161,7 +171,7 @@ const ESQLDataCascade = React.memo(
       <DataCascade<ESQLDataGroupNode>
         ref={setDataCascadeRef}
         size="s"
-        overscan={2}
+        overscan={5}
         data={cascadeGroupData}
         cascadeGroups={availableCascadeGroups}
         initialGroupColumn={selectedCascadeGroups}

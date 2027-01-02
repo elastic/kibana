@@ -21,6 +21,7 @@ import type {
 } from '@kbn/core-http-server';
 import type { CoreKibanaRequest } from '@kbn/core-http-router-server-internal';
 import type { PostValidationMetadata } from '@kbn/core-http-server';
+import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import type { GenerateOpenApiDocumentOptionsFilters } from '@kbn/router-to-openapispec';
 import type { HttpServerSetup } from './http_server';
 import type { ExternalUrlConfig } from './external_url';
@@ -33,22 +34,21 @@ import type {
 } from './self_client';
 
 /** @internal */
-export interface InternalHttpServicePreboot
-  extends Pick<
-    InternalHttpServiceSetup,
-    | 'auth'
-    | 'csp'
-    | 'staticAssets'
-    | 'basePath'
-    | 'externalUrl'
-    | 'registerStaticDir'
-    | 'registerRouteHandlerContext'
-    | 'server'
-    | 'getServerInfo'
-    | 'prototypeHardening'
-  > {
+export interface InternalHttpServicePreboot extends Pick<
+  InternalHttpServiceSetup,
+  | 'auth'
+  | 'csp'
+  | 'staticAssets'
+  | 'basePath'
+  | 'externalUrl'
+  | 'registerStaticDir'
+  | 'registerRouteHandlerContext'
+  | 'server'
+  | 'getServerInfo'
+  | 'prototypeHardening'
+> {
   registerRoutes<
-    DefaultRequestHandlerType extends RequestHandlerContextBase = RequestHandlerContextBase
+    DefaultRequestHandlerType extends RequestHandlerContextBase = RequestHandlerContextBase,
   >(
     path: string,
     callback: (router: IRouter<DefaultRequestHandlerType>) => void
@@ -56,8 +56,10 @@ export interface InternalHttpServicePreboot
 }
 
 /** @internal */
-export interface InternalHttpServiceSetup
-  extends Omit<HttpServiceSetup, 'createRouter' | 'registerRouteHandlerContext' | 'staticAssets'> {
+export interface InternalHttpServiceSetup extends Omit<
+  HttpServiceSetup,
+  'createRouter' | 'registerRouteHandlerContext' | 'staticAssets'
+> {
   auth: HttpServerSetup['auth'];
   server: HttpServerSetup['server'];
   staticAssets: InternalStaticAssets;
@@ -73,11 +75,11 @@ export interface InternalHttpServiceSetup
     cb: (req: CoreKibanaRequest, metadata: PostValidationMetadata) => void
   ): void;
   registerRouterAfterListening: (router: IRouter) => void;
-  registerStaticDir: (path: string, dirPath: string) => void;
+  registerStaticDir: HttpServerSetup['registerStaticDir'];
   authRequestHeaders: IAuthHeadersStorage;
   registerRouteHandlerContext: <
     Context extends RequestHandlerContextBase,
-    ContextName extends keyof Omit<Context, 'resolve'>
+    ContextName extends keyof Omit<Context, 'resolve'>,
   >(
     pluginOpaqueId: PluginOpaqueId,
     contextName: ContextName,
@@ -99,6 +101,11 @@ export interface InternalHttpServiceStart extends Omit<HttpServiceStart, 'static
   setSelfClientOwnClientAuthenticationCheck: (
     check: SelfClientOwnClientAuthenticationCheck
   ) => void;
+  /**
+   * Lets the `core.http.cdn.enabled` feature flag decide whether the static assets
+   * are served from the configured CDN (`server.cdn.url`) or from the Kibana server.
+   */
+  observeCdnFeatureFlag: (featureFlags: Pick<FeatureFlagsStart, 'getBooleanValue$'>) => void;
 }
 
 /** @internal */

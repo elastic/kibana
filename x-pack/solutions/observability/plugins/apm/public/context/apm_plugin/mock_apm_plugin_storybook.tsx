@@ -6,7 +6,7 @@
  */
 import { createCallApmApiV2 } from '@kbn/apm-api-shared';
 import type { CoreStart } from '@kbn/core/public';
-import { PerformanceContext } from '@kbn/ebt-tools';
+import { PerformanceContext } from '@kbn/ebt-tools/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { EuiThemeProvider } from '@kbn/kibana-react-plugin/common';
 import { createKibanaReactContext } from '@kbn/kibana-react-plugin/public';
@@ -99,7 +99,7 @@ const urlService = new UrlService({
   getUrl: async ({ app, path }, { absolute }) => {
     return `${absolute ? 'http://localhost:8888' : ''}/app/${app}${path}`;
   },
-  shortUrls: () => ({ get: () => {} } as any),
+  shortUrls: () => ({ get: () => {} }) as any,
 });
 const locator = urlService.locators.create(new MlLocatorDefinition());
 
@@ -151,6 +151,15 @@ export const mockCore = {
       observability: { guide: '' },
       security: { apiKeyServiceSettings: '' },
     },
+  },
+  // Every flag resolves to its fallback, as in a deployment with no overrides.
+  featureFlags: {
+    getBooleanValue: (_key: string, fallback: boolean) => fallback,
+    useBooleanValue: (_key: string, fallback: boolean) => fallback,
+    getStringValue: (_key: string, fallback: string) => fallback,
+    useStringValue: (_key: string, fallback: string) => fallback,
+    getNumberValue: (_key: string, fallback: number) => fallback,
+    useNumberValue: (_key: string, fallback: number) => fallback,
   },
   http: storybookMockHttp,
   i18n: {

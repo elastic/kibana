@@ -8,6 +8,7 @@
 import expect from '@kbn/expect';
 import type SuperTest from 'supertest';
 import { createHash } from 'node:crypto';
+import { stringify as yamlStringify } from 'yaml';
 import { stableStringify } from '@kbn/std';
 import type {
   CasesConnectorRunParams,
@@ -522,6 +523,71 @@ export default ({ getService }: FtrProviderContext): void => {
             updated_by: expectedUser,
             observables: [],
             total_observables: 0,
+          });
+        });
+
+        describe('v2 template versions', () => {
+          const createTemplateWithTwoVersions = async (): Promise<string> => {
+            const { body: created } = await supertest
+              .post('/internal/cases/templates')
+              .set('kbn-xsrf', 'true')
+              .send({
+                name: 'Versioned template',
+                owner: 'securitySolutionFixture',
+                definition: yamlStringify({
+                  name: 'Versioned template',
+                  severity: CaseSeverity.LOW,
+                  fields: [],
+                }),
+                isEnabled: true,
+              })
+              .expect(200);
+
+            const { body: updated } = await supertest
+              .patch(`/internal/cases/templates/${created.templateId}`)
+              .set('kbn-xsrf', 'true')
+              .send({
+                definition: yamlStringify({
+                  name: 'Versioned template',
+                  severity: CaseSeverity.CRITICAL,
+                  fields: [],
+                }),
+              })
+              .expect(200);
+
+            expect(updated.templateVersion).to.be(2);
+
+            return created.templateId;
+          };
+
+          it('should use the newest template version when templateVersion is "latest"', async () => {
+            const templateId = await createTemplateWithTwoVersions();
+
+            await executeConnectorAndVerifyCorrectness({
+              supertest,
+              connectorId,
+              req: getRequest({ templateId, templateVersion: 'latest' }),
+            });
+
+            const cases = await findCases({ supertest });
+            expect(cases.total).to.be(1);
+            expect(cases.cases[0].severity).to.be(CaseSeverity.CRITICAL);
+            expect(cases.cases[0].template).to.eql({ id: templateId, version: 2 });
+          });
+
+          it('should use the pinned template version', async () => {
+            const templateId = await createTemplateWithTwoVersions();
+
+            await executeConnectorAndVerifyCorrectness({
+              supertest,
+              connectorId,
+              req: getRequest({ templateId, templateVersion: '1' }),
+            });
+
+            const cases = await findCases({ supertest });
+            expect(cases.total).to.be(1);
+            expect(cases.cases[0].severity).to.be(CaseSeverity.LOW);
+            expect(cases.cases[0].template).to.eql({ id: templateId, version: 1 });
           });
         });
 

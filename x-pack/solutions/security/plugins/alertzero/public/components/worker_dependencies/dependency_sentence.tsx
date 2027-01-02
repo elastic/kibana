@@ -14,8 +14,6 @@ export type DependencySentenceId =
   | 'contextEngineAttack'
   | 'contextEngineEndpoint'
   | 'contextEngineHunt'
-  | 'alertAnalysisOff'
-  | 'alertAnalysisWorkflowMissing'
   | 'attackDiscoveryOff'
   | 'attackDiscoveryUnavailable'
   | 'defendMissing'
@@ -61,22 +59,6 @@ export const DependencySentence: React.FC<Props> = ({ sentence, label }) => {
         <FormattedMessage
           id="xpack.alertzero.workerDependencies.contextEngineHuntSentence"
           defaultMessage="{label} is needed for Rule Coverage to review the gaps this Worker finds."
-          values={{ label }}
-        />
-      );
-    case 'alertAnalysisOff':
-      return (
-        <FormattedMessage
-          id="xpack.alertzero.workerDependencies.alertAnalysisOffSentence"
-          defaultMessage="{label} is needed to classify new alerts."
-          values={{ label }}
-        />
-      );
-    case 'alertAnalysisWorkflowMissing':
-      return (
-        <FormattedMessage
-          id="xpack.alertzero.workerDependencies.alertAnalysisWorkflowMissingSentence"
-          defaultMessage="The {label} is missing or turned off. It's needed to classify new alerts."
           values={{ label }}
         />
       );

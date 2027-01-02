@@ -11,6 +11,12 @@ import { HuntIocType, isHuntEligibleIoc } from '@kbn/alertzero-common';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { buildHuntSpaceFilterTerms } from './space_filter';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  technologyGateSkipExpiredBefore,
+} from './technology_gate_version';
+import { readReportTechnologies } from './report_technologies';
+import type { ReportTechnologies } from './report_technologies';
 
 /** What a hunt needs from a threat report: the IOCs and techniques Tier 1 searches for and the text Tier 2 reads. */
 export interface ReportHuntContext {
@@ -32,9 +38,9 @@ export interface ReportHuntContext {
   /**
    * True when the enrich workflow has not finished with the report: its
    * `lineage.extraction_method` is absent, blank or `pending`, so `extracted.*` is not
-   * written yet and a hunt would have nothing to search. `workflow_v4_rejected` is
-   * deliberately not pending: a rejected report has been through extraction and must
-   * retire.
+   * written yet and a hunt would have nothing to search. `enrich_workflow_rejected` and the legacy
+   * `workflow_v4_rejected` are deliberately not pending: a rejected report has been
+   * through extraction and must retire.
    */
   extraction_pending: boolean;
   /**
@@ -63,6 +69,32 @@ export interface ReportHuntContext {
   vendor?: string;
   product?: string;
   /**
+   * What the report says it is about, read tolerantly from `extracted.technologies[]`. A missing
+   * field is `not_assessed`, which hunts as today.
+   */
+  technologies: ReportTechnologies;
+  /** The report's `extracted.categories`, unknown values included. */
+  categories: string[];
+  /**
+   * Enrich mapped at least one behavior of the report (`extracted.behaviors[]`) to an ATT&CK
+   * technique. Unmapped ones are not reported: enrich stores an advisory's exploit scenario as a
+   * behavior too, so they do not say that anyone did it. See `adversary_activity`.
+   */
+  has_technique_behaviors: boolean;
+  /**
+   * What enrich answered for the whole report: it describes something an attacker did (`observed`)
+   * or only what a flaw could allow (`potential`). Undefined when it was not assessed, which
+   * includes every report enriched before the field existed.
+   */
+  adversary_activity?: 'observed' | 'potential';
+  /** An IOC no model has reviewed yet (`deferred_unreviewed`), so the report may hold indicators. */
+  has_deferred_iocs: boolean;
+  /**
+   * True when this space already hunted the report: its evidence element for the space carries a
+   * hunt stamp or a technique in either ledger array. Another space's element does not count.
+   */
+  hunted_before: boolean;
+  /**
    * What the bounds below dropped, so the run can report the part of the report it
    * never looked at. Silently hunting a prefix is the failure mode: an IOC past the
    * limit reads exactly like an IOC that was searched and found nothing, and the
@@ -87,10 +119,18 @@ interface StoredReportSource {
   severity?: { level?: string };
   evidence?: Array<{
     space_id?: string;
+    last_hunted_at?: string;
+    last_hunt_status?: string;
+    hunt_skip_version?: number;
     hunted_technique_ids?: string[];
     pending_technique_ids?: string[];
   }>;
   extracted?: {
+    categories?: unknown;
+    technologies?: unknown;
+    technologies_version?: unknown;
+    behaviors?: unknown;
+    adversary_activity?: unknown;
     iocs?: Array<{ type?: string; value?: string; tier?: unknown; deferred_unreviewed?: unknown }>;
     ttps?: { techniques?: string[] };
     vulnerability?: { vendor?: string; product?: string };
@@ -144,6 +184,21 @@ const asLabel = (value: unknown): string | undefined =>
 const isHuntTechnique = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= MAX_HUNT_TECHNIQUE_CHARS;
 
+/**
+ * A stored behavior mapped to ATT&CK. The prefix is enough: enrich only stores a normalized
+ * technique id (`T1190`, `T1021.001`), or an empty string for a behavior it could not map.
+ */
+const isTechniqueBehavior = (behavior: unknown): boolean =>
+  typeof behavior === 'object' &&
+  behavior !== null &&
+  'technique_id' in behavior &&
+  typeof behavior.technique_id === 'string' &&
+  behavior.technique_id.startsWith('T');
+
+/** Any other stored value reads as not assessed. */
+const readAdversaryActivity = (value: unknown): ReportHuntContext['adversary_activity'] =>
+  value === 'observed' || value === 'potential' ? value : undefined;
+
 /** A stored vendor or product label, or undefined when it is absent, blank, or not a string. */
 const readVendorProduct = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined;
@@ -155,11 +210,13 @@ const readVendorProduct = (value: unknown): string | undefined => {
  * Loads the hunt inputs for one report from `.kibana-threat-reports`, scoped to
  * the acting space. Returns null when the report is not visible there. IOC
  * kinds Tier 1 cannot map to an ECS field (for example `user`) are dropped.
- * Adjudicated-out IOCs (`reference`, `denied`, deferred) are also dropped from
- * `iocs` and reported on `excluded_iocs` when any remain. Every loaded field is
- * clamped to the same bounds the HTTP schemas enforce on caller-supplied input
- * (text length, IOC and technique counts and lengths), so a stored report
- * cannot bypass the Tier 1 query or Tier 2 input bounds.
+ * Adjudicated-out IOCs (`reference`, `denied`, deferred) and non-routable
+ * `ip` / `cidr` values (loopback, RFC1918, and the shared special-use set) are
+ * also dropped from `iocs` and reported on `excluded_iocs` when any remain.
+ * The value check covers legacy docs that lack a `reference` tier. Every loaded
+ * field is clamped to the same bounds the HTTP schemas enforce on
+ * caller-supplied input (text length, IOC and technique counts and lengths), so
+ * a stored report cannot bypass the Tier 1 query or Tier 2 input bounds.
  *
  * `esClient` must be the internal user: the reports index is plugin-owned and
  * hidden, and Kibana feature privileges grant no Elasticsearch access to it, so
@@ -192,8 +249,16 @@ export const loadReportHuntContext = async ({
       'severity.level',
       'lineage.extraction_method',
       'evidence.space_id',
+      'evidence.last_hunted_at',
+      'evidence.last_hunt_status',
+      'evidence.hunt_skip_version',
       'evidence.hunted_technique_ids',
       'evidence.pending_technique_ids',
+      'extracted.categories',
+      'extracted.technologies',
+      'extracted.technologies_version',
+      'extracted.behaviors.technique_id',
+      'extracted.adversary_activity',
       'extracted.iocs',
       'extracted.ttps.techniques',
       'extracted.vulnerability.vendor',
@@ -294,8 +359,41 @@ export const loadReportHuntContext = async ({
   const pending = (Array.isArray(ledger?.pending_technique_ids) ? ledger.pending_technique_ids : [])
     .filter(isHuntTechnique)
     .slice(0, MAX_HUNT_TECHNIQUE_IDS);
+  // A skip stamp from an older gate version, or one that has expired, says nothing about the
+  // environment now, so it is not a hunt.
+  const staleSkip =
+    ledger?.last_hunt_status === 'not_applicable' &&
+    (!(
+      typeof ledger.hunt_skip_version === 'number' &&
+      ledger.hunt_skip_version >= CURRENT_TECHNOLOGY_GATE_VERSION
+    ) ||
+      (typeof ledger.last_hunted_at === 'string' &&
+        ledger.last_hunted_at < technologyGateSkipExpiredBefore()));
+  const huntedBefore =
+    ledger !== undefined &&
+    ((typeof ledger.last_hunted_at === 'string' && !staleSkip) ||
+      alreadySearched.length > 0 ||
+      pending.length > 0);
+  // Elasticsearch accepts a lone object where a list is mapped, and `_source` returns it as written.
+  const storedBehaviors = source.extracted?.behaviors ?? [];
+  const behaviors: unknown[] = Array.isArray(storedBehaviors) ? storedBehaviors : [storedBehaviors];
+  const adversaryActivity = readAdversaryActivity(source.extracted?.adversary_activity);
+  const categories = (
+    Array.isArray(source.extracted?.categories) ? source.extracted.categories : []
+  ).filter((category): category is string => typeof category === 'string' && category.length > 0);
   return {
     extraction_pending: extractionPending,
+    technologies: readReportTechnologies(
+      source.extracted?.technologies,
+      source.extracted?.technologies_version
+    ),
+    categories,
+    has_technique_behaviors: behaviors.some(isTechniqueBehavior),
+    ...(adversaryActivity !== undefined ? { adversary_activity: adversaryActivity } : {}),
+    has_deferred_iocs: (source.extracted?.iocs ?? []).some(
+      (ioc) => ioc.deferred_unreviewed === true
+    ),
+    hunted_before: huntedBefore,
     already_searched_technique_ids: alreadySearched,
     pending_technique_ids: pending,
     ...(title !== undefined ? { title } : {}),

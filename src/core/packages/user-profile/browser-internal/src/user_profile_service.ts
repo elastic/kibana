@@ -8,7 +8,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-browser/internal';
 import type { CoreUserProfileDelegateContract } from '@kbn/core-user-profile-browser';
 import type {
   InternalUserProfileServiceSetup,
@@ -16,9 +16,10 @@ import type {
 } from './internal_contracts';
 import { getDefaultUserProfileImplementation, convertUserProfileAPI } from './utils';
 
-export class UserProfileService
-  implements CoreService<InternalUserProfileServiceSetup, InternalUserProfileServiceStart>
-{
+export class UserProfileService implements CoreService<
+  InternalUserProfileServiceSetup,
+  InternalUserProfileServiceStart
+> {
   private readonly log: Logger;
   private delegate?: CoreUserProfileDelegateContract;
 

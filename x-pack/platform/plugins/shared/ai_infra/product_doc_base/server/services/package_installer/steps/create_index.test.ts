@@ -24,6 +24,7 @@ describe('createIndex', () => {
   });
 
   it('calls esClient.indices.create with the right parameters for the current manifest version', async () => {
+    const { signal } = new AbortController();
     const mappings: MappingTypeMapping = {
       properties: {},
     };
@@ -35,18 +36,22 @@ describe('createIndex', () => {
       manifestVersion: LATEST_MANIFEST_FORMAT_VERSION,
       log,
       esClient,
+      signal,
     });
 
     expect(esClient.indices.create).toHaveBeenCalledTimes(1);
-    expect(esClient.indices.create).toHaveBeenCalledWith({
-      index: indexName,
-      mappings,
-      settings: {
-        number_of_shards: 1,
-        auto_expand_replicas: '0-1',
-        'index.mapping.semantic_text.use_legacy_format': false,
+    expect(esClient.indices.create).toHaveBeenCalledWith(
+      {
+        index: indexName,
+        mappings,
+        settings: {
+          number_of_shards: 1,
+          auto_expand_replicas: '0-1',
+          'index.mapping.semantic_text.use_legacy_format': false,
+        },
       },
-    });
+      { signal }
+    );
   });
 
   it('calls esClient.indices.create with the right parameters for the manifest version 1.0.0', async () => {
@@ -64,15 +69,18 @@ describe('createIndex', () => {
     });
 
     expect(esClient.indices.create).toHaveBeenCalledTimes(1);
-    expect(esClient.indices.create).toHaveBeenCalledWith({
-      index: indexName,
-      mappings,
-      settings: {
-        number_of_shards: 1,
-        auto_expand_replicas: '0-1',
-        'index.mapping.semantic_text.use_legacy_format': true,
+    expect(esClient.indices.create).toHaveBeenCalledWith(
+      {
+        index: indexName,
+        mappings,
+        settings: {
+          number_of_shards: 1,
+          auto_expand_replicas: '0-1',
+          'index.mapping.semantic_text.use_legacy_format': true,
+        },
       },
-    });
+      { signal: undefined }
+    );
   });
 
   it('does not override the inference_id attribute of semantic_text fields in the mapping', async () => {
@@ -110,7 +118,8 @@ describe('createIndex', () => {
           'index.mapping.semantic_text.use_legacy_format': true,
           number_of_shards: 1,
         },
-      })
+      }),
+      { signal: undefined }
     );
   });
 });

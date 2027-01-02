@@ -7,6 +7,7 @@
 
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { MitreDataUnavailableError } from '@kbn/security-mitre-attack-common';
 import {
   resolveMitreBuckets,
   resolveMitreBucketsByFramework,
@@ -38,14 +39,28 @@ jest.mock('../../../../common/detection_engine/mitre/mitre_tactics_techniques', 
   subtechniques: [],
 }));
 
-const makeClient = (empty = false): { client: MitreAttackDataClient; mockList: jest.Mock } => {
+const makeClient = (): { client: MitreAttackDataClient; mockList: jest.Mock } => {
   const mockList = jest.fn().mockResolvedValue({
     framework: 'enterprise' as const,
-    tactics: empty ? [] : [{ id: 'TA0099', name: 'Managed Tactic' }],
-    techniques: empty ? [] : [{ id: 'T9001', name: 'Managed Technique' }],
+    tactics: [{ id: 'TA0099', name: 'Managed Tactic' }],
+    techniques: [{ id: 'T9001', name: 'Managed Technique' }],
     subtechniques: [],
   });
-  const client: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+  const client: MitreAttackDataClient = {
+    list: mockList,
+    getById: jest.fn(),
+    getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+  };
+  return { client, mockList };
+};
+
+const makeUnavailableClient = (): { client: MitreAttackDataClient; mockList: jest.Mock } => {
+  const mockList = jest.fn().mockRejectedValue(new MitreDataUnavailableError('population_failed'));
+  const client: MitreAttackDataClient = {
+    list: mockList,
+    getById: jest.fn(),
+    getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+  };
   return { client, mockList };
 };
 
@@ -81,12 +96,21 @@ describe('resolveMitreBuckets — managed path', () => {
     expect(mockList).toHaveBeenCalledWith({ framework: 'atlas' });
   });
 
-  it('includes the framework in the "not initialized" error', async () => {
-    const { client } = makeClient(true);
+  it('forwards the ics framework to list()', async () => {
+    const { client, mockList } = makeClient();
 
-    await expect(resolveMitreBuckets(client, 'atlas')).rejects.toThrow(
-      'Managed MITRE data is not initialized (framework: atlas)'
+    await resolveMitreBuckets(client, 'ics');
+
+    expect(mockList).toHaveBeenCalledWith({ framework: 'ics' });
+  });
+
+  it('propagates MitreDataUnavailableError from list() for the requested framework', async () => {
+    const { client, mockList } = makeUnavailableClient();
+
+    await expect(resolveMitreBuckets(client, 'atlas')).rejects.toBeInstanceOf(
+      MitreDataUnavailableError
     );
+    expect(mockList).toHaveBeenCalledWith({ framework: 'atlas' });
   });
 
   it('calls list() on every invocation so runtime data changes are always visible', async () => {
@@ -100,15 +124,14 @@ describe('resolveMitreBuckets — managed path', () => {
     expect(second.tactics[0]).toMatchObject({ id: 'TA0099' });
   });
 
-  it('rejects with "not initialized" when the managed collection is empty', async () => {
-    const { client, mockList } = makeClient(true /* empty */);
+  it('rejects with MitreDataUnavailableError when the data client reports unavailable data', async () => {
+    const { client, mockList } = makeUnavailableClient();
 
-    await expect(resolveMitreBuckets(client)).rejects.toThrow(
-      'Managed MITRE data is not initialized'
-    );
-    await expect(resolveMitreBuckets(client)).rejects.toThrow(
-      'Managed MITRE data is not initialized'
-    );
+    await expect(resolveMitreBuckets(client)).rejects.toMatchObject({
+      name: 'MitreDataUnavailableError',
+      reason: 'population_failed',
+    });
+    await expect(resolveMitreBuckets(client)).rejects.toBeInstanceOf(MitreDataUnavailableError);
 
     // Each call goes to list() because managed results are never cached.
     expect(mockList).toHaveBeenCalledTimes(2);
@@ -124,7 +147,11 @@ describe('resolveMitreBuckets — managed path', () => {
         techniques: [],
         subtechniques: [],
       });
-    const client: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+    const client: MitreAttackDataClient = {
+      list: mockList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     await expect(resolveMitreBuckets(client)).rejects.toThrow('SO unavailable');
     const result = await resolveMitreBuckets(client);
@@ -150,6 +177,9 @@ describe('resolveMitreBuckets — legacy fallback path', () => {
     await expect(resolveMitreBuckets(undefined, 'atlas')).rejects.toThrow(
       'Legacy MITRE data source only provides the enterprise framework (requested: atlas)'
     );
+    await expect(resolveMitreBuckets(undefined, 'ics')).rejects.toThrow(
+      'Legacy MITRE data source only provides the enterprise framework (requested: ics)'
+    );
   });
 });
 
@@ -171,6 +201,14 @@ describe('resolveMitreBucketsByFramework', () => {
             subtechniques: [],
           };
         }
+        if (framework === 'ics') {
+          return {
+            framework: 'ics' as const,
+            tactics: [{ id: 'TA0100', name: 'ICS Tactic' }],
+            techniques: [],
+            subtechniques: [],
+          };
+        }
         return {
           framework: 'enterprise' as const,
           tactics: [{ id: 'TA0099', name: 'Managed Tactic' }],
@@ -178,7 +216,14 @@ describe('resolveMitreBucketsByFramework', () => {
           subtechniques: [],
         };
       });
-    return { client: { list: mockList, getById: jest.fn() }, mockList };
+    return {
+      client: {
+        list: mockList,
+        getById: jest.fn(),
+        getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+      },
+      mockList,
+    };
   };
 
   it('returns buckets for both frameworks when both resolve', async () => {
@@ -211,9 +256,32 @@ describe('resolveMitreBucketsByFramework', () => {
     expect(logger.debug).not.toHaveBeenCalled();
   });
 
+  it('resolves ics independently and never attempts it when no client is given', async () => {
+    const { client, mockList } = makeFrameworkClient('ok');
+
+    const result = await resolveMitreBucketsByFramework(client, ['enterprise', 'ics']);
+    expect(mockList).toHaveBeenCalledWith({ framework: 'ics' });
+    expect(Object.keys(result).sort()).toEqual(['enterprise', 'ics']);
+    expect(result.enterprise).toMatchObject({
+      framework: 'enterprise',
+      tactics: [{ id: 'TA0099', name: 'Managed Tactic' }],
+    });
+    expect(result.ics).toMatchObject({
+      framework: 'ics',
+      tactics: [{ id: 'TA0100', name: 'ICS Tactic' }],
+    });
+
+    const legacy = await resolveMitreBucketsByFramework(undefined, ['enterprise', 'ics']);
+    expect(Object.keys(legacy)).toEqual(['enterprise']);
+  });
+
   it('returns an empty record when every framework rejects', async () => {
     const mockList = jest.fn().mockRejectedValue(new Error('SO unavailable'));
-    const client: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+    const client: MitreAttackDataClient = {
+      list: mockList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const result = await resolveMitreBucketsByFramework(client, ['enterprise', 'atlas']);
 

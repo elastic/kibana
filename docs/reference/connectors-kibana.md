@@ -113,7 +113,7 @@ When you create a connector, you set a **Connector name** (the display name in {
 
 The **Connector ID** must be unique among connectors available in the current {{kib}} space, including [preconfigured connectors](/reference/connectors-kibana/pre-configured-connectors.md). After you save the connector, the connector ID cannot be changed. To use a different ID, create a new connector with the same type and configuration, choose the new ID, then update rules and other integrations to reference that connector.
 
-To create a connector with the API, use [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id). Send `POST /api/actions/connector` (or `POST /s/<space_id>/api/actions/connector` outside the default space) to let {{kib}} generate an ID, or include the desired ID in the path: `POST /api/actions/connector/<connector_id>`. Custom IDs must follow the same rules as in the UI. They can only be 1–36 characters, and must use lowercase letters, numbers, and hyphens only.
+To create a connector with the API, use [Create a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id). Send `POST /api/actions/connector` (or `POST /s/<space_id>/api/actions/connector` outside the default space) to let {{kib}} generate an ID, or include the desired ID in the path: `POST /api/actions/connector/<connector_id>`. Custom IDs must follow the same rules as in the UI. They can only be 1–36 characters, and must use lowercase letters, numbers, and hyphens only.
 
 ## Managing connectors [connector-management]
 

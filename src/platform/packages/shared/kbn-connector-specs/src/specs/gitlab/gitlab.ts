@@ -124,9 +124,7 @@ export const Gitlab: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // New connector: ship with agentBuilder only. Add 'workflows' in a follow-up PR
-    // once this connector type reaches Production-NonCanary on all nodes.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

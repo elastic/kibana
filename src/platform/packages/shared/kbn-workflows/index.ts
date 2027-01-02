@@ -11,6 +11,7 @@ export * from './spec/lib/build_fields_zod_validator';
 export * from './spec/lib/build_step_schema_for_agent';
 export * from './spec/lib/generate_yaml_schema_from_connectors';
 export * from './spec/lib/get_workflow_json_schema';
+export * from './spec/lib/workflow_form_meta';
 export { getElasticsearchConnectors } from './spec/elasticsearch';
 export { getKibanaConnectors } from './spec/kibana';
 export { resolveKibanaStepTypeAlias } from './spec/kibana/aliases';
@@ -23,7 +24,7 @@ export {
 } from './spec/builtin_step_definitions';
 export type { BuiltInStepDefinition } from './spec/builtin_step_definitions';
 export {
-  builtInTriggerDefinitions,
+  getBuiltInTriggerDefinitions,
   getBuiltInTriggerDefinition,
 } from './spec/builtin_trigger_definitions';
 export { getTriggerName } from './common/get_trigger_name';
@@ -54,6 +55,7 @@ export * from './spec/deprecated_step_metadata';
 export * from './types/latest';
 export * from './types/utils';
 export * from './common/constants';
+export * from './common/execution_identity';
 export * from './common/validate_step_names';
 export * from './common/workflows_events';
 export type * from './common/event_trigger_replay';
@@ -63,6 +65,7 @@ export * from './common/privileges';
 export * from './common/utils';
 export * from './common/step_types';
 export * from './common/hitl';
+export { getIfGuardStepId } from './common/if_guard_step_id';
 export * from './common/hitl_slack_interactive';
 export * from './common/wait_for_approval';
 export {
@@ -88,12 +91,21 @@ export * from './server/constants';
 export * from './server/repositories/workflow_repository';
 
 // Trigger schemas
+export { getQuotaWindow } from './common/quota_window';
+export { buildTriggerQuotaSkipReason } from './common/trigger_quota_skip_reason';
+export type { TriggerQuota, TriggerQuotaUsage } from './spec/schema/triggers/trigger_quota_schema';
 export {
   AlertRuleTriggerSchema,
   ScheduledTriggerSchema,
   SCHEDULED_INTERVAL_ERROR,
   SCHEDULED_INTERVAL_PATTERN,
+  timezoneNames,
   ManualTriggerSchema,
+  DEFAULT_FORM_TRIGGER_ID,
+  getFormTriggerId,
+  isFormTrigger,
+  FormTriggerSchema,
+  type FormTrigger,
   TriggerSchema,
   getCustomTriggerZodSchema,
   getTriggerSchema,
@@ -105,6 +117,7 @@ export {
   type CustomTriggerOn,
   type CustomTriggerSchemaConfig,
   type CustomTriggerSchemaInput,
+  type TriggerSchemaOptions,
   type TriggerType,
   type WorkflowEventsValue,
 } from './spec/schema/triggers';
@@ -158,3 +171,9 @@ export type {
   WorkflowPermissions,
   WorkflowAccessSubject,
 } from './common/access_control';
+export { getRunAsPermissions, isOwner, runAsOwnerSchema } from './common/run_as_permissions';
+export type {
+  RunAsOwner,
+  RunAsPermissionReason,
+  RunAsPermissions,
+} from './common/run_as_permissions';

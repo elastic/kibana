@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import type { CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreService } from '@kbn/core-base-browser/internal';
 import type { FatalError, FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
@@ -29,9 +29,10 @@ export type InternalRateLimiterSetup = void;
 export type InternalRateLimiterStart = void;
 
 /** @internal */
-export class HttpRateLimiterService
-  implements CoreService<InternalRateLimiterSetup, InternalRateLimiterStart>
-{
+export class HttpRateLimiterService implements CoreService<
+  InternalRateLimiterSetup,
+  InternalRateLimiterStart
+> {
   public setup({ http, fatalErrors }: SetupDeps): InternalRateLimiterSetup {
     fatalErrors.catch(
       (error): error is FatalError<IHttpFetchError> => isRateLimiterError(error.error),

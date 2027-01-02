@@ -12,8 +12,13 @@ import {
 } from '@kbn/significant-events-schema';
 import { forbidden } from '@hapi/boom';
 import { DeepStrict } from '@kbn/zod-helpers';
+import {
+  EVENT_CHAIN_DEPTH_HEADER,
+  EVENT_CHAIN_SOURCE_EXECUTION_HEADER,
+} from '@kbn/workflows-extensions/server';
 import type { SignificantEventsMaintenanceState } from '../../../../../common/maintenance/state_machine';
 import { KI_QUERY_GENERATION_AGENT_ID } from '../../../../agent_builder/agents/ki_query_generation';
+import { KIQueryGenerationAgentError } from '../../../../lib/significant_events/identify_ki_queries_via_agent';
 import { internalKIQueriesRoutes } from './route';
 
 jest.mock('../../../utils/assert_significant_events_access', () => ({
@@ -84,7 +89,6 @@ const makeSourcesList = (...ids: string[]) =>
 const makeQueryLink = (id: string, severityScore: number, sourceId = 'logs.test'): QueryLink => ({
   query: {
     id,
-    type: 'match',
     title: id,
     description: 'desc',
     esql: { query: `FROM logs-* | WHERE id == "${id}"` },
@@ -95,8 +99,9 @@ const makeQueryLink = (id: string, severityScore: number, sourceId = 'logs.test'
   rule_id: `rule-${id}`,
 });
 
-const makeServer = () =>
+const makeServer = ({ isDiscoveryEnabled = true }: { isDiscoveryEnabled?: boolean } = {}) =>
   ({
+    isDiscoveryEnabled,
     core: {
       security: {
         authc: {
@@ -104,7 +109,7 @@ const makeServer = () =>
         },
       },
     },
-  } as unknown as DiscoveryHandlerParams['server']);
+  }) as unknown as DiscoveryHandlerParams['server'];
 
 // Handler tests call the route function directly (no Zod transform), so dates
 // must already be `Date` instances — matching `makeIsoDateFromString` output.
@@ -322,7 +327,13 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
     });
   });
 
-  const makeDiscoveryHandlerParams = (query: Record<string, unknown>): DiscoveryHandlerParams =>
+  const makeDiscoveryHandlerParams = (
+    query: Record<string, unknown>,
+    {
+      isDiscoveryEnabled = true,
+      isDiscoveryRetired = false,
+    }: { isDiscoveryEnabled?: boolean; isDiscoveryRetired?: boolean } = {}
+  ): DiscoveryHandlerParams =>
     ({
       params: { query },
       request: { spaceId: 'default' },
@@ -337,9 +348,10 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
         }),
       }),
       getSpaceId: jest.fn().mockResolvedValue('default'),
-      server: makeServer(),
+      server: makeServer({ isDiscoveryEnabled }),
+      maintenanceService: { isDiscoveryRetired: jest.fn().mockResolvedValue(isDiscoveryRetired) },
       logger: { warn: jest.fn() },
-    } as unknown as DiscoveryHandlerParams);
+    }) as unknown as DiscoveryHandlerParams;
 
   it('lists streams then searches when query is set and sourceIds is omitted', async () => {
     await discoveryQueriesRoute.handler(
@@ -442,6 +454,19 @@ describe('getDiscoveryQueriesRoute source resolution', () => {
     expect(result.queries.map(({ rule_enabled }) => rule_enabled)).toEqual([true, false]);
   });
 
+  it.each([
+    ['while Discovery is off', { isDiscoveryEnabled: false }],
+    ['once Discovery is retired in the space', { isDiscoveryRetired: true }],
+  ])('leaves no status on a watched query without a rule %s', async (_case, options) => {
+    mockFetchQueryLinks.mockResolvedValue([makeQueryLink('q1', 80), makeQueryLink('q2', 60)]);
+    findRuleEnabledStates.mockResolvedValue(new Map([['rule-q1', false]]));
+    const result = await discoveryQueriesRoute.handler(
+      makeDiscoveryHandlerParams(discoveryBaseQuery, options)
+    );
+    expect(result.queries[0]).toHaveProperty('rule_enabled', false);
+    expect(result.queries[1]).not.toHaveProperty('rule_enabled');
+  });
+
   describe('entity selection', () => {
     const linkTo = (id: string, entityId: string): QueryLink => {
       const link = makeQueryLink(id, 50);
@@ -513,7 +538,7 @@ describe('promoteUnbackedQueriesRoute', () => {
   it('offers only enabled sources for promotion, so disabled sources get no live rules', async () => {
     const promoteUnbackedQueries = jest
       .fn()
-      .mockResolvedValue({ promoted: 1, skipped_stats: 0, skipped_ineligible: 0 });
+      .mockResolvedValue({ promoted: 1, skipped_ineligible: 0 });
     const list = jest.fn().mockResolvedValue({ sources: [{ id: 'enabled-source' }], total: 1 });
     const handlerParams = {
       params: { body: { queryIds: ['q1'] } },
@@ -561,6 +586,59 @@ describe('persistQueriesRoute', () => {
       output: { statusCode: 409 },
     });
   });
+
+  it('rejects a batch holding a query that is not filter-only', async () => {
+    const handlerParams = {
+      params: {
+        path: { sourceId: 'logs.test' },
+        body: {
+          queries: [
+            { esql: { query: 'FROM logs.test | WHERE level == "error"' } },
+            { esql: { query: 'FROM logs.test | STATS c = COUNT(*)' } },
+          ],
+        },
+      },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({
+            source: { id: 'logs.test', view_name: 'logs.test', enabled: true },
+          }),
+        },
+        licensing: {},
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      }),
+      server: makeServer(),
+      maintenanceService: makeMaintenanceService(),
+    } as unknown as Parameters<typeof persistRoute.handler>[0];
+
+    await expect(persistRoute.handler(handlerParams)).rejects.toThrow(
+      'ES|QL query must only select documents'
+    );
+  });
+
+  it('reports the syntax error of a query that does not parse', async () => {
+    const handlerParams = {
+      params: {
+        path: { sourceId: 'logs.test' },
+        body: { queries: [{ esql: { query: 'FROM logs.test | WHERE message == "x' } }] },
+      },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({
+            source: { id: 'logs.test', view_name: 'logs.test', enabled: true },
+          }),
+        },
+        licensing: {},
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
+      }),
+      server: makeServer(),
+      maintenanceService: makeMaintenanceService(),
+    } as unknown as Parameters<typeof persistRoute.handler>[0];
+
+    await expect(persistRoute.handler(handlerParams)).rejects.toThrow('Invalid ES|QL query');
+  });
 });
 
 describe('generateQueriesRoute', () => {
@@ -584,13 +662,27 @@ describe('generateQueriesRoute', () => {
   const makeHandlerParams = ({
     agentBuilder,
     body = { connectorId: 'test-connector' },
+    workflowExecutionId,
+    isInternalApiRequest = workflowExecutionId !== undefined,
   }: {
     agentBuilder: unknown;
     body?: Record<string, unknown>;
+    workflowExecutionId?: string;
+    isInternalApiRequest?: boolean;
   }) =>
     ({
       params: { path: { sourceId: 'logs.test' }, body },
-      request: { spaceId: 'default', events: { aborted$: { subscribe: jest.fn() } } },
+      request: {
+        spaceId: 'default',
+        events: { aborted$: { subscribe: jest.fn() } },
+        isInternalApiRequest,
+        headers: workflowExecutionId
+          ? {
+              [EVENT_CHAIN_DEPTH_HEADER]: '0',
+              [EVENT_CHAIN_SOURCE_EXECUTION_HEADER]: workflowExecutionId,
+            }
+          : {},
+      },
       getScopedClients: jest.fn().mockResolvedValue({
         sourcesClient: {
           get: jest.fn().mockResolvedValue({
@@ -612,7 +704,7 @@ describe('generateQueriesRoute', () => {
         get: jest.fn().mockReturnValue({ warn: jest.fn(), debug: jest.fn(), trace: jest.fn() }),
       },
       telemetry: {},
-    } as unknown as GenerateHandlerParams);
+    }) as unknown as GenerateHandlerParams;
 
   it('retains valid run ids and rejects blank or overlong run ids during route validation', () => {
     const parsed = strictGenerateParams.safeParse({
@@ -674,8 +766,10 @@ describe('generateQueriesRoute', () => {
         body: {
           connectorId: 'test-connector',
           runId: 'run-1',
+          parentWorkflowExecutionId: 'onboarding-run-1',
           maxExistingQueriesForContext: 10,
         },
+        workflowExecutionId: 'workflow-run-1',
       })
     );
 
@@ -684,6 +778,8 @@ describe('generateQueriesRoute', () => {
         source: { id: 'logs.test', view_name: '$.nightshift.sources.default.logs' },
         connectorId: 'test-connector',
         runId: 'run-1',
+        workflowExecutionId: 'workflow-run-1',
+        parentWorkflowExecutionId: 'onboarding-run-1',
         maxExistingQueriesForContext: 10,
       }),
       expect.any(Object)
@@ -693,6 +789,21 @@ describe('generateQueriesRoute', () => {
       tokensUsed: { prompt: 0, completion: 0, total: 0 },
       connectorId: 'test-connector',
     });
+  });
+
+  it('does not accept a workflow execution header from a non-internal request', async () => {
+    await generateRoute.handler(
+      makeHandlerParams({
+        agentBuilder: makeAgentBuilder(),
+        workflowExecutionId: 'caller-chosen-run',
+        isInternalApiRequest: false,
+      })
+    );
+
+    expect(mockGenerateKIQueries).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowExecutionId: undefined }),
+      expect.any(Object)
+    );
   });
 
   it('installs the KI query generation agent in the request space before generating', async () => {
@@ -741,6 +852,21 @@ describe('generateQueriesRoute', () => {
       )
     ).rejects.toMatchObject({ output: { statusCode: 400 } });
   });
+
+  it('logs an expected agent miss at debug and returns 422', async () => {
+    const error = new KIQueryGenerationAgentError(
+      'agent_did_not_finalize',
+      'KI query generation agent did not finalize validate_queries'
+    );
+    mockGenerateKIQueries.mockRejectedValueOnce(error);
+    const handlerParams = makeHandlerParams({ agentBuilder: makeAgentBuilder() });
+    const generationLogger = handlerParams.logger.get('significant_events_queries_generation');
+
+    await expect(generateRoute.handler(handlerParams)).rejects.toMatchObject({
+      output: { statusCode: 422 },
+    });
+    expect(generationLogger.debug).toHaveBeenCalledWith(error.message);
+  });
 });
 
 describe('upsertQueryRoute', () => {
@@ -775,7 +901,6 @@ describe('upsertQueryRoute', () => {
       'logs.test',
       expect.objectContaining({
         id: 'q1',
-        type: 'match',
         title: 'Error count',
         esql: upsertBody.esql,
       })

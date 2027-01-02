@@ -10,8 +10,13 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { SearchResponse, SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import { loggingSystemMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { buildCandidateQuery } from './build_candidate_query';
+import { NOTHING_TO_HUNT_FILTER } from './nothing_to_hunt_filter';
 import { buildHuntInvestigationConversationId } from './hunt_investigation_id';
 import { buildHuntSpaceFilterTerms } from './space_filter';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  TECHNOLOGY_GATE_SKIP_TTL_DAYS,
+} from './technology_gate_version';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 
 const logger = loggingSystemMock.createLogger();
@@ -50,13 +55,11 @@ const searchResponseWithCoverage = (
 ): SearchResponse<unknown, unknown> => ({
   ...searchResponseOf(hits.map(({ id }) => id)),
   hits: {
-    hits: hits.map(
-      ({ id, spaceId, coveragePending }): SearchHit<unknown> => ({
-        _index: 'reports',
-        _id: id,
-        _source: { evidence: [{ space_id: spaceId, coverage_pending: coveragePending }] },
-      })
-    ),
+    hits: hits.map(({ id, spaceId, coveragePending }): SearchHit<unknown> => ({
+      _index: 'reports',
+      _id: id,
+      _source: { evidence: [{ space_id: spaceId, coverage_pending: coveragePending }] },
+    })),
     total: { value: hits.length, relation: 'eq' },
   },
 });
@@ -309,34 +312,54 @@ describe('buildCandidateQuery', () => {
     // `exists` on `feedback.last_hunted_at` therefore matches nothing, the
     // `must_not` always passes, and every sweep re-hunts the whole pool. These two
     // assertions are the regression guard for exactly that.
-    it('excludes reports already hunted in this space via a nested evidence query', async () => {
-      const esClient = elasticsearchServiceMock.createElasticsearchClient();
-      esClient.search.mockResolvedValue(searchResponseOf([]));
-      await buildCandidateQuery(esClient, logger, {
-        trigger: 'scheduled',
-        spaceId: 'hunt-a',
-      });
-      expect(searchBodyOf(esClient).query.bool.filter).toContainEqual({
-        bool: {
-          must_not: [
-            {
-              nested: {
-                path: 'evidence',
-                query: {
-                  bool: {
-                    filter: [
-                      { term: { 'evidence.space_id': 'hunt-a' } },
-                      { exists: { field: 'evidence.last_hunted_at' } },
-                    ],
-                    must_not: [{ term: { 'evidence.coverage_pending': true } }],
+    const anySkipStamp = { term: { 'evidence.last_hunt_status': 'not_applicable' } };
+    const staleSkipStamp = {
+      bool: {
+        filter: [anySkipStamp],
+        should: [
+          { range: { 'evidence.hunt_skip_version': { lt: CURRENT_TECHNOLOGY_GATE_VERSION } } },
+          { range: { 'evidence.last_hunted_at': { lt: `now-${TECHNOLOGY_GATE_SKIP_TTL_DAYS}d` } } },
+        ],
+        minimum_should_match: 1,
+      },
+    };
+
+    it.each([
+      ['omitted', 'a stale skip stamp', undefined, staleSkipStamp],
+      ['on', 'a stale skip stamp', true, staleSkipStamp],
+      ['off', 'any skip stamp', false, anySkipStamp],
+    ])(
+      'excludes reports already hunted in this space via a nested evidence query (setting %s: %s counts as unhunted)',
+      async (_setting, _unhunted, technologyGateEnabled, skipStamp) => {
+        const esClient = elasticsearchServiceMock.createElasticsearchClient();
+        esClient.search.mockResolvedValue(searchResponseOf([]));
+        await buildCandidateQuery(esClient, logger, {
+          trigger: 'scheduled',
+          spaceId: 'hunt-a',
+          technologyGateEnabled,
+        });
+        expect(searchBodyOf(esClient).query.bool.filter).toContainEqual({
+          bool: {
+            must_not: [
+              {
+                nested: {
+                  path: 'evidence',
+                  query: {
+                    bool: {
+                      filter: [
+                        { term: { 'evidence.space_id': 'hunt-a' } },
+                        { exists: { field: 'evidence.last_hunted_at' } },
+                      ],
+                      must_not: [{ term: { 'evidence.coverage_pending': true } }, skipStamp],
+                    },
                   },
                 },
               },
-            },
-          ],
-        },
-      });
-    });
+            ],
+          },
+        });
+      }
+    );
 
     it('lets a hunted report back in when an earlier run left its coverage pending', async () => {
       const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -348,7 +371,7 @@ describe('buildCandidateQuery', () => {
       // The gate excludes a hunted report only when its flag is not set, so a report without the
       // flag, including every one hunted before the flag existed, stays retired.
       expect(JSON.stringify(searchBodyOf(esClient).query)).toContain(
-        '"must_not":[{"term":{"evidence.coverage_pending":true}}]'
+        '"must_not":[{"term":{"evidence.coverage_pending":true}},'
       );
     });
 
@@ -856,6 +879,176 @@ describe('buildCandidateQuery', () => {
           ])
       );
       expect(result.skipped).toEqual([{ id: 'rpt-both', reason: 'not_usable' }]);
+    });
+  });
+
+  describe('the nothing-to-hunt gate', () => {
+    const pendingInSpace = (spaceId: string) => ({
+      nested: {
+        path: 'evidence',
+        query: {
+          bool: {
+            filter: [
+              { term: { 'evidence.space_id': spaceId } },
+              { term: { 'evidence.coverage_pending': true } },
+            ],
+          },
+        },
+      },
+    });
+    const gateBody = (spaceId: string) => ({
+      bool: { filter: [NOTHING_TO_HUNT_FILTER], must_not: [pendingInSpace(spaceId)] },
+    });
+
+    const mockCount = (
+      esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>,
+      count: number
+    ) =>
+      esClient.count.mockResolvedValue({
+        count,
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      });
+
+    const runScheduled = async (
+      params: Partial<Parameters<typeof buildCandidateQuery>[2]> = {},
+      scopedLogger = loggingSystemMock.createLogger()
+    ) => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient();
+      esClient.search.mockResolvedValue(searchResponseOf([]));
+      mockCount(esClient, 4);
+      await buildCandidateQuery(esClient, scopedLogger, {
+        trigger: 'scheduled',
+        spaceId: 'hunt-a',
+        ...params,
+      });
+      return { esClient, scopedLogger };
+    };
+
+    it('holds back nothing-to-hunt reports on a scheduled sweep, except ones pending in this space', async () => {
+      const { esClient } = await runScheduled();
+      expect(searchBodyOf(esClient).query.bool.filter).toContainEqual({
+        bool: { must_not: [gateBody('hunt-a')] },
+      });
+    });
+
+    it('applies to a manual trigger with empty or absent report_ids, which is a sweep', async () => {
+      const empty = await runScheduled({ trigger: 'manual', report_ids: [] });
+      const absent = await runScheduled({ trigger: 'manual' });
+      expect(JSON.stringify(searchBodyOf(empty.esClient).query)).toContain('extracted.relevance');
+      expect(JSON.stringify(searchBodyOf(absent.esClient).query)).toContain('extracted.relevance');
+    });
+
+    it('does not apply to named ids', async () => {
+      const { esClient } = await runScheduled({ trigger: 'manual', report_ids: ['rpt-1'] });
+      expect(JSON.stringify(searchBodyOf(esClient).query)).not.toContain('extracted.relevance');
+    });
+
+    it('cuts strictly below 0.5', async () => {
+      const { esClient } = await runScheduled();
+      const query = JSON.stringify(searchBodyOf(esClient).query);
+      expect(query).toContain('"lt":0.5');
+      expect(query).not.toContain('"lte"');
+    });
+
+    describe('the held-back count', () => {
+      it('counts usable, unhunted, in-lookback reports that match the gate', async () => {
+        const { esClient } = await runScheduled({ lookbackDays: 14 });
+        expect(esClient.count).toHaveBeenCalledTimes(1);
+        const [request] = esClient.count.mock.calls[0];
+        expect(request?.index).toBe(HUNT_REPORTS_INDEX);
+        expect(request?.ignore_unavailable).toBe(false);
+        const filter = (request?.query?.bool?.filter ?? []) as unknown[];
+        expect(filter).toContain(HUNT_USABLE_FILTER);
+        expect(filter).toContainEqual(gateBody('hunt-a'));
+        // the gate is matched here, not excluded
+        expect(filter).not.toContainEqual({ bool: { must_not: [gateBody('hunt-a')] } });
+        // the same hunted and lookback clauses the selection used
+        const selected = searchBodyOf(esClient).query.bool.filter;
+        const clausesNotInCount = selected.filter(
+          (clause: unknown) =>
+            !filter.some((c: unknown) => JSON.stringify(c) === JSON.stringify(clause))
+        );
+        expect(clausesNotInCount).toEqual([{ bool: { must_not: [gateBody('hunt-a')] } }]);
+      });
+
+      it('logs the count at info', async () => {
+        const { scopedLogger } = await runScheduled();
+        expect(scopedLogger.info).toHaveBeenCalledWith(
+          expect.stringContaining(
+            '4 report(s) held back: nothing to hunt (relevance below 0.5, no indicators, no techniques)'
+          )
+        );
+      });
+
+      it('says nothing at info when the gate held nothing back', async () => {
+        const scopedLogger = loggingSystemMock.createLogger();
+        const esClient = elasticsearchServiceMock.createElasticsearchClient();
+        esClient.search.mockResolvedValue(searchResponseOf([]));
+        mockCount(esClient, 0);
+
+        await buildCandidateQuery(esClient, scopedLogger, {
+          trigger: 'scheduled',
+          spaceId: 'hunt-a',
+        });
+
+        expect(scopedLogger.info).not.toHaveBeenCalled();
+        expect(scopedLogger.warn).not.toHaveBeenCalled();
+        expect(scopedLogger.debug).toHaveBeenCalledWith(
+          expect.stringContaining('0 report(s) held back')
+        );
+      });
+
+      it('gets one short attempt, so a stalled count cannot hold the selection', async () => {
+        const { esClient } = await runScheduled();
+        const [, options] = esClient.count.mock.calls[0];
+        expect(options).toEqual({ requestTimeout: 5_000, maxRetries: 0 });
+      });
+
+      it('warns instead of logging a partial count when a shard failed', async () => {
+        const scopedLogger = loggingSystemMock.createLogger();
+        const esClient = elasticsearchServiceMock.createElasticsearchClient();
+        esClient.search.mockResolvedValue(searchResponseOf(['rpt-1']));
+        esClient.count.mockResolvedValue({
+          count: 2,
+          _shards: { total: 3, successful: 2, skipped: 0, failed: 1 },
+        });
+
+        const result = await buildCandidateQuery(esClient, scopedLogger, {
+          trigger: 'scheduled',
+          spaceId: 'hunt-a',
+        });
+
+        expect(result.ids).toEqual(['rpt-1']);
+        expect(scopedLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('1 of 3 shards failed on the count')
+        );
+        expect(scopedLogger.info).not.toHaveBeenCalled();
+      });
+
+      it('is not issued for named ids', async () => {
+        const { esClient, scopedLogger } = await runScheduled({
+          trigger: 'manual',
+          report_ids: ['rpt-1'],
+        });
+        expect(esClient.count).not.toHaveBeenCalled();
+        expect(scopedLogger.info).not.toHaveBeenCalled();
+      });
+
+      it('never fails the sweep: a count error is a warning and the selection stands', async () => {
+        const scopedLogger = loggingSystemMock.createLogger();
+        const esClient = elasticsearchServiceMock.createElasticsearchClient();
+        esClient.search.mockResolvedValue(searchResponseOf(['rpt-1']));
+        esClient.count.mockRejectedValue(new Error('count boom'));
+
+        const result = await buildCandidateQuery(esClient, scopedLogger, {
+          trigger: 'scheduled',
+          spaceId: 'hunt-a',
+        });
+
+        expect(result.ids).toEqual(['rpt-1']);
+        expect(scopedLogger.warn).toHaveBeenCalledWith(expect.stringContaining('count boom'));
+        expect(scopedLogger.info).not.toHaveBeenCalled();
+      });
     });
   });
 });

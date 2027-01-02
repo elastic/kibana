@@ -9,6 +9,7 @@ import { ML_ANOMALY_INDICES } from '../../../../../../common/entity_analytics/an
 import { ANOMALY_COUNT_FIELD, getEntityId, getEntityIds, getNumber } from '../common';
 import type { QueryArgs, Row } from '../common';
 import { IN_VIEW_AGGREGATION, IN_VIEW_FIELD, buildEntitiesInViewBranch } from './entities_in_view';
+import { buildLookback } from '../../queries/time_range';
 import {
   ANOMALY_RECORD_FILTER,
   ID_LIST_CHUNK_SIZE,
@@ -17,12 +18,10 @@ import {
   buildFilterClause,
   buildIdentityPrefilter,
   buildJoinedPageSteps,
-  buildLookback,
   buildStatsByEntityClause,
-  SET_UNMAPPED_NULLIFY,
-  toList,
   fetchInChunks,
 } from './esql';
+import { SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import type { EntityAggregation } from './esql';
 import { buildEuidStages } from '../../queries/euid_evals';
 import {

@@ -11,7 +11,7 @@ import { compact, isEqual, isUndefined, omitBy } from 'lodash';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, Subscription } from 'rxjs';
 import { map } from 'rxjs';
-import type { CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreService } from '@kbn/core-base-browser/internal';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type {
@@ -35,9 +35,10 @@ export interface StartDeps {
 }
 
 /** @internal */
-export class ExecutionContextService
-  implements CoreService<ExecutionContextSetup, ExecutionContextStart>
-{
+export class ExecutionContextService implements CoreService<
+  ExecutionContextSetup,
+  ExecutionContextStart
+> {
   private context$: BehaviorSubject<KibanaExecutionContext> = new BehaviorSubject({});
   private appId?: string;
   private subscription: Subscription = new Subscription();

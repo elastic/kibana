@@ -5,14 +5,24 @@
  * 2.0.
  */
 
-import { withSpan } from '@kbn/apm-utils';
+import { SpanStatusCode } from '@opentelemetry/api';
+import {
+  AlwaysOnSampler,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import { withApm as withApmDecorator } from './with_apm_decorator';
 
-jest.mock('@kbn/apm-utils', () => ({
-  withSpan: jest.fn(<T>(_opts: unknown, cb: () => Promise<T>) => cb() as Promise<T>),
-}));
+const mockExporter = new InMemorySpanExporter();
+const mockTracer = new TracerProvider({
+  spanProcessors: [new SimpleSpanProcessor({ exporter: mockExporter })],
+  sampler: new AlwaysOnSampler(),
+}).getTracer('test');
 
-const withSpanMock = withSpan as jest.MockedFunction<typeof withSpan>;
+jest.mock('@kbn/default-tracer', () => ({
+  getDefaultTracer: () => mockTracer,
+}));
 
 const withApm = withApmDecorator('test_client');
 
@@ -29,30 +39,35 @@ class TestClient {
 }
 
 describe('withApm decorator', () => {
-  let client: TestClient;
+  const client = new TestClient();
 
   beforeEach(() => {
-    withSpanMock.mockClear();
-    client = new TestClient();
+    mockExporter.reset();
   });
 
-  it('wraps an async method in withSpan using the given type and method name', async () => {
+  it('wraps an async method in an OTel span named after the method', async () => {
     const result = await client.doWork();
 
     expect(result).toBe('done');
-    expect(withSpanMock).toHaveBeenCalledTimes(1);
-    expect(withSpanMock).toHaveBeenCalledWith(
-      {
-        name: 'doWork',
-        type: 'test_client',
-        labels: { plugin: 'alerting_v2' },
-      },
-      expect.any(Function)
-    );
+
+    const spans = mockExporter.getFinishedSpans();
+    expect(spans).toHaveLength(1);
+    expect(spans[0].name).toBe('doWork');
+    expect(spans[0].attributes).toEqual({
+      'kibana.plugin': 'alerting_v2',
+      'span.type': 'test_client',
+    });
+    expect(spans[0].status.code).toBe(SpanStatusCode.OK);
   });
 
-  it('propagates errors from the decorated method', async () => {
+  it('propagates errors from the decorated method and marks the span as failed', async () => {
     await expect(client.fail()).rejects.toThrow('decorated error');
-    expect(withSpanMock).toHaveBeenCalledTimes(1);
+
+    const spans = mockExporter.getFinishedSpans();
+    expect(spans).toHaveLength(1);
+    expect(spans[0].status).toEqual({
+      code: SpanStatusCode.ERROR,
+      message: 'decorated error',
+    });
   });
 });

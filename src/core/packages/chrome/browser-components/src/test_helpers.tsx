@@ -12,10 +12,10 @@ import React from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
-import { coreContextMock } from '@kbn/core-base-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { ChromeServiceProvider } from '@kbn/core-chrome-browser-context';
 import { CoreEnvContextProvider } from '@kbn/react-kibana-context-env';
 import type { InternalChromeStart } from '@kbn/core-chrome-browser-internal-types';
@@ -57,7 +57,7 @@ export const serverlessCoreEnv = {
 /**
  * Wraps children with real context providers (`CoreEnvContextProvider`,
  * `ChromeServiceProvider`, `ChromeComponentsProvider`) so that hooks like
- * `useIsServerless()`, `useKibanaVersion()`, `useHelpMenu()`, and
+ * `useIsServerless()`, `useKibanaVersion()`, `useHelpMenuItems()`, and
  * `useChromeStyle()` work without module-level `jest.mock` calls.
  *
  * Pass overrides to control test-specific behavior:

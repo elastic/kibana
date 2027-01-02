@@ -7,8 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export const CONFIG_ROLLUPS = 'rollups:enableIndexPatterns';
-
 export const MAX_DISPLAYED_RELATIONSHIPS = 10;
 
 export const IPM_APP_ID = 'dataViews';

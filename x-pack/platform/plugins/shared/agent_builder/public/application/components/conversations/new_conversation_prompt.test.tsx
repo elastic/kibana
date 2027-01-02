@@ -21,8 +21,26 @@ jest.mock('../../hooks/use_kibana', () => ({
   useKibana: jest.fn(),
 }));
 
+const mockEditorController = { replaceText: jest.fn(), focus: jest.fn() };
+
 jest.mock('./conversation_input/conversation_input', () => ({
-  ConversationInput: () => <div data-test-subj="mockConversationInput" />,
+  ConversationInput: ({ editorControllerRef }: { editorControllerRef?: { current: unknown } }) => {
+    if (editorControllerRef) {
+      editorControllerRef.current = mockEditorController;
+    }
+    return <div data-test-subj="mockConversationInput" />;
+  },
+}));
+
+const mockUseConversationStarters = jest.fn();
+const mockStartersListProps = jest.fn();
+
+jest.mock('./conversation_starters', () => ({
+  useConversationStarters: () => mockUseConversationStarters(),
+  ConversationStartersList: (props: unknown) => {
+    mockStartersListProps(props);
+    return <div data-test-subj="mockConversationStarters" />;
+  },
 }));
 
 jest.mock('./use_typewriter_loop', () => ({
@@ -60,6 +78,11 @@ describe('NewConversationPrompt', () => {
       },
     } as never);
     mockedUseNowrapFitsContainer.mockReturnValue(true);
+    mockUseConversationStarters.mockReturnValue({
+      starters: [{ label: 'first' }],
+      source: 'default',
+      isDisabled: false,
+    });
   });
 
   it('renders the static greeting and typed capability slot', async () => {
@@ -72,6 +95,73 @@ describe('NewConversationPrompt', () => {
       );
     });
     expect(screen.getByTestId('mockConversationInput')).toBeInTheDocument();
+  });
+
+  it('renders the conversation starters', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+
+    expect(await screen.findByTestId('mockConversationStarters')).toBeInTheDocument();
+  });
+
+  it('tells the starters where they came from and the solution of the space', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+
+    await waitFor(() =>
+      expect(mockStartersListProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ source: 'default', solution: 'classic' })
+      )
+    );
+  });
+
+  it('shows the starters in a row on the full screen and stacked in the flyout', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+    await screen.findByTestId('mockConversationStarters');
+    expect(mockStartersListProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isStacked: false })
+    );
+
+    mockedUseConversationContext.mockReturnValue({
+      isEmbeddedContext: true,
+      conversationActions: {} as never,
+    });
+    render(<NewConversationPrompt />, { wrapper });
+
+    expect(mockStartersListProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isStacked: true })
+    );
+  });
+
+  it('fills the input with the label of a starter without a prompt, and focuses it', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+    await screen.findByTestId('mockConversationStarters');
+
+    const { onSelect } = mockStartersListProps.mock.lastCall[0];
+    onSelect({ label: 'first' });
+
+    expect(mockEditorController.replaceText).toHaveBeenCalledWith('first');
+    expect(mockEditorController.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills the input with the prompt of a starter instead of its label', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+    await screen.findByTestId('mockConversationStarters');
+
+    const { onSelect } = mockStartersListProps.mock.lastCall[0];
+    onSelect({ label: 'first', prompt: 'Tell me about the first' });
+
+    expect(mockEditorController.replaceText).toHaveBeenCalledWith('Tell me about the first');
+  });
+
+  it('renders no conversation starters when there are none', async () => {
+    mockUseConversationStarters.mockReturnValue({
+      starters: [],
+      isDisabled: false,
+    });
+
+    render(<NewConversationPrompt />, { wrapper });
+
+    expect(await screen.findByTestId('mockConversationInput')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockConversationStarters')).not.toBeInTheDocument();
   });
 
   it('renders Observability capability messages for oblt spaces', async () => {

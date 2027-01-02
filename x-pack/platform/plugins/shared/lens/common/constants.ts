@@ -13,7 +13,7 @@ import type { RouteAccess } from '@kbn/core-http-server';
 
 export * from './paths';
 
-export const PLUGIN_ID = 'lens';
+const PLUGIN_ID = 'lens';
 export const APP_ID = PLUGIN_ID;
 export const DOC_TYPE = 'lens';
 export const LENS_APP_NAME = APP_ID;

@@ -18,10 +18,10 @@ import type {
 import { applyMiddleware, createStore as createReduxStore } from 'redux-v4';
 import { composeWithDevTools } from 'redux-devtools-extension/developmentOnly';
 import type { EnhancerOptions } from 'redux-devtools-extension';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { CoreStart } from '@kbn/core/public';
-import { timelineReducer as embeddedTimelineReducer } from '@kbn/timelines-plugin/public/store/timeline/reducer';
 import reduceReducers from 'reduce-reducers';
+import { timelineReducer as embeddedTimelineReducer } from '../../timelines/store/embedded/reducer';
 import { TimelineTypeEnum } from '../../../common/api/timeline';
 import { TimelineId } from '../../../common/types';
 import { initialGroupingState } from './grouping/reducer';

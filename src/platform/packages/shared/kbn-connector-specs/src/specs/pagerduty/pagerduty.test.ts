@@ -9,6 +9,7 @@
 
 import axios from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { getSupportedActionNames } from '../../connector_spec';
 import { PagerdutyConnector } from './pagerduty';
 
 const mockCallTool = jest.fn();
@@ -56,7 +57,6 @@ const REST_ACTIONS = [
   'updateIncident',
   'listServices',
   'addResponders',
-  'runResponsePlay',
 ];
 
 describe('PagerdutyConnector', () => {
@@ -88,11 +88,12 @@ describe('PagerdutyConnector', () => {
   });
 
   describe('action surface', () => {
-    it('exposes one action per MCP tool plus the REST actions, listTools, and callTool', () => {
+    it('exposes one action per MCP tool plus the REST actions, sendEvent, listTools, and callTool', () => {
       expect(Object.keys(PagerdutyConnector.actions).sort()).toEqual(
         [
           ...TOOL_ACTIONS.map(({ action }) => action),
           ...REST_ACTIONS,
+          'sendEvent',
           'listTools',
           'callTool',
         ].sort()
@@ -136,7 +137,7 @@ describe('PagerdutyConnector', () => {
         urgencies: ['high'],
         since: '2026-09-01T00:00:00Z',
         service_ids: ['PSVC01'],
-        limit: 25,
+        limit: 20,
       };
       const input = parse('browseIncidents', { request });
       await PagerdutyConnector.actions.browseIncidents.handler(mockContext, input as never);
@@ -177,6 +178,22 @@ describe('PagerdutyConnector', () => {
     it('rejects an unknown action and an out-of-range limit', () => {
       expect(() => parse('browseServices', { request: { action: 'delete' } })).toThrow();
       expect(() => parse('browseServices', { request: { action: 'list', limit: 500 } })).toThrow();
+    });
+
+    it('caps limit at the 20 results the MCP tools return', () => {
+      expect(() =>
+        parse('browseServices', { request: { action: 'list', limit: 20 } })
+      ).not.toThrow();
+      expect(() => parse('browseServices', { request: { action: 'list', limit: 21 } })).toThrow();
+    });
+
+    it('requires ISO 8601 date-times with a time zone', () => {
+      const list = (since: string) =>
+        parse('browseIncidents', { request: { action: 'list', since } });
+      expect(() => list('2026-09-01T00:00:00Z')).not.toThrow();
+      expect(() => list('2026-09-01T00:00:00+02:00')).not.toThrow();
+      expect(() => list('2026-09-01')).toThrow();
+      expect(() => list('yesterday')).toThrow();
     });
 
     it('rejects a request without an action', () => {
@@ -369,9 +386,127 @@ describe('PagerdutyConnector', () => {
         })
       ).not.toThrow();
     });
+
+    describe('alert grouping config', () => {
+      const create = (setting: Record<string, unknown>) =>
+        parse('manageAlertGrouping', {
+          request: {
+            action: 'create',
+            create_model: { alert_grouping_setting: { services: [{ id: 'PSVC01' }], ...setting } },
+          },
+        });
+
+      it('accepts the config each grouping type takes', () => {
+        expect(() =>
+          create({
+            type: 'content_based',
+            config: { aggregate: 'all', fields: ['summary'], time_window: 86400 },
+          })
+        ).not.toThrow();
+        expect(() => create({ type: 'intelligent', config: { time_window: 300 } })).not.toThrow();
+        expect(() => create({ type: 'time', config: { timeout: 60 } })).not.toThrow();
+      });
+
+      it("rejects a config that doesn't fit the grouping type", () => {
+        expect(() => create({ type: 'content_based', config: { time_window: 300 } })).toThrow();
+        expect(() => create({ type: 'time', config: {} })).toThrow();
+        expect(() =>
+          create({
+            type: 'content_based_intelligent',
+            config: { aggregate: 'any', fields: ['summary'], time_window: 86400 },
+          })
+        ).toThrow();
+      });
+
+      it('allows one service for content based intelligent grouping', () => {
+        expect(() =>
+          create({
+            type: 'content_based_intelligent',
+            config: { aggregate: 'any', fields: ['summary'], time_window: 3600 },
+            services: [{ id: 'PSVC01' }, { id: 'PSVC02' }],
+          })
+        ).toThrow();
+      });
+    });
   });
 
   // REST actions (call api.pagerduty.com directly)
+  describe('sendEvent action', () => {
+    const { handler } = PagerdutyConnector.actions.sendEvent;
+    const EVENTS_URL = 'https://events.pagerduty.com/v2/enqueue';
+
+    it('is the only action for an integration key, and needs one', () => {
+      expect(getSupportedActionNames(PagerdutyConnector, 'pagerduty_integration_key')).toEqual([
+        'sendEvent',
+      ]);
+      expect(getSupportedActionNames(PagerdutyConnector, 'api_key_header')).not.toContain(
+        'sendEvent'
+      );
+    });
+
+    it('triggers an alert and returns the dedup key', async () => {
+      const response = { status: 'success', message: 'Event processed', dedup_key: 'alert-1' };
+      mockClientPost.mockResolvedValueOnce({ data: response });
+
+      const input = parse('sendEvent', {
+        summary: 'Disk is full',
+        severity: 'critical',
+        component: 'db',
+        links: [{ href: 'https://example.com', text: 'Runbook' }],
+        custom_details: { usage: 99 },
+      });
+
+      await expect(handler(mockContext, input)).resolves.toEqual(response);
+      expect(mockClientPost).toHaveBeenCalledWith(EVENTS_URL, {
+        event_action: 'trigger',
+        links: [{ href: 'https://example.com', text: 'Runbook' }],
+        payload: {
+          summary: 'Disk is full',
+          source: 'Kibana',
+          severity: 'critical',
+          component: 'db',
+          custom_details: { usage: 99 },
+        },
+      });
+    });
+
+    it.each(['acknowledge', 'resolve'])('sends only the dedup key to %s', async (eventAction) => {
+      const input = parse('sendEvent', { event_action: eventAction, dedup_key: 'alert-1' });
+      await handler(mockContext, input);
+
+      expect(mockClientPost).toHaveBeenCalledWith(EVENTS_URL, {
+        event_action: eventAction,
+        dedup_key: 'alert-1',
+      });
+    });
+
+    it('uses the configured Events API URL', async () => {
+      const eventsUrl = 'https://events.eu.pagerduty.com/v2/enqueue';
+      const ctx = { ...mockContext, config: { eventsUrl } };
+      await handler(ctx, parse('sendEvent', { summary: 'Disk is full' }));
+
+      expect(mockClientPost).toHaveBeenCalledWith(eventsUrl, expect.anything());
+    });
+
+    it('requires a summary to trigger and a dedup key to acknowledge or resolve', () => {
+      expect(() => parse('sendEvent', {})).toThrow('summary is required');
+      expect(() => parse('sendEvent', { event_action: 'resolve' })).toThrow(
+        'dedup_key is required'
+      );
+    });
+
+    it('tests an integration key with a resolve event', async () => {
+      const ctx = { ...mockContext, secrets: { authType: 'pagerduty_integration_key' } };
+      await PagerdutyConnector.test?.handler(ctx);
+
+      expect(mockClientPost).toHaveBeenCalledWith(EVENTS_URL, {
+        event_action: 'resolve',
+        dedup_key: 'kibana-connector-test',
+      });
+      expect(mockListTools).not.toHaveBeenCalled();
+    });
+  });
+
   describe('triggerIncident action', () => {
     it('posts to /incidents with required fields and From header', async () => {
       const input = parse('triggerIncident', {
@@ -604,29 +739,6 @@ describe('PagerdutyConnector', () => {
           message: 'Help',
         })
       ).toThrow();
-    });
-  });
-
-  describe('runResponsePlay action', () => {
-    it('posts to /response_plays/{id}/run with incident and requester', async () => {
-      mockClientPost.mockResolvedValueOnce({ data: {} });
-      const input = parse('runResponsePlay', {
-        from: 'user@example.com',
-        incident_id: 'Q1A2B3C4D5E6F7',
-        response_play_id: 'PABCDEF',
-        requester_id: 'P123ABC',
-      });
-      const result = await PagerdutyConnector.actions.runResponsePlay.handler(mockContext, input);
-
-      expect(mockClientPost).toHaveBeenCalledWith(
-        'https://api.pagerduty.com/response_plays/PABCDEF/run',
-        {
-          incident: { id: 'Q1A2B3C4D5E6F7', type: 'incident_reference' },
-          requester: { id: 'P123ABC', type: 'user_reference' },
-        },
-        expect.objectContaining({ headers: expect.objectContaining({ From: 'user@example.com' }) })
-      );
-      expect(result).toEqual({});
     });
   });
 

@@ -38,6 +38,7 @@ import { useFormatTimestamp } from '../../../hooks/use_format_timestamp';
 import {
   isNeedsActionStatus,
   SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS,
+  SIGNIFICANT_EVENT_INVESTIGATION_STATE_UNKNOWN_TOOLTIP,
   SIGNIFICANT_EVENT_STATUS_ICONS,
   SIGNIFICANT_EVENT_STATUS_LABELS,
 } from '../../../components/entities/significant_event/significant_event_status';
@@ -199,6 +200,15 @@ export const EventsTable = ({
         render: (event: SignificantEventResponse) => {
           const state = getInvestigationState(event);
           const label = SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS[state];
+          if (state === 'unknown') {
+            return (
+              <EuiToolTip content={SIGNIFICANT_EVENT_INVESTIGATION_STATE_UNKNOWN_TOOLTIP}>
+                <EuiText size="s" color="subdued" tabIndex={0}>
+                  {label}
+                </EuiText>
+              </EuiToolTip>
+            );
+          }
           if (state === 'in_progress') {
             return (
               <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
@@ -226,7 +236,9 @@ export const EventsTable = ({
         align: 'right',
         render: (event: SignificantEventResponse) => {
           // Both open the event; the flyout runs, restarts and reviews investigations.
-          const hasInvestigation = getInvestigationState(event) !== 'not_started';
+          const investigationState = getInvestigationState(event);
+          const hasInvestigation =
+            investigationState === 'in_progress' || investigationState === 'completed';
           const label = hasInvestigation ? VIEW_INVESTIGATION_LABEL : INVESTIGATE_LABEL;
           return (
             <EuiToolTip content={label} disableScreenReaderOutput>
@@ -237,10 +249,8 @@ export const EventsTable = ({
                 buttonRef={(element: HTMLButtonElement | null) =>
                   onOpenButtonMount(event.event_id, element)
                 }
-                onClick={(clickEvent: React.MouseEvent<HTMLButtonElement>) => {
-                  clickEvent.stopPropagation();
-                  onEventClick(event);
-                }}
+                onClick={() => onEventClick(event)}
+                data-prevent-row-click
                 data-test-subj={`nightshiftOpenEvent-${event.event_id}`}
                 {...getEbtProps({
                   action: NIGHTSHIFT_EBT_ACTIONS.VIEW_SIGNIFICANT_EVENT,
@@ -296,7 +306,12 @@ export const EventsTable = ({
       rowProps={(event) => ({
         isSelected: event.event_id === selectedEventId,
         'data-test-subj': `nightshiftDetectionEventRow-${event.event_id}`,
-        onClick: () => onEventClick(event),
+        onClick: (clickEvent: React.MouseEvent) => {
+          if ((clickEvent.target as HTMLElement).closest('[data-prevent-row-click]')) {
+            return;
+          }
+          onEventClick(event);
+        },
       })}
       noItemsMessage={isLoading ? LOADING_EVENTS_MESSAGE : ''}
     />

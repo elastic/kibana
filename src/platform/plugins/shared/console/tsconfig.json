@@ -19,7 +19,6 @@
     "@kbn/dev-tools-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/home-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/share-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/i18n",
@@ -45,13 +44,12 @@
     "@kbn/esql-utils",
     "@kbn/data-plugin",
     "@kbn/core-chrome-layout-constants",
-    "@kbn/core-doc-links-browser-internal",
-    "@kbn/core-base-browser-internal",
+    "@kbn/core-base-browser",
     "@kbn/core-http-browser-internal",
     "@kbn/core-execution-context-browser-internal",
     "@kbn/core-fatal-errors-browser-internal",
     "@kbn/core-analytics-browser-internal",
-    "@kbn/core-theme-browser-internal",
+    "@kbn/core-theme-browser",
     "@kbn/core-i18n-browser-internal",
     "@kbn/swc-register",
     "@kbn/core-injected-metadata-browser-internal",
@@ -61,7 +59,8 @@
     "@kbn/core-chrome-layout-constants",
     "@kbn/ui-callout",
     "@kbn/core-http-router-server-mocks",
-    "@kbn/core-http-server"
+    "@kbn/core-http-server",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*",

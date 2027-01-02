@@ -21,7 +21,7 @@ import {
   externalUrlConfig,
   permissionsPolicyConfig,
 } from '@kbn/core-http-server-internal';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import type { Logger } from '@kbn/logging';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 
@@ -153,6 +153,17 @@ describe('Http2 - Smoke tests', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ protocol: 'http1', httpVersion: '1.1' });
+      });
+
+      it('should apply the configured keepalive timeout to HTTP/1.x requests', async () => {
+        const response = await supertest(innerServerListener)
+          .get('/')
+          .set('connection', 'keep-alive');
+
+        expect(response.status).toBe(200);
+        expect(response.header['keep-alive']).toBe(
+          `timeout=${Math.floor(config.keepaliveTimeout / 1000)}`
+        );
       });
     });
 

@@ -51,7 +51,7 @@ const createRequest = (overrides: Partial<KibanaRequest> = {}): KibanaRequest =>
     },
     url: new URL('https://source.example/base/s/my-space/internal/source/private-source-id'),
     ...overrides,
-  } as KibanaRequest);
+  }) as KibanaRequest;
 
 const createFakeRequest = (headers: Record<string, string> = {}, spaceId?: string): KibanaRequest =>
   mockRouter.createFakeKibanaRequest({ headers, spaceId });
@@ -483,6 +483,75 @@ describe('InternalHttpSelfScopedClient', () => {
     expect(request.url).toBe('http://localhost:5601/base/s/my-space/api/status');
   });
 
+  describe('with selfHttp.url', () => {
+    const createSelfUrlConfig = () =>
+      ({
+        ssl: { enabled: false, requestCert: false },
+        selfHttp: {
+          url: 'https://kibana.internal.example.com/base',
+          ssl: { verificationMode: 'full' },
+        },
+      }) as HttpConfig;
+    const getSelfUrlConfig = () => jest.fn().mockReturnValue(createSelfUrlConfig());
+
+    it('calls selfHttp.url instead of publicBaseUrl', async () => {
+      const { log, self } = createClient({ getHttpConfig: getSelfUrlConfig() });
+
+      await self.asScoped(createRequest()).fetch('/api/status', { query: { foo: 'bar' } });
+
+      expect(sentRequest().url).toBe(
+        'https://kibana.internal.example.com/base/s/my-space/api/status?foo=bar'
+      );
+      expect(log.debug).toHaveBeenCalledWith(expect.any(Function), {
+        labels: expect.objectContaining({ self_http_target_mode: 'public' }),
+      });
+    });
+
+    it('calls selfHttp.url when publicBaseUrl is absent', async () => {
+      const { self } = createClient({ publicBaseUrl: null, getHttpConfig: getSelfUrlConfig() });
+
+      await self.asScoped(createRequest()).fetch('/api/status');
+
+      expect(sentRequest().url).toBe(
+        'https://kibana.internal.example.com/base/s/my-space/api/status'
+      );
+    });
+
+    it('still uses the local listener when a call explicitly targets local', async () => {
+      const { self } = createClient({ getHttpConfig: getSelfUrlConfig() });
+
+      await self.asScoped(createRequest()).fetch('/api/status', { target: 'local' });
+
+      expect(sentRequest().url).toBe('http://localhost:5601/base/s/my-space/api/status');
+    });
+
+    it('keeps the target it resolved when the config reloads during the call', async () => {
+      let httpConfig = createSelfUrlConfig();
+      const getSpy = jest.spyOn(SelfHttpDispatcherProvider.prototype, 'get');
+      const { log, self } = createClient({
+        publicBaseUrl: null,
+        getHttpConfig: jest.fn(() => httpConfig),
+        credentialRefresher: jest.fn((options, toolkit) => {
+          // A reload that drops selfHttp.url after the URL is built but before dispatch.
+          httpConfig = { ...httpConfig, selfHttp: { ...httpConfig.selfHttp, url: undefined } };
+          return toolkit.notHandled();
+        }) as HttpSelfCredentialRefresher,
+      });
+
+      await self.asScoped(createRequest()).fetch('/api/status');
+
+      expect(sentRequest().url).toBe(
+        'https://kibana.internal.example.com/base/s/my-space/api/status'
+      );
+      expect(getSpy).toHaveBeenCalledWith(expect.any(URL), 'public', undefined);
+      expect(log.debug).toHaveBeenCalledWith(expect.any(Function), {
+        labels: expect.objectContaining({ self_http_target_mode: 'public' }),
+      });
+      getSpy.mockRestore();
+      await self.close();
+    });
+  });
+
   it('rejects full URLs and caller-provided protected headers', async () => {
     const { self } = createClient();
     const scoped = self.asScoped(createRequest());
@@ -572,7 +641,7 @@ describe('InternalHttpSelfScopedClient', () => {
             rejectUnauthorized: clientAuthenticationRequired,
           },
           selfHttp: { ssl: { verificationMode: 'full' } },
-        } as HttpConfig)
+        }) as HttpConfig
     );
     const { self } = createClient({ publicBaseUrl: null, getHttpConfig });
     const scoped = self.asScoped(createFakeRequest());
@@ -774,7 +843,7 @@ describe('InternalHttpSelfScopedClient', () => {
         ({
           ssl: { enabled: true, requestCert: false, certificate: localCertificate },
           selfHttp: { ssl: { verificationMode: 'full' } },
-        } as HttpConfig)
+        }) as HttpConfig
     );
     const local = createClient({
       publicBaseUrl: null,

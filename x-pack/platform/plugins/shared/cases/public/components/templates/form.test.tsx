@@ -8,6 +8,7 @@
 import React from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { monaco } from '@kbn/code-editor';
 
 import { mockedTestProvidersOwner, renderWithTestingProviders } from '../../common/mock';
 import {
@@ -29,6 +30,10 @@ import { TemplateForm } from './form';
 import type { TemplateFormProps } from './types';
 
 jest.mock('../connectors/servicenow/use_get_choices');
+
+// The ServiceNow connector fields render a JSON editor. Load Monaco with the test file rather than
+// inside the first test that renders them, where loading counts against the test's timeout.
+void monaco;
 
 const useGetChoicesMock = useGetChoices as jest.Mock;
 

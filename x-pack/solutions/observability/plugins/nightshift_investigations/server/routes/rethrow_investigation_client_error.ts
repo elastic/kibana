@@ -16,6 +16,7 @@ import {
 import {
   NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import {
   InvestigationNotFoundError,
@@ -44,7 +45,8 @@ const isAgenticInvestigationsError = (
 export function rethrowInvestigationClientError(error: unknown): never {
   if (
     error instanceof NightshiftModelNotFoundError ||
-    error instanceof NightshiftModelBlockedError
+    error instanceof NightshiftModelBlockedError ||
+    error instanceof NightshiftNoModelAvailableError
   ) {
     throw badRequest(error.message);
   }

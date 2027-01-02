@@ -13,12 +13,15 @@
   "kbn_references": [
     "@kbn/logging",
     "@kbn/config-schema",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-saved-objects-server",
     "@kbn/core-saved-objects-utils-server",
     "@kbn/std",
     "@kbn/logging-mocks",
     "@kbn/safer-lodash-set",
+    "@kbn/config",
+    "@kbn/config-mocks",
+    "@kbn/ols",
   ],
   "exclude": [
     "target/**/*",

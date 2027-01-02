@@ -476,6 +476,22 @@ describe('CasesConnectorRunParamsSchema', () => {
           .extractObservables
       ).toBeUndefined();
     });
+
+    it.each([null, 'latest', '1', '42'])('accepts a templateVersion of %s', (templateVersion) => {
+      expect(
+        CasesConnectorRuleActionParamsSchema.validate(getRuleActionParams({ templateVersion }))
+          .subActionParams.templateVersion
+      ).toBe(templateVersion);
+    });
+
+    it.each(['0', '-1', '1.5', 'Latest', 'newest', ''])(
+      'rejects a templateVersion of "%s"',
+      (templateVersion) => {
+        expect(() =>
+          CasesConnectorRuleActionParamsSchema.validate(getRuleActionParams({ templateVersion }))
+        ).toThrow(/Template version must be a positive integer or "latest"/);
+      }
+    );
   });
 
   describe('resolveCasesConnectorActionSource', () => {

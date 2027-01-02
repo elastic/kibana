@@ -12,7 +12,7 @@ import { duration } from 'moment';
 import { ByteSizeValue } from '@kbn/config-schema';
 import { isPromise } from '@kbn/std';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { nodeServiceMock } from '@kbn/core-node-server-mocks';
+import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
@@ -22,7 +22,11 @@ import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { coreLifecycleMock, coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
-import type { SharedGlobalConfig, PluginInitializerContext } from '@kbn/core-plugins-server';
+import type {
+  SharedGlobalConfig,
+  PluginInitializerContext,
+  PluginInitialization,
+} from '@kbn/core-plugins-server';
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
 
 export { configServiceMock, configDeprecationsMock } from '@kbn/config-mocks';
@@ -42,13 +46,13 @@ export { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 export { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 export { statusServiceMock } from '@kbn/core-status-server-mocks';
 export { contextServiceMock } from '@kbn/core-http-context-server-mocks';
-export { capabilitiesServiceMock } from '@kbn/core-capabilities-server-mocks';
+export { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 export { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 export { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
 export { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
 export { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
 export { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
-export { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+export { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 export { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
 export { securityServiceMock } from '@kbn/core-security-server-mocks';
 export { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
@@ -85,8 +89,12 @@ export function pluginInitializerContextConfigMock<T>(config: T) {
   return mock;
 }
 
-export type PluginInitializerContextMock<T> = Omit<PluginInitializerContext<T>, 'config'> & {
+export type PluginInitializerContextMock<T> = Omit<
+  PluginInitializerContext<T>,
+  'config' | 'initialization'
+> & {
   config: MockedPluginInitializerConfig<T>;
+  initialization: jest.Mocked<PluginInitialization>;
 };
 
 function pluginInitializerContextMock<T>(config: T = {} as T) {
@@ -115,6 +123,9 @@ function pluginInitializerContextMock<T>(config: T = {} as T) {
     },
     config: pluginInitializerContextConfigMock<T>(config),
     node: nodeServiceMock.createInternalPrebootContract(),
+    initialization: {
+      initialize: jest.fn().mockResolvedValue(undefined),
+    },
   };
 
   return mock;

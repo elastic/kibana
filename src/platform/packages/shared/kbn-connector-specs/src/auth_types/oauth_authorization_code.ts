@@ -13,6 +13,7 @@ import type { AuthContext, AuthTypeSpec, OAuthGetTokenOpts } from '../connector_
 import { normalizeAuthorizationHeaderValue } from './oauth_authz_code_and_ears_helpers';
 import { isConnectorAuthorizationError } from '../errors';
 import * as i18n from './translations';
+import { stringDefault } from '../lib/string_default';
 
 export const OAUTH_AUTHORIZATION_CODE_AUTH_ID = 'oauth_authorization_code';
 
@@ -63,7 +64,7 @@ const buildGetTokenOpts = (secret: AuthSchemaType): OAuthGetTokenOpts => ({
   clientId: secret.clientId,
   clientSecret: secret.clientSecret,
   tokenEndpointAuthMethod:
-    secret.useBasicAuth ?? true ? 'client_secret_basic' : 'client_secret_post',
+    (secret.useBasicAuth ?? true) ? 'client_secret_basic' : 'client_secret_post',
   accessTokenPath: secret.accessTokenPath,
   tokenTypePath: secret.tokenTypePath,
   tokenType: secret.tokenType,
@@ -141,6 +142,19 @@ export const OAuthAuthorizationCode: AuthTypeSpec<AuthSchemaType> = {
   id: OAUTH_AUTHORIZATION_CODE_AUTH_ID,
   schema: authSchema,
   authMode: 'per-user',
+  tokenRequests: (defaults) => {
+    const accessTokenPath = stringDefault(defaults, 'accessTokenPath');
+    const read = accessTokenPath === undefined ? {} : { accessTokenPath };
+    return {
+      grants: [
+        { grantType: 'authorization_code', ...read },
+        { grantType: 'refresh_token', ...read },
+      ],
+      tokenUrl: stringDefault(defaults, 'tokenUrl'),
+      authorizes: true,
+      authorizationUrl: stringDefault(defaults, 'authorizationUrl'),
+    };
+  },
   configure: async (
     ctx: AuthContext,
     axiosInstance: AxiosInstance,

@@ -11,13 +11,14 @@ import React, { lazy, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { ActionType } from '@kbn/actions-types';
 import type { DocLinksStart, HttpSetup, IUiSettingsClient } from '@kbn/core/public';
-import type { IconType } from '@elastic/eui';
+import type { EuiIconProps, IconType } from '@elastic/eui';
 import { getConnectorSpec, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
-import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
 import { getMeta, setMeta } from '@kbn/connector-specs';
 import { UseField, type FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import { ConnectorTypeIcon } from '../components/connector_type_icon';
+import { resolveConnectorTypeIcon } from './resolve_connector_type_icon';
 import { ConnectorActionSelector } from '../components/connector_action_selector';
 import type {
   ConnectorActionDef,
@@ -50,11 +51,12 @@ export function shouldHideWorkflowsOnlyConnector(
 export async function fetchConnectorSpec(
   http: HttpSetup,
   connectorTypeId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  specVersion?: string
 ): Promise<ConnectorSpecResponse> {
   const wire = await http.get<ConnectorSpecWireResponse>(
     `/internal/actions/connector_types/${encodeURIComponent(connectorTypeId)}/spec`,
-    { signal }
+    { signal, ...(specVersion !== undefined ? { query: { version: specVersion } } : {}) }
   );
   return transformConnectorSpecResponse(wire);
 }
@@ -87,20 +89,15 @@ function getDocsUrlFromSpec(spec: ConnectorSpecResponse, docLinks: DocLinksStart
   return `${connectorsDocs}/${slug}-action-type`;
 }
 
-/**
- * Resolves the icon for a connector based on the spec metadata.
- */
 function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
-  if (spec.metadata.icon) {
-    return spec.metadata.icon;
+  const icon = resolveConnectorTypeIcon({ actionTypeId: spec.metadata.id });
+  if (icon) {
+    return icon;
   }
 
-  const lazyIcon = ConnectorIconsMap.get(spec.metadata.id);
-  if (lazyIcon) {
-    return lazyIcon;
-  }
-
-  return 'plugs';
+  return (iconProps: Omit<EuiIconProps, 'type'>) => (
+    <ConnectorTypeIcon {...iconProps} size="original" actionTypeId={spec.metadata.id} />
+  );
 }
 
 /**
@@ -124,6 +121,7 @@ export function transformSpecToActionTypeModel(
     subtype: undefined,
     isTestable: spec.isTestable,
     isExperimental: spec.metadata.isTechnicalPreview ?? false,
+    ...(spec.metadata.specVersion !== undefined ? { specVersion: spec.metadata.specVersion } : {}),
     docsUrl: getDocsUrlFromSpec(spec, docLinks),
     getHideInUi: (_actionTypes: ActionType[]) =>
       shouldHideWorkflowsOnlyConnector(spec.metadata.supportedFeatureIds, uiSettings),
@@ -158,7 +156,15 @@ export function transformSpecToActionTypeModel(
         />
       );
 
-      function SpecConnectorFormFields({ readOnly, isEdit, authMode }: ActionConnectorFieldsProps) {
+      // Keeps `config.selectedActions` registered (value and validation) while rendering nothing.
+      const HiddenConnectorActionSelectorField = () => null;
+
+      function SpecConnectorFormFields({
+        readOnly,
+        isEdit,
+        authMode,
+        hiddenSections,
+      }: ActionConnectorFieldsProps) {
         const narrowedSchema = useMemo(
           () => narrowSecretsSchemaForAuthMode(connectorZodSchema, authMode),
           // connectorZodSchema is stable for the lifetime of this lazy-loaded module; it is intentionally omitted from deps.
@@ -174,10 +180,11 @@ export function transformSpecToActionTypeModel(
         if (specActions.length <= 1) {
           return configFields;
         }
+        const isActionsHidden = hiddenSections?.includes('actions') ?? false;
         return (
           <>
             {configFields}
-            <EuiSpacer size="m" />
+            {isActionsHidden ? null : <EuiSpacer size="m" />}
             <UseField
               path="config.selectedActions"
               config={{
@@ -196,7 +203,9 @@ export function transformSpecToActionTypeModel(
                   },
                 ],
               }}
-              component={ConnectorActionSelectorField}
+              component={
+                isActionsHidden ? HiddenConnectorActionSelectorField : ConnectorActionSelectorField
+              }
               componentProps={{ actions: specActions, readOnly }}
             />
           </>

@@ -7,6 +7,9 @@
 
 import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
+import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
+import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
@@ -15,14 +18,18 @@ import {
 import { parsePresetSchedule } from '../../../common/automation_schedule';
 import type { InvestigationNotificationDestination } from '../../../common';
 import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolicy } from './types';
+import {
+  getAlertSourceFiltersTooLongMessage,
+  getNoAvailableAlertTriggerMessage,
+  getSignificantEventTriggerUnavailableMessage,
+  getSlackFiltersTooLongMessage,
+} from '../../routes/error_messages';
 
 // Defaults to the Elastic Slack app when no connector is selected; the channel remains user-selected.
-// Mirrors significant_events/server/lib/slack_app/service.ts, which depends on this plugin.
-export const ELASTIC_APPS_SLACK_CONNECTOR_ID = 'elastic-apps-slack';
+export { ELASTIC_APPS_SLACK_CONNECTOR_ID };
 
-const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
+export const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
 const ALERT_V2_TRIGGER_TYPE = 'alerting.alertStatusChanged';
-const SLACK_MESSAGE_TRIGGER_TYPE = 'slack2.message';
 const AUTOMATION_TIMEOUT_MARGIN_SECONDS = 60;
 
 // Top-level messages only, since replies are handled by the managed Slack thread workflow. Edits
@@ -48,8 +55,8 @@ export const SLACK_MESSAGE_TEXT_LIMIT = 4000;
 
 const SLACK_MESSAGE_PROMPT = `Slack message from {{ event.botName | default: event.sender | default: event.botId }} in channel {{ event.channel }}:\n\n{{ event.text | truncate: ${SLACK_MESSAGE_TEXT_LIMIT} }}`;
 
-type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
-type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
+export type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
+export type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
 
 // Maps our OverlapPolicy type to workflow engine concurrency strategy strings.
 const OVERLAP_POLICY_TO_STRATEGY: Record<OverlapPolicy, string> = {
@@ -71,13 +78,26 @@ export function generateWorkflowYaml({
   /** The account the automation runs as (`settings.run_as`); unbound when omitted. */
   serviceAccountId?: string;
 }): string {
-  const alertRows = automation.trigger.rows.filter((row): row is AlertRow => row.kind === 'alert');
+  const alertRows = automation.trigger.rows.flatMap((row): AlertRow[] => {
+    if (row.kind === 'alert') return [row];
+    if (row.kind === 'significant_event') {
+      if (!universalAlerts) throw new Error(getSignificantEventTriggerUnavailableMessage());
+      return [
+        {
+          kind: 'alert',
+          alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE],
+          severities: row.severities,
+        },
+      ];
+    }
+    return [];
+  });
   const slackRows = automation.trigger.rows.filter(isSlackRow);
   const schedule = automation.trigger.rows.find((row) => row.kind === 'schedule');
   const classicRows = alertRows.filter(passesClassic);
   const universalRows = universalAlerts ? alertRows.filter(passesUniversal) : [];
   if (alertRows.some((row) => !passesClassic(row) && !(universalAlerts && passesUniversal(row)))) {
-    throw new Error('The selected alert sources have no available trigger. Select another source.');
+    throw new Error(getNoAvailableAlertTriggerMessage());
   }
   const hasMultipleTriggers =
     Number(classicRows.length > 0) +
@@ -311,7 +331,6 @@ function generateScheduledWorkflow(
           ...(automation.execution.promptTemplate
             ? { message: `Instructions:\n${automation.execution.promptTemplate}` }
             : {}),
-          ...(schedule.scopeQuery ? { scope_query: schedule.scopeQuery } : {}),
           ...(automation.runtime.timeoutSeconds !== undefined
             ? { timeout_seconds: automation.runtime.timeoutSeconds }
             : {}),
@@ -382,7 +401,7 @@ function generateSlackWorkflow(
     kind: 'slack' as const,
     triggers: [
       {
-        type: SLACK_MESSAGE_TRIGGER_TYPE,
+        type: SLACK_MESSAGE_EVENT_ID,
         'connector-id': ELASTIC_APPS_SLACK_CONNECTOR_ID,
         ...(condition ? { on: { condition } } : {}),
       },
@@ -396,7 +415,6 @@ function generateSlackWorkflow(
           subject_type: 'slack_thread',
           slack_thread: SLACK_THREAD,
           title: automation.name,
-          summary: automation.name,
           trigger_type: 'automatic',
           instructions: automation.execution.promptTemplate ?? '',
           message: SLACK_MESSAGE_PROMPT,
@@ -447,8 +465,12 @@ function buildNotificationDestinations(
   return destinations.length > 0 ? destinations : undefined;
 }
 
-function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
+export function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
   return row.kind === 'slack';
+}
+
+export function isAlertRow(row: NightshiftTriggerRow): row is AlertRow {
+  return row.kind === 'alert';
 }
 
 /**
@@ -456,8 +478,9 @@ function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
  *
  * `channels` and `users` are matched against `event.channel` and `event.sender`, which are Slack
  * ids, so a channel name never matches. `bots` are matched by app id, bot id or bot name. The
- * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. A row with no
- * filters matches every message the exclusions let through.
+ * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. KQL cannot
+ * express a regex filter, so the trigger step checks it, see `matchesSlackMessageFilters` in `message_filter.ts`. A row
+ * with no filters matches every message the exclusions let through.
  */
 function buildSlackCondition(rows: SlackRow[]): string {
   const exclusions = SLACK_MESSAGE_EXCLUSIONS.join(' and ');
@@ -468,12 +491,12 @@ function buildSlackCondition(rows: SlackRow[]): string {
   const condition = `${exclusions} and (${rowFilter})`;
   // The workflow API saves a longer condition as an invalid, disabled workflow without an error.
   if (condition.length > IF_CONDITION_MAX_LENGTH) {
-    throw new Error('The Slack filters are too long. Remove some channels, users or apps.');
+    throw new Error(getSlackFiltersTooLongMessage());
   }
   return condition;
 }
 
-function buildSlackRowCondition(row: SlackRow): string {
+export function buildSlackRowCondition(row: SlackRow): string {
   const parts: string[] = [];
 
   const channels = cleanValues(row.channels);
@@ -492,7 +515,7 @@ function buildSlackRowCondition(row: SlackRow): string {
   }
 
   const messageFilter = row.messageFilter?.trim();
-  if (messageFilter) {
+  if (messageFilter && row.messageFilterMatchMode !== 'regex') {
     parts.push(buildMessageFilterTerms(messageFilter));
   }
 
@@ -544,7 +567,7 @@ function kqlOneOf(field: string, values: string[]): string {
   return clauses.length === 1 ? clauses[0] : `(${clauses.join(' or ')})`;
 }
 
-function passesClassic({ alertSources, alertSourceMode }: AlertRow): boolean {
+export function passesClassic({ alertSources, alertSourceMode }: AlertRow): boolean {
   const sources = cleanValues(alertSources);
   if (sources.length === 0) return true;
   return sources.includes(CLASSIC_ALERT_SOURCE) === (alertSourceMode !== 'exclude');
@@ -554,7 +577,20 @@ function universalSources({ alertSources }: AlertRow): string[] {
   return cleanValues(alertSources).filter((source) => source !== CLASSIC_ALERT_SOURCE);
 }
 
+/**
+ * Rule type, action group and message filters need fields only classic alerts carry: the
+ * universal alert event has no rule type or action group, and its episode has no reason.
+ */
+export function hasClassicOnlyFilters(row: AlertRow): boolean {
+  return (
+    cleanValues(row.ruleTypeIds).length > 0 ||
+    cleanValues(row.actionGroups).length > 0 ||
+    Boolean(row.messageFilter?.trim())
+  );
+}
+
 function passesUniversal(row: AlertRow): boolean {
+  if (hasClassicOnlyFilters(row)) return false;
   if (cleanValues(row.alertSources).length === 0 || row.alertSourceMode === 'exclude') return true;
   return universalSources(row).length > 0;
 }
@@ -582,7 +618,7 @@ function buildCondition(rows: AlertRow[], statusCondition: string, withSources: 
   const condition =
     rowConditions.length === 1 ? rowConditions[0] : rowConditions.map((c) => `(${c})`).join(' OR ');
   if (condition.length > IF_CONDITION_MAX_LENGTH) {
-    throw new Error('The alert source filters are too long. Remove some sources.');
+    throw new Error(getAlertSourceFiltersTooLongMessage());
   }
   return condition;
 }
@@ -591,6 +627,11 @@ const ALERT_STATUS_CONDITION = '(event.alert.status: "active" OR event.alert.sta
 
 const ALERT_V2_STATUS_CONDITION =
   '((event.alert.status: "active" AND NOT event.alert.previousStatus: "recovering") OR event.alert.status: "inactive")';
+
+/** The trigger condition of one alert row for classic alerts, without the message filter. */
+export function buildClassicAlertRowCondition(row: AlertRow): string {
+  return buildRowCondition(row, ALERT_STATUS_CONDITION, false);
+}
 
 function buildRowCondition(row: AlertRow, statusCondition: string, withSources: boolean): string {
   const parts: string[] = [statusCondition];
@@ -609,6 +650,20 @@ function buildRowCondition(row: AlertRow, statusCondition: string, withSources: 
 
   if (row.ruleNamePattern) {
     parts.push(`event.rule.name: *${escapeKqlWildcardTerm(row.ruleNamePattern)}*`);
+  }
+
+  const ruleTypeIds = cleanValues(row.ruleTypeIds);
+  if (ruleTypeIds.length > 0) {
+    parts.push(kqlOneOf('event.rule.ruleTypeId', ruleTypeIds));
+  }
+
+  const actionGroups = cleanValues(row.actionGroups);
+  if (actionGroups.length > 0) {
+    // A recovery carries its last scheduled action group, often none, and must still reach the
+    // investigation's follow-up step.
+    parts.push(
+      `(NOT event.alert.status: "active" OR ${kqlOneOf('event.alert.actionGroup', actionGroups)})`
+    );
   }
 
   const ruleMatchers = [

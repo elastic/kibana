@@ -12,11 +12,17 @@ import type {
   CompactionSummary,
   CompactionStructuredData,
   CompactionToolCallSummary,
+  DynamicToolDefinition,
   ToolCallWithResult,
 } from '@kbn/agent-builder-common';
-import { createUserMessage } from '@kbn/agent-builder-genai-utils/langchain';
+import type { ToolManager } from '@kbn/agent-builder-server/runner';
+import {
+  createUserMessage,
+  renderDynamicToolDefinition,
+} from '@kbn/agent-builder-genai-utils/langchain';
 import { estimateTokens } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
 import { COMPACTION_TAIL_FLOOR_TOKENS } from '../constants';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 import type { CurrentRun } from '../transient_state';
 import type { ProcessedConversation } from './prepare_conversation';
 import type { ContextBudget } from './context_budget';
@@ -33,6 +39,7 @@ import { compactionSummaryMessages } from './to_langchain_messages';
 import {
   buildContextView,
   renderUnit,
+  researchDynamicToolDefinitions,
   roundUserMessage,
   type VisibleContextDeps,
 } from './visible_context';
@@ -61,6 +68,9 @@ export interface CompactContextDeps extends VisibleContextDeps {
   chatModel: InferenceChatModel;
   budget: ContextBudget;
   abortSignal?: AbortSignal;
+  toolManager?: ToolManager;
+  /** The ids of the skills loaded so far, recorded on the summary that hides their events. */
+  loadedSkillIds?: () => string[];
 }
 
 export interface CompactContextResult {
@@ -200,8 +210,9 @@ export const compactContext = async (
     }
   }
 
+  const existingSummaryTokens = await visibleSummaryTokens({ conversation, run });
   const tokensBefore =
-    rendered.reduce((sum, { tokens }) => sum + tokens, 0) + (existingSummary?.token_count ?? 0);
+    rendered.reduce((sum, { tokens }) => sum + tokens, 0) + existingSummaryTokens;
   if (!cursor || tokensBefore < COMPACTION_TAIL_FLOOR_TOKENS) {
     deps.logger.debug(
       `[compactor] no-op: units=${rendered.length} covered=${coveredCount} tokensBefore=${tokensBefore} tailCap=${tailCapTokens} floor=${COMPACTION_TAIL_FLOOR_TOKENS}`
@@ -213,9 +224,7 @@ export const compactContext = async (
   deps.logger.debug(
     `[compactor] covering ${covered.length}/${
       rendered.length
-    } cycle(s) tokensBefore=${tokensBefore} existingSummaryTokens=${
-      existingSummary?.token_count ?? 0
-    }`
+    } cycle(s) tokensBefore=${tokensBefore} existingSummaryTokens=${existingSummaryTokens}`
   );
 
   const added = extractProgrammaticSummary(
@@ -266,13 +275,20 @@ export const compactContext = async (
       cursor,
     })
   );
+  const dynamicTools = await snapshotDynamicTools(deps.toolManager, deps.logger);
+  const loadedSkillIds = deps.loadedSkillIds?.() ?? [];
+  // What the summary costs the prompt: the serialized summary and the notice replaying the snapshot.
+  const noticeTokens =
+    dynamicTools.length > 0 ? estimateTokens(formatDynamicToolsNotice(dynamicTools)) : 0;
   const summary: CompactionSummary = {
     summarized_up_to: cursor,
     summarized_round_count: coveredRoundIds.length,
     covered_round_ids: coveredRoundIds,
     created_at: new Date().toISOString(),
-    token_count: estimateTokens(serializeCompactionSummary(structuredData)),
+    token_count: estimateTokens(serializeCompactionSummary(structuredData)) + noticeTokens,
     structured_data: structuredData,
+    ...(dynamicTools.length > 0 ? { dynamic_tools: dynamicTools } : {}),
+    ...(loadedSkillIds.length > 0 ? { loaded_skill_ids: loadedSkillIds } : {}),
   };
 
   return {
@@ -281,6 +297,51 @@ export const compactContext = async (
     tokensAfter: preserved.reduce((sum, { tokens }) => sum + tokens, 0) + summary.token_count,
     summarizedCycleCount: covered.length,
   };
+};
+
+/**
+ * What the prompt spends now on the existing summary and on the dynamic tools notice ahead of the
+ * history. Not the summary's stored `token_count`: that counts the whole snapshot, while the
+ * notice leaves out the tools no longer registered and adds the bound tools no event announces
+ * (which it carries without a summary too).
+ */
+const visibleSummaryTokens = async ({
+  conversation,
+  run,
+}: Pick<CompactContextInput, 'conversation' | 'run'>): Promise<number> => {
+  const noticeDefinitions = await researchDynamicToolDefinitions(conversation, run);
+  const summaryTokens = run.compactionSummary
+    ? estimateTokens(serializeCompactionSummary(run.compactionSummary.structured_data))
+    : 0;
+  const noticeTokens =
+    noticeDefinitions.length > 0 ? estimateTokens(formatDynamicToolsNotice(noticeDefinitions)) : 0;
+  return summaryTokens + noticeTokens;
+};
+
+/**
+ * The definitions of the dynamic tools registered when the summary is generated. Taken once per
+ * compaction so the notice rendered after the summary stays identical until the next one; a tool
+ * made available later is described by the notice of its own event. A tool whose definition
+ * cannot be rendered is left out rather than failing the compaction: it was undescribed before the
+ * summary too.
+ */
+const snapshotDynamicTools = async (
+  toolManager: ToolManager | undefined,
+  logger: CompactContextDeps['logger']
+): Promise<DynamicToolDefinition[]> => {
+  const definitions = await Promise.all(
+    (toolManager?.listDynamicTools() ?? []).map(async (tool) => {
+      try {
+        return await renderDynamicToolDefinition(tool);
+      } catch (error) {
+        logger.warn(
+          `Failed to render the definition of dynamic tool ${tool.id} for the compaction summary: ${error}`
+        );
+        return undefined;
+      }
+    })
+  );
+  return definitions.filter((def): def is DynamicToolDefinition => def !== undefined);
 };
 
 /** The LLM half of the summary when the summarizer failed: the existing one, else placeholders. */

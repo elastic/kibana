@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
+import { getMemoryNotEnabledMessage, getMemoryPageNotFoundMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { toMemoryDisplayTelemetry } from '../memory/page_store';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
@@ -29,13 +30,13 @@ export const getMemoryPageRoute = createNightshiftInvestigationsServerRoute({
     }),
   }),
   handler: async ({ request, params, getMemoryPageStore, isMemoryEnabled }) => {
-    if (!isMemoryEnabled()) throw notFound('Semantic Memory is not enabled');
+    if (!isMemoryEnabled()) throw notFound(getMemoryNotEnabledMessage());
 
     const store = getMemoryPageStore(request);
     // The revision travels with the page so a delete can be conditional on the reviewed one.
     const versioned = await store.getVersioned(params.path.id);
     if (!versioned) {
-      throw notFound(`Semantic Memory page ${params.path.id} was not found`);
+      throw notFound(getMemoryPageNotFoundMessage(params.path.id));
     }
     const display = toMemoryDisplayTelemetry(versioned.page, Date.now() / 1000);
     return {

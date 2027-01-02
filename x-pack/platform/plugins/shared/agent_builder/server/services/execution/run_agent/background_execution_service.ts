@@ -6,7 +6,7 @@
  */
 
 import pLimit from 'p-limit';
-import { ExecutionStatus, isRoundCompleteEvent } from '@kbn/agent-builder-common';
+import { ExecutionStatus } from '@kbn/agent-builder-common';
 import type { BackgroundExecutionState } from '@kbn/agent-builder-common/chat';
 import type { SubAgentExecutor } from '@kbn/agent-builder-server';
 
@@ -15,6 +15,9 @@ const TERMINAL_STATUSES = new Set<string>([
   ExecutionStatus.failed,
   ExecutionStatus.aborted,
 ]);
+
+/** Whether an execution status is one it never leaves. */
+export const isTerminalExecutionStatus = (status: string): boolean => TERMINAL_STATUSES.has(status);
 
 const COMPLETION_CHECK_CONCURRENCY = 5;
 
@@ -34,9 +37,10 @@ export class BackgroundExecutionService {
   }
 
   /** Register a new background execution (called by the run_subagent tool). */
-  registerExecution(executionId: string): void {
+  registerExecution(executionId: string, agentId?: string): void {
     this.state[executionId] = {
       execution_id: executionId,
+      ...(agentId ? { agent_id: agentId } : {}),
       status: ExecutionStatus.running,
     };
   }
@@ -69,11 +73,8 @@ export class BackgroundExecutionService {
             completed_at: { round_id: roundId, tool_call_group_id: toolCallGroupId },
           };
 
-          if (execution.status === ExecutionStatus.completed) {
-            const roundComplete = execution.events.find(isRoundCompleteEvent);
-            if (roundComplete) {
-              updated.response = roundComplete.data.round.response;
-            }
+          if (execution.status === ExecutionStatus.completed && execution.response) {
+            updated.response = execution.response;
           }
 
           if (execution.error) {

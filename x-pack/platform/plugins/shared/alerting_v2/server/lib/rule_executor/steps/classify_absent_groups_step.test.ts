@@ -31,7 +31,14 @@ const createPluginConfigService = () => {
       ruleEvents: { enabled: false, dataRetention: '90d' },
       alertActions: { dispatcher: { enabled: false, dataRetention: '90d' } },
     },
-    dispatcher: { paused: false, run: { timeout: '1m', alerts: { max: 10000 } } },
+    dispatcher: {
+      paused: false,
+      run: {
+        timeout: '1m',
+        alerts: { max: 10000 },
+        hydration: { maxResponseSize: ByteSizeValue.parse('50mb') },
+      },
+    },
     rules: {
       minimumScheduleInterval: '1m',
       maxScheduledPerMinute: 400,
@@ -442,6 +449,69 @@ describe('ClassifyAbsentGroupsStep', () => {
         expect.any(Object),
         expect.objectContaining({ signal: abortController.signal })
       );
+    });
+  });
+
+  describe('routing.tags', () => {
+    const routingTags = ['sre', 'payments'];
+
+    it('copies routing tags onto no-breach recovery events', async () => {
+      const { step, internalEsClient } = createStep();
+      const hashRec = hashFor('host-rec');
+      mockActiveGroups(internalEsClient, [hashRec]);
+
+      const rule = createRuleResponse({
+        kind: 'alert',
+        recovery: { strategy: 'no_breach' },
+        grouping: { fields: ['host.name'] },
+        metadata: { routing_tags: routingTags },
+      });
+
+      const results = await collectStreamResults(
+        step.executeStream(
+          createPipelineStream([createRulePipelineState({ rule, alertEventsBatch: [] })])
+        )
+      );
+
+      const [recovered] = results[results.length - 1].state.alertEventsBatch!;
+      expect(recovered.routing).toEqual({ tags: routingTags });
+    });
+
+    it('copies routing tags onto no-data and continued-breach events', async () => {
+      const { step, internalEsClient, scopedEsClient } = createStep();
+      const hashNoData = hashFor('host-nodata');
+      const hashPresent = hashFor('host-present');
+      mockActiveGroups(internalEsClient, [hashNoData, hashPresent]);
+
+      scopedEsClient.esql.query.mockImplementation(async (params: { query: string }) => {
+        if (String(params.query).includes('recovery_match')) {
+          return createEsqlResponse([], []);
+        }
+        return createEsqlResponse([{ name: 'host.name', type: 'keyword' }], [['host-present']]);
+      });
+
+      const rule = createRuleResponse({
+        kind: 'alert',
+        recovery: { strategy: 'query', query: 'FROM m | WHERE recovery_match' },
+        no_data: { strategy: 'alert', query: 'FROM m | STATS c BY host.name' },
+        grouping: { fields: ['host.name'] },
+        query: { base: 'FROM m | WHERE breach' },
+        metadata: { routing_tags: routingTags },
+      });
+
+      const results = await collectStreamResults(
+        step.executeStream(
+          createPipelineStream([createRulePipelineState({ rule, alertEventsBatch: [] })])
+        )
+      );
+
+      const finalBatch = results[results.length - 1].state.alertEventsBatch!;
+      expect(finalBatch.find((event) => event.status === 'no_data')?.routing).toEqual({
+        tags: routingTags,
+      });
+      expect(finalBatch.find((event) => event.status === 'breached')?.routing).toEqual({
+        tags: routingTags,
+      });
     });
   });
 });

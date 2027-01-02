@@ -224,7 +224,7 @@ export interface PostBulkAgentReassignRequest {
 }
 
 export enum RequestDiagnosticsAdditionalMetrics {
-  'CPU' = 'CPU',
+  CPU = 'CPU',
 }
 
 export interface PostRequestDiagnosticsRequest {
@@ -335,6 +335,8 @@ export interface GetAgentStatusResponse {
     online: number;
     error: number;
     offline: number;
+    uninstalled?: number;
+    orphaned?: number;
     other: number;
     updating: number;
     inactive: number;

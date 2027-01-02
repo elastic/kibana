@@ -7,6 +7,7 @@
 
 import type { ZodObject } from '@kbn/zod/v4';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import type { ConnectorTelemetryMetadata } from '@kbn/inference-common';
 import type { AgentCreateRequest, ConversationTemplate } from '@kbn/agent-builder-common';
 import type { ConversationPublicClient } from './conversations';
 import type {
@@ -31,12 +32,7 @@ import type { RunToolFn, ModelProvider } from './runner';
 import type { RunAgentFn } from './agents';
 import type { HooksServiceSetup } from './hooks/types';
 import type { BuiltInPluginDefinition, PluginRegistry } from './plugins';
-import type {
-  ExecuteAgentParams,
-  ExecuteAgentResult,
-  AgentExecution,
-  FindExecutionsOptions,
-} from './execution';
+import type { AgentExecutionService } from './execution';
 
 /**
  * AgentBuilder tool service's setup contract.
@@ -185,23 +181,10 @@ export interface AgentsStart {
 /**
  * AgentBuilder execution service's start contract.
  */
-export interface ExecutionStart {
-  /**
-   * Execute an agent.
-   */
-  executeAgent(params: ExecuteAgentParams): Promise<ExecuteAgentResult>;
-  /**
-   * Retrieve an agent execution by its ID.
-   */
-  getExecution(executionId: string): Promise<AgentExecution | undefined>;
-  /**
-   * Find executions matching the given filters.
-   */
-  findExecutions(
-    request: KibanaRequest,
-    options?: FindExecutionsOptions
-  ): Promise<AgentExecution[]>;
-}
+export type ExecutionStart = Pick<
+  AgentExecutionService,
+  'executeAgent' | 'getExecution' | 'findExecutions'
+>;
 
 export interface PluginsSetup {
   /**
@@ -234,6 +217,8 @@ export interface RuntimeStart {
   createModelProvider: (opts: {
     request: KibanaRequest;
     defaultConnectorId?: string;
+    /** Usage attribution of the provider's LLM calls; defaults to Agent Builder's own. */
+    telemetryMetadata?: ConnectorTelemetryMetadata;
   }) => ModelProvider;
 }
 
@@ -262,6 +247,13 @@ export interface ConversationsSetup {
    * performed it. Without a matching opt-in, the trigger is never emitted.
    */
   enableUpdatedTrigger(optIn: ConversationUpdatedOptIn): void;
+  /** Registers a listener run after a conversation is deleted; it never fails the delete. */
+  onConversationDeleted(
+    listener: (
+      request: KibanaRequest,
+      payload: { conversationId: string; spaceId: string }
+    ) => void | Promise<void>
+  ): void;
 }
 
 /**

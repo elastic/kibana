@@ -32,7 +32,7 @@ export const KubernetesGkeAuth: AuthTypeSpec<KubernetesGkeAuthSchema> = {
       serviceAccount.client_email,
       serviceAccount.private_key,
       GKE_TOKEN_SCOPE,
-      ctx.fetchTestOnly
+      axiosInstance
     );
 
     axiosInstance.defaults.headers.common.Authorization = `Bearer ${accessToken}`;

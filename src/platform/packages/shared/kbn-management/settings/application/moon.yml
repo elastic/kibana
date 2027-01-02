@@ -28,7 +28,7 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/management-settings-components-field-category'
   - '@kbn/react-kibana-context-root'
-  - '@kbn/core-theme-browser-mocks'
+  - '@kbn/core-theme-browser'
   - '@kbn/core-i18n-browser'
   - '@kbn/core-analytics-browser-mocks'
   - '@kbn/core-ui-settings-common'
@@ -40,6 +40,7 @@ dependsOn:
   - '@kbn/core-spaces-common'
   - '@kbn/core'
   - '@kbn/ui-callout'
+  - '@kbn/management-settings-hooks'
 tags:
   - shared-browser
   - package

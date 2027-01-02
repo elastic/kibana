@@ -16,7 +16,7 @@ const createMockField = (overrides: Partial<DataViewField> & { name: string }): 
     name: overrides.name,
     customLabel: overrides.customLabel ?? '',
     visualizable: overrides.visualizable ?? true,
-  } as unknown as DataViewField);
+  }) as unknown as DataViewField;
 
 const mockFields: DataViewField[] = [
   createMockField({ name: 'entity.name', customLabel: 'Entity Name', visualizable: true }),
@@ -109,7 +109,7 @@ const createMockDataView = (fields: DataViewField[]): DataView =>
       getAll: () => fields,
       length: fields.length,
     },
-  } as unknown as DataView);
+  }) as unknown as DataView;
 
 describe('FieldsSelectorTable', () => {
   const defaultProps = {
@@ -160,6 +160,17 @@ describe('FieldsSelectorTable', () => {
     expect(entityNameCheckbox.checked).toBe(true);
     expect(entityTypeCheckbox.checked).toBe(false);
     expect(hostIpCheckbox.checked).toBe(true);
+  });
+
+  it('gives each checkbox an accessible name containing its field name', () => {
+    render(
+      <TestProviders>
+        <FieldsSelectorTable {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(screen.getByRole('checkbox', { name: 'Toggle entity.name column' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Toggle host.ip column' })).toBeInTheDocument();
   });
 
   it('calls onAddColumn when an unchecked checkbox is checked', () => {

@@ -1,0 +1,28 @@
+{
+  "prometheus.series": {
+    "url_params": {
+      "error_trace": "__flag__",
+      "filter_path": [],
+      "human": "__flag__",
+      "pretty": "__flag__",
+      "match[]": "",
+      "start": "",
+      "end": "",
+      "limit": ""
+    },
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "patterns": [
+      "_prometheus/api/v1/series",
+      "_prometheus/{index}/api/v1/series"
+    ],
+    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-series",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-prometheus-series",
+    "availability": {
+      "stack": true,
+      "serverless": true
+    }
+  }
+}

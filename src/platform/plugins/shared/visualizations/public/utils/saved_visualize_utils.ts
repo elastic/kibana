@@ -10,7 +10,7 @@
 import _ from 'lodash';
 import { asyncMap } from '@kbn/std';
 import type { Reference } from '@kbn/content-management-utils';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import {
   extractSearchSourceReferences,
@@ -23,7 +23,10 @@ import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/public';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { VisualizationSavedObject } from '../../common/content_management';
 import { saveWithConfirmation } from './saved_objects_utils';
-import type { VisualizationsAppExtension } from '../vis_types/vis_type_alias_registry';
+import type {
+  VisualizationListItem,
+  VisualizationsAppExtension,
+} from '../vis_types/vis_type_alias_registry';
 import type {
   VisSavedObject,
   SerializedVis,
@@ -32,7 +35,7 @@ import type {
   GetVisOptions,
   StartServices,
 } from '../types';
-import type { TypesStart, BaseVisType } from '../vis_types';
+import type { TypesStart } from '../vis_types';
 // @ts-ignore
 import { updateOldState } from '../legacy/vis_update_state';
 import { injectReferences, extractReferences } from './saved_visualization_references';
@@ -53,25 +56,21 @@ const getDefaults = (opts: GetVisOptions) => ({
   version: 1,
 });
 
+type VisualizationLibraryItem = Pick<VisualizationListItem, 'id' | 'title' | 'savedObjectType'> &
+  Partial<VisualizationListItem> & {
+    updatedAt?: string;
+    references: Reference[];
+    managed?: boolean;
+    readOnly?: boolean;
+    url?: string;
+  };
+
 async function mapHitSource(
   visTypes: Pick<TypesStart, 'get'>,
   { attributes, id, references, updatedAt, managed }: VisualizationSavedObject
-) {
-  const newAttributes: {
-    id: string;
-    references: Reference[];
-    managed?: boolean;
-    url: string;
-    savedObjectType?: string;
-    editor?: { editUrl?: string };
-    updatedAt?: string;
-    type?: BaseVisType;
-    icon?: BaseVisType['icon'];
-    image?: BaseVisType['image'];
-    typeTitle?: BaseVisType['title'];
-    error?: string;
-    readOnly?: boolean;
-  } = {
+): Promise<VisualizationLibraryItem> {
+  const newAttributes: VisualizationLibraryItem = {
+    savedObjectType: SAVED_VIS_TYPE,
     id,
     references,
     url: urlFor(id),
@@ -96,7 +95,6 @@ async function mapHitSource(
   }
 
   newAttributes.type = visType;
-  newAttributes.savedObjectType = 'visualization';
   newAttributes.icon = newAttributes.type?.icon;
   newAttributes.image = newAttributes.type?.image;
   newAttributes.typeTitle = newAttributes.type?.title;
@@ -147,19 +145,22 @@ export async function findListItems(
   visTypes: Pick<TypesStart, 'get' | 'getAliases'>,
   search: string,
   size: number,
-  references?: Reference[],
-  referencesToExclude?: Reference[]
+  references?: Array<Pick<Reference, 'id'>>,
+  referencesToExclude?: Array<Pick<Reference, 'id'>>
 ) {
   const visAliases = visTypes.getAliases();
   const extensions = visAliases
     .map((v) => v.appExtensions?.visualizations)
     .filter(Boolean) as VisualizationsAppExtension[];
-  const extensionByType = extensions.reduce((acc, m) => {
-    return m!.docTypes.reduce((_acc, type) => {
-      acc[type] = m;
-      return acc;
-    }, acc);
-  }, {} as { [visType: string]: VisualizationsAppExtension });
+  const extensionByType = extensions.reduce(
+    (acc, m) => {
+      return m!.docTypes.reduce((_acc, type) => {
+        acc[type] = m;
+        return acc;
+      }, acc);
+    },
+    {} as { [visType: string]: VisualizationsAppExtension }
+  );
   const searchOption = (field: string, ...defaults: string[]) =>
     _(extensions).map(field).concat(defaults).compact().flatten().uniq().value() as string[];
 
@@ -169,7 +170,7 @@ export async function findListItems(
     type: searchOption('docTypes', 'visualization'),
     limit: size,
     ...(search.length && { search: `${search}*` }),
-    ...(references?.length && {
+    ...((references?.length || referencesToExclude?.length) && {
       tags: {
         included: references?.map((r) => r.id),
         excluded: referencesToExclude?.map((r) => r.id),
@@ -179,27 +180,30 @@ export async function findListItems(
 
   return {
     total,
-    hits: await asyncMap(savedObjects, async (savedObject: SavedObjectsFindResult) => {
-      const config = extensionByType[savedObject.type];
-      const { updated_at, updated_by, created_at, created_by, ...rest } = savedObject;
-      const visObject = {
-        ...rest,
-        updatedAt: updated_at,
-        createdAt: created_at,
-      } as VisualizationSavedObject;
+    hits: await asyncMap(
+      savedObjects,
+      async (savedObject: SavedObjectsFindResult): Promise<VisualizationLibraryItem> => {
+        const config = extensionByType[savedObject.type];
+        const { updated_at, updated_by, created_at, created_by, ...rest } = savedObject;
+        const visObject = {
+          ...rest,
+          updatedAt: updated_at,
+          createdAt: created_at,
+        } as VisualizationSavedObject;
 
-      if (config) {
-        return {
-          // TODO: understand why this SO can take any shape based on type?
-          // This conflicts with the type of `savedObject` value as `VisualizationSavedObject`.
-          // See test case titled 'uses type-specific toListItem function, if available'
-          ...config.toListItem(visObject),
-          references: savedObject.references,
-        };
-      } else {
-        return await mapHitSource(visTypes, visObject);
+        if (config) {
+          return {
+            // TODO: understand why this SO can take any shape based on type?
+            // This conflicts with the type of `savedObject` value as `VisualizationSavedObject`.
+            // See test case titled 'uses type-specific toListItem function, if available'
+            ...config.toListItem(visObject),
+            references: savedObject.references,
+          };
+        } else {
+          return await mapHitSource(visTypes, visObject);
+        }
       }
-    }),
+    ),
   };
 }
 
@@ -375,25 +379,25 @@ export async function saveVisualization(
           services
         )
       : savedObject.id
-      ? await visualizationsClient.update({
-          id: savedObject.id,
-          data: {
-            ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
-          },
-          options: {
-            overwrite: true,
-            references: extractedRefs.references,
-          },
-        })
-      : await visualizationsClient.create({
-          data: {
-            ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
-          },
-          options: {
-            overwrite: true,
-            references: extractedRefs.references,
-          },
-        });
+        ? await visualizationsClient.update({
+            id: savedObject.id,
+            data: {
+              ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
+            },
+            options: {
+              overwrite: true,
+              references: extractedRefs.references,
+            },
+          })
+        : await visualizationsClient.create({
+            data: {
+              ...(extractedRefs.attributes as VisualizationSavedObjectAttributes),
+            },
+            options: {
+              overwrite: true,
+              references: extractedRefs.references,
+            },
+          });
 
     savedObject.id = resp.item.id;
     savedObject.lastSavedTitle = savedObject.title;

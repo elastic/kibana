@@ -12,9 +12,7 @@
     "browser": true,
     "server": false,
     "requiredPlugins": [],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "extraPublicDirs": [
       "common/trigger_ids"
     ]

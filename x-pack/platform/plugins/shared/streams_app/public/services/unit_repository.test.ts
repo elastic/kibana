@@ -5,9 +5,12 @@
  * 2.0.
  */
 
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
+import {
+  STREAMS_DEFAULT_UNIT_ID,
+  UNIT_REJECTED_BEFORE_WRITE_CODE,
+} from '@kbn/streams-plugin/common';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { createDefaultUnit, createUnitRepository } from './unit_repository';
+import { createDefaultUnit, createUnitRepository, isKibanaErrorResponse } from './unit_repository';
 
 const createNotFoundError = (): Error =>
   Object.assign(new Error('Streams unit [default] not found.'), {
@@ -197,6 +200,73 @@ describe('unit repository', () => {
     expect(addWarning).toHaveBeenCalledTimes(1);
   });
 
+  it('warns once per unverified remote destination', async () => {
+    const addWarning = jest.fn();
+    const fetch = jest.fn().mockResolvedValue({
+      acknowledged: true,
+      remote_destinations_unverified: [
+        {
+          destination_id: 'r1',
+          host: 'abc.elastic.cloud',
+          reason: 'unexpected_status',
+          status: 503,
+        },
+        { destination_id: 'r2', host: 'def.elastic.cloud', reason: 'timeout' },
+      ],
+    });
+    const repository = createRepository(fetch, { toasts: { addWarning } as never });
+
+    await repository.persist(storedUnit);
+
+    expect(addWarning.mock.calls).toEqual([
+      [
+        {
+          title: 'Could not verify the remote cluster',
+          text: 'The destination was saved, but abc.elastic.cloud answered with HTTP 503. Check that the cluster is reachable and the API key can write.',
+        },
+      ],
+      [
+        {
+          title: 'Could not verify the remote cluster',
+          text: 'The destination was saved, but def.elastic.cloud did not answer in time. Check that the cluster is reachable and the API key can write.',
+        },
+      ],
+    ]);
+  });
+
+  it('validates the unit as it would be published', async () => {
+    const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
+    const repository = createRepository(fetch);
+    const routedUnit: StreamsUnit.GetResponse = {
+      ...storedUnit,
+      unit: {
+        ...storedUnit.unit,
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['otlp-input'] },
+              {
+                name: 'routes',
+                value: [{ when: 'true', destinations: [] }, { destinations: ['es-prod'] }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    await repository.validate(routedUnit, {}, new AbortController().signal);
+
+    const [[, { params }]] = fetch.mock.calls;
+    expect(params.body.unit.pipelines[0].config[1]).toEqual({
+      name: 'routes',
+      value: [{ destinations: ['es-prod'] }],
+    });
+    expect(params.body.secrets).toEqual({});
+  });
+
   it('sends secrets in the PUT envelope when given', async () => {
     const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
     const repository = createRepository(fetch);
@@ -241,5 +311,32 @@ describe('unit repository', () => {
       },
       ui_metadata: {},
     });
+  });
+});
+
+describe('isKibanaErrorResponse', () => {
+  const httpError = (statusCode: number, data?: object) =>
+    Object.assign(new Error('Unavailable'), {
+      name: 'HttpFetchError',
+      request: {},
+      body: { statusCode, error: 'Error', message: 'Unavailable', attributes: { data } },
+    });
+
+  it('counts a 503 Kibana sent before any write as its answer', () => {
+    expect(isKibanaErrorResponse(httpError(503, { code: UNIT_REJECTED_BEFORE_WRITE_CODE }))).toBe(
+      true
+    );
+  });
+
+  it('does not count a 503 without that code, which a proxy may send', () => {
+    expect(isKibanaErrorResponse(httpError(503))).toBe(false);
+  });
+
+  it('does not count a 502 with a Kibana body and no code, since a publish may have landed', () => {
+    expect(isKibanaErrorResponse(httpError(502, { reason: 'publish_failed' }))).toBe(false);
+  });
+
+  it('counts other Kibana errors as its answer', () => {
+    expect(isKibanaErrorResponse(httpError(400))).toBe(true);
   });
 });

@@ -79,6 +79,21 @@ export const BEARER_AUTH_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const WEBHOOK_AUTH_LABEL = i18n.translate('connectorSpecs.webhookAuth.label', {
+  defaultMessage: 'Webhook URL',
+});
+
+export const WEBHOOK_URL_LABEL = i18n.translate('connectorSpecs.webhookAuth.url.label', {
+  defaultMessage: 'Webhook URL',
+});
+
+export const WEBHOOK_URL_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.webhookAuth.url.invalidMessage',
+  {
+    defaultMessage: 'Enter a valid webhook URL',
+  }
+);
+
 export const NO_AUTH_LABEL = i18n.translate('connectorSpecs.authType.noAuth.label', {
   defaultMessage: 'None',
 });
@@ -114,6 +129,10 @@ export const OAUTH_TOKEN_URL_LABEL = i18n.translate('connectorSpecs.oauthTokenUr
 
 export const OAUTH_TOKEN_TYPE_LABEL = i18n.translate('connectorSpecs.oauthTokenType.label', {
   defaultMessage: 'Token type',
+});
+
+export const OAUTH_AUDIENCE_LABEL = i18n.translate('connectorSpecs.oauthAudience.label', {
+  defaultMessage: 'Audience',
 });
 
 export const OAUTH_CLIENT_ID_LABEL = i18n.translate('connectorSpecs.oauthClientId.label', {
@@ -219,6 +238,30 @@ export const OAUTH_CLIENT_CREDENTIALS_PRIVATE_KEY_JWT_PASSPHRASE_LABEL = i18n.tr
   { defaultMessage: 'Private key passphrase' }
 );
 
+export const OAUTH_JWT_BEARER_LABEL = i18n.translate('connectorSpecs.oauthJwtBearer.label', {
+  defaultMessage: 'OAuth JWT Bearer',
+});
+
+export const OAUTH_JWT_BEARER_KEY_ID_LABEL = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.keyId.label',
+  { defaultMessage: 'Key ID' }
+);
+
+export const OAUTH_JWT_BEARER_KEY_ID_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.keyId.requiredMessage',
+  { defaultMessage: 'Key ID is required.' }
+);
+
+export const OAUTH_JWT_BEARER_SUBJECT_LABEL = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.subject.label',
+  { defaultMessage: 'User identifier' }
+);
+
+export const OAUTH_JWT_BEARER_SUBJECT_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.subject.requiredMessage',
+  { defaultMessage: 'User identifier is required.' }
+);
+
 export const CRT_AUTH_LABEL = i18n.translate('connectorSpecs.crt.label', {
   defaultMessage: 'SSL CRT and Key authentication',
 });
@@ -304,6 +347,55 @@ export const AZURE_SHARED_KEY_ACCOUNT_KEY_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const PAGERDUTY_INTEGRATION_KEY_LABEL = i18n.translate(
+  'connectorSpecs.pagerdutyIntegrationKeyAuth.label',
+  {
+    defaultMessage: 'Integration key',
+  }
+);
+
+export const PAGERDUTY_INTEGRATION_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.pagerdutyIntegrationKeyAuth.requiredMessage',
+  {
+    defaultMessage: 'Enter the integration key.',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.label',
+  {
+    defaultMessage: 'Cortex XDR Advanced API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.label',
+  {
+    defaultMessage: 'API key ID',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.requiredMessage',
+  {
+    defaultMessage: 'Enter the API key ID.',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.label',
+  {
+    defaultMessage: 'API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.requiredMessage',
+  {
+    defaultMessage: 'Enter the Advanced API key.',
+  }
+);
+
 export const AWS_CREDENTIALS_LABEL = i18n.translate('connectorSpecs.awsCredentials.label', {
   defaultMessage: 'AWS Credentials',
 });
@@ -333,6 +425,59 @@ export const AWS_SECRET_ACCESS_KEY_REQUIRED_MESSAGE = i18n.translate(
   'connectorSpecs.awsCredentials.secretAccessKey.requiredMessage',
   {
     defaultMessage: 'Secret Access Key is required',
+  }
+);
+
+export const AWS_IAM_ROLE_LABEL = i18n.translate('connectorSpecs.awsIamRole.label', {
+  defaultMessage: 'AWS IAM Role',
+});
+
+export const AWS_IAM_ROLE_ARN_LABEL = i18n.translate('connectorSpecs.awsIamRole.roleArn.label', {
+  defaultMessage: 'Role ARN',
+});
+
+export const AWS_IAM_ROLE_ARN_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.roleArn.requiredMessage',
+  {
+    defaultMessage: 'Role ARN is required',
+  }
+);
+
+export const AWS_IAM_ROLE_ARN_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.roleArn.invalidMessage',
+  {
+    defaultMessage:
+      'Role ARN must look like arn:aws:iam::123456789012:role/RoleName (12-digit account ID). Roles in the AWS China partition are not supported.',
+  }
+);
+
+export const AWS_IAM_ROLE_EXTERNAL_ID_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.externalId.invalidMessage',
+  {
+    defaultMessage:
+      'External ID can contain letters, numbers, and the characters + = , . @ : / _ - (up to 1224 characters)',
+  }
+);
+
+export const AWS_IAM_ROLE_SESSION_NAME_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.sessionName.invalidMessage',
+  {
+    defaultMessage:
+      'Session name can contain letters, numbers, and the characters + = , . @ _ - (up to 64 characters)',
+  }
+);
+
+export const AWS_IAM_ROLE_EXTERNAL_ID_LABEL = i18n.translate(
+  'connectorSpecs.awsIamRole.externalId.label',
+  {
+    defaultMessage: 'External ID',
+  }
+);
+
+export const AWS_IAM_ROLE_SESSION_NAME_LABEL = i18n.translate(
+  'connectorSpecs.awsIamRole.sessionName.label',
+  {
+    defaultMessage: 'Session name',
   }
 );
 
@@ -428,9 +573,72 @@ export const API_KEY_HEADER_WITH_TLS_AUTH_LABEL = i18n.translate(
   }
 );
 
+export const API_KEY_HEADER_WITH_TLS_AUTH_HEADER_FIELD_LABEL = i18n.translate(
+  'connectorSpecs.apiKeyHeaderWithTlsAuth.headerField.label',
+  {
+    defaultMessage: 'API key header name',
+  }
+);
+
 export const BASIC_WITH_TLS_AUTH_LABEL = i18n.translate('connectorSpecs.basicWithTlsAuth.label', {
   defaultMessage: 'Basic authentication (with TLS)',
 });
+
+export const BASIC_LOGIN_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (token login)',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must start with a single / and hold no query or fragment.',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (session token)',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must be an absolute path, without a query or fragment.',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.tokenHeader.label',
+  {
+    defaultMessage: 'Token header',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.tokenHeader.message',
+  {
+    defaultMessage: 'The token header must be an HTTP header name.',
+  }
+);
 
 export const BEARER_WITH_TLS_AUTH_CA_LABEL = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.label',
@@ -443,7 +651,7 @@ export const BEARER_WITH_TLS_AUTH_CA_HELP_TEXT = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.helpText',
   {
     defaultMessage:
-      'Paste the PEM-encoded certificate authority used to verify the server. Leave empty to rely on the system trust store or to disable verification.',
+      'Upload the PEM-encoded certificate authority used to verify the server. Leave empty to rely on the system trust store or to disable verification.',
   }
 );
 

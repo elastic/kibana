@@ -18,9 +18,15 @@ interface ResultsPreviewProps {
   sampleDocs: DataTableRecord[];
   mappings: MappingTypeMapping;
   index: number;
+  maxDocs?: number;
 }
 
-export const ResultsPreview: FC<ResultsPreviewProps> = ({ sampleDocs, mappings, index }) => {
+export const ResultsPreview: FC<ResultsPreviewProps> = ({
+  sampleDocs,
+  mappings,
+  index,
+  maxDocs,
+}) => {
   const columns = useMemo<Array<EuiBasicTableColumn<object>>>(() => {
     if (!sampleDocs?.length) {
       return [];
@@ -46,11 +52,11 @@ export const ResultsPreview: FC<ResultsPreviewProps> = ({ sampleDocs, mappings, 
 
   const items = useMemo(() => {
     return (
-      sampleDocs?.map((doc) => {
+      sampleDocs?.slice(0, maxDocs).map((doc) => {
         return doc.flattened;
       }) ?? []
     );
-  }, [sampleDocs]);
+  }, [sampleDocs, maxDocs]);
 
   return (
     <>

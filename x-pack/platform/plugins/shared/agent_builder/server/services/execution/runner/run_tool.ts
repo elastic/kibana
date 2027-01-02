@@ -32,12 +32,14 @@ import { isToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents';
 import { getCurrentSpaceId } from '../../../utils/spaces';
+import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { ToolCallSource } from '../../../telemetry';
 import {
   forkContextForToolRun,
   createToolEventEmitter,
   createToolProvider,
   createSkillsService,
+  createToolScope,
 } from './utils';
 import { toolConfirmationId, createToolConfirmationPrompt } from './utils/prompts';
 import { enforceResultSizeLimit } from './utils/enforce_result_size_limit';
@@ -83,6 +85,8 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
     toolParams: initialToolParams,
     toolCallId = generateFakeToolCallId(),
     source = 'unknown',
+    // the results of a direct call, or of a call made by another tool, go to that caller only
+    storeResults = !isDirectCall(source) && parentManager.context.stack.at(-1)?.type !== 'tool',
   } = toolExecutionParams;
 
   const context = forkContextForToolRun({
@@ -174,7 +178,10 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
 
   const toolReturn = await withExecuteToolSpan(
     tool.id,
-    { tool: { input: toolParams, toolCallId, description: tool.description } },
+    {
+      attributes: { [TOOL_CALL_SOURCE_ATTR]: source },
+      tool: { input: toolParams, toolCallId, description: tool.description },
+    },
     async (span): Promise<ToolHandlerReturn> => {
       const schema = await tool.getSchema();
       const validation = schema.safeParse(toolParams);
@@ -214,11 +221,11 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
         ({
           ...result,
           tool_result_id: result.tool_result_id ?? getToolResultId(),
-        } as ToolResult)
+        }) as ToolResult
     );
-    // Storage guardrail: cap the total persisted size for non-MCP calls
-    const guardedResults =
-      source === 'mcp' ? resultsWithIds : enforceResultSizeLimit(resultsWithIds);
+    // Storage guardrail: cap the total persisted size of the results that can be stored
+    const limited = storeResults ? enforceResultSizeLimit(resultsWithIds) : undefined;
+    const guardedResults = limited?.results ?? resultsWithIds;
     runToolReturn = { results: guardedResults };
 
     reportToolCallTelemetry({
@@ -227,7 +234,9 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
       toolType: tool.type,
       toolCallId,
       source,
-      results: guardedResults,
+      results: resultsWithIds,
+      resultBytes: limited?.originalBytes,
+      resultTruncated: limited?.truncated,
       duration,
     });
   } else {
@@ -258,7 +267,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
   const afterToolHooksResult = await hooks.run(HookLifecycle.afterToolCall, postContext);
   runToolReturn = afterToolHooksResult.toolReturn;
 
-  if (runToolReturn.results && !isExcludedFromFilestore(tool.id)) {
+  if (runToolReturn.results && storeResults && !isExcludedFromFilestore(tool.id)) {
     resultStore.add({
       tool_id: tool.id,
       tool_call_id: toolCallId,
@@ -287,11 +296,11 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     request,
     elasticsearch,
     savedObjects,
-    spaces,
     modelProvider,
     toolsService,
     resultStore,
     skillsStore,
+    skillLoads,
     attachmentStateManager,
     logger,
     promptManager,
@@ -301,7 +310,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     experimentalFeatures,
     projectRouting,
   } = manager.deps;
-  const spaceId = getCurrentSpaceId({ request, spaces });
+  const spaceId = getCurrentSpaceId({ request });
   const savedObjectsClient = savedObjects.getScopedClient(request);
 
   const callContext: ToolHandlerCallContext = {
@@ -339,6 +348,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     }),
     resultStore: resultStore.asReadonly(),
     skillsStore: skillsStore.asReadonly(),
+    skillLoads: skillLoads.forToolCall(toolCallId),
     attachments: attachmentStateManager.forToolCall(toolCallId),
     skills: await createSkillsService({
       skillServiceStart,
@@ -348,11 +358,14 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
       runner: manager.getRunner(),
     }),
     toolManager,
+    toolScope: createToolScope({ toolManager }),
     events: createToolEventEmitter({ eventHandler: onEvent, context: manager.context }),
     runContext: manager.context,
     executionMode: manager.deps.executionMode,
     interactivity: manager.deps.interactivity,
     parentExecutionId: manager.deps.parentExecutionId,
+    owner: manager.deps.owner,
+    runAs: manager.deps.runAs?.serviceAccountId,
     agentConfiguration: manager.deps.agentConfiguration,
     experimentalFeatures,
   };
@@ -369,6 +382,8 @@ const reportToolCallTelemetry = ({
   toolCallId,
   source,
   results,
+  resultBytes,
+  resultTruncated,
   duration,
 }: {
   parentManager: RunnerManager;
@@ -377,6 +392,9 @@ const reportToolCallTelemetry = ({
   toolCallId: string;
   source: string;
   results: ToolResult[];
+  /** Size of the results before the storage limit; not measured when the limit does not apply. */
+  resultBytes?: number;
+  resultTruncated?: boolean;
   duration: number;
 }): void => {
   const { analyticsService } = parentManager.deps;
@@ -418,6 +436,8 @@ const reportToolCallTelemetry = ({
         toolCallId,
         source,
         resultTypes: results.map((r) => r.type),
+        resultBytes,
+        resultTruncated,
         duration,
       });
     }
@@ -425,6 +445,10 @@ const reportToolCallTelemetry = ({
     parentManager.deps.logger.warn(`Failed to report tool call telemetry: ${e}`);
   }
 };
+
+/** Whether the results go straight to an MCP or HTTP API client, instead of into a conversation. */
+const isDirectCall = (source: ToolHandlerExecutionParams['source']): boolean =>
+  source === 'mcp' || source === 'user';
 
 const hasOnlyErrorResults = (results: Array<{ type: string }>): boolean =>
   results.length > 0 && results.every((r) => r.type === ToolResultType.error);

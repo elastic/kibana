@@ -11,6 +11,7 @@ export type {
   // commands
   BulkCreateWorkflowsCommand,
   CreateWorkflowCommand,
+  UpdateWorkflowCommand,
   // elasticsearch documents types
   EsWorkflow,
   EsWorkflowCreate,
@@ -48,7 +49,9 @@ export type {
   WorkflowStatsDto,
   WorkflowStepExecutionListDto,
   WorkflowMgetResponseDto,
+  WorkflowTemplateOrigin,
   ChildWorkflowExecutionItem,
+  ExecutionChainHop,
   WorkflowExecutionCollapseField,
   WorkflowExecutionSortField,
   WorkflowExecutionSortOrder,
@@ -98,6 +101,7 @@ export {
   NonTerminalExecutionStatuses,
   ConcurrencySlotOccupyingExecutionStatuses,
   SearchWorkflowCommandSchema,
+  UpdateManagedWorkflowCommandSchema,
   UpdateWorkflowCommandSchema,
   // shared constants
   MAX_WORKFLOW_YAML_LENGTH,

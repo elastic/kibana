@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
-import type { RuntimeFieldType } from '../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import type { RuntimeFieldType } from '../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 import {
   buildAlertsFilterByRuleIds,
   buildAlertStatusesFilter,

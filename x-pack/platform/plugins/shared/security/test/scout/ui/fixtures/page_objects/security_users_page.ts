@@ -167,6 +167,20 @@ export class SecurityUsersPage {
     await this.page.testSubj.locator('changePasswordFormSubmitButton').click();
   }
 
+  /** Opens the change password modal from the edit user page. */
+  async openChangePasswordModal() {
+    await this.page.testSubj.locator('editUserChangePasswordButton').click();
+    await this.page.testSubj
+      .locator('changePasswordFormCancelButton')
+      .waitFor({ state: 'visible' });
+  }
+
+  /** Opens the deactivate user confirm modal from the edit user page. */
+  async openDeactivateUserModal() {
+    await this.page.testSubj.locator('editUserDisableUserButton').click();
+    await this.page.testSubj.locator('confirmModalCancelButton').waitFor({ state: 'visible' });
+  }
+
   async deactivateUser(username: string) {
     await this.clickUserByName(username);
     await this.page.testSubj.locator('editUserDisableUserButton').click();

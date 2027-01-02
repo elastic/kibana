@@ -16,6 +16,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const pieChart = getService('pieChart');
   const esArchiver = getService('esArchiver');
   const elasticChart = getService('elasticChart');
+  const queryBar = getService('queryBar');
 
   const { dashboardControls, dashboard } = getPageObjects(['dashboardControls', 'dashboard']);
 
@@ -32,6 +33,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         'src/platform/test/functional/fixtures/es_archiver/dashboard_elements/controls/test_exists'
       );
       await dashboard.loadDashboardInEditMode('Test Options List Control');
+      // The archive changed the data after this dashboard was cached, so refresh to fetch it again.
+      await queryBar.clickQuerySubmitButton();
       await elasticChart.setNewChartUiDebugFlag();
 
       await dashboardControls.createControl({

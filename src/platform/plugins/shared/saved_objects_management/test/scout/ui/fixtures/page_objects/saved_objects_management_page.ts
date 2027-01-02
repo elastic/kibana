@@ -44,7 +44,10 @@ export class SavedObjectsManagementPage {
   public readonly overwriteCancelButton: Locator;
   public readonly codeEditorWrapper: KibanaCodeEditorWrapper;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.table = this.page.testSubj.locator('savedObjectsTable');
     this.selectAllCheckbox = this.page.testSubj.locator('checkboxSelectAll');
     this.deleteListButton = this.page.testSubj.locator('savedObjectsManagementDelete');
@@ -66,11 +69,16 @@ export class SavedObjectsManagementPage {
     this.codeEditorWrapper = new KibanaCodeEditorWrapper(this.page);
   }
 
+  /** Navigates to the default-space SOM listing and waits for the table to render. */
+  async gotoListing(): Promise<void> {
+    await this.page.gotoApp('management/kibana/objects', { readyWhen: this.table });
+  }
+
   /**
-   * Navigates to the SOM listing page. Does NOT wait for the table so the
-   * caller can also use it for negative tests (app-not-found / 404).
+   * Navigates to the SOM listing URL without waiting for the table, for
+   * non-default spaces and negative tests (app-not-found / 404).
    */
-  async gotoListing(spaceId?: string): Promise<void> {
+  async gotoListingUrl(spaceId?: string): Promise<void> {
     await this.page.goto(this.kbnUrl.get(`${spacePrefix(spaceId)}/app/management/kibana/objects`));
   }
 

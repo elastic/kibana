@@ -224,6 +224,10 @@ export const colorByValuePaletteSchema = lazySchema(() =>
         .meta({
           description: 'The name of the palette to apply across the value range.',
         }),
+      steps: z.number().int().min(1).max(100).optional().meta({
+        description:
+          "Number of color bands the palette is split into. Defaults to the chart's default band count.",
+      }),
     })
     .meta({
       id: 'visColorByValuePalette',
@@ -266,14 +270,16 @@ export const staticColorSchema = lazySchema(() =>
     })
 );
 
+const COLOR_PALETTE_DESCRIPTION =
+  "Color palette name. Accepted values: 'default' (12 colors, alias 'elastic_12'), 'elastic_lines' (12-color line chart default, alias 'elastic_lines_12'), 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Legacy 10-color palettes kept for compatibility: 'elastic_10', 'elastic_line_optimized' (alias 'elastic_lines_10'). Defaults to `default`.";
+
 const colorFromPaletteSchema = lazySchema(() =>
   z
     .object({
       type: z.literal('from_palette'),
       index: z.number().meta({ description: 'The index of the color in the palette.' }),
       palette: z.string().optional().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
     })
     .strict()
@@ -312,8 +318,7 @@ const categoricalColorMappingSchema = lazySchema(() =>
     .object({
       mode: z.literal('categorical'),
       palette: z.string().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
       mapping: z
         .array(
@@ -341,8 +346,7 @@ const gradientColorMappingSchema = lazySchema(() =>
     .object({
       mode: z.literal('gradient'),
       palette: z.string().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
       sort: z
         .union([z.literal('asc'), z.literal('desc')])
@@ -387,7 +391,6 @@ export const colorMappingSchema = lazySchema(() =>
        */
       gradientColorMappingSchema,
     ])
-    .default(DEFAULT_CATEGORICAL_COLOR_MAPPING_VALUE)
     .meta({
       id: 'visColorMapping',
       title: 'Color Mapping',

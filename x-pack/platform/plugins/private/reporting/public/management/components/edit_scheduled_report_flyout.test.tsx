@@ -22,7 +22,7 @@ import userEvent from '@testing-library/user-event';
 import { getReportingHealth } from '../apis/get_reporting_health';
 import { useGetUserProfileQuery } from '../hooks/use_get_user_profile_query';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { updateScheduleReport } from '../apis/update_schedule_report';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { transformScheduledReport } from '../utils';

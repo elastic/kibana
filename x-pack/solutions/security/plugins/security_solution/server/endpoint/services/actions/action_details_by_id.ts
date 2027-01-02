@@ -9,7 +9,10 @@ import type {
   EndpointAppContextService,
   ScopedEndpointServices,
 } from '../../endpoint_app_context_services';
-import { fetchActionRequestById } from './utils/fetch_action_request_by_id';
+import {
+  buildActionNotFoundMessage,
+  fetchActionRequestById,
+} from './utils/fetch_action_request_by_id';
 import type { FetchActionResponsesResult } from './utils/fetch_action_responses';
 import { fetchActionResponses } from './utils/fetch_action_responses';
 import {
@@ -77,7 +80,7 @@ export const getActionDetailsById = async <T extends ActionDetails = ActionDetai
 
   // If action id was not found, error out
   if (!normalizedActionRequest) {
-    throw new NotFoundError(`Action with id '${actionId}' not found.`);
+    throw new NotFoundError(buildActionNotFoundMessage(actionId));
   }
 
   // get host metadata info with queried agents

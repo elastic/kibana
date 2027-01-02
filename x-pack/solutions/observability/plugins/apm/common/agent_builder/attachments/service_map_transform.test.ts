@@ -193,6 +193,15 @@ describe('transformTopologyToServiceMap', () => {
         metrics: { latencyMs: 10 },
         sourceData: expect.objectContaining({ id: 'a' }),
         targetData: expect.objectContaining({ id: 'b' }),
+        // The dropped B→A direction, so the flyout can switch to it.
+        reverse: {
+          sourceLabel: 'b',
+          targetLabel: 'a',
+          resources: [],
+          metrics: { latencyMs: 99 },
+          sourceData: expect.objectContaining({ id: 'b' }),
+          targetData: expect.objectContaining({ id: 'a' }),
+        },
       },
     });
     expect(edges[0].markerStart).toBeDefined();

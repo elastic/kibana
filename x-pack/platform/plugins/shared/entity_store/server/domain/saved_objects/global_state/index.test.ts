@@ -15,6 +15,7 @@ import {
   DEFAULT_HISTORY_SNAPSHOT_FREQUENCY,
   DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS,
   LATEST_LOG_EXTRACTION_DEFAULTS,
+  MAX_ERROR_MESSAGE_LENGTH,
   type EntityStoreGlobalStateOverrides,
 } from './constants';
 import { LEGACY_LOG_EXTRACTION_DEFAULTS } from './legacy_defaults';
@@ -22,6 +23,18 @@ import { LEGACY_LOG_EXTRACTION_DEFAULTS } from './legacy_defaults';
 describe('EntityStoreGlobalStateClient', () => {
   const namespace = 'default';
   const soId = `${EntityStoreGlobalStateTypeName}-${namespace}`;
+
+  // a 9.5 doc after the upgrade: legacy-era logsExtraction and a lastError over the 9.6 limit
+  const storedBy95: EntityStoreGlobalStateOverrides = {
+    defaultsVersion: 'legacy',
+    logsExtraction: { ...LEGACY_LOG_EXTRACTION_DEFAULTS },
+    historySnapshot: {
+      status: 'started',
+      frequency: '24h',
+      retentionDays: 60,
+      lastError: { message: 'x'.repeat(3000), timestamp: '2026-12-01T00:00:00.000Z' },
+    },
+  };
 
   let soClient: ReturnType<typeof savedObjectsClientMock.create>;
   let client: EntityStoreGlobalStateClient;
@@ -55,7 +68,7 @@ describe('EntityStoreGlobalStateClient', () => {
     }));
     soClient.update.mockImplementation(
       async (type, id, attributes) =>
-        ({ id, type, attributes, references: [] } as SavedObjectsUpdateResponse<unknown>)
+        ({ id, type, attributes, references: [] }) as SavedObjectsUpdateResponse<unknown>
     );
   });
 
@@ -92,6 +105,14 @@ describe('EntityStoreGlobalStateClient', () => {
         frequency: DEFAULT_HISTORY_SNAPSHOT_FREQUENCY,
         retentionDays: DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS,
       });
+    });
+
+    it('cuts a stored lastError message over the limit instead of failing', async () => {
+      mockStored(storedBy95);
+
+      const state = await client.find();
+
+      expect(state?.historySnapshot.lastError?.message).toBe('x'.repeat(MAX_ERROR_MESSAGE_LENGTH));
     });
   });
 
@@ -286,6 +307,27 @@ describe('EntityStoreGlobalStateClient', () => {
         soId,
         expect.objectContaining({
           historySnapshot: expect.not.objectContaining({ lastError: expect.anything() }),
+        }),
+        expect.anything()
+      );
+    });
+
+    it('writes back a stored lastError message over the limit cut to the limit', async () => {
+      mockStored(storedBy95);
+
+      await client.update({});
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        soId,
+        expect.objectContaining({
+          defaultsVersion: 'latest',
+          historySnapshot: expect.objectContaining({
+            lastError: {
+              message: 'x'.repeat(MAX_ERROR_MESSAGE_LENGTH),
+              timestamp: '2026-12-01T00:00:00.000Z',
+            },
+          }),
         }),
         expect.anything()
       );

@@ -19,7 +19,7 @@ import type { Browser, ConsoleMessage, Page, PageEvents, Viewport } from 'puppet
 import { createInterface } from 'readline';
 import * as Rx from 'rxjs';
 import { catchError, concatMap, ignoreElements, map, mergeMap, reduce, takeUntil, tap } from 'rxjs';
-import { getChromiumDisconnectedError } from '..';
+import { getChromiumDisconnectedError, getChromiumPageCrashedError } from '..';
 import { errors } from '../../../../common';
 import type { PerformanceMetrics } from '../../../../common/types';
 import { safeChildProcess } from '../../safe_child_process';
@@ -91,6 +91,7 @@ const DEFAULT_ARGS = [
 ];
 
 const DIAGNOSTIC_TIME = 5 * 1000;
+const FAILED_SETUP_CLOSE_TIMEOUT = 5 * 1000;
 
 export class HeadlessChromiumDriverFactory {
   private userDataDir: string;
@@ -144,8 +145,9 @@ export class HeadlessChromiumDriverFactory {
         `Launching with viewport: width=${viewport.width} height=${viewport.height} scaleFactor=${viewport.deviceScaleFactor}`
       );
 
+      let browser: Browser | undefined;
+
       (async () => {
-        let browser: Browser | undefined;
         try {
           // `puppeteer` is ESM-only (v25+), so it must be imported lazily. A static
           // import compiles to a top-level `require` that forces Jest to parse the
@@ -172,6 +174,8 @@ export class HeadlessChromiumDriverFactory {
           return;
         }
 
+        this.handleBrowserPipeErrors(browser, logger);
+
         const page = await browser.newPage();
         const devTools = await page.target().createCDPSession();
 
@@ -190,17 +194,39 @@ export class HeadlessChromiumDriverFactory {
 
         logger.debug(`Browser page driver created`);
 
+        // HeadlessChromiumDriver: object to "drive" a browser page
+        const driver = new HeadlessChromiumDriver(
+          this.screenshotMode,
+          this.config,
+          this.basePath,
+          page
+        );
+
+        const pageExit$ = this.getPageExit(browser, page);
+
         const childProcess = {
           async kill(): Promise<ClosePageResult> {
             if (page.isClosed()) {
               return {};
             }
 
+            const isPageOpen = driver.isPageOpen();
+            // Set before anything is awaited. When Kibana is stopping, Puppeteer closes the browser
+            // on the same signal, so it can disconnect while the metrics are still being requested.
+            driver.onIntentionalClose();
+
             let metrics: PerformanceMetrics | undefined;
 
             try {
-              if (devTools && startMetrics) {
-                const endMetrics = await devTools.send('Performance.getMetrics');
+              // A crashed page never answers the metrics request, which would leave the browser
+              // open, whether it crashed before the request or while the request is pending.
+              if (devTools && startMetrics && isPageOpen) {
+                const endMetrics = await Rx.firstValueFrom(
+                  Rx.merge(
+                    Rx.from(devTools.send('Performance.getMetrics')),
+                    pageExit$.pipe(mergeMap((error) => Rx.throwError(() => error)))
+                  )
+                );
                 metrics = getMetrics(startMetrics, endMetrics);
                 const { cpuInPercentage, memoryInMegabytes } = metrics;
 
@@ -249,15 +275,11 @@ export class HeadlessChromiumDriverFactory {
         this.getBrowserLogger(page, logger).subscribe();
         this.getProcessLogger(browser, logger).subscribe();
 
-        // HeadlessChromiumDriver: object to "drive" a browser page
-        const driver = new HeadlessChromiumDriver(
-          this.screenshotMode,
-          this.config,
-          this.basePath,
-          page
-        );
+        // Watched for as long as the page is in use. `error$` is only watched while the page is
+        // set up, so on its own it misses a browser that dies while the screenshots are captured.
+        observer.add(pageExit$.subscribe((error) => driver.onBrowserExit(error)));
 
-        const error$ = Rx.concat(driver.screenshottingError$, this.getPageExit(browser, page)).pipe(
+        const error$ = Rx.merge(driver.screenshottingError$, driver.browserExit$).pipe(
           mergeMap((err) => Rx.throwError(err))
         );
 
@@ -276,8 +298,39 @@ export class HeadlessChromiumDriverFactory {
             logger.error(error);
           });
         });
-      })().catch(() => {});
+      })().catch(async (error) => {
+        // Browser died during page setup; without this the job hangs until it times out.
+        logger.error(`Error setting up the Chromium browser page: ${error}`);
+        // Erroring releases the capture semaphore, and the next capture reuses this userDataDir,
+        // so the browser must be gone first or its profile lock can fail that launch too.
+        await this.closeBrowserAfterFailedSetup(browser, logger);
+        observer.error(
+          new errors.FailedToSpawnBrowserError(
+            `Error setting up the Chromium browser page! ${error}`
+          )
+        );
+      });
     });
+  }
+
+  private async closeBrowserAfterFailedSetup(
+    browser: Browser | undefined,
+    logger: Logger
+  ): Promise<void> {
+    if (!browser) {
+      return;
+    }
+
+    try {
+      await Rx.firstValueFrom(
+        Rx.defer(async () => browser.close()).pipe(Rx.timeout(FAILED_SETUP_CLOSE_TIMEOUT))
+      );
+    } catch (closeError) {
+      logger.debug(
+        `Error closing the browser after a failed page setup, killing it: ${closeError}`
+      );
+      browser.process()?.kill('SIGKILL');
+    }
   }
 
   /**
@@ -363,6 +416,19 @@ export class HeadlessChromiumDriverFactory {
     return Rx.merge(consoleMessages$, uncaughtExceptionPageError$, pageRequestFailed$);
   }
 
+  handleBrowserPipeErrors(browser: Browser, logger: Logger): void {
+    // Puppeteer drops its pipe error listeners on disconnect, so an EPIPE from an in-flight write
+    // would become an uncaughtException and kill Kibana. Logging is enough: getPageExit reports the exit.
+    const stdio = browser.process()?.stdio ?? [];
+    for (const stream of stdio) {
+      stream?.on('error', (error: Error) => {
+        logger
+          .get('headless-browser-process')
+          .debug(`Browser process pipe error (the browser has likely exited): ${error.message}`);
+      });
+    }
+  }
+
   getProcessLogger(browser: Browser, logger: Logger): Rx.Observable<void> {
     const childProcess = browser.process();
     // NOTE: The browser driver can not observe stdout and stderr of the child process
@@ -374,9 +440,14 @@ export class HeadlessChromiumDriverFactory {
     }
 
     // just log closing of the process
-    const processClose$ = Rx.fromEvent<void>(childProcess, 'close').pipe(
-      tap(() => {
-        logger.get('headless-browser-process').debug('child process closed');
+    const processClose$ = Rx.fromEvent<[number | null, NodeJS.Signals | null]>(
+      childProcess,
+      'close'
+    ).pipe(
+      map(([code, signal]) => {
+        logger
+          .get('headless-browser-process')
+          .debug(`child process closed [code: ${code}] [signal: ${signal}]`);
       })
     );
 
@@ -384,8 +455,9 @@ export class HeadlessChromiumDriverFactory {
   }
 
   getPageExit(browser: Browser, page: Page): Rx.Observable<Error> {
+    // Puppeteer only emits a page `error` event when the page crashes
     const pageError$ = this.getPageEventAsObservable(page, 'error').pipe(
-      map((err) => new Error(`Reporting encountered an error: ${err.toString()}`))
+      map(() => getChromiumPageCrashedError())
     );
 
     const browserDisconnect$ = Rx.fromEvent(browser, 'disconnected').pipe(

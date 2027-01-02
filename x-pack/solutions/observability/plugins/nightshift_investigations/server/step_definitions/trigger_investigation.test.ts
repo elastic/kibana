@@ -9,26 +9,50 @@ import Boom from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { MAX_ARRAY_LENGTH, MAX_ID_LENGTH, MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
+import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import { InvestigationQuotaDeniedError } from '../client/errors';
 import type { GetInvestigationsClient } from '../routes/types';
-import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
-import { notifyInvestigationQuotaReached } from '../lib/notifications/notify_investigation_quota_reached';
+import {
+  fetchInvestigationAlertSnapshots,
+  parseAlertSnapshot,
+  type EnrichAlertSnapshot,
+} from '../lib/alert_snapshot';
+import { createAlertContextProviderRegistry } from '../lib/alert_context_providers';
+import { notifyInvestigationNotStarted } from '../lib/notifications/notify_investigation_not_started';
 import { triggerInvestigationStepDefinition } from './trigger_investigation';
 
-jest.mock('../lib/notifications/notify_investigation_quota_reached', () => ({
-  notifyInvestigationQuotaReached: jest.fn().mockResolvedValue(undefined),
+jest.mock('../lib/notifications/notify_investigation_not_started', () => ({
+  ...jest.requireActual('../lib/notifications/notify_investigation_not_started'),
+  notifyInvestigationNotStarted: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../lib/alert_snapshot', () => ({ fetchInvestigationAlertSnapshots: jest.fn() }));
+jest.mock('../lib/alert_snapshot', () => ({
+  fetchInvestigationAlertSnapshots: jest.fn(),
+  parseAlertSnapshot: jest.requireActual('../lib/alert_snapshot').parseAlertSnapshot,
+}));
 
 jest.mock('@kbn/workflows-extensions/server', () => ({
   createServerStepDefinition: jest.fn((definition) => definition),
 }));
 
 const request = {} as KibanaRequest;
+const alertsClient = {};
 const logger = loggingSystemMock.createLogger();
-const createContext = (input: Record<string, unknown>) =>
+const burnRateAlert = {
+  'kibana.alert.uuid': 'alert-1',
+  'kibana.alert.rule.uuid': 'rule-1',
+  'kibana.alert.rule.name': 'Checkout burn rate',
+  'kibana.alert.rule.rule_type_id': 'slo.rules.burnRate',
+  'kibana.alert.rule.category': 'SLO burn rate',
+  'kibana.alert.status': 'active',
+  'kibana.alert.start': '2026-12-07T14:17:00.000Z',
+};
+const createContext = (
+  input: Record<string, unknown>,
+  triggeredBy = 'scheduled',
+  metadata: Record<string, string> = {},
+  event?: Record<string, unknown>
+) =>
   ({
     input,
     logger,
@@ -36,17 +60,24 @@ const createContext = (input: Record<string, unknown>) =>
       getFakeRequest: jest.fn().mockReturnValue(request),
       getContext: jest.fn().mockReturnValue({
         workflow: { id: 'wf-1', spaceId: 'test-space' },
+        execution: { triggeredBy },
+        event,
+        metadata,
         kibanaUrl: 'https://kibana.example.com',
       }),
     },
-  } as never);
+  }) as never;
 
-const createDefinition = (start: jest.Mock, soClient = savedObjectsClientMock.create()) => {
+const createDefinition = (
+  start: jest.Mock,
+  soClient = savedObjectsClientMock.create(),
+  alertContextProviders?: Parameters<typeof triggerInvestigationStepDefinition>[7]
+) => {
   const getInvestigationsClient = jest
     .fn()
     .mockReturnValue({ start }) as unknown as GetInvestigationsClient;
   const getAutomationsSoClient = jest.fn().mockReturnValue(soClient);
-  const getAlertsClient = jest.fn().mockResolvedValue({});
+  const getAlertsClient = jest.fn().mockResolvedValue(alertsClient);
   const getEpisodeLookup = jest.fn().mockReturnValue({ spaceId: 'test-space' });
   const getActions = jest.fn().mockReturnValue(undefined);
   const settingsLocator = { getRedirectUrl: jest.fn() } as never;
@@ -63,7 +94,8 @@ const createDefinition = (start: jest.Mock, soClient = savedObjectsClientMock.cr
       getEpisodeLookup,
       getActions,
       settingsLocator,
-      telemetry as never
+      telemetry as never,
+      alertContextProviders
     ),
     getActions,
     getInvestigationsClient,
@@ -72,6 +104,235 @@ const createDefinition = (start: jest.Mock, soClient = savedObjectsClientMock.cr
 
 describe('triggerInvestigationStepDefinition', () => {
   describe('alert subjects', () => {
+    describe('with an alert context provider', () => {
+      const suppliedAlert = {
+        id: 'alert-1',
+        rule_id: 'rule-1',
+        rule_name: 'Checkout availability burn rate',
+        rule_type_id: 'slo.rules.burnRate',
+        rule_category: 'SLO burn rate',
+        status: 'active',
+        start: '2026-12-07T14:17:00.000+00:00',
+      };
+      const alertSource = {
+        'kibana.alert.uuid': 'alert-1',
+        'kibana.alert.rule.uuid': 'rule-1',
+        'kibana.alert.rule.name': 'Checkout availability burn rate',
+        'kibana.alert.rule.rule_type_id': 'slo.rules.burnRate',
+        'kibana.alert.rule.category': 'SLO burn rate',
+        'kibana.alert.reason': 'CRITICAL: The burn rate for the past 1h is 14.5',
+        'kibana.alert.status': 'active',
+        'kibana.alert.start': '2026-12-07T14:17:00.000Z',
+        'slo.id': 'checkout-availability',
+      };
+      const createAlertContext = (ruleTypeIds: string[]) => {
+        const registry = createAlertContextProviderRegistry(logger);
+        const provide = jest.fn().mockResolvedValue('<slo_context>…</slo_context>');
+        registry.register({ ruleTypeIds, provide });
+        return { registry, provide };
+      };
+      const readAlertDocument = () =>
+        (fetchInvestigationAlertSnapshots as jest.Mock).mockImplementation(
+          async ({ enrich }: { enrich?: EnrichAlertSnapshot }) => {
+            const snapshot = parseAlertSnapshot(alertSource);
+            return snapshot ? [enrich ? await enrich(snapshot, alertSource) : snapshot] : [];
+          }
+        );
+      const run = async (
+        alertContext: ReturnType<typeof createAlertContext>,
+        suppliedContext: Record<string, unknown> = { alerts: [suppliedAlert] }
+      ) => {
+        const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+        const { definition, getAlertsClient } = createDefinition(
+          start,
+          undefined,
+          alertContext.registry
+        );
+        await definition.handler(
+          createContext({
+            subject_type: 'alert',
+            subject_id: 'alert-1',
+            context: suppliedContext,
+          })
+        );
+        return { start, getAlertsClient };
+      };
+
+      beforeEach(() => {
+        jest.clearAllMocks();
+      });
+
+      it('reads the alert document with the workflow request and adds its context', async () => {
+        readAlertDocument();
+        const alertContext = createAlertContext(['slo.rules.burnRate']);
+
+        const { start, getAlertsClient } = await run(alertContext);
+
+        expect(getAlertsClient).toHaveBeenCalledWith(request);
+        expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledWith(
+          expect.objectContaining({ alertsClient, alertIds: ['alert-1'] })
+        );
+        expect(alertContext.provide).toHaveBeenCalledWith({
+          alert: alertSource,
+          spaceId: 'test-space',
+          request,
+          signal: expect.any(AbortSignal),
+        });
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({
+            context: {
+              alerts: [
+                expect.objectContaining({
+                  id: 'alert-1',
+                  reason: 'CRITICAL: The burn rate for the past 1h is 14.5',
+                  rule_type_context: '<slo_context>…</slo_context>',
+                }),
+              ],
+            },
+          }),
+          expect.anything()
+        );
+      });
+
+      it('keeps the other supplied alerts and context keys when it enriches the subject alert', async () => {
+        readAlertDocument();
+        const otherAlert = { ...suppliedAlert, id: 'alert-2' };
+
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']), {
+          alerts: [suppliedAlert, otherAlert],
+          service: 'checkout',
+        });
+
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({
+            context: {
+              service: 'checkout',
+              alerts: [
+                expect.objectContaining({
+                  id: 'alert-1',
+                  rule_type_context: '<slo_context>…</slo_context>',
+                }),
+                otherAlert,
+              ],
+            },
+          }),
+          expect.anything()
+        );
+      });
+
+      it('enriches the subject alert wherever it sits among the supplied alerts', async () => {
+        readAlertDocument();
+        const otherAlert = { ...suppliedAlert, id: 'alert-2' };
+
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']), {
+          alerts: [otherAlert, suppliedAlert],
+        });
+
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({
+            context: {
+              alerts: [
+                otherAlert,
+                expect.objectContaining({
+                  id: 'alert-1',
+                  rule_type_context: '<slo_context>…</slo_context>',
+                }),
+              ],
+            },
+          }),
+          expect.anything()
+        );
+      });
+
+      it('keeps the supplied alerts when none of them is the subject alert', async () => {
+        const otherAlert = { ...suppliedAlert, id: 'alert-2' };
+
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']), {
+          alerts: [otherAlert],
+        });
+
+        expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({ context: { alerts: [otherAlert] } }),
+          expect.anything()
+        );
+      });
+
+      it('keeps the supplied alerts of a rule type without a provider', async () => {
+        const { start } = await run(createAlertContext(['other.rule']));
+
+        expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({ context: { alerts: [suppliedAlert] } }),
+          expect.anything()
+        );
+      });
+
+      it('keeps the supplied alerts when the alert document cannot be read', async () => {
+        (fetchInvestigationAlertSnapshots as jest.Mock).mockRejectedValue(
+          new Error('index_not_found')
+        );
+
+        const { start } = await run(createAlertContext(['slo.rules.burnRate']));
+
+        expect(start).toHaveBeenCalledWith(
+          expect.objectContaining({ context: { alerts: [suppliedAlert] } }),
+          expect.anything()
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          'Could not add the rule type context to alert alert-1: index_not_found'
+        );
+      });
+
+      describe('for an automation', () => {
+        const runAutomation = async (used: number) => {
+          readAlertDocument();
+          const soClient = savedObjectsClientMock.create();
+          soClient.get.mockImplementation(async (type, id) => ({
+            id,
+            type,
+            references: [],
+            version: 'v1',
+            attributes:
+              type === 'nightshift-automation'
+                ? {
+                    name: 'Checkout burn rate',
+                    workflowId: 'wf-1',
+                    isEnabled: true,
+                    trigger: { rows: [{ kind: 'alert' }] },
+                    runtime: { dailyDispatchLimit: 2 },
+                  }
+                : { automationId: 'a1', date: new Date().toISOString().slice(0, 10), used },
+          }));
+          const alertContext = createAlertContext(['slo.rules.burnRate']);
+          const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+          const { definition } = createDefinition(start, soClient, alertContext.registry);
+
+          await definition.handler(
+            createContext({
+              automation_id: 'a1',
+              subject_type: 'alert',
+              subject_id: 'alert-1',
+              message: 'Review the burn rate alert.',
+            })
+          );
+          return alertContext;
+        };
+
+        it('computes the alert context while the daily limit is not reached', async () => {
+          const { provide } = await runAutomation(1);
+
+          expect(provide).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not compute it once the daily limit is reached, as the dispatch is skipped', async () => {
+          const { provide } = await runAutomation(2);
+
+          expect(provide).not.toHaveBeenCalled();
+        });
+      });
+    });
+
     const snapshots = [{ alert_version: 'v2', id: 'episode-1' }];
 
     it('resolves the alert by id when the step carries no alerts, in the workflow space', async () => {
@@ -87,6 +348,38 @@ describe('triggerInvestigationStepDefinition', () => {
       );
       expect(start).toHaveBeenCalledWith(
         expect.objectContaining({ context: { alerts: snapshots } }),
+        expect.anything()
+      );
+    });
+
+    it('reads the producer run from significant event alert data, ignoring the step context', async () => {
+      const significantEventAlerts = [
+        {
+          alert_version: 'v2',
+          id: 'episode-1',
+          source: 'elastic.significant_events',
+          data: { workflow_execution_id: 'discovery-run-1' },
+        },
+      ];
+      (fetchInvestigationAlertSnapshots as jest.Mock).mockResolvedValue(significantEventAlerts);
+      const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+      const { definition } = createDefinition(start);
+
+      await definition.handler(
+        createContext({
+          subject_type: 'alert',
+          subject_id: 'episode-1',
+          context: { source_workflow_execution_id: 'forged-run' },
+        })
+      );
+
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          context: {
+            alerts: significantEventAlerts,
+            source_workflow_execution_id: 'discovery-run-1',
+          },
+        }),
         expect.anything()
       );
     });
@@ -179,7 +472,7 @@ describe('triggerInvestigationStepDefinition', () => {
         id: 'a1',
         type: 'nightshift-automation',
         references: [],
-        attributes: { workflowId: 'wf-1', runtime: {} },
+        attributes: { workflowId: 'wf-1', isEnabled: true, runtime: {} },
       });
       const start = jest.fn().mockResolvedValue({ investigation_id: 'inv-1' });
       const { definition } = createDefinition(start, soClient);
@@ -199,6 +492,25 @@ describe('triggerInvestigationStepDefinition', () => {
       );
     }
   );
+
+  it('passes the automation name to the start, so the investigation records what started it', async () => {
+    const soClient = savedObjectsClientMock.create();
+    soClient.get.mockResolvedValue({
+      id: 'a1',
+      type: 'nightshift-automation',
+      references: [],
+      attributes: { name: 'Payments alerts', workflowId: 'wf-1', isEnabled: true, runtime: {} },
+    });
+    const start = jest.fn().mockResolvedValue({ investigation_id: 'inv-1' });
+    const { definition } = createDefinition(start, soClient);
+    await definition.handler(
+      createContext({ automation_id: 'a1', subject_type: 'manual', message: 'Review errors.' })
+    );
+    expect(start).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ automationId: 'a1', automationName: 'Payments alerts' })
+    );
+  });
 
   it('rejects oversized instructions before starting an investigation', async () => {
     const start = jest.fn();
@@ -290,7 +602,7 @@ describe('triggerInvestigationStepDefinition', () => {
     );
   });
 
-  it('forwards an explicit prompt and source ids unchanged', async () => {
+  it('forwards an explicit prompt unchanged', async () => {
     const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
     const { definition } = createDefinition(start);
 
@@ -300,14 +612,12 @@ describe('triggerInvestigationStepDefinition', () => {
         subject_id: 'event-1',
         title: 'Checkout latency breach',
         message: 'Checkout latency breach\n\nThe probable cause is Redis saturation.',
-        source_ids: ['logs.checkout', 'metrics.checkout'],
       })
     );
 
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Checkout latency breach\n\nThe probable cause is Redis saturation.',
-        source_ids: ['logs.checkout', 'metrics.checkout'],
       }),
       expect.anything()
     );
@@ -390,6 +700,34 @@ describe('triggerInvestigationStepDefinition', () => {
     );
   });
 
+  it('summarizes a Slack thread by the message that started the run, not the step summary', async () => {
+    const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+    const { definition } = createDefinition(start);
+
+    await definition.handler(
+      createContext(
+        {
+          subject_type: 'slack_thread',
+          summary: 'Investigate alerts posted in #alerts',
+          message: 'Slack message from O11y Alert in channel C1: ...',
+          slack_thread: { workspace: 'T1', channel: 'C1', thread_ts: '1.1' },
+        },
+        'slack2.message',
+        {},
+        { text: '*CRITICAL:* burn rate above 20 <https://kibana.example.com/a|Alert details>' }
+      )
+    );
+
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: expect.objectContaining({
+          summary: 'CRITICAL: burn rate above 20 Alert details',
+        }),
+      }),
+      expect.anything()
+    );
+  });
+
   it('rejects a Slack thread without a workspace', async () => {
     const start = jest.fn();
     const { definition } = createDefinition(start);
@@ -424,7 +762,7 @@ describe('triggerInvestigationStepDefinition', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid prompt and source inputs before starting', async () => {
+  it('rejects invalid prompts before starting', async () => {
     const start = jest.fn();
     const { definition } = createDefinition(start);
 
@@ -444,18 +782,7 @@ describe('triggerInvestigationStepDefinition', () => {
           subject_type: 'significant_event',
           subject_id: 'event-1',
           title: 'Checkout latency breach',
-          source_ids: Array.from({ length: MAX_ARRAY_LENGTH + 1 }, () => 'logs.checkout'),
-        })
-      )
-    ).rejects.toThrow();
-    await expect(
-      definition.handler(
-        createContext({
-          subject_type: 'significant_event',
-          subject_id: 'event-1',
-          title: 'Checkout latency breach',
           message: 'x'.repeat(MAX_TEXT_LENGTH + 1),
-          source_ids: ['x'.repeat(MAX_ID_LENGTH + 1)],
         })
       )
     ).rejects.toThrow();
@@ -490,10 +817,16 @@ describe('investigation quota notice', () => {
     slack_thread: slackThread,
     message: 'Check this.',
   };
+  const channelDestination = {
+    type: 'slack',
+    connector_id: 'slack-connector',
+    params: { channel: 'C2' },
+  };
+  const alertInput = { subject_type: 'alert', subject_id: 'alert-1', context: { alerts: [] } };
 
-  beforeEach(() => jest.mocked(notifyInvestigationQuotaReached).mockClear());
+  beforeEach(() => jest.mocked(notifyInvestigationNotStarted).mockClear());
 
-  it('tells the Slack thread when the global limit denies the start', async () => {
+  it('passes the denying limit, the workflow space and its saved objects client', async () => {
     const error = new InvestigationQuotaDeniedError('all', 5);
     const soClient = savedObjectsClientMock.create();
     const { definition, getActions } = createDefinition(
@@ -505,32 +838,50 @@ describe('investigation quota notice', () => {
       output: { skip_reason: 'investigation_limit' },
     });
 
-    const [params] = jest.mocked(notifyInvestigationQuotaReached).mock.calls[0];
+    const [params] = jest.mocked(notifyInvestigationNotStarted).mock.calls[0];
     expect(params).toEqual(
       expect.objectContaining({
         getActions,
         spaceId: 'test-space',
-        slackThread,
         kibanaUrl: 'https://kibana.example.com',
-        deniedBy: 'all',
-        limit: 5,
+        notice: { type: 'limit_reached', reason: { type: 'quota', deniedBy: 'all', limit: 5 } },
       })
     );
     expect(params.getSoClient()).toBe(soClient);
   });
 
   it.each([
-    ['an alert', { subject_type: 'alert', subject_id: 'alert-1', context: { alerts: [] } }],
-    ['a manual question', { subject_type: 'manual', message: 'Review errors.' }],
-  ])('does not post for %s', async (_name, input) => {
+    [
+      'a Slack message, in its thread',
+      { ...slackInput, notificationDestinations: [channelDestination] },
+      [{ connectorId: 'elastic-apps-slack', channel: 'C1', threadTs: slackThread.thread_ts }],
+    ],
+    [
+      'an alert, in the channels its automation posts to',
+      { ...alertInput, notificationDestinations: [channelDestination] },
+      [{ connectorId: 'slack-connector', channel: 'C2' }],
+    ],
+    [
+      'a scheduled question with a thread-mode destination, nowhere',
+      {
+        subject_type: 'manual',
+        message: 'Review errors.',
+        notificationDestinations: [
+          { ...channelDestination, params: { channel: 'C2', thread_ts: '1.1' } },
+        ],
+      },
+      [],
+    ],
+    ['an alert without a Slack destination, nowhere', alertInput, []],
+  ])('tells %s', async (_name, input, targets) => {
     const error = new InvestigationQuotaDeniedError('all');
     const { definition } = createDefinition(jest.fn().mockRejectedValue(error));
 
-    expect(await definition.handler(createContext(input))).toEqual({
-      output: { skip_reason: 'investigation_limit' },
-    });
+    await definition.handler(createContext(input));
 
-    expect(notifyInvestigationQuotaReached).not.toHaveBeenCalled();
+    expect(notifyInvestigationNotStarted).toHaveBeenCalledWith(
+      expect.objectContaining({ targets })
+    );
   });
 
   it('does not post for other start failures', async () => {
@@ -539,18 +890,18 @@ describe('investigation quota notice', () => {
 
     await expect(definition.handler(createContext(slackInput))).rejects.toBe(error);
 
-    expect(notifyInvestigationQuotaReached).not.toHaveBeenCalled();
+    expect(notifyInvestigationNotStarted).not.toHaveBeenCalled();
   });
 });
 
-it('starts a manual question with a fresh subject and forwards scope and timeout', async () => {
+it('starts a manual question with a fresh subject and forwards context and timeout', async () => {
   const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
   const { definition } = createDefinition(start);
   await definition.handler(
     createContext({
       subject_type: 'manual',
       message: 'Review checkout errors.',
-      scope_query: 'service.name:checkout',
+      context: { service: 'checkout' },
       timeout_seconds: 30,
     })
   );
@@ -559,7 +910,7 @@ it('starts a manual question with a fresh subject and forwards scope and timeout
       subject: { type: 'manual', id: 'manual', summary: undefined },
       message: 'Review checkout errors.',
       trigger_type: 'automatic',
-      context: { scope_query: 'service.name:checkout' },
+      context: { service: 'checkout' },
       timeout_seconds: 30,
     }),
     expect.anything()
@@ -591,6 +942,8 @@ it.each([
 });
 
 describe('automation budget enforcement before dispatch', () => {
+  beforeEach(() => jest.mocked(notifyInvestigationNotStarted).mockClear());
+
   const input = { automation_id: 'a1', subject_type: 'manual', message: 'Review errors.' };
   const setup = (limit: number, used: number) => {
     const soClient = savedObjectsClientMock.create();
@@ -601,7 +954,13 @@ describe('automation budget enforcement before dispatch', () => {
       version: 'v1',
       attributes:
         type === 'nightshift-automation'
-          ? { workflowId: 'wf-1', runtime: { dailyDispatchLimit: limit } }
+          ? {
+              name: 'Checkout errors',
+              workflowId: 'wf-1',
+              isEnabled: true,
+              trigger: { rows: [{ kind: 'schedule' }] },
+              runtime: { dailyDispatchLimit: limit },
+            }
           : { automationId: 'a1', date: new Date().toISOString().slice(0, 10), used },
     }));
     const start = jest.fn().mockResolvedValue({ investigation_id: 'inv-1' });
@@ -618,7 +977,14 @@ describe('automation budget enforcement before dispatch', () => {
       });
       expect(
         await definition.handler(
-          createContext({ ...input, subject_type: subjectType, subject_id: 'subject-1' })
+          createContext({
+            ...input,
+            subject_type: subjectType,
+            subject_id: 'subject-1',
+            notificationDestinations: [
+              { type: 'slack', connector_id: 'slack-connector', params: { channel: 'C2' } },
+            ],
+          })
         )
       ).toEqual({
         output: { skip_reason: 'daily_limit', daily_limit: 2 },
@@ -628,13 +994,105 @@ describe('automation budget enforcement before dispatch', () => {
         origin: subjectType,
         automation_id: 'a1',
         skip_reason: 'automation_daily_limit',
+        event_id: subjectType === 'significant_event' ? 'subject-1' : undefined,
+        ...(subjectType === 'alert'
+          ? { alert_version: 'v2', alert_source: 'other.source', source_kind: 'external' }
+          : {}),
       });
       expect(soClient.update).not.toHaveBeenCalled();
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining('for automation a1: daily limit of 2 reached')
       );
+      expect(notifyInvestigationNotStarted).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targets: [{ connectorId: 'slack-connector', channel: 'C2' }],
+          notice: {
+            type: 'limit_reached',
+            reason: {
+              type: 'automation',
+              automationId: 'a1',
+              automationName: 'Checkout errors',
+              limit: 2,
+            },
+          },
+        })
+      );
     }
   );
+
+  it('dispatches a manual automation with a fresh subject and manual accounting', async () => {
+    const { definition, soClient, start } = setup(1, 1);
+    soClient.get.mockResolvedValueOnce({
+      id: 'a1',
+      type: 'nightshift-automation',
+      references: [],
+      attributes: {
+        workflowId: 'wf-1',
+        isEnabled: true,
+        trigger: { rows: [{ kind: 'schedule' }] },
+        runtime: { dailyDispatchLimit: 1 },
+      },
+    });
+    await definition.handler(
+      createContext(
+        {
+          ...input,
+          subject_id: 'shared-old-subject',
+          trigger_type: 'automatic',
+          timeout_seconds: 30,
+          notificationDestinations: [
+            { type: 'slack', connector_id: 'slack', params: { channel: 'C1' } },
+          ],
+        },
+        'nightshift-automation-manual'
+      )
+    );
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: expect.objectContaining({ type: 'manual', id: 'manual' }),
+        trigger_type: 'manual',
+        timeout_seconds: 30,
+        message: 'Review errors.',
+        notificationDestinations: [
+          { type: 'slack', connector_id: 'slack', params: { channel: 'C1' } },
+        ],
+      }),
+      expect.objectContaining({ automationBudget: undefined, entryPoint: 'automation' })
+    );
+    expect(soClient.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    undefined,
+    { triggeredBy: 'nightshift-automation-manual', nightshiftManualAutomationId: 'a1' },
+  ])('keeps Workflows UI runs on automatic accounting despite metadata: %j', async (metadata) => {
+    const { definition, start } = setup(1, 1);
+    start.mockImplementation(async (_request, { automationBudget }) => {
+      await automationBudget.consume();
+      return { investigation_id: 'inv-1' };
+    });
+    expect(await definition.handler(createContext(input, 'manual', metadata))).toEqual({
+      output: { skip_reason: 'daily_limit', daily_limit: 1 },
+    });
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ trigger_type: 'automatic' }),
+      expect.objectContaining({ automationBudget: expect.anything() })
+    );
+  });
+
+  it('rejects a manual invocation of a non-scheduled automation', async () => {
+    const { definition, soClient, start } = setup(1, 1);
+    soClient.get.mockResolvedValueOnce({
+      id: 'a1',
+      type: 'nightshift-automation',
+      references: [],
+      attributes: { workflowId: 'wf-1', isEnabled: true, trigger: { rows: [{ kind: 'alert' }] } },
+    });
+    await expect(
+      definition.handler(createContext(input, 'nightshift-automation-manual'))
+    ).rejects.toThrow('Only automations with a schedule');
+    expect(start).not.toHaveBeenCalled();
+  });
 
   it('leaves the deployment quota denial to the client', async () => {
     const { start, definition, telemetry } = setup(2, 0);
@@ -697,5 +1155,182 @@ describe('automation budget enforcement before dispatch', () => {
     soClient.get.mockRejectedValueOnce(error);
     await expect(definition.handler(createContext(input))).rejects.toBe(error);
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it('skips a Slack message the regex filter rejects before reading the budget', async () => {
+    const { definition, start, soClient } = setup(2, 0);
+    soClient.get.mockResolvedValueOnce({
+      id: 'a1',
+      type: 'nightshift-automation',
+      references: [],
+      attributes: {
+        workflowId: 'wf-1',
+        trigger: {
+          rows: [
+            {
+              kind: 'slack',
+              event: 'message',
+              messageFilter: '^FIRING',
+              messageFilterMatchMode: 'regex',
+            },
+          ],
+        },
+        runtime: { dailyDispatchLimit: 2 },
+      },
+    });
+    const slackInput = {
+      automation_id: 'a1',
+      subject_type: 'slack_thread',
+      message: 'RESOLVED: Elevated 5xx',
+      slack_thread: { workspace: 'T1', channel: 'C1', thread_ts: '1.1' },
+    };
+    expect(
+      await definition.handler(
+        createContext(
+          slackInput,
+          'slack2.message',
+          {},
+          { workspace: 'T1', channel: 'C1', text: 'RESOLVED: Elevated 5xx' }
+        )
+      )
+    ).toEqual({ output: { skip_reason: 'message_filter' } });
+    expect(start).not.toHaveBeenCalled();
+    expect(soClient.get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['starts', 'CRITICAL: The burn rate for the past 1h is 14.5', undefined],
+    ['skips', 'HIGH: The burn rate for the past 6h is 6.94', 'message_filter'],
+  ])(
+    '%s an alert by the regex on its reason before reading the budget',
+    async (_name, reason, skipReason) => {
+      const { definition, start, soClient } = setup(2, 0);
+      soClient.get.mockResolvedValueOnce({
+        id: 'a1',
+        type: 'nightshift-automation',
+        references: [],
+        attributes: {
+          workflowId: 'wf-1',
+          trigger: {
+            rows: [
+              {
+                kind: 'alert',
+                ruleTypeIds: ['slo.rules.burnRate'],
+                messageFilter: '^CRITICAL:',
+                messageFilterMatchMode: 'regex',
+              },
+            ],
+          },
+          runtime: {},
+        },
+      });
+      jest
+        .mocked(fetchInvestigationAlertSnapshots)
+        .mockResolvedValueOnce([{ ...parseAlertSnapshot(burnRateAlert), reason } as never]);
+      const result = await definition.handler(
+        createContext(
+          {
+            automation_id: 'a1',
+            subject_type: 'alert',
+            subject_id: 'alert-1',
+            context: { alerts: [parseAlertSnapshot(burnRateAlert)] },
+          },
+          'alerting.v1.alertStatusChanged',
+          {},
+          {
+            rule: { id: 'rule-1', name: 'Checkout burn rate', ruleTypeId: 'slo.rules.burnRate' },
+            alert: { uuid: 'alert-1', status: 'active', actionGroup: 'slo.burnRate.alert' },
+          }
+        )
+      );
+      expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledWith(
+        expect.objectContaining({ alertIds: ['alert-1'] })
+      );
+      if (skipReason) {
+        expect(result).toEqual({ output: { skip_reason: skipReason } });
+        expect(start).not.toHaveBeenCalled();
+      } else {
+        expect(start).toHaveBeenCalledTimes(1);
+      }
+    }
+  );
+
+  describe('an alert the reason filter cannot check', () => {
+    const runFilteredAlert = async (ruleTypeId: string) => {
+      const { definition, start, soClient } = setup(2, 0);
+      soClient.get.mockResolvedValueOnce({
+        id: 'a1',
+        type: 'nightshift-automation',
+        references: [],
+        attributes: {
+          workflowId: 'wf-1',
+          trigger: {
+            rows: [{ kind: 'alert', messageFilter: '^CRITICAL:', messageFilterMatchMode: 'regex' }],
+          },
+          runtime: {},
+        },
+      });
+      const result = await definition.handler(
+        createContext(
+          { automation_id: 'a1', subject_type: 'alert', subject_id: 'alert-1' },
+          'alerting.v1.alertStatusChanged',
+          {},
+          {
+            rule: { id: 'rule-1', name: 'Checkout latency', ruleTypeId },
+            alert: { uuid: 'alert-1', status: 'active', actionGroup: 'threshold_met' },
+          }
+        )
+      );
+      return { result, start };
+    };
+
+    beforeEach(() => {
+      jest.mocked(fetchInvestigationAlertSnapshots).mockReset();
+    });
+
+    it('skips a rule type it does not support as a non-match, without a lookup', async () => {
+      const { result, start } = await runFilteredAlert('apm.transaction_duration');
+      expect(result).toEqual({ output: { skip_reason: 'message_filter' } });
+      expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('skips an alert the lookup cannot find as not found, with a warning, without failing', async () => {
+      jest
+        .mocked(fetchInvestigationAlertSnapshots)
+        .mockRejectedValue(Boom.notFound('Alert with id alert-1 not found'));
+      logger.warn.mockClear();
+      const { result, start } = await runFilteredAlert('slo.rules.burnRate');
+      expect(result).toEqual({ output: { skip_reason: 'alert_not_found' } });
+      expect(start).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not find alert alert-1 (rule type slo.rules.burnRate)')
+      );
+    });
+
+    it.each([
+      ['a forbidden lookup', Boom.forbidden('Unauthorized to find alerts')],
+      [
+        'an Elasticsearch security exception',
+        Object.assign(new Error('security_exception'), {
+          statusCode: 403,
+        }),
+      ],
+    ])('skips %s as unreadable, without failing or retrying', async (_name, error) => {
+      jest.mocked(fetchInvestigationAlertSnapshots).mockRejectedValue(error);
+      const { result, start } = await runFilteredAlert('slo.rules.burnRate');
+      expect(result).toEqual({ output: { skip_reason: 'alert_unreadable' } });
+      expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not read alert alert-1 (rule type slo.rules.burnRate)')
+      );
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('still fails on other lookup errors', async () => {
+      const failure = new Error('lookup failed');
+      jest.mocked(fetchInvestigationAlertSnapshots).mockRejectedValue(failure);
+      await expect(runFilteredAlert('slo.rules.burnRate')).rejects.toBe(failure);
+    });
   });
 });

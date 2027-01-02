@@ -1,0 +1,23 @@
+{
+  "name": "Kibana",
+  "baseInstall": "bash .cursor/base_install.sh",
+  "install": "mise trust --yes .mise.toml && mise install && mise run bootstrap",
+  "start": "sudo service docker start; sudo sysctl -w vm.max_map_count=262144 || true",
+  "terminals": [
+    {
+      "name": "Elasticsearch",
+      "command": "mise run sandbox:es",
+      "description": "Elasticsearch snapshot on :9200 (elastic / changeme)"
+    },
+    {
+      "name": "Kibana",
+      "command": "mise run sandbox:kibana",
+      "description": "Kibana dev server on :5601"
+    }
+  ],
+  "ports": [
+    { "port": 9200, "name": "Elasticsearch" },
+    { "port": 5601, "name": "Kibana" }
+  ],
+  "chromeExecutablePath": "/usr/bin/google-chrome-stable"
+}

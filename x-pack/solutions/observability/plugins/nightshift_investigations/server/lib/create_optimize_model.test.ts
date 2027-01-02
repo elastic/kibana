@@ -10,6 +10,7 @@ import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import {
   NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import { createOptimizeModel } from './create_optimize_model';
 
@@ -94,6 +95,14 @@ describe('createOptimizeModel', () => {
 
     await expect(run()).rejects.toBe(blocked);
     expect(logger.error).toHaveBeenCalledWith(blocked);
+    expect(createModelProvider).not.toHaveBeenCalled();
+  });
+
+  it('fails loudly when no configured model is available', async () => {
+    const noModel = new NightshiftNoModelAvailableError('investigation');
+    resolveModel.mockRejectedValue(noModel);
+
+    await expect(run()).rejects.toBe(noModel);
     expect(createModelProvider).not.toHaveBeenCalled();
   });
 

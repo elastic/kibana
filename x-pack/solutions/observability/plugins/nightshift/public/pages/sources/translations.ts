@@ -43,6 +43,35 @@ export const ONBOARDING_STATUS_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'Status' }
 );
 
+export const getOnboardingCancellationLabel = (code?: string): string => {
+  switch (code) {
+    case 'invalid_query':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidQuery', {
+        defaultMessage: 'Invalid query',
+      });
+    case 'invalid_timestamp':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidTimestamp', {
+        defaultMessage: 'Invalid timestamp',
+      });
+    case 'index_not_found':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.indexNotFound', {
+        defaultMessage: 'Index not found',
+      });
+    case 'no_documents':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.noDocuments', {
+        defaultMessage: 'No data yet',
+      });
+    case 'no_recent_documents':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.noRecentDocuments', {
+        defaultMessage: 'No recent data',
+      });
+    default:
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.genericLabel', {
+        defaultMessage: 'Canceled',
+      });
+  }
+};
+
 export const ACTIONS_COLUMN_HEADER = i18n.translate('xpack.nightshift.sources.actionsColumnName', {
   defaultMessage: 'Actions',
 });
@@ -119,7 +148,7 @@ export const SOURCES_LOAD_ERROR_TITLE = i18n.translate('xpack.nightshift.sources
 
 export const SOURCES_LOAD_ERROR_BODY = i18n.translate('xpack.nightshift.sources.loadErrorBody', {
   defaultMessage:
-    'The source list did not load. Try again, or check that you can read Nightshift sources in this space.',
+    'The source list did not load. Try again, or check that you can read nightshift sources in this space.',
 });
 
 export const RETRY_LABEL = i18n.translate('xpack.nightshift.sources.retryLabel', {
@@ -128,7 +157,7 @@ export const RETRY_LABEL = i18n.translate('xpack.nightshift.sources.retryLabel',
 
 export const EMPTY_STATE_BODY = i18n.translate('xpack.nightshift.sources.emptyStateBody', {
   defaultMessage:
-    'A source is an ES|QL query that describes the data Nightshift should learn about and watch.',
+    'A source is an ES|QL query that describes the data nightshift should learn about and watch.',
 });
 
 export const getSourcesCountLabel = (count: number) =>

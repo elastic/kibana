@@ -13,7 +13,7 @@ import React from 'react';
 import type { AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import type { I18nStart } from '@kbn/core-i18n-browser';
 import type { ExecutionContextStart } from '@kbn/core-execution-context-browser';
-import type { CoreEnv } from '@kbn/core-base-browser-internal';
+import type { CoreEnv } from '@kbn/core-base-browser/internal';
 import { SharedUXRouterContext } from '@kbn/shared-ux-router';
 import { CoreEnvContextProvider } from '@kbn/react-kibana-context-env';
 import { KibanaErrorBoundaryProvider } from '@kbn/shared-ux-error-boundary';
@@ -26,9 +26,9 @@ import {
 } from '@kbn/core-user-profile-browser-context';
 
 // @ts-expect-error EUI exports this component internally, but Kibana isn't picking it up its types
-import { useIsNestedEuiProvider } from '@elastic/eui/lib/components/provider/nested';
+import { useIsNestedEuiProvider } from '@elastic/eui/es/components/provider/nested';
 // @ts-expect-error EUI exports this component internally, but Kibana isn't picking it up its types
-import { emitEuiProviderWarning } from '@elastic/eui/lib/services/theme/warning';
+import { emitEuiProviderWarning } from '@elastic/eui/es/services/theme/warning';
 
 import { KibanaEuiProvider, type KibanaEuiProviderProps } from './eui_provider';
 

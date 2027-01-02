@@ -79,8 +79,7 @@ test.describe(
       });
 
       await browserAuth.loginAsAdmin();
-      await page.gotoApp('management/data/snapshot_restore');
-      await snapshotRestore.waitForSnapshotsTab({ state: 'loaded' });
+      await snapshotRestore.goto({ state: 'loaded' });
 
       await test.step('create SLM policy for the source-only repository', async () => {
         await snapshotRestore.navToPolicies();

@@ -96,7 +96,7 @@ const AUTOMATIONS: SeedAutomation[] = [
     trigger: { kind: 'slack', event: 'message', channels: ['#nightshift'] },
     completions: [THREAD_REPLY],
     tags: [],
-    author: 'Nightshift',
+    author: 'nightshift',
     enabled: true,
     limit: 50,
     runs48h: 2,
@@ -238,6 +238,10 @@ run(
     const kibanaUrl = await resolveKibanaUrl(String(flags['kibana-url']), auth);
     const now = Date.now();
     const midnight = new Date(now).setUTCHours(0, 0, 0, 0);
+    const standalone = flags.standalone === true;
+    const examples = standalone
+      ? AUTOMATIONS.filter(({ trigger }) => trigger.kind !== 'slack')
+      : AUTOMATIONS;
     const names = new Set([...AUTOMATIONS.map(({ name }) => name), ...REMOVED_AUTOMATION_NAMES]);
 
     const { automations } = await request<{ automations: Array<{ id: string; name: string }> }>(
@@ -257,18 +261,21 @@ run(
       body: { query: { prefix: { id: RUN_ID_PREFIX } } },
     });
 
-    for (const automation of AUTOMATIONS) {
-      const { name, author, enabled, limit, runs48h, runsToday } = automation;
-      await request(`${esUrl}/_security/user/${encodeURIComponent(author)}`, {
-        method: 'PUT',
-        auth,
-        body: { password: SEED_USER_PASSWORD, roles: ['superuser'], full_name: author },
-      });
+    for (const automation of examples) {
+      const { name, enabled, limit, runs48h, runsToday } = automation;
+      const author = standalone ? auth.split(':')[0] : automation.author;
+      if (!standalone) {
+        await request(`${esUrl}/_security/user/${encodeURIComponent(author)}`, {
+          method: 'PUT',
+          auth,
+          body: { password: SEED_USER_PASSWORD, roles: ['superuser'], full_name: author },
+        });
+      }
       const created = await request<{ workflowId: string }>(
         `${kibanaUrl}/internal/nightshift/automations`,
         {
           method: 'POST',
-          auth: `${author}:${SEED_USER_PASSWORD}`,
+          auth: standalone ? auth : `${author}:${SEED_USER_PASSWORD}`,
           body: {
             name,
             tags: automation.tags,
@@ -281,7 +288,7 @@ run(
                       'Review the last 24 hours of telemetry and summarize errors, latency changes and affected services.',
                   }
                 : {},
-            completions: automation.completions ?? [],
+            completions: standalone ? [] : (automation.completions ?? []),
             runtime: { dailyDispatchLimit: limit },
           },
         }
@@ -327,6 +334,7 @@ run(
       written straight into ${EXECUTIONS_INDEX}, including failed, skipped, and still-running runs.
       Re-running deletes the seeded automations and runs first.`,
     flags: {
+      boolean: ['standalone'],
       string: ['es-url', 'kibana-url', 'auth'],
       default: {
         'es-url': 'http://localhost:9200',
@@ -334,6 +342,7 @@ run(
         auth: 'elastic:changeme',
       },
       help: `
+        --standalone  Use the authenticated user and omit Slack triggers and actions
         --es-url      Elasticsearch URL (default: http://localhost:9200)
         --kibana-url  Kibana URL; the dev base path is auto-detected (default: http://localhost:5601)
         --auth        Superuser credentials (default: elastic:changeme)

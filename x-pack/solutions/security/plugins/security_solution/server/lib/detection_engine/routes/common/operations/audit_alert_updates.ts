@@ -12,7 +12,14 @@ import {
   workflowStatusAuditActionMap,
 } from '@kbn/alerting-plugin/server/lib';
 
-export type AuditAlertUpdateTarget = { ids: string[] } | { query: unknown };
+export type AlertUpdateOperation = 'workflow status' | 'assignees';
+
+interface AuditAlertUpdateQueryTarget {
+  query: unknown;
+  operation: AlertUpdateOperation;
+}
+
+export type AuditAlertUpdateTarget = { ids: string[] } | AuditAlertUpdateQueryTarget;
 
 interface UpdateByQueryResponse {
   failures?: unknown[];
@@ -20,8 +27,8 @@ interface UpdateByQueryResponse {
   version_conflicts?: number;
 }
 
-const queryMessageSuffix = (query: unknown): string =>
-  `. Bulk updating workflow status for alerts matching query: ${JSON.stringify(query)}`;
+const queryMessageSuffix = ({ query, operation }: AuditAlertUpdateQueryTarget): string =>
+  `. Bulk updating ${operation} for alerts matching query: ${JSON.stringify(query)}`;
 
 /**
  * Logs `alert_update` intent events (outcome `unknown`) before an Elasticsearch write.
@@ -51,7 +58,7 @@ export const auditAlertUpdateIntent = (
   });
   auditLogger?.log({
     ...event,
-    message: `${event.message}${queryMessageSuffix(target.query)}`,
+    message: `${event.message}${queryMessageSuffix(target)}`,
   });
 };
 
@@ -84,7 +91,7 @@ export const auditAlertUpdateFailure = (
   });
   auditLogger?.log({
     ...event,
-    message: `${event.message}${queryMessageSuffix(target.query)}`,
+    message: `${event.message}${queryMessageSuffix(target)}`,
   });
 };
 
@@ -112,8 +119,7 @@ export const auditAlertUpdateResponseFailure = (
   const event = alertAuditEvent({ action: AlertAuditAction.UPDATE, error, bulk: true });
   auditLogger?.log({
     ...event,
-    message:
-      'query' in target ? `${event.message}${queryMessageSuffix(target.query)}` : event.message,
+    message: 'query' in target ? `${event.message}${queryMessageSuffix(target)}` : event.message,
   });
   return true;
 };

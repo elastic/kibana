@@ -11,7 +11,7 @@ import React from 'react';
 import { faker } from '@faker-js/faker';
 import { I18nProvider } from '@kbn/i18n-react';
 import { act, render, waitFor } from '@testing-library/react';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 
 import type { DashboardListingPageProps } from './dashboard_listing_page';
 import { DashboardListingPage } from './dashboard_listing_page';
@@ -201,7 +201,7 @@ test('sets only "Dashboards" breadcrumb on default tab', async () => {
 test('sets "Dashboards > Tab Title" breadcrumbs on active tab', async () => {
   mockUseParams.mockReturnValue({ activeTab: 'visualizations' });
   mockGetListingTabs.mockReturnValue([
-    { id: 'visualizations', title: 'Visualizations', getTableList: jest.fn() },
+    { id: 'visualizations', title: 'Visualizations', load: jest.fn() },
   ]);
 
   renderDashboardListingPage();

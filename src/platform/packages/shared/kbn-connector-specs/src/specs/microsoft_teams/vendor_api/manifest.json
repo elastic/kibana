@@ -1,5 +1,38 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "$skiptoken"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/me/joinedTeams",
+        "source": "v1"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/teams",
+        "source": "v1"
+      }
+    ],
     "createChat": [
       {
         "method": "post",
@@ -168,6 +201,7 @@
         "source": "v1"
       }
     ],
+    "sendWebhookMessage": [],
     "updateMessage": [
       {
         "method": "patch",
@@ -179,9 +213,25 @@
   "sources": {
     "v1": {
       "apiVersion": "v1.0",
-      "fetchedAt": "2026-10-07T20:21:05.252Z",
+      "fetchedAt": "2026-12-21T11:20:38.623Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
     }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/",
+        "reason": "The URL of a webhook that the user creates in Teams (https://learn.microsoft.com/en-us/connectors/teams/#microsoft-teams-webhook), which the Microsoft Graph spec does not describe"
+      }
+    ],
+    "sendWebhookMessage": [
+      {
+        "method": "post",
+        "path": "/",
+        "reason": "The URL of a webhook that the user creates in Teams (https://learn.microsoft.com/en-us/connectors/teams/#microsoft-teams-webhook), which the Microsoft Graph spec does not describe"
+      }
+    ]
   }
 }

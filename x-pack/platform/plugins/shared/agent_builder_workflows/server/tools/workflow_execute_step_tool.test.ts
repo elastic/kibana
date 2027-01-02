@@ -6,6 +6,7 @@
  */
 
 import { AgentExecutionMode } from '@kbn/agent-builder-common';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type {
   ConfirmPromptDefinition,
   ConfirmationPrompt,
@@ -136,11 +137,9 @@ interface MockContextOptions {
 }
 
 const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
-  const askForConfirmation = jest.fn(
-    (def: ConfirmPromptDefinition): ToolHandlerPromptReturn => ({
-      prompt: { type: AgentPromptType.confirmation, ...def },
-    })
-  );
+  const askForConfirmation = jest.fn((def: ConfirmPromptDefinition): ToolHandlerPromptReturn => ({
+    prompt: { type: AgentPromptType.confirmation, ...def },
+  }));
   const checkConfirmationStatus = jest.fn().mockReturnValue({
     status: options.promptStatus ?? ConfirmationStatus.unprompted,
   });
@@ -183,6 +182,38 @@ const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
   };
 };
 
+const connectorSummary = (
+  id: string,
+  actions: Array<{ name: string; scope: 'read' | 'write' | 'destroy' }>
+) => ({
+  id,
+  specSummary: {
+    id,
+    displayName: id,
+    description: `${id} connector`,
+    isTechnicalPreview: false,
+    authTypeIds: [],
+    isEarsExperimental: false,
+    actions: actions.map(({ name, scope }) => ({ name, scope, isTool: true })),
+  },
+});
+
+const getActions = () =>
+  ({
+    listTypes: () => [
+      connectorSummary('.slack2', [
+        { name: 'listChannels', scope: 'read' },
+        { name: 'resolveChannelId', scope: 'read' },
+        { name: 'searchMessages', scope: 'read' },
+      ]),
+      connectorSummary('.salesforce', [{ name: 'query', scope: 'read' }]),
+      connectorSummary('.github', [
+        { name: 'searchIssues', scope: 'read' },
+        { name: 'createIssue', scope: 'write' },
+      ]),
+    ],
+  }) as unknown as ActionsPluginStart;
+
 describe('registerWorkflowExecuteStepTool', () => {
   let registeredTool: BuiltinToolDefinition;
   const getSecurity = jest.fn<SecurityPluginStart | undefined, []>();
@@ -205,7 +236,7 @@ describe('registerWorkflowExecuteStepTool', () => {
       },
     } as any;
 
-    registerWorkflowExecuteStepTool(agentBuilder, mockApi, getSecurity);
+    registerWorkflowExecuteStepTool(agentBuilder, mockApi, getSecurity, getActions);
   });
 
   afterEach(() => {
@@ -841,19 +872,12 @@ steps:
       expect(mockApi.testStep).toHaveBeenCalled();
     });
 
-    it('runs index creation without prompting, as execute_api does', async () => {
-      jest.useRealTimers();
-      mockApi.testStep.mockResolvedValue('exec-run');
-      mockApi.getWorkflowExecution.mockResolvedValue({
-        status: ExecutionStatus.COMPLETED,
-        stepExecutions: [],
-        error: null,
-        duration: 1,
-      });
+    it('prompts with warning color for index creation, as execute_api does', async () => {
       const context = createMockContext(undefined, {
         executionMode: AgentExecutionMode.conversation,
       });
-      await registeredTool.handler(
+      const result = await invokePromptHandler(
+        registeredTool,
         {
           stepName: 'create_index',
           yaml: `steps:
@@ -862,12 +886,12 @@ steps:
     with:
       index: test-kir-100
 `,
-        } as never,
-        context as never
+        },
+        context
       );
 
-      expect(context.prompts.askForConfirmation).not.toHaveBeenCalled();
-      expect(mockApi.testStep).toHaveBeenCalled();
+      expect(result.prompt.color).toBe('warning');
+      expect(mockApi.testStep).not.toHaveBeenCalled();
     });
 
     it('falls back to a generated preview when confirmation_body is omitted', async () => {

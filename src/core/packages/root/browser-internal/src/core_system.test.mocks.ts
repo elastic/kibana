@@ -8,8 +8,8 @@
  */
 
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
@@ -22,13 +22,13 @@ import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
-import { integrationsServiceMock } from '@kbn/core-integrations-browser-mocks';
+import { integrationsServiceMock } from '@kbn/core-integrations-browser/mocks';
 import { coreAppsMock } from '@kbn/core-apps-browser-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
-import { pricingServiceMock } from '@kbn/core-pricing-browser-mocks';
+import { pricingServiceMock } from '@kbn/core-pricing-browser/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 
 export const analyticsServiceStartMock = analyticsServiceMock.createAnalyticsServiceStart();
@@ -76,7 +76,9 @@ jest.doMock('@kbn/core-notifications-browser-internal', () => ({
 
 export const MockHttpService = httpServiceMock.create();
 export const HttpServiceConstructor = jest.fn().mockImplementation(() => MockHttpService);
+// `httpServiceMock` uses the real `BasePath`, so keep the actual exports.
 jest.doMock('@kbn/core-http-browser-internal', () => ({
+  ...jest.requireActual('@kbn/core-http-browser-internal'),
   HttpService: HttpServiceConstructor,
 }));
 
@@ -125,8 +127,11 @@ jest.doMock('@kbn/core-application-browser-internal', () => ({
 }));
 
 export const MockDocLinksService = docLinksServiceMock.create();
+// `docLinksServiceMock` builds its start contract lazily from the real `DocLinksService`, so build
+// it before `@kbn/core-doc-links-browser/internal` is mocked below.
+MockDocLinksService.start.mockReturnValue(docLinksServiceMock.createStartContract());
 export const DocLinksServiceConstructor = jest.fn().mockImplementation(() => MockDocLinksService);
-jest.doMock('@kbn/core-doc-links-browser-internal', () => ({
+jest.doMock('@kbn/core-doc-links-browser/internal', () => ({
   DocLinksService: DocLinksServiceConstructor,
 }));
 
@@ -140,7 +145,7 @@ export const MockIntegrationsService = integrationsServiceMock.create();
 export const IntegrationsServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockIntegrationsService);
-jest.doMock('@kbn/core-integrations-browser-internal', () => ({
+jest.doMock('@kbn/core-integrations-browser/internal', () => ({
   IntegrationsService: IntegrationsServiceConstructor,
 }));
 
@@ -152,7 +157,7 @@ jest.doMock('@kbn/core-apps-browser-internal', () => ({
 
 export const MockThemeService = themeServiceMock.create();
 export const ThemeServiceConstructor = jest.fn().mockImplementation(() => MockThemeService);
-jest.doMock('@kbn/core-theme-browser-internal', () => ({
+jest.doMock('@kbn/core-theme-browser/internal', () => ({
   ThemeService: ThemeServiceConstructor,
 }));
 
@@ -178,7 +183,7 @@ jest.doMock('@kbn/core-user-profile-browser-internal', () => ({
 
 export const MockPricingService = pricingServiceMock.create();
 export const PricingServiceConstructor = jest.fn().mockImplementation(() => MockPricingService);
-jest.doMock('@kbn/core-pricing-browser-internal', () => ({
+jest.doMock('@kbn/core-pricing-browser/internal', () => ({
   PricingService: PricingServiceConstructor,
 }));
 

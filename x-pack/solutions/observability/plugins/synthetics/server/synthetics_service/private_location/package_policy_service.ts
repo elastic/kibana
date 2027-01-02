@@ -169,13 +169,19 @@ export class PackagePolicyService {
     return getInternalEsClientFor(this.server);
   }
 
-  async buildPackagePolicyFromPackage({ spaceId }: { spaceId: string }) {
+  async buildPackagePolicyFromPackage({
+    spaceId,
+    installMissingPackage,
+  }: {
+    spaceId: string;
+    installMissingPackage: boolean;
+  }) {
     return this.server.fleet.packagePolicyService.buildPackagePolicyFromPackage(
       this.getSpaceSoClient(spaceId),
       'synthetics',
       {
         logger: this.server.logger,
-        installMissingPackage: true,
+        installMissingPackage,
       }
     );
   }
@@ -523,7 +529,7 @@ export class PackagePolicyService {
     );
 
     await this.scheduleOrDeferRevisionBumps(
-      result.flatMap(({ success, policy_ids: policyIds }) => (success ? policyIds ?? [] : [])),
+      result.flatMap(({ success, policy_ids: policyIds }) => (success ? (policyIds ?? []) : [])),
       deferredBumps
     );
     return result;

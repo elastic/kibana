@@ -13,6 +13,7 @@ import type { ChatCompletionTokenCount, InferenceCallbacks } from '@kbn/inferenc
 import { createInferenceProviderError } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { z } from '@kbn/zod/v4';
+import * as tracing from '../task_providers/tracing';
 import { createEvaluatorRegistryMock } from '../evaluators/registry.mock';
 import { latencyEvaluatorDef } from '../evaluators/trace_metrics';
 import { awaitTraceReady } from '../evaluators/trace_readiness';
@@ -70,7 +71,7 @@ describe('createEvaluationService', () => {
     const service = createEvaluationService({
       evaluatorRegistry,
       logger,
-      getInferenceStart: async () => ({ getClient } as unknown as InferenceServerStart),
+      getInferenceStart: async () => ({ getClient }) as unknown as InferenceServerStart,
     });
     const evaluate = ({
       evaluators,
@@ -86,8 +87,9 @@ describe('createEvaluationService', () => {
     const evaluateEvidence = ({
       evaluators,
       evidence,
-    }: Pick<EvaluateOptions, 'evaluators'> & { evidence: InMemoryEvidence }) =>
-      service.evaluate({ request, spaceId: 'default', evaluators, evidence });
+      interactionId,
+    }: Pick<EvaluateOptions, 'evaluators' | 'interactionId'> & { evidence: InMemoryEvidence }) =>
+      service.evaluate({ request, spaceId: 'default', evaluators, evidence, interactionId });
 
     return { evaluate, evaluateEvidence, logger, asScoped, getClient };
   };
@@ -140,8 +142,34 @@ describe('createEvaluationService', () => {
     expect(groundedness.evaluate).toHaveBeenCalledWith(
       expect.objectContaining({
         trace: expect.objectContaining({ traceId: TRACE_ID, esClient: traceReader }),
+        traceReadiness: 'complete',
         round: ROUND,
         log: logger,
+      })
+    );
+  });
+
+  it('tells evaluators when the trace was graded before it was complete', async () => {
+    awaitTraceReadyMock.mockResolvedValueOnce({
+      round: ROUND,
+      profile: 'elastic-inference',
+      readiness: 'best_effort',
+      shortfall: 'no_response_text',
+      evidence: {
+        user_query: { status: 'found' },
+        agent_response: { status: 'found' },
+        tool_calls: { status: 'not_found' },
+      },
+    });
+    const latency = buildEvaluator({ name: 'latency' });
+    const { evaluate } = setup([latency]);
+
+    await evaluate({ evaluators: [{ name: 'latency' }] });
+
+    expect(latency.evaluate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        traceReadiness: 'best_effort',
+        traceShortfall: 'no_response_text',
       })
     );
   });
@@ -370,6 +398,55 @@ describe('createEvaluationService', () => {
       expect(context.round).toBe(EVIDENCE_ROUND);
       expect(context.referenceData).toEqual({ expected: 'A bad deploy' });
       expect(context.trace).toBeUndefined();
+    });
+
+    it("binds the interaction id to every judge's client, for usage attribution", async () => {
+      const groundedness = buildEvaluator({ name: 'groundedness', kind: 'llm' });
+      const relevance = buildEvaluator({ name: 'relevance', kind: 'llm' });
+      const { evaluateEvidence, getClient } = setup([groundedness, relevance]);
+
+      await evaluateEvidence({
+        evaluators: [
+          { name: 'groundedness', connector_id: 'judge-connector' },
+          { name: 'relevance', connector_id: 'other-connector' },
+        ],
+        evidence: { round: EVIDENCE_ROUND },
+        interactionId: 'scoring-exec-1',
+      });
+
+      const metadata = { connectorTelemetry: { interactionId: 'scoring-exec-1' } };
+      expect(getClient).toHaveBeenCalledTimes(2);
+      expect(getClient).toHaveBeenCalledWith({
+        request,
+        bindTo: { connectorId: 'judge-connector', metadata },
+        callbacks: expect.any(Object),
+      });
+      expect(getClient).toHaveBeenCalledWith({
+        request,
+        bindTo: { connectorId: 'other-connector', metadata },
+        callbacks: expect.any(Object),
+      });
+    });
+
+    it('runs only LLM judges inside a named judge span', async () => {
+      const spanSpy = jest
+        .spyOn(tracing, 'withEvalsJudgeChildSpan')
+        .mockImplementation((_name, run) => run());
+      const groundedness = buildEvaluator({ name: 'groundedness', kind: 'llm' });
+      const exactMatch = buildEvaluator({ name: 'exact_match', kind: 'code' });
+      const { evaluateEvidence } = setup([groundedness, exactMatch]);
+
+      await evaluateEvidence({
+        evaluators: [
+          { name: 'groundedness', connector_id: 'judge-connector' },
+          { name: 'exact_match' },
+        ],
+        evidence: { round: EVIDENCE_ROUND },
+      });
+
+      expect(spanSpy).toHaveBeenCalledTimes(1);
+      expect(spanSpy).toHaveBeenCalledWith('groundedness', expect.any(Function));
+      spanSpy.mockRestore();
     });
 
     it('fails an evaluator that reads the trace, without failing the others', async () => {

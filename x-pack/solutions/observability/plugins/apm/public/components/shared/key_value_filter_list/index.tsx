@@ -147,7 +147,7 @@ function AccordionButtonContent({ icon, title }: { icon?: string; title: string 
     <EuiFlexGroup responsive={false} gutterSize="s">
       {icon && (
         <EuiFlexItem grow={false}>
-          <EuiIcon type={icon} size="l" title={title} data-test-subj="accordion_title_icon" />
+          <EuiIcon type={icon} size="l" aria-hidden data-test-subj="accordion_title_icon" />
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>

@@ -1,0 +1,73 @@
+{
+  "sha1": "43c1c3b8c7254398d65b277992702f19afae9648",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "591b0537a7827d3-fe919d90afa1d04",
+      "title": "context engine route telemetry reports a whole export, with the items and the bytes it wrote",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_ebt_helpers/api/tests/route_telemetry.spec.ts",
+        "line": 155,
+        "column": 92
+      }
+    },
+    {
+      "id": "591b0537a7827d3-20df3d58490c97e",
+      "title": "context engine route telemetry reports an export that fails before it answers as a failure, with the error type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_ebt_helpers/api/tests/route_telemetry.spec.ts",
+        "line": 185,
+        "column": 9
+      }
+    },
+    {
+      "id": "591b0537a7827d3-0fa0c5358c3f1e2",
+      "title": "context engine route telemetry reports a memory list with how many memories it returned, and not the session it was for",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_ebt_helpers/api/tests/route_telemetry.spec.ts",
+        "line": 225,
+        "column": 24
+      }
+    },
+    {
+      "id": "591b0537a7827d3-3b2b82e0105e340",
+      "title": "context engine route telemetry reports a refused memory list as a failure, with the error type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_ebt_helpers/api/tests/route_telemetry.spec.ts",
+        "line": 250,
+        "column": 9
+      }
+    },
+    {
+      "id": "591b0537a7827d3-9f40b1fe859d7af",
+      "title": "context engine route telemetry reports nothing while Context Engine is turned off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_ebt_helpers/api/tests/route_telemetry.spec.ts",
+        "line": 272,
+        "column": 19
+      }
+    }
+  ]
+}

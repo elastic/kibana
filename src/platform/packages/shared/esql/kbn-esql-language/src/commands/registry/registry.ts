@@ -15,6 +15,7 @@ import type {
   ICommandContext,
   ESQLColumnData,
   ESQLCommandSummary,
+  ESQLCommandSummaryContext,
   UnmappedFieldsStrategy,
 } from './types';
 import type { ESQLMessage } from '../definitions/types';
@@ -83,9 +84,14 @@ export interface ICommandMethods<TContext = ICommandContext> {
    * Returns useful information about the command.
    * @param command The parsed Abstract Syntax Tree.
    * @param query The ESQL query string.
+   * @param context The visible LETs and the callback for summarizing nested pipelines.
    * @returns A summary object containing details about the command.
    */
-  summary?: (command: ESQLCommand, query: string) => ESQLCommandSummary;
+  summary?: (
+    command: ESQLCommand,
+    query: string,
+    context: ESQLCommandSummaryContext
+  ) => ESQLCommandSummary;
 }
 
 export interface ICommandMetadata {
@@ -118,7 +124,7 @@ export interface ICommand {
 /**
  * Interface for the ESQL Command Registry, defining its public API.
  */
-export interface ICommandRegistry {
+interface ICommandRegistry {
   /**
    * Registers a new command with its associated methods.
    * @param command The ICommand object to register.

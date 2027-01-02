@@ -9,7 +9,7 @@
 
 import { ANALYTICS_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { SavedObjectsType } from '@kbn/core/server';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import { SavedSearchTypeDisplayName } from '@kbn/discover-session-constants';
 import { getAllMigrations } from './search_migrations';
 import { SCHEMA_SEARCH_V8_8_0 } from './schema_legacy';
@@ -31,6 +31,12 @@ export const getSavedSearchObjectType = (
     getTitle(obj) {
       return obj.attributes.title;
     },
+    // Drop the history sequence since it belongs to this cluster's change history and exporting it causes version number conflicts on re-import
+    onExport: (ctx, objects) =>
+      objects.map(({ attributes: { historySequence, ...attributes }, ...obj }) => ({
+        ...obj,
+        attributes,
+      })),
     getInAppUrl(obj) {
       return {
         path: `/app/discover#/view/${encodeURIComponent(obj.id)}`,

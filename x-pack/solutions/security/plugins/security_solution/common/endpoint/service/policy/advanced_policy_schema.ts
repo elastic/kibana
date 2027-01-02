@@ -2842,6 +2842,17 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
     ),
   },
   {
+    key: 'windows.advanced.events.system_dll_enrichment',
+    first_supported_version: '9.7',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.windows.advanced.events.system_dll_enrichment',
+      {
+        defaultMessage:
+          'Enrich memory events with additional data when they target certain system DLLs. Default: true.',
+      }
+    ),
+  },
+  {
     key: 'mac.advanced.events.script_capture',
     first_supported_version: '9.3',
     documentation: i18n.translate(
@@ -3170,6 +3181,39 @@ export const AdvancedPolicySchema: AdvancedPolicySchemaType[] = [
       {
         defaultMessage:
           'How often, in seconds, to re-check the credential files of running AI coding agents for account changes that file events did not report. 0 disables the re-check. Default: 30.',
+      }
+    ),
+  },
+  {
+    key: 'linux.advanced.alerts.reputation_requests_transparency',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.linux.advanced.alerts.reputation_requests_transparency',
+      {
+        defaultMessage:
+          "Log all messages sent to Elastic reputation service, Personally Identifiable Information stripped, at desired log level. Log the PII filter during configuration. Allowed values are 'info' and 'debug'. Default: empty (disabled).",
+      }
+    ),
+  },
+  {
+    key: 'mac.advanced.alerts.reputation_requests_transparency',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.mac.advanced.alerts.reputation_requests_transparency',
+      {
+        defaultMessage:
+          "Log all messages sent to Elastic reputation service, Personally Identifiable Information stripped, at desired log level. Log the PII filter during configuration. Allowed values are 'info' and 'debug'. Default: empty (disabled).",
+      }
+    ),
+  },
+  {
+    key: 'windows.advanced.alerts.reputation_requests_transparency',
+    first_supported_version: '9.6',
+    documentation: i18n.translate(
+      'xpack.securitySolution.endpoint.policy.advanced.windows.advanced.alerts.reputation_requests_transparency',
+      {
+        defaultMessage:
+          "Log all messages sent to Elastic reputation service, Personally Identifiable Information stripped, at desired log level. Log the PII filter during configuration. Allowed values are 'info' and 'debug'. Default: empty (disabled).",
       }
     ),
   },

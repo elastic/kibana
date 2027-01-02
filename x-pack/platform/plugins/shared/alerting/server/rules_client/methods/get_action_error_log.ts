@@ -116,6 +116,8 @@ export async function getActionErrorLogWithAuth(
           ruleTypeId: 'kibana.alert.rule.rule_type_id',
           consumer: 'kibana.alert.rule.consumer',
         },
+        // Check privileges in the space we read from, not only the current one
+        namespaces: namespace ? [namespace] : undefined,
       },
     });
   } catch (error) {

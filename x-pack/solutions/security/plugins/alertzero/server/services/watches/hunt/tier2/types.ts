@@ -13,6 +13,7 @@ import type {
   HuntForThreatHit,
   HuntIncompleteness,
   HuntIncompleteReason,
+  HuntUnlinkedMatch,
 } from '@kbn/alertzero-common';
 
 /** Severity level for a hunted behavior. */
@@ -21,10 +22,12 @@ export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low';
 export interface BehaviorExecution {
   /** Dry-run passed and an execute call was attempted. */
   executed: boolean;
-  /** Rows after the required-index filter. */
+  /** Required-index rows tied to the report. Under `unlinked_to_report`, the rows that matched and were not. */
   row_count: number;
-  /** True when at least one required-index row was returned. */
+  /** True when at least one required-index row is tied to the report. */
   hit: boolean;
+  /** The query returned as many rows as it may, so `row_count` is a floor. */
+  row_limit_reached?: boolean;
   /**
    * Why this behavior's result is not a statement about the environment. Absent
    * means it is one: `executed: true` ran and classified its rows, `executed:
@@ -40,7 +43,7 @@ export interface HuntBehaviorParams {
   report_id?: string;
   llm_confidence_threshold?: number;
   iocs?: HuntBehaviorIoc[];
-  /** Adjudicated-out IOCs the run must not search. */
+  /** IOCs the run must not search: adjudicated out, deferred, or a non-routable `ip` / `cidr`. */
   excluded_iocs?: HuntBehaviorIoc[];
   article_context?: HuntBehaviorArticleContext;
   /**
@@ -57,6 +60,16 @@ export interface HuntBehaviorParams {
    * and the hit bar. Empty allows nothing, so every generated query is refused.
    */
   allowed_indices?: string[];
+  /**
+   * Cross-project search is on: an unqualified source fans out to every routed project, so the
+   * source gate checks that reach against the allowlist's project-qualified exclusions.
+   */
+  cross_project_search?: boolean;
+  /**
+   * Index patterns the hunt universe excludes by name without a project. Appended to every
+   * generated `FROM` as `-pattern` so the read itself drops them, local or linked.
+   */
+  excluded_indices?: string[];
   /**
    * Technique ids an earlier run on this report already searched. Candidates with these ids are
    * dropped before the generation budget is spent, so a rerun covers what the earlier one did not
@@ -96,6 +109,8 @@ export interface ValidatedBehavior {
   affected_users_truncated?: boolean;
   /** Required-index execute rows; same Discover-ref shape as Tier 1 `hits[]`. */
   hits?: HuntForThreatHit[];
+  /** The rows of an `unlinked_to_report` execution. */
+  unlinked_match?: HuntUnlinkedMatch;
 }
 
 export interface HuntBehaviorResult {
@@ -118,11 +133,24 @@ export interface HuntBehaviorResult {
   incomplete?: HuntIncompleteness[];
   message?: string;
   next_step: string;
-  /**
-   * True when any behavior's execute path found ≥1 row in a required index.
-   * Independent of Tier 1: a technique-only report can set this without IOC hits.
-   */
+  /** True when any behavior's `execution.hit` is. */
   has_hit: boolean;
+}
+
+/** What the match check reads for one match nothing ties to the report. Held in memory, never stored. */
+export interface UnlinkedMatchRows {
+  /** The query as generated, before the header and the index exclusions. */
+  esql: string;
+  columns: ReadonlyArray<{ name: string }>;
+  /** The required-index rows the check is shown, every column kept. */
+  requiredRows: ReadonlyArray<readonly unknown[]>;
+  /** The Discover ref of each row in `requiredRows`, by position, where it has one a finding can store. */
+  rowHits: ReadonlyArray<HuntForThreatHit | undefined>;
+}
+
+/** What `huntBehavior` returns: its result, and beside it the rows of each match by technique id. */
+export interface HuntBehaviorRun extends HuntBehaviorResult {
+  unlinkedMatchRows?: ReadonlyMap<string, UnlinkedMatchRows>;
 }
 
 /** Mapping-safe projection for `extracted.behaviors` in `.kibana-threat-reports`. */

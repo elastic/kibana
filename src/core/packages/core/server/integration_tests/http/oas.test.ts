@@ -10,7 +10,7 @@
 import supertest from 'supertest';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { createConfigService } from '@kbn/core-http-server-mocks';
 import type {
   InternalContextPreboot,
@@ -21,8 +21,8 @@ import type { InternalExecutionContextSetup } from '@kbn/core-execution-context-
 import type { IRouter } from '@kbn/core-http-server';
 import { schema } from '@kbn/config-schema';
 import { createInternalHttpService } from '../utilities';
-import type { InternalUserActivityServiceSetup } from '@kbn/core-user-activity-server-internal';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import type { InternalUserActivityServiceSetup } from '@kbn/core-user-activity-server/internal';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 
 let prebootDeps: {
   context: jest.Mocked<InternalContextPreboot>;
@@ -234,9 +234,7 @@ it.each([
             path: '/api/internal-test',
             security: { authz: { enabled: false, reason: '' } },
             validate: false,
-            options: {
-              /* empty */
-            },
+            options: {/* empty */},
           },
           (_, __, res) => res.ok()
         );

@@ -8,7 +8,9 @@
 import React, { memo } from 'react';
 import { BaseEdge, getBezierPath, Position, type EdgeProps } from '@xyflow/react';
 import { useServiceMapHighlight } from '../../shared/service_map/service_map_search_context';
+import { useIsServiceMapCallHovered } from '../../shared/service_map/service_map_hover_context';
 import { useAdjustedEndpoint } from './get_highlight_offset';
+import { FAINT_EDGE_OPACITY } from './constants';
 
 export const ServiceMapEdge = memo(
   ({
@@ -28,6 +30,12 @@ export const ServiceMapEdge = memo(
   }: EdgeProps) => {
     const { activeMatchNodeId } = useServiceMapHighlight();
     const adjustEndpoint = useAdjustedEndpoint();
+    const isIntraGroup = Boolean(data?.isIntraGroup);
+    const isHovered = useIsServiceMapCallHovered(source, target, isIntraGroup);
+
+    // The calls between the services of an open group are faint, until the pointer is on one of the
+    // two services, or the call is highlighted (it is of the selected service, or it is selected).
+    const isFaint = isIntraGroup && !data?.isHighlighted && !isHovered;
 
     const sourceHighlighted = Boolean(data?.sourceContextHighlight) || activeMatchNodeId === source;
     const targetHighlighted = Boolean(data?.targetContextHighlight) || activeMatchNodeId === target;
@@ -50,14 +58,26 @@ export const ServiceMapEdge = memo(
     });
 
     return (
-      <BaseEdge
-        id={id}
-        path={edgePath}
-        style={style}
-        markerEnd={markerEnd}
-        markerStart={markerStart}
-        data-test-subj={`serviceMapEdge-${id}`}
-      />
+      <>
+        <BaseEdge
+          id={id}
+          path={edgePath}
+          interactionWidth={0}
+          style={isFaint ? { ...style, opacity: FAINT_EDGE_OPACITY } : style}
+          markerEnd={markerEnd}
+          markerStart={markerStart}
+          data-test-subj={`serviceMapEdge-${id}`}
+        />
+        {/* BaseEdge's hit stroke cannot take a test subject. Same 20px width as its default. */}
+        <path
+          d={edgePath}
+          fill="none"
+          strokeOpacity={0}
+          strokeWidth={20}
+          className="react-flow__edge-interaction"
+          data-test-subj={`serviceMapEdgeInteraction-${id}-hit`}
+        />
+      </>
     );
   }
 );

@@ -7,16 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import React, { useCallback, useMemo } from 'react';
+import { useStableCallback } from '@kbn/react-hooks';
 import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { ACTION_INSPECT_PANEL, EmbeddableRendererContext } from '@kbn/embeddable-plugin/public';
 import type { QuickActionIds } from '@kbn/embeddable-plugin/public';
-import { getRepresentativeQuery, EMPTY_KQL_QUERY } from '@kbn/lens-common';
+import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
+import {
+  getRepresentativeQuery,
+  EMPTY_KQL_QUERY,
+  type LensXYOverlayProvidersConfig,
+} from '@kbn/lens-common';
 import type { LensProps } from './hooks/use_lens_props';
 import { useLensExtraActions } from './hooks/use_lens_extra_actions';
 import { resolveEsqlVariables } from './helpers/resolve_esql_variables';
 import { ACTION_EXPLORE_IN_DISCOVER_TAB } from '../../common/constants';
 import type { UnifiedMetricsGridProps } from '../../types';
+import { useOnChartLoaded } from '../../context/chart_loaded_context';
 
 const DEFAULT_QUICK_ACTION_VIEW: QuickActionIds = [
   ACTION_EXPLORE_IN_DISCOVER_TAB,
@@ -27,7 +34,6 @@ export type LensWrapperProps = {
   lensProps: LensProps;
   titleHighlight?: string | string[];
   onViewDetails?: () => void;
-  onCopyToDashboard?: () => void;
   onExploreInDiscoverTab?: UnifiedMetricsGridProps['actions']['openInNewTab'];
   syncTooltips?: boolean;
   syncCursor?: boolean;
@@ -35,6 +41,7 @@ export type LensWrapperProps = {
   disabledActions?: string[];
   extraDisabledActions?: string[];
   quickActionIds?: QuickActionIds;
+  xyOverlayProviders?: LensXYOverlayProvidersConfig;
 } & Pick<UnifiedMetricsGridProps, 'services' | 'onBrushEnd' | 'onFilter'>;
 
 export const DEFAULT_DISABLED_ACTIONS = [
@@ -52,12 +59,12 @@ export function LensWrapper({
   abortController,
   titleHighlight,
   onViewDetails,
-  onCopyToDashboard,
   onExploreInDiscoverTab,
   syncTooltips,
   syncCursor,
   extraDisabledActions = [],
   quickActionIds,
+  xyOverlayProviders,
 }: LensWrapperProps) {
   const { euiTheme } = useEuiTheme();
 
@@ -129,7 +136,7 @@ export function LensWrapper({
   );
 
   const extraActions = useLensExtraActions({
-    copyToDashboard: onCopyToDashboard ? { onClick: onCopyToDashboard } : undefined,
+    copyToDashboard: services.lens.actions,
     viewDetails: onViewDetails ? { onClick: onViewDetails } : undefined,
     exploreInDiscoverTab: onExploreInDiscoverTab
       ? { onClick: handleExploreInDiscoverTab }
@@ -137,6 +144,17 @@ export function LensWrapper({
   });
 
   const disabledActions = [...DEFAULT_DISABLED_ACTIONS, ...extraDisabledActions];
+
+  const onChartLoaded = useOnChartLoaded();
+  // Lens keeps the first onLoad it receives, a stable callback always calls the latest onChartLoaded
+  const onLoad = useStableCallback<NonNullable<EmbeddableComponentProps['onLoad']>>(
+    (isLoading, adapters) => {
+      const tables = Object.values(adapters?.tables?.tables ?? {});
+      if (!isLoading && tables.some(({ rows }) => rows.length > 0)) {
+        onChartLoaded?.();
+      }
+    }
+  );
 
   // EmbeddableRendererContext is the only way to configure the visible quick-action row because
   // Lens does not expose a first-class prop for it (tracked in https://github.com/elastic/kibana/issues/236787).
@@ -161,8 +179,10 @@ export function LensWrapper({
           withDefaultActions
           onBrushEnd={onBrushEnd}
           onFilter={onFilter}
+          onLoad={onLoad}
           syncTooltips={syncTooltips}
           syncCursor={syncCursor}
+          xyOverlayProviders={xyOverlayProviders}
         />
       </EmbeddableRendererContext.Provider>
     </div>

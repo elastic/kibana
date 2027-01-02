@@ -22,7 +22,10 @@ export interface Connector {
   isSystemAction: ConnectorSchemaType['isSystemAction'];
   isConnectorTypeDeprecated: ConnectorSchemaType['isConnectorTypeDeprecated'];
   authMode?: ConnectorSchemaType['authMode'];
+  authType?: ConnectorSchemaType['authType'];
   isInboundEventsEnabled?: boolean;
+  isOutboundActionsEnabled?: boolean;
+  specVersion?: ConnectorSchemaType['specVersion'];
 }
 
 export interface ConnectorWithExtraFindData extends Connector {

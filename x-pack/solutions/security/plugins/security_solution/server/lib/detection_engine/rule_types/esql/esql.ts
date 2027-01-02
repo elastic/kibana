@@ -8,6 +8,7 @@
 import { performance } from 'perf_hooks';
 import type { estypes } from '@elastic/elasticsearch';
 import { cloneDeep } from 'lodash';
+import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 
 import {
   computeIsESQLQueryAggregating,
@@ -40,6 +41,7 @@ import type { SecurityRuleServices, SecuritySharedParams, SignalSource } from '.
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
 import { getDataStreamNamespaceFilter } from '../utils/get_data_stream_namespace_filter';
 import { checkErrorDetails } from '../utils/check_error_details';
+import * as i18n from '../translations';
 import { logClusterShardFailuresEsql } from '../utils/log_cluster_shard_failures_esql';
 import type { ExcludedDocument, EsqlState } from './types';
 
@@ -362,7 +364,11 @@ export const esqlExecutor = async ({
       if (checkErrorDetails(error).isUserError) {
         result.userError = true;
       }
-      result.errors.push(error.message);
+      result.errors.push(
+        isMaximumResponseSizeExceededError(error)
+          ? i18n.ESQL_RESPONSE_TOO_LARGE(error.message)
+          : error.message
+      );
       result.success = false;
     }
 

@@ -158,6 +158,63 @@ describe('applyHtmlTheme', () => {
   });
 });
 
+describe('sanitizeHtml interactions', () => {
+  it('keeps the data-cc attributes of an element that is not a link', () => {
+    const html = sanitizeHtml(
+      '<button data-cc-action="filter" data-cc-field="host.name" data-cc-value="a">x</button>'
+    );
+    expect(html).toContain('data-cc-action="filter"');
+    expect(html).toContain('data-cc-field="host.name"');
+    expect(html).toContain('data-cc-value="a"');
+  });
+});
+
+describe('sanitizeHtml form controls', () => {
+  // The browser clicks a button for the user when they click a label that points at it or press Enter
+  // in a form, and those clicks are trusted, so none of these may stay.
+  it.each(['form', 'input', 'textarea', 'select', 'label'])(
+    'removes <%s> and keeps its text',
+    (tag) => {
+      const html = sanitizeHtml(`<${tag}>kept text</${tag}><button>go</button>`);
+      expect(html).not.toContain(`<${tag}`);
+      expect(html).toContain('<button>go</button>');
+    }
+  );
+
+  it('removes the form around a button but not the button', () => {
+    const html = sanitizeHtml(
+      '<form><input type="text"><button data-cc-action="filter">Search</button></form>'
+    );
+    expect(html).not.toMatch(/<(form|input)/);
+    expect(html).toContain('<button data-cc-action="filter">Search</button>');
+  });
+
+  it('keeps CSS-only tabs (radio inputs with labels and :checked rules) in a panel with nothing to click', () => {
+    const tabs =
+      '<style>#a:checked ~ .panel-a { display: block; }</style>' +
+      '<input type="radio" name="t" id="a" checked><label for="a">Hosts</label>' +
+      '<div class="panel-a">table</div>';
+    const html = sanitizeHtml(tabs, { requestBasePath: '', serverBasePath: '' }, true, false);
+
+    expect(html).toContain('<input type="radio" name="t" id="a" checked="">');
+    expect(html).toContain('<label for="a">Hosts</label>');
+    expect(html).toContain('#a:checked ~ .panel-a');
+  });
+
+  it.each(['form', 'input', 'textarea', 'select', 'label'])(
+    'keeps <%s> when the host does not listen to clicks',
+    (tag) => {
+      const html = sanitizeHtml(
+        `<${tag}>kept text</${tag}>`,
+        { requestBasePath: '', serverBasePath: '' },
+        true,
+        false
+      );
+      expect(html).toContain(`<${tag}`);
+    }
+  );
+});
+
 describe('sanitizeHtml', () => {
   it('strips inline event handlers', () => {
     const result = sanitizeHtml('<img src="x" onerror="alert(1)">');

@@ -59,7 +59,7 @@ export interface RequestFixtureOptions<P = any, Q = any, B = any> {
   routeTags?: string[];
   kibanaRouteOptions?: KibanaRouteOptions;
   kibanaRequestState?: KibanaRequestState;
-  routeAuthRequired?: false;
+  routeAuthRequired?: false | 'optional';
   validation?: {
     params?: RouteValidationSpec<P>;
     query?: RouteValidationSpec<Q>;
@@ -91,6 +91,8 @@ function createKibanaRequestMock<P = any, Q = any, B = any>({
 }: RequestFixtureOptions<P, Q, B> = {}): KibanaRequest<P, Q, B> {
   const queryString = qs.stringify(query, { sort: false });
   const url = new URL(`${path}${queryString ? `?${queryString}` : ''}`, 'http://localhost');
+  // Hapi marks optional authentication with a mode, and Core reads it as `authRequired: 'optional'`.
+  const routeAuth = routeAuthRequired === 'optional' ? { mode: 'optional' } : routeAuthRequired;
 
   const appState = spaceId
     ? { ...kibanaRequestState, spaceId: asSpaceId(spaceId) }
@@ -112,7 +114,7 @@ function createKibanaRequestMock<P = any, Q = any, B = any>({
         // @ts-expect-error According to types/hapi__hapi the following settings-fields have problems:
         // - `auth` can't be a boolean, but it can according to the @hapi/hapi source (https://github.com/hapijs/hapi/blob/v18.4.2/lib/route.js#L139)
         // - `app` isn't a valid property, but it is and this was fixed in the types in v19.0.1 (https://github.com/DefinitelyTyped/DefinitelyTyped/pull/41968)
-        settings: { tags: routeTags, auth: routeAuthRequired, app: kibanaRouteOptions },
+        settings: { tags: routeTags, auth: routeAuth, app: kibanaRouteOptions },
       },
       raw: {
         req: {

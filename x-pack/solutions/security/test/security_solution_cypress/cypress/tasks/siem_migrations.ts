@@ -68,6 +68,16 @@ export const toggleMigrateDashboardsCard = () => {
   cy.get(SELECTORS.ONBOARDING_SIEM_MIGRATION_CARDS.MIGRATE_DASHBOARDS).click();
 };
 
+export const toggleMigrateWorkflowsCard = () => {
+  cy.get(SELECTORS.ONBOARDING_SIEM_MIGRATION_CARDS.MIGRATE_WORKFLOWS).click();
+};
+
+export const openUploadWorkflowsFlyout = () => {
+  toggleMigrateWorkflowsCard();
+  cy.get(SELECTORS.UPLOAD_WORKFLOWS_BTN).click();
+  cy.get(SELECTORS.UPLOAD_WORKFLOWS_FLYOUT).should('exist');
+};
+
 export const openUploadRulesFlyout = () => {
   toggleMigrateRulesCard();
   cy.get(SELECTORS.UPLOAD_RULES_BTN).click();
@@ -110,12 +120,28 @@ export const uploadDashboards = (splunkDashboardsJSON: object) => {
   cy.get(SELECTORS.UPLOAD_FILE_BTN).should('not.be.disabled').click();
 };
 
+export const uploadTinesStories = (tinesStoriesJSON: object) => {
+  cy.get(SELECTORS.UPLOAD_WORKFLOWS_FILE_PICKER).selectFile({
+    contents: Cypress.Buffer.from(JSON.stringify(tinesStoriesJSON)),
+    fileName: 'stories.json',
+    mimeType: 'application/json',
+  });
+  cy.get(SELECTORS.UPLOAD_WORKFLOWS_SUBMIT_BTN).should('not.be.disabled').click();
+};
+
 export const startMigrationFromFlyout = () => {
   cy.get(SELECTORS.START_MIGRATION_FROM_FLYOUT_BTN).should('not.be.disabled');
   cy.get(SELECTORS.START_MIGRATION_FROM_FLYOUT_BTN).click();
   cy.get(SELECTORS.START_MIGRATION_MODAL.START_MIGRATION_BTN).should('not.be.disabled');
   cy.get(SELECTORS.START_MIGRATION_MODAL.START_MIGRATION_BTN).click();
   cy.get(SELECTORS.UPLOAD_RULES_FLYOUT).should('not.exist');
+};
+
+export const startWorkflowMigrationFromFlyout = () => {
+  cy.get(SELECTORS.WORKFLOWS_FLYOUT_TRANSLATE_BTN).should('not.be.disabled').click();
+  cy.get(SELECTORS.START_MIGRATION_MODAL.START_MIGRATION_BTN).should('not.be.disabled');
+  cy.get(SELECTORS.START_MIGRATION_MODAL.START_MIGRATION_BTN).click();
+  cy.get(SELECTORS.UPLOAD_WORKFLOWS_FLYOUT).should('not.exist');
 };
 
 export const startDashboardMigrationFromFlyout = () => {

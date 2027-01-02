@@ -21,7 +21,7 @@ import type { EntityRelationshipRecord } from './types';
 const makeCrudClient = (errors: Array<{ status: number }> = []): EntityUpdateClient =>
   ({
     bulkUpdateEntity: jest.fn().mockResolvedValue(errors),
-  } as unknown as EntityUpdateClient);
+  }) as unknown as EntityUpdateClient;
 
 // Stub esClient for tests that don't enable validateTargetIds — never called.
 const stubEsClient = {} as unknown as ElasticsearchClient;
@@ -445,7 +445,7 @@ describe('matchExistingTargetIds', () => {
             })),
           },
         })),
-      } as unknown as ElasticsearchClient);
+      }) as unknown as ElasticsearchClient;
 
     it('never asks a single search for more hits than index.max_result_window allows', async () => {
       const esClient = makeEchoEsClient();
@@ -525,6 +525,35 @@ describe('writeEntityIds — validateTargetIds', () => {
     const call = (crudClient.bulkUpdateEntity as jest.Mock).mock.calls[0][0];
     expect(call.objects[0].doc.entity.relationships.administers.ids).toEqual([
       'host:exists.corp.com',
+    ]);
+  });
+
+  it('keeps only the casing that exists when both casings are proposed', async () => {
+    const crudClient = makeCrudClient();
+    const esClient = makeSearchEsClient(['host:ws01.corp.local']);
+    const records: EntityRelationshipRecord[] = [
+      {
+        entityId: 'user:admin@active_directory',
+        entityType: 'user',
+        relationships: {
+          administers: ['host:ws01.CORP.LOCAL', 'host:ws01.corp.local'],
+        },
+      },
+    ];
+
+    const result = await writeEntityIds(
+      crudClient,
+      loggerMock.create(),
+      records,
+      esClient,
+      'default',
+      true
+    );
+
+    expect(result.validTargetIds).toEqual(new Set(['host:ws01.corp.local']));
+    const call = (crudClient.bulkUpdateEntity as jest.Mock).mock.calls[0][0];
+    expect(call.objects[0].doc.entity.relationships.administers.ids).toEqual([
+      'host:ws01.corp.local',
     ]);
   });
 

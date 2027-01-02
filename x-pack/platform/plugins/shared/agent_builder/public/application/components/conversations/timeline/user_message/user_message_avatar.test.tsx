@@ -7,22 +7,8 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { EuiAvatar } from '@elastic/eui';
-import { UserAvatar, type UserProfileWithAvatar } from '@kbn/user-profile-components';
+import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { UserMessageAvatar } from './user_message_avatar';
-
-jest.mock('@kbn/user-profile-components', () => ({
-  UserAvatar: jest.fn(({ avatar }) => (
-    <div data-test-subj="agentBuilderUserAvatar">{avatar?.initials}</div>
-  )),
-}));
-
-jest.mock('@elastic/eui', () => ({
-  EuiAvatar: jest.fn(({ name }) => <div data-test-subj="agentBuilderFallbackAvatar">{name}</div>),
-}));
-
-const mockUserAvatar = jest.mocked(UserAvatar);
-const mockEuiAvatar = jest.mocked(EuiAvatar);
 
 describe('UserMessageAvatar', () => {
   const profile: UserProfileWithAvatar = {
@@ -40,35 +26,33 @@ describe('UserMessageAvatar', () => {
     },
   };
 
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('renders the user avatar when a profile is available', () => {
+  it('renders the initials of a profile, labelled with the name and without a tooltip', () => {
     render(<UserMessageAvatar profile={profile} name="Alice Example" />);
 
-    expect(mockUserAvatar).toHaveBeenCalledWith(
-      expect.objectContaining({
-        user: profile.user,
-        avatar: profile.data?.avatar,
-        size: 's',
-      }),
-      expect.anything()
-    );
-    expect(screen.getByTestId('agentBuilderUserAvatar')).toHaveTextContent('AE');
+    const avatar = screen.getByRole('img', { name: 'Alice Example' });
+    expect(avatar).toHaveTextContent('AE');
+    expect(avatar).not.toHaveAttribute('title');
   });
 
-  it('renders a fallback avatar from the author name when no profile is available', () => {
+  it('renders the picture of a profile that has one', () => {
+    render(
+      <UserMessageAvatar
+        profile={{
+          ...profile,
+          data: { avatar: { imageUrl: 'data:image/png;base64,AAAA' } },
+        }}
+      />
+    );
+
+    expect(screen.getByRole('img', { name: 'Alice Example' })).toHaveStyle({
+      backgroundImage: 'url(data:image/png;base64,AAAA)',
+    });
+  });
+
+  it('renders an avatar from the author name when no profile is available', () => {
     render(<UserMessageAvatar name="Jane Doe" />);
 
-    expect(mockEuiAvatar).toHaveBeenCalledWith(
-      expect.objectContaining({
-        size: 's',
-        name: 'Jane Doe',
-      }),
-      expect.anything()
-    );
-    expect(screen.getByTestId('agentBuilderFallbackAvatar')).toHaveTextContent('Jane Doe');
+    expect(screen.getByRole('img', { name: 'Jane Doe' })).toHaveTextContent('JD');
   });
 
   it('renders nothing when the author is unknown', () => {

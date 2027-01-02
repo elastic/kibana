@@ -15,12 +15,19 @@ import {
   HUMAN_READABLE_ID_PATTERN,
 } from '@kbn/human-readable-id';
 import type { DotKeysOf, DotObject, JsonValue, RecursivePartial } from '@kbn/utility-types';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 import type { WorkflowAccessSubject, WorkflowPermissions } from '../common/access_control';
+import { workflowAccessControlSchema } from '../common/access_control';
+import { WORKFLOW_TEMPLATE_ORIGINS } from '../common/constants';
+import {
+  type RunAsOwner,
+  runAsOwnerSchema,
+  type RunAsPermissions,
+} from '../common/run_as_permissions';
 import type { StepDeprecationInfo } from '../spec/deprecated_step_metadata';
 import type {
   SerializedError,
-  WorkflowEffectiveIdentitySchema,
+  WorkflowEffectiveIdentity,
   WorkflowStepTokenUsageSchema,
   WorkflowTokenUsageSchema,
   WorkflowYaml,
@@ -147,6 +154,13 @@ export interface WorkflowExecutionExecutedByUser {
   profileUid?: string;
 }
 
+/** One ancestor in a sub-workflow chain, and how it invoked the next run down. */
+export interface ExecutionChainHop {
+  readonly executionId: string;
+  readonly invocation: 'sync' | 'async';
+  readonly workflowId: string;
+}
+
 export interface EsWorkflowExecution {
   spaceId: string;
   id: string;
@@ -157,6 +171,11 @@ export interface EsWorkflowExecution {
   billable?: boolean | null;
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
+  templateSlug?: string | null;
+  templateVersion?: string | null;
+  templateOrigin?: WorkflowTemplateOrigin | null;
+  /** Workflow document lifetime. Absent for a test run that has no saved workflow. */
+  workflowUid?: string;
   isTestRun: boolean;
   /** Whether the test uses a submitted definition instead of the saved workflow. */
   isEphemeral?: boolean;
@@ -171,7 +190,12 @@ export interface EsWorkflowExecution {
   createdAt: string;
   error: SerializedError | null;
   createdBy?: string; // Keep for backwards compatibility with existing documents
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
+  /**
+   * The profile that passed the start-time access check of a private workflow. Later checks of the
+   * run use it, because `executedByUser.profileUid` is empty for an API key caller.
+   */
+  admittedProfileUid?: string;
   executedBy?: string; // User who triggered the workflow
   /** Identity snapshot of the user who triggered the workflow, captured at trigger time. */
   executedByUser?: WorkflowExecutionExecutedByUser;
@@ -187,6 +211,7 @@ export interface EsWorkflowExecution {
   traceId?: string; // APM trace ID for observability
   entryTransactionId?: string; // APM root transaction ID for trace embeddable
   concurrencyGroupKey?: string; // Evaluated concurrency group key for grouping executions
+  quotaKey?: string | null;
   queueMetrics?: QueueMetrics; // Queue delay metrics for observability
   /** IDs of all step executions, enables O(1) mget lookup instead of search */
   stepExecutionIds?: string[];
@@ -204,6 +229,12 @@ export interface EsWorkflowExecution {
   eventChainVisitedWorkflowIds?: string[];
   /** Trigger dispatch id from event-driven scheduling (`context.metadata.eventId`), when set */
   dispatchEventId?: string;
+  /**
+   * Every run above this one in a sub-workflow chain, root first and direct parent last.
+   * Indexed copy of `context.executionChain`, so the runs below any run can be queried.
+   * Absent on top-level runs and on child runs created before the field existed.
+   */
+  executionChain?: ExecutionChainHop[];
   /**
    * Aggregated LLM token usage across all token-consuming steps in this
    * execution, accumulated incrementally as each step finishes. Absent when no
@@ -241,6 +272,8 @@ export interface EsWorkflowStepExecution {
   scopeStack: StackFrame[];
   workflowRunId: string;
   workflowId: string;
+  /** Workflow document lifetime copied from the execution. Absent when the run has no saved workflow. */
+  workflowUid?: string;
   status: ExecutionStatus;
   /** Whether this step execution belongs to a test run of the workflow. */
   isTestRun?: boolean;
@@ -262,6 +295,14 @@ export interface EsWorkflowStepExecution {
   error?: SerializedError;
   output?: JsonValue;
   input?: JsonValue;
+  /** IO document id for this step's input. Derived from the step execution id. */
+  inputId?: string;
+  /** Byte size of the input stored on the IO data stream. */
+  inputSize?: number;
+  /** IO document id for this step's output. Derived from the step execution id. */
+  outputId?: string;
+  /** Byte size of the output stored on the IO data stream. */
+  outputSize?: number;
 
   /** Specific step execution instance state. Used by loops, retries, etc to track execution context. */
   state?: Record<string, unknown>;
@@ -317,6 +358,7 @@ export interface WorkflowExecutionDto {
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
   status: ExecutionStatus;
+  cancellationReason?: string;
   isTestRun: boolean;
   startedAt: string;
   error: SerializedError | null;
@@ -330,7 +372,7 @@ export interface WorkflowExecutionDto {
   /** Ordered step IDs returned by modern runs, which support pagination beyond the search window. */
   stepExecutionIds?: string[];
   duration: number | null;
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
   executedBy?: string; // User who triggered the workflow
   /** Profile of `executedBy`, resolved server-side so readers don't need `bulkGetUserProfiles`. */
   executedByProfile?: UserProfile<{ avatar?: UserProfileAvatarData }>;
@@ -354,6 +396,8 @@ export type WorkflowExecutionListItemDto = Omit<
 > & {
   tags?: string[];
   managed?: boolean;
+  /** Display name of `executedBy` captured at trigger time from `executedByUser.name`. */
+  executedByName?: string;
 };
 
 export interface WorkflowExecutionListDto {
@@ -366,6 +410,11 @@ export interface WorkflowExecutionListDto {
    * Absent when there are no further results.
    */
   searchAfter?: unknown[];
+  /**
+   * True when this workflow has a named execution in the space, ignoring list
+   * filters. Present only on the first page of a per-workflow list.
+   */
+  hasNamedExecution?: boolean;
 }
 
 export interface WorkflowStepExecutionListDto {
@@ -377,63 +426,145 @@ export interface WorkflowStepExecutionListDto {
 
 // TODO: convert to actual elastic document spec
 
-export const EsWorkflowSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  description: z.string().optional(),
-  enabled: z.boolean(),
-  managed: z.boolean().optional(),
-  managedBy: z.string().nullable().optional(),
-  billable: z.boolean().nullable().optional(),
-  originManagedWorkflowId: z.string().nullable().optional(),
-  managedVersion: z.number().nullable().optional(),
-  tags: z.array(z.string()),
-  createdAt: z.date(),
-  createdBy: z.string(),
-  lastUpdatedAt: z.date(),
-  lastUpdatedBy: z.string(),
-  definition: WorkflowSchema.optional(),
-  deleted_at: z.date().nullable().default(null),
-  yaml: z.string(),
-  valid: z.boolean().readonly(),
-  /** Monotonic workflow document version counter (`_source.version`). */
-  version: z.number().optional(),
-});
+export const WorkflowTemplateOriginSchema = lazySchema(() => z.enum(WORKFLOW_TEMPLATE_ORIGINS));
+export type WorkflowTemplateOrigin = z.infer<typeof WorkflowTemplateOriginSchema>;
+
+export const EsWorkflowSchema = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    enabled: z.boolean(),
+    managed: z.boolean().optional(),
+    managedBy: z.string().nullable().optional(),
+    billable: z.boolean().nullable().optional(),
+    originManagedWorkflowId: z.string().nullable().optional(),
+    managedVersion: z.number().nullable().optional(),
+    /** The user-supplied values a managed workflow's yaml was rendered from. */
+    managedTemplateValues: z.record(z.string(), z.unknown()).nullable().optional(),
+    /** Workflow Template library slug, or `custom` for a template outside the catalog. */
+    templateSlug: z.string().nullable().optional(),
+    templateVersion: z.string().nullable().optional(),
+    templateOrigin: WorkflowTemplateOriginSchema.nullable().optional(),
+    workflowUid: z.string().optional(),
+    run_as_owner: runAsOwnerSchema.optional(),
+    run_as_activation_id: z.string().optional(),
+    tags: z.array(z.string()),
+    createdAt: z.date(),
+    createdBy: z.string(),
+    lastUpdatedAt: z.date(),
+    lastUpdatedBy: z.string(),
+    definition: WorkflowSchema.optional(),
+    deleted_at: z.date().nullable().default(null),
+    yaml: z.string(),
+    valid: z.boolean().readonly(),
+    /** Monotonic workflow document version counter (`_source.version`). */
+    version: z.number().optional(),
+  })
+);
 
 export type EsWorkflow = z.infer<typeof EsWorkflowSchema> & WorkflowAccessSubject;
 
 export type EsWorkflowCreate = Omit<
   EsWorkflow,
-  'id' | 'createdAt' | 'createdBy' | 'lastUpdatedAt' | 'lastUpdatedBy' | 'yaml' | 'deleted_at'
+  | 'id'
+  | 'createdAt'
+  | 'createdBy'
+  | 'lastUpdatedAt'
+  | 'lastUpdatedBy'
+  | 'yaml'
+  | 'deleted_at'
+  | 'run_as_owner'
+  | 'run_as_activation_id'
 >;
 
 export const MAX_WORKFLOW_YAML_LENGTH = 1_048_576;
 const MAX_BULK_CREATE_WORKFLOWS = 500;
 
-export const CreateWorkflowCommandSchema = z.object({
-  yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
-  id: z
+export const CreateWorkflowCommandSchema = lazySchema(() =>
+  z.object({
+    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH).describe('Workflow definition in YAML format.'),
+    access_control: workflowAccessControlSchema
+      .optional()
+      .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
+      .describe(
+        'Sharing and access control settings for the workflow. When omitted, defaults to `public`.'
+      ),
+    id: z
+      .string()
+      .min(HUMAN_READABLE_ID_MIN_LENGTH)
+      .max(HUMAN_READABLE_ID_MAX_LENGTH)
+      .regex(HUMAN_READABLE_ID_PATTERN)
+      .optional()
+      .describe('Optional custom workflow ID. When omitted, Kibana generates a unique ID.'),
+  })
+);
+export type CreateWorkflowCommand = z.input<typeof CreateWorkflowCommandSchema>;
+
+export const BulkCreateWorkflowsCommandSchema = lazySchema(() =>
+  z.object({
+    workflows: z
+      .array(CreateWorkflowCommandSchema)
+      .max(MAX_BULK_CREATE_WORKFLOWS)
+      .describe('List of workflows to create in this batch.'),
+  })
+);
+
+export type BulkCreateWorkflowsCommand = z.input<typeof BulkCreateWorkflowsCommandSchema>;
+
+const buildUpdateManagedWorkflowFields = () => ({
+  name: z.string().describe('Display name of the workflow. Ignored when `yaml` is also sent.'),
+  description: z
     .string()
-    .min(HUMAN_READABLE_ID_MIN_LENGTH)
-    .max(HUMAN_READABLE_ID_MAX_LENGTH)
-    .regex(HUMAN_READABLE_ID_PATTERN)
-    .optional(),
+    .optional()
+    .describe('Human-readable description of the workflow. Ignored when `yaml` is also sent.'),
+  enabled: z.boolean().describe('Whether the workflow is enabled and eligible to run.'),
+  tags: z
+    .array(z.string())
+    .describe('Tags used to organize and filter the workflow. Ignored when `yaml` is also sent.'),
+  yaml: z
+    .string()
+    .max(MAX_WORKFLOW_YAML_LENGTH)
+    .describe(
+      'Workflow definition in YAML format. It replaces the current definition, so `name`, `description`, and `tags` sent in the same request are ignored.'
+    ),
+  version: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .meta({ openapi: { availability: { stability: 'stable', since: '9.7.0' } } })
+    .describe(
+      'Expected workflow definition version for optimistic concurrency control. Returns `409 Conflict` if the stored version differs. Does not advance on sharing-only (`access_control`) updates; use `if_last_updated_at` to detect those.'
+    ),
+  // Definition versions intentionally do not advance for ACL-only updates.
+  if_last_updated_at: z
+    .string()
+    .max(64)
+    .optional()
+    .meta({ openapi: { availability: { stability: 'stable', since: '9.7.0' } } })
+    .describe(
+      'Expected `lastUpdatedAt` ISO-8601 timestamp for optimistic concurrency control. Returns `409 Conflict` if the workflow was modified since this timestamp, including sharing-only (`access_control`) updates that do not increment `version`.'
+    ),
 });
-export type CreateWorkflowCommand = z.infer<typeof CreateWorkflowCommandSchema>;
 
-export const BulkCreateWorkflowsCommandSchema = z.object({
-  workflows: z.array(CreateWorkflowCommandSchema).max(MAX_BULK_CREATE_WORKFLOWS),
-});
+export const UpdateWorkflowCommandSchema = lazySchema(() =>
+  z.object({
+    ...buildUpdateManagedWorkflowFields(),
+    access_control: workflowAccessControlSchema
+      .optional()
+      .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
+      .describe(
+        'Updated sharing and access control settings. When omitted, existing sharing settings are kept.'
+      ),
+  })
+);
 
-export type BulkCreateWorkflowsCommand = z.infer<typeof BulkCreateWorkflowsCommandSchema>;
+export const UpdateManagedWorkflowCommandSchema = lazySchema(() =>
+  z.object(buildUpdateManagedWorkflowFields())
+);
 
-export const UpdateWorkflowCommandSchema = z.object({
-  name: z.string(),
-  description: z.string().optional(),
-  enabled: z.boolean(),
-  tags: z.array(z.string()),
-  yaml: z.string(),
-});
+export type UpdateWorkflowCommand = Partial<z.input<typeof UpdateWorkflowCommandSchema>>;
 
 export const SearchWorkflowCommandSchema = z.object({
   triggerType: z.string().optional(),
@@ -487,6 +618,9 @@ export type ResumeWorkflowExecutionResponseDto = z.infer<
 
 export interface UpdatedWorkflowResponseDto {
   id: string;
+  version?: number;
+  run_as_needs_repair?: boolean;
+  run_as_error?: 'missing_metadata' | 'access_denied' | 'unavailable';
   lastUpdatedAt: string;
   lastUpdatedBy: string | undefined;
   enabled: boolean;
@@ -494,8 +628,15 @@ export interface UpdatedWorkflowResponseDto {
   validationErrors: string[];
 }
 
-export interface WorkflowDetailDto extends WorkflowAccessSubject {
+interface WorkflowAccessDto extends WorkflowAccessSubject {
   permissions?: WorkflowPermissions;
+  run_as_owner?: RunAsOwner;
+  run_as_permissions?: RunAsPermissions;
+  run_as_needs_repair?: boolean;
+  run_as_error?: 'missing_metadata' | 'access_denied' | 'unavailable';
+}
+
+export interface WorkflowDetailDto extends WorkflowAccessDto {
   id: string;
   name: string;
   description?: string;
@@ -505,6 +646,10 @@ export interface WorkflowDetailDto extends WorkflowAccessSubject {
   definitionHash?: string | null;
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
+  templateSlug?: string | null;
+  templateVersion?: string | null;
+  templateOrigin?: WorkflowTemplateOrigin | null;
+  workflowUid?: string;
   lifecycle?: 'static' | 'dynamic' | null;
   createdAt: string;
   createdBy: string;
@@ -527,14 +672,16 @@ export interface WorkflowPartialDetailDto extends Partial<WorkflowDetailDto> {
 }
 export type WorkflowMgetResponseDto = WorkflowPartialDetailDto[];
 
-export interface WorkflowListItemDto extends WorkflowAccessSubject {
-  permissions?: WorkflowPermissions;
+export interface WorkflowListItemDto extends WorkflowAccessDto {
   id: string;
   name: string;
   description: string;
   enabled: boolean;
   managed?: boolean;
   managedBy?: string | null;
+  templateSlug?: string | null;
+  templateVersion?: string | null;
+  templateOrigin?: WorkflowTemplateOrigin | null;
   definition: WorkflowYaml | null;
   createdAt: string;
   history?: WorkflowExecutionHistoryModel[];
@@ -548,21 +695,24 @@ export interface WorkflowListDto {
   total: number;
   results: WorkflowListItemDto[];
 }
-export interface WorkflowExecutionEngineModel
-  extends Pick<
-    EsWorkflow,
-    | 'id'
-    | 'name'
-    | 'enabled'
-    | 'definition'
-    | 'yaml'
-    | 'managed'
-    | 'managedBy'
-    | 'billable'
-    | 'originManagedWorkflowId'
-    | 'managedVersion'
-    | 'version'
-  > {
+export interface WorkflowExecutionEngineModel extends Pick<
+  EsWorkflow,
+  | 'id'
+  | 'name'
+  | 'enabled'
+  | 'definition'
+  | 'yaml'
+  | 'managed'
+  | 'managedBy'
+  | 'billable'
+  | 'originManagedWorkflowId'
+  | 'managedVersion'
+  | 'templateSlug'
+  | 'templateVersion'
+  | 'templateOrigin'
+  | 'version'
+  | 'workflowUid'
+> {
   isTestRun?: boolean;
   isEphemeral?: boolean;
   spaceId?: string;
@@ -611,6 +761,8 @@ export interface ConnectorInstance {
   name: string;
   isPreconfigured: boolean;
   isDeprecated: boolean;
+  /** Undefined when not known; empty when no actions are available. */
+  supportedSubActions?: string[];
   config?: ConnectorInstanceConfig;
   connectorType?: string;
   isInferenceEndpoint?: boolean;
@@ -710,7 +862,7 @@ export interface InternalConnectorContract extends BaseConnectorContract {
 export interface EditorHandlers<
   Input extends z.ZodType = z.ZodType,
   Output extends z.ZodType = z.ZodType,
-  Config extends z.ZodObject = z.ZodObject
+  Config extends z.ZodObject = z.ZodObject,
 > {
   config?: EditorHandlersConfig<Config, Input>;
   input?: EditorHandlersInput<Input, Config>;
@@ -719,7 +871,7 @@ export interface EditorHandlers<
 
 export type EditorHandlersConfig<
   Config extends z.ZodObject = z.ZodObject,
-  Input extends z.ZodType = z.ZodType
+  Input extends z.ZodType = z.ZodType,
 > = {
   [K in DotKeysOf<z.infer<Config>>]?: StepPropertyHandler<
     DotObject<z.infer<Config>>[K],
@@ -730,7 +882,7 @@ export type EditorHandlersConfig<
 
 export type EditorHandlersInput<
   Input extends z.ZodType = z.ZodType,
-  Config extends z.ZodObject = z.ZodObject
+  Config extends z.ZodObject = z.ZodObject,
 > = Input extends z.ZodObject
   ? {
       [K in DotKeysOf<z.infer<Input>>]?: StepPropertyHandler<
@@ -747,7 +899,7 @@ export type EditorHandlersInput<
 export interface DynamicSchema<
   Input extends z.ZodType = z.ZodType,
   Output extends z.ZodType = z.ZodType,
-  Config extends z.ZodObject = z.ZodObject
+  Config extends z.ZodObject = z.ZodObject,
 > {
   /**
    * Dynamic Zod schema for validating step output based on input.
@@ -764,7 +916,7 @@ export interface DynamicSchema<
 export interface StepPropertyHandler<
   T = unknown,
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /**
    * Entity selection configuration for the property.
@@ -781,10 +933,12 @@ export interface StepPropertyHandler<
 }
 
 type DependsOnValuePath = `config.${string}` | `input.${string}`;
+// `search`, `resolve` and `getDetails` use method syntax so a definition typed for its own
+// schemas stays assignable to `PublicStepDefinition`, e.g. in a `registerStepDefinitions` list.
 export interface PropertySelectionHandler<
   T = unknown,
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /**
    * Dot paths (e.g. `config.proxy.ssl`, `input.owner`) whose values are passed in `context.values`
@@ -795,31 +949,25 @@ export interface PropertySelectionHandler<
    * Search for options matching the input query.
    * Used by autocomplete dropdowns when the user types.
    */
-  search: (
-    input: string,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T>[]>;
+  search(input: string, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T>[]>;
 
   /**
    * Resolve an entity by its value.
    * Used when loading existing values or when a value is pasted.
    * Returns null if the entity is not found.
    */
-  resolve: (
-    value: T,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T> | null>;
+  resolve(value: T, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T> | null>;
 
   /**
    * Get detailed information for the current value.
    * Used for decoration and metadata display in the editor.
    * The option parameter is the resolved entity from `resolve`, if available.
    */
-  getDetails: (
+  getDetails(
     input: string,
     context: SelectionContext<TConfig, TInput>,
     option: SelectionOption<T> | null
-  ) => Promise<SelectionDetails>;
+  ): Promise<SelectionDetails>;
 }
 
 export interface SelectionOption<T = unknown> {
@@ -854,7 +1002,7 @@ export interface SelectionDetails {
  */
 export interface StepSelectionValues<
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /** Root-level step properties (everything outside the `with` block). */
   config: RecursivePartial<TConfig>;
@@ -864,7 +1012,7 @@ export interface StepSelectionValues<
 
 export interface SelectionContext<
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /** The step type ID (e.g., "onechat.runAgent") */
   stepType: string;

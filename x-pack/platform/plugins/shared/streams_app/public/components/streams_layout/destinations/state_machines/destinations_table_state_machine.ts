@@ -18,6 +18,7 @@ import {
 } from './destinations_state_machine';
 import {
   createDefaultUnit,
+  isKibanaErrorResponse,
   type Unit,
   type UnitRepository,
 } from '../../../../services/unit_repository';
@@ -186,6 +187,7 @@ export const destinationsTableStateMachine = setup({
           unitDefinition: context.unitDefinition,
           message: getFormattedError(event.error).message,
           intent: context.pendingIntent,
+          outcomeUnknown: !isKibanaErrorResponse(event.error),
         };
       }
     ),

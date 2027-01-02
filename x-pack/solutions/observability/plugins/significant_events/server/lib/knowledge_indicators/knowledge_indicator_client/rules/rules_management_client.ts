@@ -62,6 +62,9 @@ export interface IRulesManagementClient {
   /** Non-breaking patch: implementations should handle 404 by creating instead. */
   updateRule(id: string, definition: SignificantEventsRuleDefinition): Promise<void>;
 
+  /** Patches a rule only if it exists: a missing rule (404) resolves `false` and creates nothing. */
+  updateExistingRule(id: string, definition: SignificantEventsRuleDefinition): Promise<boolean>;
+
   /** Best-effort bulk delete: missing rules (404) are ignored; other failures are reported. */
   bulkDeleteRules(ids: string[]): Promise<void>;
 
@@ -86,6 +89,12 @@ export interface IRulesManagementClient {
    * knowledge indicators.
    */
   findSourceIdsWithOwnedRules(): Promise<string[]>;
+
+  /**
+   * The given source ids that own at least one rule (either ownership tag) whose enabled flag is
+   * `enabled`, so the reconcile only toggles the rules of sources that are out of line.
+   */
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]>;
 
   /** Every rule id carrying a tag that starts with `prefix`, in the client's space. */
   findRuleIdsByTagPrefix(prefix: RuleOwnershipTagPrefix): Promise<string[]>;

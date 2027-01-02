@@ -16,7 +16,7 @@ import type {
   CustomPaletteParams,
 } from '@kbn/coloring';
 import { CUSTOM_PALETTE } from '@kbn/coloring';
-import { CustomizablePalette } from '@kbn/coloring';
+import { CustomizablePalette } from '@kbn/coloring-components';
 import { i18n } from '@kbn/i18n';
 import { PalettePanelContainer } from './palette_panel_container';
 
@@ -45,7 +45,7 @@ export function ColorMappingByValues<T>({
 }: ColorMappingByValuesProps) {
   const colors =
     palette.name === CUSTOM_PALETTE
-      ? (palette.params?.colorStops ?? palette.params?.stops)?.map(({ color }) => color) ?? []
+      ? ((palette.params?.colorStops ?? palette.params?.stops)?.map(({ color }) => color) ?? [])
       : paletteService.get(palette.name).getCategoricalColors(palette.params?.steps || 10, palette);
 
   return (

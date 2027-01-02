@@ -7,33 +7,20 @@
 
 import { ENTITY_ID_COLUMN } from '../generator';
 import type { OutputColumn } from '../generator';
-import type { ESQLValue, InventoryRow, MergeResult, PlanResult, TypedOutputColumn } from './types';
+import type { ESQLValue, InventoryRow } from '../../../common';
+import type { MergeResult, PlanResult } from './types';
 import { hasValue, isNewer, lastSeenInstant } from './utils';
 
 // Column names are authored data and may be `constructor` or `__proto__`, so the accumulator is a
 // Map, not an object whose inherited members would read as values; objects are built at the end.
 interface EntityState {
   row: Map<string, ESQLValue>;
-  /** Attribute column to the index pattern of the source that supplied its value. */
+  /** Attribute or metric column to the index pattern of the source that supplied its value. */
   provenance: Map<string, string>;
   lastSeen: number | null;
   /** Attribute column to the `last_seen` of the row that supplied its value. */
   attributeSeen: Map<string, number | null>;
 }
-
-// Under `unmapped_fields="nullify"` a plan that does not map a column's field returns type `null`,
-// which says nothing about the column; a real type from a later plan wins over it.
-const NULL_TYPE = 'null';
-
-const typeColumns = (results: PlanResult[], columns: OutputColumn[]): TypedOutputColumn[] => {
-  const returned = results.flatMap((result) => result.columns);
-  return columns.map(({ name, kind }) => ({
-    name,
-    kind,
-    type:
-      returned.find((column) => column.name === name && column.type !== NULL_TYPE)?.type ?? null,
-  }));
-};
 
 const mergeInto = (
   state: EntityState,
@@ -65,16 +52,25 @@ const mergeInto = (
       }
       return;
     }
-    if (!hasValue(current)) {
-      state.row.set(name, value);
+    // Metrics, id, and identity: first non-null in plan order; null never clobbers. Only a metric
+    // records the index pattern of its plan in provenance.
+    if (kind === 'metric' || kind === 'id' || kind === 'identity') {
+      if (!hasValue(current)) {
+        state.row.set(name, value);
+        if (kind === 'metric') {
+          state.provenance.set(name, indexPattern);
+        }
+      }
     }
   });
 };
 
 /**
  * Merges every plan's rows by `entity.id` in plan order: attributes from the row with the newest
- * `last_seen`, `entity.id` and identity fields first non-null, `last_seen` newest; a null never
- * replaces a value.
+ * `last_seen`, metrics / `entity.id` / identity first non-null in plan order, `last_seen` newest;
+ * a null never replaces a value. Provenance maps each attribute and metric column to the index
+ * pattern of the plan whose row supplied the value; `entity.id`, identity fields and `last_seen`
+ * have none.
  */
 export const mergeRows = (results: PlanResult[], columns: OutputColumn[]): MergeResult => {
   const orderedPlans = [...results].sort((a, b) => a.plan.index - b.plan.index);
@@ -102,7 +98,6 @@ export const mergeRows = (results: PlanResult[], columns: OutputColumn[]): Merge
 
   return {
     rows: [...entities.values()].map(({ row }) => Object.fromEntries(row)),
-    columns: typeColumns(orderedPlans, columns),
     provenance: Object.fromEntries(
       [...entities].map(([entityId, state]) => [entityId, Object.fromEntries(state.provenance)])
     ),

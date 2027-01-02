@@ -26,7 +26,7 @@ export const ruleCreatedTriggerCommonDefinition: CommonTriggerDefinition<
   documentation: {
     details: i18n.translate('xpack.alertingV2.workflowTriggers.ruleCreated.documentation.details', {
       defaultMessage:
-        'Emitted after rule creation. The payload includes event.rule with ruleId, spaceId, and tags. Use KQL on event.rule.* for trigger conditions.',
+        'Emitted after rule creation. The payload includes event.rule with ruleId, spaceId, version, and tags. Use KQL on event.rule.* for trigger conditions.',
     }),
     examples: [
       i18n.translate('xpack.alertingV2.workflowTriggers.ruleCreated.documentation.example', {

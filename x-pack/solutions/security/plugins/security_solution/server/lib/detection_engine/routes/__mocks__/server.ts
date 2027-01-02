@@ -109,6 +109,7 @@ class MockServer {
     const validatedRequest = requestMock.create({
       path: request.route.path,
       method: request.route.method,
+      spaceId: request.spaceId,
       body: this.maybeValidate(request.body, validations.body),
       query: this.maybeValidate(request.query, validations.query),
       params: this.maybeValidate(request.params, validations.params),

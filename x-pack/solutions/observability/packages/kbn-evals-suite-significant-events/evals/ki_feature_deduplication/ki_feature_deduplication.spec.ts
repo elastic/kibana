@@ -152,10 +152,10 @@ const dedupContextContractEvaluator: Evaluator<DedupContextExample, DedupContext
         reusedExpectedId
           ? `Reused expected id "${expected.expectedId}"`
           : entityFeatures.length === 1
-          ? `Emitted entity id "${entityFeatures[0].id}" instead of "${expected.expectedId}"`
-          : `Expected exactly 1 entity feature with id "${expected.expectedId}", got ${
-              entityFeatures.length
-            }: ${entityFeatures.map(({ id }) => id).join(', ')}`,
+            ? `Emitted entity id "${entityFeatures[0].id}" instead of "${expected.expectedId}"`
+            : `Expected exactly 1 entity feature with id "${expected.expectedId}", got ${
+                entityFeatures.length
+              }: ${entityFeatures.map(({ id }) => id).join(', ')}`,
         expected.expectEntitySearch
           ? `Entity semantic search calls: ${entitySearchCalls.length}`
           : `Unexpected entity semantic search calls: ${entitySearchCalls.length}`,
@@ -260,8 +260,7 @@ evaluate.describe(
           'KI feature deduplication',
           async ({
             esClient,
-            fetch,
-            connector,
+            agentBuilderClient,
             evaluators,
             evaluationConnector,
             inferenceClient,
@@ -348,10 +347,8 @@ evaluate.describe(
                       .map(toPreviouslyIdentifiedFeature);
 
                     const iterationResult = await runFeatureIdentificationAgent({
-                      fetch,
-                      log,
+                      agentBuilderClient,
                       streamName: MANAGED_STREAM_NAME,
-                      connectorId: connector.id,
                       sampleDocuments,
                       previouslyIdentifiedFeatures,
                     });

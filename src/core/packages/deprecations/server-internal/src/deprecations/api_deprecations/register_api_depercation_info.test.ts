@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import moment from 'moment-timezone';
 import type { DeepPartial } from '@kbn/utility-types';
 import { mockDeprecationsRegistry, mockDeprecationsFactory } from '../../mocks';
 import {
@@ -23,7 +24,7 @@ import {
   coreUsageDataServiceMock,
   coreUsageStatsClientMock,
 } from '@kbn/core-usage-data-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import _ from 'lodash';
 import type { DocLinksServiceSetup } from '@kbn/core-doc-links-server';
 import type { CoreDeprecatedApiUsageStats } from '@kbn/core-usage-data-server';
@@ -45,10 +46,13 @@ describe('#registerApiDeprecationsInfo', () => {
 
   beforeAll(() => {
     jest.useFakeTimers().setSystemTime(new Date('2024-10-17T12:06:41.224Z'));
+    // The expected messages are New York times.
+    moment.tz.setDefault('America/New_York');
   });
 
   afterAll(() => {
     jest.useRealTimers();
+    moment.tz.setDefault();
   });
 
   it('registers api deprecations', async () => {

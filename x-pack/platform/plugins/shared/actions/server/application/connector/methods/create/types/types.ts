@@ -14,6 +14,8 @@ export interface ConnectorCreate {
   config: SavedObjectAttributes;
   secrets: SavedObjectAttributes;
   isInboundEventsEnabled?: boolean;
+  isOutboundActionsEnabled?: boolean;
+  specVersion?: string;
 }
 
 export interface ConnectorCreateParams {

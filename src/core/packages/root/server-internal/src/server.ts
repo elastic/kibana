@@ -11,35 +11,35 @@ import apm from 'elastic-apm-node';
 import { firstValueFrom } from 'rxjs';
 import type { Logger, LoggerFactory } from '@kbn/logging';
 import type { NodeRoles } from '@kbn/core-node-server';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 import type { Env, RawConfigurationProvider } from '@kbn/config';
 import { ConfigService } from '@kbn/config';
-import { DocLinksService } from '@kbn/core-doc-links-server-internal';
+import { DocLinksService } from '@kbn/core-doc-links-server/internal';
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import { LoggingService } from '@kbn/core-logging-server-internal';
-import { ensureValidConfiguration } from '@kbn/core-config-server-internal';
-import { NodeService } from '@kbn/core-node-server-internal';
+import { ensureValidConfiguration } from '@kbn/core-config-server/internal';
+import { NodeService } from '@kbn/core-node-server/internal';
 import { AnalyticsService } from '@kbn/core-analytics-server-internal';
-import { EnvironmentService } from '@kbn/core-environment-server-internal';
+import { EnvironmentService } from '@kbn/core-environment-server/internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-server-internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
-import { PrebootService } from '@kbn/core-preboot-server-internal';
+import { PrebootService } from '@kbn/core-preboot-server/internal';
 import { ContextService } from '@kbn/core-http-context-server-internal';
 import { HttpService } from '@kbn/core-http-server-internal';
 import { ElasticsearchService } from '@kbn/core-elasticsearch-server-internal';
 import { EventLoopWatchdogService, MetricsService } from '@kbn/core-metrics-server-internal';
-import { CapabilitiesService } from '@kbn/core-capabilities-server-internal';
+import { CapabilitiesService } from '@kbn/core-capabilities-server/internal';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import { SavedObjectsService } from '@kbn/core-saved-objects-server-internal';
 import { I18nService } from '@kbn/core-i18n-server-internal';
 import { DeprecationsService } from '@kbn/core-deprecations-server-internal';
-import { UserActivityService } from '@kbn/core-user-activity-server-internal';
+import { UserActivityService } from '@kbn/core-user-activity-server/internal';
 import { CoreUsageDataService } from '@kbn/core-usage-data-server-internal';
 import { StatusService } from '@kbn/core-status-server-internal';
 import { UiSettingsService } from '@kbn/core-ui-settings-server-internal';
 import { CustomBrandingService } from '@kbn/core-custom-branding-server-internal';
 import { UserSettingsService } from '@kbn/core-user-settings-server-internal';
-import { DataStreamsService } from '@kbn/core-data-streams-server-internal';
+import { DataStreamsService } from '@kbn/core-data-streams-server/internal';
 import { PubSubService } from '@kbn/core-pubsub-server-internal';
 import {
   CoreRouteHandlerContext,
@@ -67,7 +67,7 @@ import {
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
 } from '@kbn/core-security-server';
 import { UserProfileService } from '@kbn/core-user-profile-server-internal';
-import { PricingService } from '@kbn/core-pricing-server-internal';
+import { PricingService } from '@kbn/core-pricing-server/internal';
 import { CoreInjectionService } from '@kbn/core-di-server-internal';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { withActiveSpan } from '@kbn/tracing-utils';
@@ -256,21 +256,25 @@ export class Server {
     const uiSettingsPreboot = await this.uiSettings.preboot();
     const loggingPreboot = this.logging.preboot({ loggingSystem: this.loggingSystem });
 
+    const { uiPlugins, pluginTree, pluginPaths } = this.discoveredPlugins.preboot;
+
+    const contextServicePreboot = this.context.preboot({
+      pluginDependencies: new Map([...pluginTree.asOpaqueIds]),
+    });
+    const docLinksPreboot = this.docLinks.setup();
+
+    // The preboot HTTP server always starts, so probes can reach Kibana while it boots (e.g. waiting for ES or running migrations).
+    // When preboot is disabled, it only serves 503 responses (including `/api/status`) and the ELU history API.
+    const httpPreboot = await this.http.preboot({
+      context: contextServicePreboot,
+      docLinks: docLinksPreboot,
+    });
+    await this.status.preboot({ http: httpPreboot });
+    await this.metrics.preboot({ http: httpPreboot });
+
     let corePreboot: InternalCorePreboot | undefined;
 
     if (!disablePreboot) {
-      const { uiPlugins, pluginTree, pluginPaths } = this.discoveredPlugins.preboot;
-
-      const contextServicePreboot = this.context.preboot({
-        pluginDependencies: new Map([...pluginTree.asOpaqueIds]),
-      });
-      const docLinksPreboot = this.docLinks.setup();
-
-      const httpPreboot = await this.http.preboot({
-        context: contextServicePreboot,
-        docLinks: docLinksPreboot,
-      });
-
       // setup i18n prior to any other service, to have translations ready
       const i18nPreboot = await this.i18n.preboot({ http: httpPreboot, pluginPaths });
 
@@ -279,8 +283,6 @@ export class Server {
       this.capabilities.preboot({ http: httpPreboot });
 
       const elasticsearchServicePreboot = await this.elasticsearch.preboot();
-
-      await this.status.preboot({ http: httpPreboot });
 
       const renderingPreboot = await this.rendering.preboot({
         http: httpPreboot,
@@ -450,12 +452,14 @@ export class Server {
       status: statusSetup,
       nodeRoles: this.nodeRoleNames,
       serviceVersion: this.serviceVersion,
+      readExecutionContext: () => executionContextSetup.get()?.toJSON(),
     });
 
     const customBrandingSetup = this.customBranding.setup();
     const userSettingsServiceSetup = this.userSettingsService.setup();
     const featureFlagsSetup = this.featureFlags.setup({
       http: httpSetup,
+      savedObjects: savedObjectsSetup,
     });
 
     const renderingSetup = await this.rendering.setup({
@@ -563,7 +567,6 @@ export class Server {
   async #start(startTransaction: apm.Transaction) {
     const injectionStart = this.injection.start();
     const analyticsStart = this.analytics.start();
-    const securityStart = this.security.start();
     const userProfileStart = this.userProfile.start();
     this.userSettingsService.start({ userProfile: userProfileStart });
     const executionContextStart = this.executionContext.start();
@@ -608,6 +611,10 @@ export class Server {
         }
       }
     );
+
+    const securityStart = this.security.start({
+      typeRegistry: savedObjectsStart.getTypeRegistry(),
+    });
 
     const userActivityStart = this.userActivity.start({
       typeRegistry: savedObjectsStart.getTypeRegistry(),
@@ -661,9 +668,13 @@ export class Server {
       exposedConfigsToUsage: this.plugins.getExposedPluginConfigsToUsage(),
     });
 
-    const featureFlagsStart = this.featureFlags.start();
+    const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
+    httpStart.observeCdnFeatureFlag(featureFlagsStart);
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
-    const pubsubStart = this.pubsub.start();
+    const pubsubStart = await this.pubsub.start({
+      elasticsearchClient: elasticsearchStart.client.asInternalUser,
+      esCapabilities: elasticsearchStart.getCapabilities(),
+    });
 
     const pricingStart = this.pricing.start();
 
@@ -704,12 +715,14 @@ export class Server {
     await this.plugins.start(this.coreStart);
 
     await this.http.start();
+    this.status.setReady(true);
 
     return this.coreStart;
   }
 
   public async stop() {
     this.log.debug('stopping server');
+    this.status.setReady(false);
 
     this.coreApp.stop();
     this.httpRateLimiter.stop();

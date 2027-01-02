@@ -17,12 +17,12 @@ project:
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/security/server-internal
 dependsOn:
+  - '@kbn/ols'
   - '@kbn/core-security-server'
   - '@kbn/logging'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-http-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-base-server-mocks'
   - '@kbn/core-http-server-mocks'
   - '@kbn/config'
   - '@kbn/core-logging-server-mocks'

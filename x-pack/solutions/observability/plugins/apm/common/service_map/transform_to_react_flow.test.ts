@@ -250,6 +250,35 @@ describe('transformToReactFlow', () => {
       expect(result.nodes).toHaveLength(2);
       result.nodes.forEach(({ data }) => expect(data).not.toHaveProperty('stats'));
     });
+
+    it('marks services far below the map median throughput as idle', () => {
+      const rawResponse = createMockRawResponse({
+        servicesData: [
+          withStats(createServiceData('busy-a', 'java'), {
+            ...javaStats,
+            throughput: 20,
+            requestCount: 300,
+          }),
+          withStats(createServiceData('busy-b', 'java'), {
+            ...javaStats,
+            throughput: 18,
+            requestCount: 270,
+          }),
+          withStats(createServiceData('quiet', 'python'), {
+            ...pythonStats,
+            throughput: 0.5,
+            requestCount: 8,
+          }),
+        ],
+      });
+
+      const result = transformToReactFlow(rawResponse);
+      const idleById = Object.fromEntries(
+        result.nodes.map(({ id, data }) => [id, Boolean(data.isIdle)])
+      );
+
+      expect(idleById).toEqual({ 'busy-a': false, 'busy-b': false, quiet: true });
+    });
   });
 
   describe('when transforming dependency nodes', () => {
@@ -445,6 +474,83 @@ describe('transformToReactFlow', () => {
         // This documents the current behavior - may need investigation
         expect(edgesBetweenAB.length).toBeGreaterThanOrEqual(1);
       }
+    });
+  });
+
+  describe('when keeping the other direction of a bidirectional edge', () => {
+    it('keeps one service → service edge and the discarded direction', () => {
+      const result = transformToReactFlow(
+        createMockRawResponse({
+          servicesData: [
+            createServiceData('service-a', 'java'),
+            createServiceData('service-b', 'python'),
+          ],
+          spans: [
+            createServiceSpan('service-a', 'java', {
+              serviceName: 'service-b',
+              agentName: 'python',
+            }),
+            createServiceSpan('service-b', 'python', {
+              serviceName: 'service-a',
+              agentName: 'java',
+            }),
+          ],
+        })
+      );
+
+      const edgesBetweenAB = result.edges.filter(
+        (edge) =>
+          (edge.source === 'service-a' && edge.target === 'service-b') ||
+          (edge.source === 'service-b' && edge.target === 'service-a')
+      );
+
+      expect(edgesBetweenAB).toHaveLength(1);
+      expect(edgesBetweenAB[0].data).toEqual(
+        expect.objectContaining({
+          isBidirectional: true,
+          reverse: expect.objectContaining({
+            sourceLabel: 'service-b',
+            targetLabel: 'service-a',
+            resources: ['service-a'],
+            sourceData: expect.objectContaining({ 'service.name': 'service-b' }),
+            targetData: expect.objectContaining({ 'service.name': 'service-a' }),
+          }),
+        })
+      );
+    });
+
+    it('keeps one service → queue edge and the discarded direction', () => {
+      const result = transformToReactFlow(
+        createMockRawResponse({
+          servicesData: [createServiceData('orders', 'java')],
+          spans: [
+            {
+              serviceName: 'orders',
+              agentName: 'java',
+              spanId: 'span-publish',
+              spanType: 'messaging',
+              spanSubtype: 'kafka',
+              spanDestinationServiceResource: 'kafka/orders',
+              destinationService: { serviceName: 'orders', agentName: 'java' },
+            },
+          ],
+        })
+      );
+
+      const edges = result.edges.filter(
+        (edge) =>
+          (edge.source === 'orders' && edge.target === '>kafka/orders') ||
+          (edge.source === '>kafka/orders' && edge.target === 'orders')
+      );
+
+      expect(edges).toHaveLength(1);
+      expect(edges[0].data?.isBidirectional).toBe(true);
+
+      const forwardResources = edges[0].data?.resources ?? [];
+      const reverseResources = edges[0].data?.reverse?.resources ?? [];
+      expect([forwardResources, reverseResources].sort()).toEqual([[], ['kafka/orders']]);
+      expect(edges[0].data?.reverse?.sourceData).toBeDefined();
+      expect(edges[0].data?.reverse?.targetData).toBeDefined();
     });
   });
 

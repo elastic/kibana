@@ -15,10 +15,10 @@ import { getFlattenedObject } from '@kbn/std';
 
 import type { Logger } from '@kbn/logging';
 import type { IConfigService } from '@kbn/config';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import { type PluginName, PluginType } from '@kbn/core-base-common';
-import type { InternalEnvironmentServicePreboot } from '@kbn/core-environment-server-internal';
-import type { InternalNodeServicePreboot } from '@kbn/core-node-server-internal';
+import type { InternalEnvironmentServicePreboot } from '@kbn/core-environment-server/internal';
+import type { InternalNodeServicePreboot } from '@kbn/core-node-server/internal';
 import type { InternalPluginInfo, UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import type {
   InternalCorePreboot,
@@ -76,9 +76,10 @@ export interface PluginsServiceDiscoverDeps {
 }
 
 /** @internal */
-export class PluginsService
-  implements CoreService<InternalPluginsServiceSetup, InternalPluginsServiceStart>
-{
+export class PluginsService implements CoreService<
+  InternalPluginsServiceSetup,
+  InternalPluginsServiceStart
+> {
   private readonly log: Logger;
   private readonly prebootPluginsSystem: PluginsSystem<PluginType.preboot>;
   private arePrebootPluginsStopped = false;
@@ -325,6 +326,7 @@ export class PluginsService
             ? this.prebootUiPluginInternalInfo
             : this.standardUiPluginInternalInfo;
         uiPluginInternalInfo.set(plugin.name, {
+          requiredPlugins: plugin.requiredPlugins,
           requiredBundles: plugin.requiredBundles,
           version: plugin.manifest.version,
           publicTargetDir: Path.resolve(plugin.path, 'target/public'),

@@ -16,7 +16,10 @@ import { useDefaultEnvironment } from '../../../hooks/use_default_environment';
 import type { ApmRouter } from '../apm_route_config';
 import { ApmMainTemplate } from './apm_main_template';
 import { useApmFeatureFlag } from '../../../hooks/use_apm_feature_flag';
-import { ApmFeatureFlagName } from '../../../../common/apm_feature_flags';
+import {
+  ApmFeatureFlagName,
+  APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY,
+} from '../../../../common/apm_feature_flags';
 
 type Tab = AppHeaderTab & {
   key:
@@ -26,6 +29,7 @@ type Tab = AppHeaderTab & {
     | 'apm-indices'
     | 'custom-links'
     | 'schema'
+    | 'tail-based-sampling'
     | 'general-settings'
     | 'agent-explorer';
   hidden?: boolean;
@@ -46,6 +50,10 @@ export function SettingsTemplate({ children, selectedTab }: Props) {
   );
   const migrationToFleetAvailable = useApmFeatureFlag(ApmFeatureFlagName.MigrationToFleetAvailable);
   const indicesAvailable = useApmFeatureFlag(ApmFeatureFlagName.ConfigurableIndicesAvailable);
+  const managedTailBasedSamplingEnabled = core.featureFlags.useBooleanValue(
+    APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY,
+    false
+  );
 
   const tabs = getTabs({
     core,
@@ -55,6 +63,7 @@ export function SettingsTemplate({ children, selectedTab }: Props) {
     agentConfigurationAvailable,
     migrationToFleetAvailable,
     indicesAvailable,
+    managedTailBasedSamplingEnabled,
   });
 
   return (
@@ -79,6 +88,7 @@ function getTabs({
   agentConfigurationAvailable,
   migrationToFleetAvailable,
   indicesAvailable,
+  managedTailBasedSamplingEnabled,
 }: {
   core: CoreStart;
   selectedTab: Tab['key'];
@@ -87,6 +97,7 @@ function getTabs({
   agentConfigurationAvailable: boolean;
   migrationToFleetAvailable: boolean;
   indicesAvailable: boolean;
+  managedTailBasedSamplingEnabled: boolean;
 }): AppHeaderTab[] {
   const canReadMlJobs = !!core.application.capabilities.ml?.canGetJobs;
 
@@ -106,7 +117,7 @@ function getTabs({
             key: 'agent-configuration' as const,
             id: 'agent-configuration',
             label: i18n.translate('xpack.apm.settings.agentConfig', {
-              defaultMessage: 'Agent Configuration',
+              defaultMessage: 'Agent configuration',
             }),
             href: router.link('/settings/agent-configuration'),
             'data-test-subj': 'apmSettingsTab_agent-configuration',
@@ -117,7 +128,7 @@ function getTabs({
       key: 'agent-explorer',
       id: 'agent-explorer',
       label: i18n.translate('xpack.apm.settings.agentExplorer', {
-        defaultMessage: 'Agent Explorer',
+        defaultMessage: 'Agent explorer',
       }),
       href: router.link('/settings/agent-explorer', {
         query: {
@@ -133,7 +144,7 @@ function getTabs({
       key: 'agent-keys',
       id: 'agent-keys',
       label: i18n.translate('xpack.apm.settings.agentKeys', {
-        defaultMessage: 'Agent Keys',
+        defaultMessage: 'Agent keys',
       }),
       href: router.link('/settings/agent-keys'),
       'data-test-subj': 'apmSettingsTab_agent-keys',
@@ -152,10 +163,20 @@ function getTabs({
       key: 'custom-links',
       id: 'custom-links',
       label: i18n.translate('xpack.apm.settings.customizeApp', {
-        defaultMessage: 'Custom Links',
+        defaultMessage: 'Custom links',
       }),
       href: router.link('/settings/custom-links'),
       'data-test-subj': 'apmSettingsTab_custom-links',
+    },
+    {
+      key: 'tail-based-sampling',
+      id: 'tail-based-sampling',
+      label: i18n.translate('xpack.apm.settings.tailBasedSampling', {
+        defaultMessage: 'Tail-based sampling',
+      }),
+      href: router.link('/settings/tail-based-sampling'),
+      hidden: !managedTailBasedSamplingEnabled,
+      'data-test-subj': 'apmSettingsTab_tail-based-sampling',
     },
     ...(indicesAvailable
       ? [

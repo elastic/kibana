@@ -116,11 +116,12 @@ export const loadDummydata = async (esClient: EsClient) => {
  * Delete the concrete indices matching the given names/patterns. Resolves patterns to
  * concrete indices first (skipping aliases) so teardown works whether or not a `deleteOldIndex`
  * reindex has turned `dummydata` into an alias — deleting a backing index also removes its
- * aliases, while a direct delete of an alias name would error.
+ * aliases, while a direct delete of an alias name would error. Missing names are skipped so the
+ * remaining ones are still deleted.
  */
 export const cleanupIndices = async (esClient: EsClient, patterns: string[]) => {
   const resolved = await esClient.indices.resolveIndex(
-    { name: patterns.join(','), expand_wildcards: 'all' },
+    { name: patterns.join(','), expand_wildcards: 'all', ignore_unavailable: true },
     { ignore: [404] }
   );
 
@@ -145,6 +146,29 @@ export const cleanupReindexOperations = async (sysEsClient: EsClient) => {
     query: {
       term: {
         type: REINDEX_OP_TYPE,
+      },
+    },
+  });
+};
+
+/**
+ * Delete the persisted reindex-operation saved objects for the given source indices only, so a
+ * suite's cleanup leaves other suites' operations on the shared servers untouched.
+ */
+export const cleanupReindexOperationsForIndices = async (
+  sysEsClient: EsClient,
+  indexNames: string[]
+) => {
+  await sysEsClient.deleteByQuery({
+    index: '.kibana',
+    refresh: true,
+    conflicts: 'proceed',
+    query: {
+      bool: {
+        filter: [
+          { term: { type: REINDEX_OP_TYPE } },
+          { terms: { [`${REINDEX_OP_TYPE}.indexName`]: indexNames } },
+        ],
       },
     },
   });

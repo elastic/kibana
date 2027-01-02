@@ -14,7 +14,6 @@ import {
   getAttemptedControls,
   getControlFailures,
   getLastWrittenDashboardId,
-  getDashboardFailures,
   hasWrittenDashboard,
 } from './extract_dashboard';
 import { SECTIONED_LOGS_DASHBOARD } from './fixtures/sectioned_logs_dashboard';
@@ -116,12 +115,11 @@ describe('extract dashboard helpers', () => {
               error: 'One time slider.',
             },
             { type: 'upsert_dashboard', kind: 'control', identifier: 'os', error: 'Not mapped.' },
-            { type: 'upsert_dashboard', identifier: 3 },
+            { type: 'upsert_dashboard', kind: 'control', identifier: 3, error: 'Invalid id.' },
           ],
         }
       ),
     ];
-    expect(getDashboardFailures(steps)).toHaveLength(4);
     expect(getControlFailures(steps)).toEqual([
       {
         type: 'upsert_dashboard',

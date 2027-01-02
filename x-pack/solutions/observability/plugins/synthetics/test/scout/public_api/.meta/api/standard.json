@@ -1,5 +1,5 @@
 {
-  "sha1": "33d678ba16bcdef59eb0afd56f3c0133f899bd5a",
+  "sha1": "a65f8c20cab32391be2b11a13a20f0cafa426acb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -952,8 +952,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_for_filtered_monitors.spec.ts",
-        "line": 62,
+        "line": 71,
         "column": 55
+      }
+    },
+    {
+      "id": "8046d7855afb1d3-6f0d66f752ecc49",
+      "title": "SyncGlobalParamsForFilteredMonitors keeps resolving the monitor's own params when a global param change re-syncs its policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_for_filtered_monitors.spec.ts",
+        "line": 150,
+        "column": 16
       }
     },
     {

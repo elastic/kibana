@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { IconType } from '@elastic/eui';
 import type { SearchQuery } from '@kbn/content-management-plugin/common';
 import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type {
@@ -22,7 +23,7 @@ export type VisualizationStage = 'experimental' | 'beta' | 'production';
 
 export interface VisualizationListItem {
   error?: string;
-  icon: string;
+  icon: IconType;
   id: string;
   stage?: VisualizationStage;
   savedObjectType: string;
@@ -43,7 +44,7 @@ export interface SerializableAttributes {
 
 export type GenericVisualizationCrudTypes<
   ContentType extends string,
-  Attr extends SerializableAttributes
+  Attr extends SerializableAttributes,
 > = ContentManagementCrudTypes<
   ContentType,
   Attr,
@@ -54,7 +55,7 @@ export type GenericVisualizationCrudTypes<
 
 export interface VisualizationClient<
   ContentType extends string = string,
-  Attr extends SerializableAttributes = SerializableAttributes
+  Attr extends SerializableAttributes = SerializableAttributes,
 > {
   get: (id: string) => Promise<GenericVisualizationCrudTypes<ContentType, Attr>['GetOut']>;
   create: (
@@ -84,7 +85,7 @@ export interface VisualizationClient<
  */
 export type BasicVisualizationClient<
   ContentType extends string = string,
-  Attr extends SerializableAttributes = SerializableAttributes
+  Attr extends SerializableAttributes = SerializableAttributes,
 > = Pick<VisualizationClient<ContentType, Attr>, 'get' | 'update' | 'delete'>;
 
 export interface VisualizationsAppExtension {

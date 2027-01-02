@@ -15,7 +15,7 @@ import { SuppressChromeBackButton } from '@kbn/app-header';
 
 import { useStartServices } from '../../../../../hooks';
 
-import { INTEGRATION_GROUPS } from '../screens/home/integration_groups';
+import { INTEGRATION_GROUPS } from '../../../../../services/integration_groups';
 
 interface Props {
   queryParams: URLSearchParams;
@@ -60,8 +60,8 @@ export function BackLink({ queryParams, integrationsPath, collectionTitle }: Pro
         values: { collectionTitle: resolvedCollectionTitle },
       })
     : !returnPath || returnPath.includes('/configurations/integrations')
-    ? BACK_TO_INTEGRATIONS
-    : BACK_TO_SELECTION;
+      ? BACK_TO_INTEGRATIONS
+      : BACK_TO_SELECTION;
 
   const hasReturnParams = Boolean(returnAppId && returnPath);
 

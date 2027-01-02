@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import React from 'react';
+
 import type { Agent, AgentPolicy } from '../../../types';
-import { ExperimentalFeaturesService } from '../../../services';
 import type { LicenseService } from '../../../../../../common/services';
 import { useAuthz } from '../../../../../hooks/use_authz';
 import { useLicense } from '../../../../../hooks/use_license';
@@ -15,11 +16,9 @@ import { createFleetTestRendererMock } from '../../../../../mock';
 import { useSingleAgentMenuItems } from './use_single_agent_menu_items';
 import type { SingleAgentMenuCallbacks } from './use_single_agent_menu_items';
 
-jest.mock('../../../../../services/experimental_features');
 jest.mock('../../../../../hooks/use_authz');
 jest.mock('../../../../../hooks/use_license');
 
-const mockedExperimentalFeaturesService = jest.mocked(ExperimentalFeaturesService);
 const mockedUseAuthz = jest.mocked(useAuthz);
 const mockedUseLicense = useLicense as jest.MockedFunction<typeof useLicense>;
 
@@ -33,6 +32,7 @@ const mockCallbacks: SingleAgentMenuCallbacks = {
   onRequestDiagnosticsClick: jest.fn(),
   onChangeAgentPrivilegeLevelClick: jest.fn(),
   onUnenrollClick: jest.fn(),
+  onForceUnenrollClick: jest.fn(),
   onUninstallClick: jest.fn(),
   onRollbackClick: jest.fn(),
   onRestartClick: jest.fn(),
@@ -62,9 +62,6 @@ describe('useSingleAgentMenuItems', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableAgentPrivilegeLevelChange: true,
-    } as any);
     mockedUseLicense.mockReturnValue({
       hasAtLeast: () => true,
     } as unknown as LicenseService);
@@ -238,11 +235,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should disable rollback when agent is upgrading', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -268,12 +260,33 @@ describe('useSingleAgentMenuItems', () => {
       expect(rollbackItem?.disabled).toBe(true);
     });
 
-    it('should enable rollback when agent is not upgrading and has valid rollback', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
-      } as any);
+    it('should enable rollback when agent is in upgrade watching state', () => {
+      const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent({
+            status: 'updating',
+            upgrade_started_at: new Date().toISOString(),
+            upgrade_details: {
+              state: 'UPG_WATCHING',
+              target_version: '8.9.0',
+              action_id: 'action-1',
+            },
+            upgrade: { rollbacks: [{ valid_until: validUntil, version: '8.7.0' }] },
+            local_metadata: { elastic: { agent: { version: '8.9.0', upgradeable: true } } },
+          }),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
 
+      const upgradeManagement = result.current.find((item) => item.id === 'upgrade-management');
+      const rollbackItem = upgradeManagement?.children?.find((item) => item.id === 'rollback');
+      expect(rollbackItem).toBeDefined();
+      expect(rollbackItem?.disabled).toBe(false);
+    });
+
+    it('should enable rollback when agent is not upgrading and has valid rollback', () => {
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -475,10 +488,10 @@ describe('useSingleAgentMenuItems', () => {
       }
     });
 
-    it('should show Force unenroll when agent is unenrolling', () => {
+    it('should always label the unenroll item "Unenroll agent", even with an unenroll pending', () => {
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
-          agent: createMockAgent({ status: 'unenrolling' }),
+          agent: createMockAgent({ unenrollment_started_at: '2026-11-02T14:02:00Z' }),
           agentPolicy: createMockAgentPolicy(),
           callbacks: mockCallbacks,
         })
@@ -486,8 +499,143 @@ describe('useSingleAgentMenuItems', () => {
 
       const security = result.current.find((item) => item.id === 'security');
       const unenroll = security?.children?.find((item) => item.id === 'unenroll');
-      // The name should contain "Force unenroll" text (it's a ReactNode)
-      expect(unenroll).toBeDefined();
+      const { getByText } = renderer.render(<>{unenroll?.name}</>);
+
+      expect(getByText('Unenroll agent')).toBeInTheDocument();
+    });
+
+    it('should not disable the unenroll item when an unenroll is pending, but explain why', () => {
+      // Disabling would strand healthy agents: a replace-token re-enrolment leaves a stale
+      // `unenrollment_started_at` behind, so the predicate is true for agents that are fine.
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent({ unenrollment_started_at: '2026-11-02T14:02:00Z' }),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const unenroll = security?.children?.find((item) => item.id === 'unenroll');
+
+      expect(unenroll?.disabled).toBe(false);
+      expect(unenroll?.toolTipContent).toBeDefined();
+    });
+
+    it('should not explain anything when no unenroll is pending', () => {
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent(),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const unenroll = security?.children?.find((item) => item.id === 'unenroll');
+
+      expect(unenroll?.toolTipContent).toBeUndefined();
+    });
+
+    it('should not treat an acknowledged unenroll as pending', () => {
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent({
+            unenrollment_started_at: '2026-11-02T14:02:00Z',
+            unenrolled_at: '2026-11-02T14:03:11Z',
+          }),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const unenroll = security?.children?.find((item) => item.id === 'unenroll');
+
+      expect(unenroll?.toolTipContent).toBeUndefined();
+    });
+  });
+
+  describe('Force unenroll action', () => {
+    it('should include force unenroll in security submenu for non-managed policy', () => {
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent(),
+          agentPolicy: createMockAgentPolicy({ is_managed: false }),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const forceUnenroll = security?.children?.find((item) => item.id === 'force-unenroll');
+      const { getByText } = renderer.render(<>{forceUnenroll?.name}</>);
+
+      expect(getByText('Force unenroll')).toBeInTheDocument();
+    });
+
+    it('should NOT include force unenroll for managed policy', () => {
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent(),
+          agentPolicy: createMockAgentPolicy({ is_managed: true }),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      expect(security?.children?.find((item) => item.id === 'force-unenroll')).toBeUndefined();
+    });
+
+    it('should stay enabled when an unenroll is pending', () => {
+      // This is the case force unenroll exists for, so it must not be gated on it.
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent({ unenrollment_started_at: '2026-11-02T14:02:00Z' }),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const forceUnenroll = security?.children?.find((item) => item.id === 'force-unenroll');
+
+      expect(forceUnenroll?.disabled).toBe(false);
+    });
+
+    it('should stay available for an agent whose policy no longer exists', () => {
+      // An undefined `agentPolicy` usually means the policy was not joined into the list, not that
+      // it is gone, so the item must not depend on it. A genuinely orphaned agent is a different
+      // case: the modal sends `revoke`, and only `force` tolerates a missing policy server-side.
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent(),
+          agentPolicy: undefined,
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const forceUnenroll = security?.children?.find((item) => item.id === 'force-unenroll');
+
+      expect(forceUnenroll).toBeDefined();
+      expect(forceUnenroll?.disabled).toBe(false);
+    });
+
+    it('should call onForceUnenrollClick when clicked', () => {
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent(),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const security = result.current.find((item) => item.id === 'security');
+      const forceUnenroll = security?.children?.find((item) => item.id === 'force-unenroll');
+      forceUnenroll?.onClick?.({} as React.MouseEvent);
+
+      expect(mockCallbacks.onForceUnenrollClick).toHaveBeenCalled();
+      expect(mockCallbacks.onUnenrollClick).not.toHaveBeenCalled();
     });
   });
 
@@ -522,11 +670,7 @@ describe('useSingleAgentMenuItems', () => {
   });
 
   describe('Privilege level change action', () => {
-    it('should include privilege change when feature flag is enabled and agent is eligible', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-      } as any);
-
+    it('should include privilege change when agent is eligible', () => {
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
           agent: createMockAgent({
@@ -545,31 +689,6 @@ describe('useSingleAgentMenuItems', () => {
       const security = result.current.find((item) => item.id === 'security');
       const privilegeChange = security?.children?.find((item) => item.id === 'remove-root');
       expect(privilegeChange).toBeDefined();
-    });
-
-    it('should NOT include privilege change when feature flag is disabled', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: false,
-      } as any);
-
-      const { result } = renderer.renderHook(() =>
-        useSingleAgentMenuItems({
-          agent: createMockAgent({
-            agent: { id: 'agent-1', version: '9.3.0' },
-            local_metadata: { elastic: { agent: { unprivileged: false } } },
-          }),
-          agentPolicy: createMockAgentPolicy({
-            package_policies: [
-              { package: { name: 'some-integration', requires_root: false } },
-            ] as any,
-          }),
-          callbacks: mockCallbacks,
-        })
-      );
-
-      const security = result.current.find((item) => item.id === 'security');
-      const privilegeChange = security?.children?.find((item) => item.id === 'remove-root');
-      expect(privilegeChange).toBeUndefined();
     });
   });
 
@@ -639,5 +758,21 @@ describe('useSingleAgentMenuItems', () => {
     );
     expect(result.current).toHaveLength(1);
     expect(result.current[0].id).toBe('view-json');
+  });
+
+  it('should label the view-json item "View collector JSON" for OPAMP agent', () => {
+    const { result } = renderer.renderHook(() =>
+      useSingleAgentMenuItems({
+        agent: createMockAgent({ type: 'OPAMP' }),
+        agentPolicy: createMockAgentPolicy(),
+        callbacks: mockCallbacks,
+      })
+    );
+    const viewJson = result.current.find((item) => item.id === 'view-json');
+    expect(viewJson?.['data-test-subj']).toBe('viewAgentDetailsJsonBtn');
+
+    const { getByText, queryByText } = renderer.render(<>{viewJson?.name}</>);
+    expect(getByText('View collector JSON')).toBeInTheDocument();
+    expect(queryByText('View agent JSON')).not.toBeInTheDocument();
   });
 });

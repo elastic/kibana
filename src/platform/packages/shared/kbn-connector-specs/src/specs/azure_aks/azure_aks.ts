@@ -47,9 +47,9 @@ import type {
 } from './types';
 
 const ARM_BASE = 'https://management.azure.com';
-const AKS_API_VERSION = '2024-02-01';
+const AKS_API_VERSION = '2026-10-01';
 const SUBSCRIPTIONS_API_VERSION = '2022-12-01';
-const RESOURCE_GROUPS_API_VERSION = '2021-04-01';
+const RESOURCE_GROUPS_API_VERSION = '2025-04-01';
 
 /**
  * Upper bound on pages followed by {@link getAllPages}. ARM returns at most
@@ -165,8 +165,8 @@ function throwAzureError(error: unknown): never {
     typeof err.response?.data === 'string'
       ? err.response.data
       : err.response?.data
-      ? JSON.stringify(err.response.data)
-      : '';
+        ? JSON.stringify(err.response.data)
+        : '';
   const detail = rawBody ? ` — ${rawBody}` : '';
 
   if (err.response?.status === 401) {
@@ -237,7 +237,7 @@ export const AzureAks: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

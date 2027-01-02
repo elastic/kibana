@@ -45,7 +45,11 @@ import {
   CreatePackagePolicyResponseSchema,
 } from '../../types';
 import type { PackagePolicy } from '../../types';
-import { PackageBreakingChangesNotAcknowledgedError } from '../../errors';
+import {
+  PackageBreakingChangesNotAcknowledgedError,
+  PackagePolicyAgentVersionIncompatibleError,
+} from '../../errors';
+import { createAgentVersionIncompatibleError } from '../../services/package_policies/agent_version_guard';
 
 import { ListResponseSchema } from '../schema/utils';
 import {
@@ -132,6 +136,7 @@ jest.mock(
         upgrade: jest.fn(),
         bulkUpgrade: jest.fn(),
         getUpgradeDryRunDiff: jest.fn(),
+        getUpgradeDryRunDiffs: jest.fn(),
         enrichPolicyWithDefaultsFromPackage: jest
           .fn()
           .mockImplementation((soClient, newPolicy) => newPolicy),
@@ -585,6 +590,231 @@ describe('When calling package policy', () => {
       expect(mockedAgentPolicyService.update).not.toHaveBeenCalled();
     });
 
+    describe('simplified update config preservation', () => {
+      const existingPacks = {
+        'default--mypack': { queries: { q1: { query: 'select 1', interval: 60 } } },
+      };
+      const existingStreamConfig = {
+        processors: { value: [{ add_tags: { tags: ['out-of-band'] } }] },
+      };
+
+      const makeExistingOsqueryPolicy = (): PackagePolicy =>
+        ({
+          ...existingPolicy,
+          package: { name: 'osquery_manager', title: 'Osquery Manager', version: '1.8.0' },
+          inputs: [
+            {
+              type: 'osquery',
+              policy_template: 'osquery_manager',
+              enabled: true,
+              config: { osquery: { value: { packs: existingPacks } } },
+              vars: { interval: { value: '60s', type: 'text' } },
+              streams: [
+                {
+                  id: 'stream-1',
+                  enabled: true,
+                  data_stream: { type: 'logs', dataset: 'osquery_manager.result' },
+                  config: existingStreamConfig,
+                  vars: { custom_var: { value: 'old-val', type: 'text' } },
+                },
+              ],
+            },
+          ],
+        }) as unknown as PackagePolicy;
+
+      const makePackageInfo = (pkgName: string, version: string) => ({
+        name: pkgName,
+        title: pkgName === 'osquery_manager' ? 'Osquery Manager' : 'Other Package',
+        version,
+        description: `${pkgName} integration`,
+        type: 'integration',
+        format_version: '3.0.0',
+        policy_templates: [
+          {
+            name: 'osquery_manager',
+            title: 'Osquery Manager',
+            description: '',
+            inputs: [
+              {
+                type: 'osquery',
+                title: 'Osquery',
+                description: '',
+                vars: [{ name: 'interval', type: 'text', default: '60s' }],
+              },
+            ],
+          },
+        ],
+        data_streams: [
+          {
+            type: 'logs',
+            dataset: 'osquery_manager.result',
+            title: 'Result',
+            release: 'ga',
+            package: pkgName,
+            path: 'result',
+            streams: [
+              {
+                input: 'osquery',
+                vars: [{ name: 'custom_var', type: 'text', default: 'default-val' }],
+              },
+            ],
+          },
+        ],
+      });
+
+      beforeEach(() => {
+        packagePolicyServiceMock.update.mockImplementation(
+          async (_soClient, _esClient, id, data) => ({
+            ...existingPolicy,
+            ...data,
+            id,
+            inputs: data.inputs.map((input, inputIdx) => ({
+              ...input,
+              streams: input.streams.map((stream, streamIdx) => ({
+                ...stream,
+                id: stream.id ?? `stream-${inputIdx}-${streamIdx}`,
+              })),
+            })),
+          })
+        );
+      });
+
+      it('preserves input and stream config while applying updated vars and stream settings', async () => {
+        packagePolicyServiceMock.get.mockResolvedValue(makeExistingOsqueryPolicy());
+        (getPackageInfo as jest.Mock).mockResolvedValueOnce(
+          makePackageInfo('osquery_manager', '1.8.0')
+        );
+
+        const request = httpServerMock.createKibanaRequest<
+          typeof UpdatePackagePolicyRequestSchema.params,
+          { format?: 'simplified' | 'legacy' },
+          typeof UpdatePackagePolicyRequestSchema.body
+        >({
+          path: routeConfig.path,
+          method: 'put',
+          params: { packagePolicyId: '1' },
+          query: { format: 'simplified' },
+          body: {
+            name: 'osquery-updated',
+            namespace: 'default',
+            policy_ids: ['2'],
+            package: { name: 'osquery_manager', version: '1.8.0' },
+            inputs: {
+              'osquery_manager-osquery': {
+                enabled: true,
+                vars: { interval: '120s' },
+                streams: {
+                  'osquery_manager.result': {
+                    enabled: true,
+                    vars: { custom_var: 'new-val' },
+                  },
+                },
+              },
+            },
+          } as unknown as typeof UpdatePackagePolicyRequestSchema.body,
+        });
+        await routeHandler(context, request, response);
+
+        const updatedPayload = packagePolicyServiceMock.update.mock.calls[0][3];
+        expect(updatedPayload.inputs[0].config).toEqual({
+          osquery: { value: { packs: existingPacks } },
+        });
+        expect(updatedPayload.inputs[0].vars).toEqual({
+          interval: { value: '120s', type: 'text' },
+        });
+        expect(updatedPayload.inputs[0].streams[0].config).toEqual(existingStreamConfig);
+        expect(updatedPayload.inputs[0].streams[0].vars).toEqual({
+          custom_var: { value: 'new-val', type: 'text' },
+        });
+      });
+
+      it('preserves input and stream config when only the package version changes', async () => {
+        packagePolicyServiceMock.get.mockResolvedValue(makeExistingOsqueryPolicy());
+        (getPackageInfo as jest.Mock).mockResolvedValueOnce(
+          makePackageInfo('osquery_manager', '1.9.0')
+        );
+
+        const request = httpServerMock.createKibanaRequest<
+          typeof UpdatePackagePolicyRequestSchema.params,
+          { format?: 'simplified' | 'legacy' },
+          typeof UpdatePackagePolicyRequestSchema.body
+        >({
+          path: routeConfig.path,
+          method: 'put',
+          params: { packagePolicyId: '1' },
+          query: { format: 'simplified' },
+          body: {
+            name: existingPolicy.name,
+            namespace: 'default',
+            policy_ids: ['2'],
+            package: { name: 'osquery_manager', version: '1.9.0' },
+            inputs: {
+              'osquery_manager-osquery': {
+                enabled: true,
+                vars: { interval: '60s' },
+                streams: {
+                  'osquery_manager.result': {
+                    enabled: true,
+                    vars: { custom_var: 'old-val' },
+                  },
+                },
+              },
+            },
+          } as unknown as typeof UpdatePackagePolicyRequestSchema.body,
+        });
+        await routeHandler(context, request, response);
+
+        const updatedPayload = packagePolicyServiceMock.update.mock.calls[0][3];
+        expect(updatedPayload.package?.version).toBe('1.9.0');
+        expect(updatedPayload.inputs[0].config).toEqual({
+          osquery: { value: { packs: existingPacks } },
+        });
+        expect(updatedPayload.inputs[0].streams[0].config).toEqual(existingStreamConfig);
+      });
+
+      it('skips config preservation when the package name changes', async () => {
+        packagePolicyServiceMock.get.mockResolvedValue(makeExistingOsqueryPolicy());
+        (getPackageInfo as jest.Mock).mockResolvedValueOnce(
+          makePackageInfo('other_package', '1.0.0')
+        );
+
+        const request = httpServerMock.createKibanaRequest<
+          typeof UpdatePackagePolicyRequestSchema.params,
+          { format?: 'simplified' | 'legacy' },
+          typeof UpdatePackagePolicyRequestSchema.body
+        >({
+          path: routeConfig.path,
+          method: 'put',
+          params: { packagePolicyId: '1' },
+          query: { format: 'simplified' },
+          body: {
+            name: 'retargeted-policy',
+            namespace: 'default',
+            policy_ids: ['2'],
+            package: { name: 'other_package', version: '1.0.0' },
+            inputs: {
+              'osquery_manager-osquery': {
+                enabled: true,
+                vars: { interval: '60s' },
+                streams: {
+                  'osquery_manager.result': {
+                    enabled: true,
+                    vars: { custom_var: 'old-val' },
+                  },
+                },
+              },
+            },
+          } as unknown as typeof UpdatePackagePolicyRequestSchema.body,
+        });
+        await routeHandler(context, request, response);
+
+        const updatedPayload = packagePolicyServiceMock.update.mock.calls[0][3];
+        expect(updatedPayload.package?.name).toBe('other_package');
+        expect(updatedPayload.inputs[0].config).toBeUndefined();
+        expect(updatedPayload.inputs[0].streams[0].config).toBeUndefined();
+      });
+    });
+
     it('should disable an input if is enabled and has all its stream disabled', async () => {
       const inputs = [
         {
@@ -947,6 +1177,53 @@ describe('When calling package policy', () => {
       expect(validationResp).toEqual(expectedResponse);
     });
 
+    describe('when some agents are incompatible with the package', () => {
+      const agentVersionIncompatibleError = createAgentVersionIncompatibleError(
+        {
+          package_name: 'a-package',
+          package_version: '1.0.0',
+          version_condition: '^9.4.0',
+          blocked_count: 2,
+          observed_versions: ['9.3.1'],
+        },
+        'add'
+      );
+
+      beforeEach(async () => {
+        (
+          (await context.fleet).packagePolicyService
+            .asCurrentUser as jest.Mocked<PackagePolicyClient>
+        ).create.mockRejectedValue(agentVersionIncompatibleError);
+      });
+
+      it('returns the agents to users who can read agents', async () => {
+        const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
+
+        await expect(createPackagePolicyHandler(context, request, response)).rejects.toBe(
+          agentVersionIncompatibleError
+        );
+      });
+
+      it('does not return the agents to users who cannot read agents', async () => {
+        (await context.fleet).authz.fleet.readAgents = false;
+        const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
+
+        const promise = createPackagePolicyHandler(context, request, response);
+
+        await expect(promise).rejects.toBeInstanceOf(PackagePolicyAgentVersionIncompatibleError);
+        await expect(promise).rejects.toMatchObject({
+          message: expect.not.stringContaining('9.3.1'),
+          attributes: {
+            agent_version_block: {
+              package_name: 'a-package',
+              package_version: '1.0.0',
+              version_condition: '^9.4.0',
+            },
+          },
+        });
+      });
+    });
+
     describe('when disableAgentlessLegacyAPI is enabled', () => {
       const agentlessOnlyTemplate = {
         name: 'template',
@@ -1224,6 +1501,140 @@ describe('When calling package policy', () => {
       expect(packagePolicyServiceMock.getByIDs).not.toHaveBeenCalled();
     });
 
+    describe('agent version incompatibility', () => {
+      const blockedItem = {
+        id: '2',
+        success: false,
+        statusCode: 400,
+        body: {
+          message: 'Cannot upgrade test to 1.0.0',
+          attributes: {
+            type: 'agent_version_incompatible',
+            agent_version_block: {
+              package_name: 'test',
+              package_version: '1.0.0',
+              version_condition: '^9.4.0',
+            },
+          },
+        },
+      };
+
+      it('passes the acknowledgement to the upgrade', async () => {
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(responseBody);
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1'],
+            acknowledge_breaking_changes: true,
+            acknowledge_agent_version_incompatibility: true,
+          },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(packagePolicyServiceMock.bulkUpgrade).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          ['1'],
+          expect.objectContaining({ acknowledgeAgentVersionIncompatibility: true })
+        );
+      });
+
+      it('returns the per-item results when only some package policies are upgraded', async () => {
+        const body = [...responseBody, blockedItem];
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(body);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['1', '2'], acknowledge_breaking_changes: true },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).toHaveBeenCalledWith({ body });
+        expect(response.customError).not.toHaveBeenCalled();
+        expect(UpgradePackagePoliciesResponseBodySchema.validate(body)).toEqual(body);
+      });
+
+      it('returns the other failure when it comes with an agent version block', async () => {
+        const conflictItem = {
+          id: '3',
+          success: false,
+          statusCode: 409,
+          body: { message: 'Conflict' },
+        };
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue([
+          ...responseBody,
+          blockedItem,
+          conflictItem,
+        ]);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['1', '2', '3'], acknowledge_breaking_changes: true },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).not.toHaveBeenCalled();
+        expect(response.customError).toHaveBeenCalledWith({
+          statusCode: 409,
+          body: { message: 'Conflict' },
+        });
+      });
+
+      it('returns the first error when no package policy is upgraded', async () => {
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue([blockedItem]);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['2'], acknowledge_breaking_changes: true },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(response.customError).toHaveBeenCalledWith({
+          statusCode: 400,
+          body: { message: 'Cannot upgrade test to 1.0.0' },
+        });
+      });
+
+      it('does not return the agents to users who cannot read agents', async () => {
+        (await context.fleet).authz.fleet.readAgents = false;
+        const agentVersionBlock = {
+          package_name: 'test',
+          package_version: '1.0.0',
+          version_condition: '^9.4.0',
+          blocked_count: 2,
+          observed_versions: ['9.3.1'],
+        };
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue([
+          ...responseBody,
+          {
+            ...blockedItem,
+            body: {
+              message:
+                "Cannot upgrade test to 1.0.0: it requires agent version ^9.4.0, and 2 active agents on 9.3.1 don't satisfy it.",
+              attributes: {
+                type: 'agent_version_incompatible',
+                agent_version_block: agentVersionBlock,
+              },
+            },
+          },
+        ]);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['1', '2'], acknowledge_breaking_changes: true },
+        });
+
+        await upgradePackagePolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalledWith({
+          body: [
+            ...responseBody,
+            expect.objectContaining({
+              body: {
+                message:
+                  "Cannot upgrade test to 1.0.0: it requires agent version ^9.4.0, and some active agents don't satisfy it. Those agents would stop collecting this integration's data. To proceed anyway, set acknowledge_agent_version_incompatibility to true.",
+                attributes: {
+                  type: 'agent_version_incompatible',
+                  agent_version_block: {
+                    package_name: 'test',
+                    package_version: '1.0.0',
+                    version_condition: '^9.4.0',
+                  },
+                },
+              },
+            }),
+          ],
+        });
+      });
+    });
+
     describe('breaking changes', () => {
       const packagePolicies = [
         { id: '1', policy_ids: [], package: { name: 'test', version: '1.0.0' } },
@@ -1415,8 +1826,7 @@ describe('When calling package policy', () => {
       };
       responseBody = [responseItem, responseItem];
 
-      packagePolicyServiceMock.getUpgradeDryRunDiff.mockResolvedValueOnce(responseBody[0]);
-      packagePolicyServiceMock.getUpgradeDryRunDiff.mockResolvedValueOnce(responseBody[1]);
+      packagePolicyServiceMock.getUpgradeDryRunDiffs.mockResolvedValue(responseBody);
     });
 
     it('should return valid response', async () => {
@@ -1433,6 +1843,21 @@ describe('When calling package policy', () => {
       expect(validationResp).toEqual(responseBody);
     });
 
+    it('should compute the diff against the requested package version', async () => {
+      const request = httpServerMock.createKibanaRequest({
+        body: {
+          packagePolicyIds: ['1'],
+          packageVersion: '2.3.0',
+        },
+      });
+      await dryRunUpgradePackagePolicyHandler(context, request, response);
+      expect(packagePolicyServiceMock.getUpgradeDryRunDiffs).toHaveBeenCalledWith(
+        expect.anything(),
+        ['1'],
+        '2.3.0'
+      );
+    });
+
     it('should deduplicate ids', async () => {
       const request = httpServerMock.createKibanaRequest({
         body: {
@@ -1440,8 +1865,56 @@ describe('When calling package policy', () => {
         },
       });
       await dryRunUpgradePackagePolicyHandler(context, request, response);
+      expect(packagePolicyServiceMock.getUpgradeDryRunDiffs).toHaveBeenCalledWith(
+        expect.anything(),
+        ['1', '2'],
+        undefined
+      );
       expect(response.ok).toHaveBeenCalledWith({
         body: responseBody,
+      });
+    });
+
+    describe('with an agent version block', () => {
+      const agentVersionBlock = {
+        package_name: 'a-package',
+        package_version: '1.1.0',
+        version_condition: '^9.4.0',
+        blocked_count: 2,
+        observed_versions: ['9.3.1'],
+        min_version: '9.4.0',
+      };
+
+      beforeEach(() => {
+        packagePolicyServiceMock.getUpgradeDryRunDiffs.mockResolvedValue([
+          { ...responseBody[0], agent_version_block: agentVersionBlock },
+        ]);
+      });
+
+      it('returns the agents to users who can read agents', async () => {
+        const request = httpServerMock.createKibanaRequest({ body: { packagePolicyIds: ['1'] } });
+        await dryRunUpgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).toHaveBeenCalledWith({
+          body: [{ ...responseBody[0], agent_version_block: agentVersionBlock }],
+        });
+      });
+
+      it('does not return the agents to users who cannot read agents', async () => {
+        (await context.fleet).authz.fleet.readAgents = false;
+        const request = httpServerMock.createKibanaRequest({ body: { packagePolicyIds: ['1'] } });
+        await dryRunUpgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).toHaveBeenCalledWith({
+          body: [
+            {
+              ...responseBody[0],
+              agent_version_block: {
+                package_name: 'a-package',
+                package_version: '1.1.0',
+                version_condition: '^9.4.0',
+              },
+            },
+          ],
+        });
       });
     });
 
@@ -1478,7 +1951,7 @@ describe('When calling package policy', () => {
       await expect(dryRunUpgradePackagePolicyHandler(context, request, response)).rejects.toThrow(
         /To upgrade managed integrations/
       );
-      expect(packagePolicyServiceMock.getUpgradeDryRunDiff).not.toHaveBeenCalled();
+      expect(packagePolicyServiceMock.getUpgradeDryRunDiffs).not.toHaveBeenCalled();
     });
   });
 });

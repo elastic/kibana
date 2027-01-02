@@ -5,20 +5,14 @@
  * 2.0.
  */
 
-import { usePerformanceContext } from '@kbn/ebt-tools';
-import {
-  EuiCallOut,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiLoadingSpinner,
-  EuiPanel,
-  useEuiTheme,
-} from '@elastic/eui';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
+import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiPanel } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ReactNode } from 'react';
 import React, { useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import useWindowSize from 'react-use/lib/useWindowSize';
 import { cx } from '@emotion/css';
+import { layoutVar } from '@kbn/core-chrome-layout/constants';
 import type { BoolQuery } from '@kbn/es-query';
 import {
   useServiceMapFullScreen,
@@ -42,6 +36,7 @@ import { DisabledPrompt } from './disabled_prompt';
 import { SloOverviewFlyout, useSloOverviewFlyout } from '../../shared/slo_overview_flyout';
 import { useServiceMap } from './use_service_map';
 import { useServiceMapBadges } from './use_service_map_badges';
+import { useServiceMapGroups } from './use_service_map_groups';
 import { ServiceMapGraph } from './graph';
 import { ServiceMapSloFlyoutProvider } from '../../shared/service_map/service_map_slo_flyout_context';
 import { useServiceMapSearchContext } from './service_map_search_context';
@@ -57,7 +52,13 @@ function PromptContainer({ children }: { children: ReactNode }) {
 }
 
 function LoadingSpinner() {
-  return <EuiLoadingSpinner size="xl" style={{ position: 'absolute', top: '50%', left: '50%' }} />;
+  return (
+    <EuiLoadingSpinner
+      data-test-subj="serviceMapLoadingSpinner"
+      size="xl"
+      style={{ position: 'absolute', top: '50%', left: '50%' }}
+    />
+  );
 }
 
 export function ServiceMapHome() {
@@ -131,7 +132,6 @@ export function ServiceMap({
 
   const { ref, height } = useRefDimensions();
   const windowHeight = useWindowSize().height;
-  const { euiTheme } = useEuiTheme();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const { styles, bodyClassesToToggle } = useServiceMapFullScreen();
   const fullScreenContainerStyles = styles[SERVICE_MAP_FULL_SCREEN_CLASS];
@@ -148,11 +148,12 @@ export function ServiceMap({
     heightBeforeFullscreenRef.current = heightWithPadding;
   }
 
+  // The layout footer (e.g. the developer toolbar) takes space from the bottom of the page.
+  // A CSS variable keeps the map in sync when the footer is toggled, without a re-render.
+  const embeddedHeight = useStoredHeight ? heightBeforeFullscreenRef.current : heightWithPadding;
   const mapHeight = isFullscreen
     ? windowHeight - PADDING_BOTTOM
-    : useStoredHeight
-    ? heightBeforeFullscreenRef.current
-    : heightWithPadding;
+    : `calc(${embeddedHeight}px - ${layoutVar('footer.height', '0px')})`;
 
   const onToggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
@@ -176,13 +177,27 @@ export function ServiceMap({
     }
   }, [isFullscreen, bodyClassesToToggle]);
 
-  const { nodes: nodesForGraph, status: badgesStatus } = useServiceMapBadges({
+  const { nodes: nodesWithBadges, status: badgesStatus } = useServiceMapBadges({
     environment,
     start,
     end,
     kuery: '',
     nodes: data.nodes,
     nodesStatus: status,
+  });
+
+  const {
+    nodes: nodesForGraph,
+    edges: edgesForGraph,
+    countLine: groupingCountLine,
+    groupBy,
+    openGroup,
+    closeGroup,
+  } = useServiceMapGroups({
+    nodes: nodesWithBadges,
+    edges: data.edges,
+    serviceGrouping: data.serviceGrouping,
+    status,
   });
 
   if (!license) {
@@ -282,16 +297,16 @@ export function ServiceMap({
             data-test-subj="serviceMap"
             style={{
               height: isFullscreen ? '100%' : mapHeight,
-              zIndex: Number(euiTheme.levels.content) + 1,
+              position: 'relative',
               ...(isFullscreen ? { minHeight: 0, flex: 1 } : {}),
             }}
             ref={ref}
           >
             {isLoading && <LoadingSpinner />}
             <ServiceMapGraph
-              height={mapHeight}
+              height={isFullscreen ? '100%' : mapHeight}
               nodes={isLoading ? [] : nodesForGraph}
-              edges={isLoading ? [] : data.edges}
+              edges={isLoading ? [] : edgesForGraph}
               serviceName={serviceName}
               highlightedServiceNames={highlightedServiceNames}
               environment={environment}
@@ -303,6 +318,10 @@ export function ServiceMap({
               serviceGroupId={serviceGroupId}
               isFullscreen={isFullscreen}
               onToggleFullscreen={onToggleFullscreen}
+              groupingCountLine={isLoading ? undefined : groupingCountLine}
+              groupBy={groupBy}
+              onOpenGroup={openGroup}
+              onCloseGroup={closeGroup}
             />
           </div>
         </EuiPanel>

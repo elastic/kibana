@@ -13,14 +13,14 @@ import { EuiConfirmModal, EuiText, useGeneratedHtmlId } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import { ConvertConnectorLogic } from '../../search_index/connector/native_connector_configuration/convert_connector_logic';
 import { CANCEL_BUTTON_LABEL } from '../../connectors/translations';
 
 export const ConvertConnectorModal: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { convertConnector, hideModal } = useActions(ConvertConnectorLogic({ http }));
   const { isLoading } = useValues(ConvertConnectorLogic({ http }));
 
@@ -32,7 +32,7 @@ export const ConvertConnectorModal: React.FC = () => {
       onConfirm={() => convertConnector()}
       title={i18n.translate(
         'xpack.contentConnectors.searchApplications.searchApplication.indices.convertInfexConfirm.title',
-        { defaultMessage: 'Sure you want to convert your connector?' }
+        { defaultMessage: 'Sure you want to convert your content crawler?' }
       )}
       aria-labelledby={modalTitleId}
       titleProps={{ id: modalTitleId }}
@@ -54,7 +54,7 @@ export const ConvertConnectorModal: React.FC = () => {
             'xpack.contentConnectors.searchApplications.searchApplication.indices.convertIndexConfirm.description',
             {
               defaultMessage:
-                "Converting an Elastic managed connector to a self-managed connector can't be undone.",
+                "Converting an Elastic managed content crawler to a self-managed content crawler can't be undone.",
             }
           )}
         </p>

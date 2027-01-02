@@ -34,6 +34,7 @@ export const createExceptionListItemRoute = (router: ListsPluginRouter): void =>
           requiredPrivileges: [EXCEPTIONS_API_ALL],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

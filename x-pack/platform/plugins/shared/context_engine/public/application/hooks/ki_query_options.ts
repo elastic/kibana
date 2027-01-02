@@ -18,23 +18,21 @@ export const VIEW_KI_QUERY_STALE_TIME_MS = 30_000;
 export interface KiQueryArgs {
   aiIndexId: string;
   kiId: string;
-  index: string;
 }
 
 export const createKiQueryOptions = (
   http: HttpStart,
-  { aiIndexId, kiId, index }: KiQueryArgs
+  { aiIndexId, kiId }: KiQueryArgs
 ): {
   queryKey: ViewKiQueryKey;
   queryFn: (context: { signal?: AbortSignal }) => Promise<GetKiResponse>;
   staleTime: number;
 } => ({
-  queryKey: contextEngineQueryKeys.aiIndex.viewKi(aiIndexId, index, kiId, KI_LIFECYCLE_STATUSES),
+  queryKey: contextEngineQueryKeys.aiIndex.viewKi(aiIndexId, kiId, KI_LIFECYCLE_STATUSES),
   queryFn: ({ signal }) =>
     getKi(http, {
       aiIndexId,
       kiId,
-      index,
       lifecycleStatus: [...KI_LIFECYCLE_STATUSES],
       signal,
     }),

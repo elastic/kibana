@@ -8,7 +8,7 @@
  */
 
 import { omit } from 'lodash';
-import type { CoreContext } from '@kbn/core-base-browser-internal';
+import type { CoreContext } from '@kbn/core-base-browser/internal';
 import type { DiscoveredPlugin, PluginOpaqueId } from '@kbn/core-base-common';
 import type { CoreSetup, CoreStart } from '@kbn/core-lifecycle-browser';
 import type { PluginInitializerContext } from '@kbn/core-plugins-browser';
@@ -64,7 +64,7 @@ export function createPluginSetupContext<
   TSetup,
   TStart,
   TPluginsSetup extends object,
-  TPluginsStart extends object
+  TPluginsStart extends object,
 >({
   deps,
   plugin,
@@ -129,7 +129,7 @@ export function createPluginStartContext<
   TSetup,
   TStart,
   TPluginsSetup extends object,
-  TPluginsStart extends object
+  TPluginsStart extends object,
 >({
   deps,
   plugin,

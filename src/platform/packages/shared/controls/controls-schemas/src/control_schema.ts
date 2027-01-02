@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import { ControlValuesSource, DEFAULT_DATA_CONTROL_STATE } from '@kbn/controls-constants';
 
 export const controlTitleSchema = z
@@ -15,6 +15,23 @@ export const controlTitleSchema = z
     title: z.string().optional().meta({ description: 'A human-readable title for the control.' }),
   })
   .strict();
+
+/**
+ * only pinned controls can be required
+ */
+export const pinnedDataControlProps = {
+  required: lazySchema(() =>
+    z
+      .boolean()
+      .default(DEFAULT_DATA_CONTROL_STATE.required)
+      .meta({
+        openapi: { availability: { stability: 'stable', since: '9.7.0' } },
+        description:
+          'When `true`, dashboard panels do not render while the control has no selection. ' +
+          "If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.",
+      })
+  ),
+};
 
 const sharedDataControlProps = {
   ...controlTitleSchema.shape,

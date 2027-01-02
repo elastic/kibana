@@ -27,8 +27,10 @@ import {
   EventActorType,
   TimelineEventType,
   isRequestAbortedError,
+  serviceAccountUserId,
   type ChatAgentEvent,
   type ChatEvent,
+  type ConversationRoundAuthor,
   type RoundCompleteEvent,
   type RoundInterruptedEvent,
   type RoundStartedEvent,
@@ -42,14 +44,36 @@ import type {
   ConversationAgentExecution,
   StoredConversationExecutionParams,
 } from '@kbn/agent-builder-server';
-import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  elasticsearchServiceMock,
+  httpServerMock,
+  loggingSystemMock,
+  securityServiceMock,
+} from '@kbn/core/server/mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
+import { CANCELLATION_DEADLINE_MS } from './constants';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
 import {
+  EVENT_BATCH_MAX_EVENTS,
+  EVENT_BATCH_RETRY_INITIAL_MS,
+  EVENT_BATCH_RETRY_MAX_MS,
+  FINAL_FLUSH_MAX_ATTEMPTS,
+  FINAL_FLUSH_RETRY_DELAY_MS,
+} from './constants';
+import type { EventBatch } from './persistence';
+import {
+  createAgentsServiceStartMock,
   createConversationClientMock,
   createEmptyConversation,
+  createMockedAgentRegistry,
+  createMockedInternalAgent,
   createRound,
 } from '../../test_utils';
+import { resolveServices as actualResolveServices } from './utils/resolve_services';
 import { pausedAndResumedRoundTimeline } from '../../test_utils/timeline';
 import { loadTracingPrivacySettings, withConverseSpan } from '../../tracing';
 import { executeAgent$, generateTitle, resolveServices } from './utils';
@@ -122,20 +146,30 @@ const createTelemetryMocks = () => ({
     reportRoundComplete: jest.fn(),
     reportExecutionComplete: jest.fn(),
     reportRoundError: jest.fn(),
+    reportConversationSnapshot: jest.fn(),
   },
 });
 type TelemetryMocks = ReturnType<typeof createTelemetryMocks>;
+
+const createUserProfileMock = () => {
+  const userProfile = userProfileServiceMock.createStart();
+  userProfile.bulkGet.mockResolvedValue([]);
+  return userProfile;
+};
 
 const createDeps = ({
   conversationClient,
   telemetry = createTelemetryMocks(),
   analyticsService,
+  userProfile = createUserProfileMock(),
 }: {
   conversationClient: ReturnType<typeof createConversationClientMock>;
   telemetry?: TelemetryMocks;
   analyticsService?: { reportRoundComplete?: jest.Mock; reportRoundError?: jest.Mock };
+  userProfile?: ReturnType<typeof createUserProfileMock>;
 }) =>
   ({
+    userProfile,
     logger: loggingSystemMock.createLogger(),
     runAgent: jest.fn(),
     agentService: {
@@ -154,7 +188,7 @@ const createDeps = ({
     savedObjects: {
       getScopedClient: jest.fn().mockReturnValue({}),
     },
-  } as never);
+  }) as never;
 
 /**
  * Factories for the two `ChatAgentEvent`s that show up in every persistence-flow test.
@@ -172,14 +206,14 @@ const makeRoundStartedEvent = (
       started_at: '2024-01-01T00:00:00.000Z',
       ...overrides,
     },
-  } as RoundStartedEvent);
+  }) as RoundStartedEvent;
 
 const makeRoundCompleteEvent = (roundId: string = 'round-1'): RoundCompleteEvent =>
   ({
     type: ChatEventType.roundComplete,
     // The END append is scoped to the started round, so the completed round must carry its id.
     data: { round: createRound({ id: roundId }) },
-  } as RoundCompleteEvent);
+  }) as RoundCompleteEvent;
 
 const mockAgentStream = (
   events: ChatAgentEvent[],
@@ -209,7 +243,7 @@ const stubResolveServices = (
 ): void => {
   resolveServicesMock.mockResolvedValue({
     conversationClient,
-    selectedConnectorId: 'connector-1',
+    defaultModel: { connectorId: 'connector-1' },
     modelProvider: createModelProviderMock(),
   } as never);
 };
@@ -292,12 +326,9 @@ describe('handleAgentExecution', () => {
     );
   });
 
-  it('runs a standalone execution with the reasoning level returned by resolveServices', async () => {
-    resolveServicesMock.mockResolvedValue({
-      selectedConnectorId: 'connector-1',
-      modelProvider: createModelProviderMock(),
-      reasoningLevel: 'high',
-    } as never);
+  it('forwards the caller reasoningLevel to the agent run unchanged', async () => {
+    const conversationClient = createConversationClientMock();
+    stubResolveServices(conversationClient);
     executeAgentMock.mockReturnValue(
       of({
         type: ChatEventType.messageComplete,
@@ -315,57 +346,157 @@ describe('handleAgentExecution', () => {
           reasoningLevel: 'low',
         },
       } as never,
-      deps: createDeps({ conversationClient: createConversationClientMock() }),
+      deps: createDeps({ conversationClient }),
+      request: { headers: {} } as never,
+      abortSignal: new AbortController().signal,
+    });
+    await lastValueFrom(events$.pipe(toArray()));
+
+    expect(resolveServicesMock).toHaveBeenCalledTimes(1);
+    expect(resolveServicesMock.mock.calls[0][0]).not.toHaveProperty('reasoningLevel');
+    expect(executeAgentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ reasoningLevel: 'low' })
+    );
+  });
+
+  it('passes the resolved defaultModel to the agent run', async () => {
+    const conversationClient = createConversationClientMock();
+    resolveServicesMock.mockResolvedValue({
+      defaultModel: { featureId: 'my_feature' },
+      modelProvider: createModelProviderMock(),
+    } as never);
+    executeAgentMock.mockReturnValue(
+      of({
+        type: ChatEventType.messageComplete,
+        data: { message_id: 'm-1', message_content: '' },
+      } as ChatAgentEvent)
+    );
+
+    const events$ = await handleAgentExecution({
+      execution: {
+        executionId: 'execution-1',
+        executionMode: AgentExecutionMode.standalone,
+        agentId: 'test-agent',
+        agentParams: {
+          nextInput: { message: 'summarize' },
+          connectorId: 'connector-1',
+          inferenceFeatureId: 'my_feature',
+        },
+      } as never,
+      deps: createDeps({ conversationClient }),
       request: { headers: {} } as never,
       abortSignal: new AbortController().signal,
     });
     await lastValueFrom(events$.pipe(toArray()));
 
     expect(resolveServicesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ agentId: 'test-agent', reasoningLevel: 'low' })
+      expect.objectContaining({
+        agentId: 'test-agent',
+        connectorId: 'connector-1',
+        inferenceFeatureId: 'my_feature',
+      })
     );
     expect(executeAgentMock).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningLevel: 'high' })
+      expect.objectContaining({ defaultModel: { featureId: 'my_feature' } })
     );
+    expect(executeAgentMock.mock.calls[0][0]).not.toHaveProperty('defaultConnectorId');
   });
 
-  it('runs a conversation execution with the reasoning level returned by resolveServices', async () => {
+  it('passes the resolved defaultModel to a conversation run', async () => {
     const conversation = createEmptyConversation({
       id: 'conversation-1',
-      title: 'Existing conversation',
       agent_id: 'test-agent',
+      user: { id: 'owner-id', username: 'owner' },
     });
     const conversationClient = createConversationClientMock();
     conversationClient.get.mockResolvedValue(conversation);
-    conversationClient.update.mockResolvedValue(conversation);
+    conversationClient.replaceRoundEvents.mockResolvedValue(conversation);
     resolveServicesMock.mockResolvedValue({
-      selectedConnectorId: 'connector-1',
+      defaultModel: { featureId: 'my_feature' },
       modelProvider: createModelProviderMock(),
-      reasoningLevel: 'high',
     } as never);
-    executeAgentMock.mockReturnValue(
-      of({
-        type: ChatEventType.roundComplete,
-        data: { round: createRound({}) },
-      } as RoundCompleteEvent)
-    );
+    mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
 
     const events$ = await runHandle({
-      agentParams: {
-        agentId: 'test-agent',
-        nextInput: { message: 'Hello' },
-        reasoningLevel: 'low',
-      },
+      agentParams: { inferenceFeatureId: 'my_feature' },
       conversationClient,
     });
     await lastValueFrom(events$.pipe(toArray()));
 
     expect(resolveServicesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ agentId: 'test-agent', reasoningLevel: 'low' })
+      expect.objectContaining({ inferenceFeatureId: 'my_feature' })
     );
     expect(executeAgentMock).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningLevel: 'high' })
+      expect.objectContaining({ defaultModel: { featureId: 'my_feature' } })
     );
+  });
+
+  describe('model source of a stored execution', () => {
+    afterEach(() => {
+      resolveServicesMock.mockReset();
+    });
+
+    // Runs the real `resolveServices` against a stored record, so the source handed to the run is
+    // the one derived from `agent_params`, not a stub.
+    const runStoredStandaloneExecution = async (agentParams: Record<string, unknown>) => {
+      const agentRegistry = createMockedAgentRegistry();
+      agentRegistry.get.mockResolvedValue(createMockedInternalAgent({ id: 'test-agent' }));
+      const agentService = createAgentsServiceStartMock();
+      agentService.getRegistry.mockResolvedValue(agentRegistry);
+      const getForFeature: jest.MockedFn<
+        SearchInferenceEndpointsPluginStart['endpoints']['getForFeature']
+      > = jest.fn();
+      resolveServicesMock.mockImplementation(actualResolveServices);
+      executeAgentMock.mockReturnValue(
+        of({
+          type: ChatEventType.messageComplete,
+          data: { message_id: 'm-1', message_content: '' },
+        } as ChatAgentEvent)
+      );
+
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.standalone,
+          agentId: 'test-agent',
+          agentParams: { nextInput: { message: 'summarize' }, ...agentParams },
+        } as never,
+        deps: {
+          ...(createDeps({ conversationClient: createConversationClientMock() }) as object),
+          agentService,
+          inference: inferenceMock.createStartContract(),
+          searchInferenceEndpoints: { endpoints: { getForFeature } },
+          security: securityServiceMock.createStart(),
+          elasticsearch: elasticsearchServiceMock.createStart(),
+        } as never,
+        request: httpServerMock.createKibanaRequest(),
+        abortSignal: new AbortController().signal,
+      });
+      await lastValueFrom(events$.pipe(toArray()));
+      return { getForFeature };
+    };
+
+    it('runs a stored execution without inferenceFeatureId on the connector path', async () => {
+      const { getForFeature } = await runStoredStandaloneExecution({
+        connectorId: 'connector-1',
+      });
+
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultModel: { connectorId: 'connector-1' } })
+      );
+      expect(getForFeature).not.toHaveBeenCalled();
+    });
+
+    it('runs a stored execution carrying inferenceFeatureId on the feature path', async () => {
+      const { getForFeature } = await runStoredStandaloneExecution({
+        inferenceFeatureId: 'my_feature',
+      });
+
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultModel: { featureId: 'my_feature' } })
+      );
+      expect(getForFeature).not.toHaveBeenCalled();
+    });
   });
 
   it('loads tracing privacy settings from the request-scoped saved objects client', async () => {
@@ -385,7 +516,7 @@ describe('handleAgentExecution', () => {
       } as RoundCompleteEvent)
     );
 
-    const request = { headers: {} } as never;
+    const request = httpServerMock.createKibanaRequest({ spaceId: asSpaceId('marketing') });
     const soClient = { id: 'so-marketing' };
     const uiSettingsClient = { id: 'ui-marketing' };
     const privacySettings = {
@@ -409,10 +540,6 @@ describe('handleAgentExecution', () => {
       getScopedClient;
     (deps as { uiSettings: { asScopedToClient: jest.Mock } }).uiSettings.asScopedToClient =
       asScopedToClient;
-    (deps as { spaces: { spacesService: { getSpaceId: jest.Mock } } }).spaces = {
-      spacesService: { getSpaceId: jest.fn().mockReturnValue('marketing') },
-    };
-
     const events$ = await handleAgentExecution({
       execution: {
         executionId: 'execution-1',
@@ -472,7 +599,7 @@ describe('handleAgentExecution', () => {
     executeAgentMock.mockReturnValue(of(roundCompleteEvent));
     resolveServicesMock.mockResolvedValue({
       conversationClient,
-      selectedConnectorId: 'connector-1',
+      defaultModel: { connectorId: 'connector-1' },
       modelProvider: createModelProviderMock(),
     } as never);
 
@@ -699,6 +826,36 @@ describe('handleAgentExecution', () => {
       expect(generateTitleMock).not.toHaveBeenCalled();
     });
 
+    it('generates a title for a stored thread without a title', async () => {
+      const conversation = createEmptyConversation({
+        id: 'conversation-1',
+        agent_id: 'test-agent',
+        title: '',
+      });
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockResolvedValue(conversation);
+      conversationClient.appendEvents.mockImplementation(async (request) => ({
+        ...conversation,
+        schema_version: 1,
+        events: request.events,
+      }));
+      conversationClient.replaceRoundEvents.mockImplementation(async (request) => ({
+        ...conversation,
+        schema_version: 1,
+        events: request.events,
+      }));
+      mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
+      stubResolveServices(conversationClient);
+
+      const events$ = await runHandle({
+        agentParams: { agentId: 'test-agent', nextInput: { message: 'Summarize' } },
+        conversationClient,
+      });
+      await lastValueFrom(events$.pipe(toArray()));
+
+      expect(generateTitleMock).toHaveBeenCalled();
+    });
+
     it('marks a one-shot run as storing nothing, but not as read-only', async () => {
       const conversationClient = createConversationClientMock();
       mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
@@ -766,7 +923,7 @@ describe('handleAgentExecution', () => {
       executeAgentMock.mockReturnValue(of(roundCompleteEvent));
       resolveServicesMock.mockResolvedValue({
         conversationClient,
-        selectedConnectorId: 'connector-1',
+        defaultModel: { connectorId: 'connector-1' },
         modelProvider: createModelProviderMock(),
       } as never);
 
@@ -835,8 +992,6 @@ describe('handleAgentExecution', () => {
       agentId: 'test-agent',
       spaceId: 'default',
       owner,
-      eventCount: 0,
-      events: [],
       executionMode: AgentExecutionMode.conversation,
       agentParams: {
         agentId: 'test-agent',
@@ -883,7 +1038,7 @@ describe('handleAgentExecution', () => {
       );
       resolveServicesMock.mockResolvedValue({
         ...(exposeConversationClient ? { conversationClient } : {}),
-        selectedConnectorId: 'connector-1',
+        defaultModel: { connectorId: 'connector-1' },
         modelProvider: createModelProviderMock(),
       } as never);
 
@@ -970,7 +1125,7 @@ describe('handleAgentExecution', () => {
       );
       resolveServicesMock.mockResolvedValue({
         conversationClient,
-        selectedConnectorId: 'connector-1',
+        defaultModel: { connectorId: 'connector-1' },
         modelProvider: createModelProviderMock(),
       } as never);
 
@@ -1064,6 +1219,181 @@ describe('handleAgentExecution', () => {
       // The placeholder owner is nobody, and no write will ever resolve one.
       expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(UserAttributes.UserId, 'unknown');
       expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(UserAttributes.UserName, 'unknown');
+    });
+
+    describe('user profile', () => {
+      const author = { id: 'author-id', username: '1234567890' };
+
+      const runWithProfile = async ({
+        roundAuthor = author,
+        agentParams = {},
+        includeUserData = true,
+      }: {
+        roundAuthor?: ConversationRoundAuthor;
+        agentParams?: Record<string, unknown>;
+        includeUserData?: boolean;
+      } = {}) => {
+        loadTracingPrivacySettingsMock.mockResolvedValueOnce({
+          enabled: true,
+          includeUserPrompts: true,
+          includeLlmResponses: true,
+          includeToolDetails: true,
+          includeSystemPrompt: true,
+          includeRealNames: true,
+          includeRealIds: true,
+          includeUserData,
+        });
+
+        const conversation = createEmptyConversation({
+          id: 'conversation-1',
+          agent_id: 'test-agent',
+          user: { id: 'owner-id', username: 'owner' },
+        });
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockResolvedValue(conversation);
+        conversationClient.update.mockResolvedValue(conversation);
+        conversationClient.getAuthor.mockReturnValue(roundAuthor);
+
+        const userProfile = createUserProfileMock();
+        userProfile.bulkGet.mockResolvedValue([
+          {
+            uid: 'author-id',
+            enabled: true,
+            user: {
+              username: '1234567890',
+              email: 'jane.doe@example.com',
+              full_name: 'Jane Doe',
+            },
+            data: {},
+          },
+        ]);
+
+        executeAgentMock.mockReturnValue(
+          of({
+            type: ChatEventType.roundComplete,
+            data: { round: createRound({}) },
+          } as RoundCompleteEvent)
+        );
+        stubResolveServices(conversationClient);
+
+        const events$ = await handleAgentExecution({
+          execution: {
+            executionId: 'execution-1',
+            executionMode: AgentExecutionMode.conversation,
+            owner: author,
+            agentParams: {
+              agentId: 'test-agent',
+              conversationId: 'conversation-1',
+              roundId: 'round-1',
+              conversationOperation: 'UPDATE',
+              receivedAt: '2024-01-01T00:00:00.000Z',
+              nextInput: { message: 'Hello' },
+              ...agentParams,
+            },
+          } as never,
+          deps: createDeps({ conversationClient, userProfile }),
+          request: { headers: {} } as never,
+          abortSignal: new AbortController().signal,
+        });
+        await lastValueFrom(events$.pipe(toArray()));
+
+        return { userProfile };
+      };
+
+      it('sets the email and full name of the traced user on the span', async () => {
+        const { userProfile } = await runWithProfile();
+
+        expect(userProfile.bulkGet).toHaveBeenCalledWith({ uids: new Set(['author-id']) });
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          'jane.doe@example.com'
+        );
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+      });
+
+      it('does not read the profile when user data is left out of traces', async () => {
+        const { userProfile } = await runWithProfile({ includeUserData: false });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          expect.anything()
+        );
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          expect.anything()
+        );
+      });
+
+      it('does not read a profile for an external author', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserId, 'U123');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          expect.anything()
+        );
+      });
+
+      it('sets the full name an external author carries on the span', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack', full_name: 'Jane Slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Jane Slack'
+        );
+      });
+
+      it('sets the full name a service account author carries on the span', async () => {
+        const { userProfile } = await runWithProfile({
+          roundAuthor: {
+            id: serviceAccountUserId('account-1'),
+            username: 'account-1',
+            type: 'service_account',
+            full_name: 'Nightly triage',
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Nightly triage'
+        );
+      });
+
+      it('prefers the full name of the user profile over the one the author carries', async () => {
+        await runWithProfile({ roundAuthor: { ...author, full_name: 'Author Name' } });
+
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Author Name'
+        );
+      });
     });
   });
 
@@ -1979,6 +2309,109 @@ describe('handleAgentExecution — interrupted executions', () => {
     );
   });
 
+  it.each([
+    {
+      ending: 'completes',
+      events: [makeRoundStartedEvent(), makeRoundCompleteEvent()],
+      outcome: 'responded',
+    },
+    {
+      ending: 'fails',
+      events: [makeRoundStartedEvent(), makeRoundInterruptedEvent()],
+      error: new Error('llm exploded'),
+      outcome: 'failed',
+    },
+  ])(
+    'reports a snapshot of the stored conversation once when the run $ending',
+    async ({ events, error, outcome }) => {
+      const conversationClient = echoingClient();
+      stubResolveServices(conversationClient);
+      mockAgentStream(events, 'asyncShared', error);
+      const telemetry = createTelemetryMocks();
+
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.conversation,
+          owner: { id: 'owner-1', username: 'owner' },
+          agentParams: {
+            agentId: 'test-agent',
+            conversationId: 'conversation-1',
+            roundId: 'round-1',
+            conversationOperation: 'UPDATE',
+            receivedAt: '2024-01-01T00:00:00.000Z',
+            nextInput: { message: 'Hello' },
+          },
+        } as never,
+        deps: createDeps({ conversationClient, telemetry }),
+        request: { headers: {} } as never,
+        abortSignal: new AbortController().signal,
+      });
+      await collect(events$);
+
+      const { reportConversationSnapshot } = telemetry.analyticsService;
+      expect(reportConversationSnapshot).toHaveBeenCalledTimes(1);
+      expect(reportConversationSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentId: 'test-agent',
+          conversationId: 'conversation-1',
+          executionId: 'execution-1',
+          outcome,
+        })
+      );
+    }
+  );
+
+  it('reports one snapshot when a cancelled run still has a save in progress', async () => {
+    const conversationClient = echoingClient();
+    const save = conversationClient.replaceRoundEvents.getMockImplementation()!;
+    let finishFirstSave = () => {};
+    conversationClient.replaceRoundEvents.mockImplementationOnce(
+      (...args) =>
+        new Promise((resolve) => {
+          finishFirstSave = () => resolve(save(...args));
+        })
+    );
+    stubResolveServices(conversationClient);
+    mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()], 'asyncShared');
+    const telemetry = createTelemetryMocks();
+    const abortController = new AbortController();
+
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.conversation,
+          owner: { id: 'owner-1', username: 'owner' },
+          agentParams: {
+            agentId: 'test-agent',
+            conversationId: 'conversation-1',
+            roundId: 'round-1',
+            conversationOperation: 'UPDATE',
+            receivedAt: '2024-01-01T00:00:00.000Z',
+            nextInput: { message: 'Hello' },
+          },
+        } as never,
+        deps: createDeps({ conversationClient, telemetry }),
+        request: { headers: {} } as never,
+        abortSignal: abortController.signal,
+      });
+      const collected = collect(events$);
+      await jest.advanceTimersByTimeAsync(10);
+      abortController.abort();
+      await jest.advanceTimersByTimeAsync(CANCELLATION_DEADLINE_MS);
+      await collected;
+      finishFirstSave();
+      await flushMicrotasks();
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(conversationClient.replaceRoundEvents).toHaveBeenCalledTimes(2);
+    expect(telemetry.analyticsService.reportConversationSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it('storeConversation=false: nothing is written and the error surfaces unchanged in kind', async () => {
     const conversationClient = createConversationClientMock();
     mockAgentStream(
@@ -2044,11 +2477,13 @@ describe('handleAgentExecution — round attribution', () => {
   const run = async ({
     agentParams = {},
     parentExecutionId,
+    rootExecutionId,
     reportRoundComplete = jest.fn(),
     reportRoundError = jest.fn(),
   }: {
     agentParams?: Record<string, unknown>;
     parentExecutionId?: string;
+    rootExecutionId?: string;
     reportRoundComplete?: jest.Mock;
     reportRoundError?: jest.Mock;
   }) => {
@@ -2075,6 +2510,7 @@ describe('handleAgentExecution — round attribution', () => {
         executionMode: AgentExecutionMode.conversation,
         owner: { id: 'owner-1', username: 'owner' },
         ...(parentExecutionId ? { parentExecutionId } : {}),
+        ...(rootExecutionId ? { rootExecutionId } : {}),
       } as never,
       request: { headers: {} } as never,
     });
@@ -2197,6 +2633,16 @@ describe('handleAgentExecution — round attribution', () => {
     const [{ telemetryMetadata }] = executeAgentMock.mock.calls[0];
     expect(telemetryMetadata?.interactionId).toBeUndefined();
   });
+
+  it('runs the round with the root execution stamped on the execution document', async () => {
+    mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
+
+    await run({ rootExecutionId: 'root-1' });
+
+    expect(executeAgentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ rootExecutionId: 'root-1' })
+    );
+  });
 });
 
 describe('handleAgentExecution — standalone workflow attribution', () => {
@@ -2204,7 +2650,13 @@ describe('handleAgentExecution — standalone workflow attribution', () => {
     jest.clearAllMocks();
   });
 
-  const runStandalone = async ({ parentExecutionId }: { parentExecutionId?: string }) => {
+  const runStandalone = async ({
+    parentExecutionId,
+    rootExecutionId,
+  }: {
+    parentExecutionId?: string;
+    rootExecutionId?: string;
+  }) => {
     const conversationClient = createConversationClientMock();
     stubResolveServices(conversationClient);
     executeAgentMock.mockReturnValue(
@@ -2224,6 +2676,7 @@ describe('handleAgentExecution — standalone workflow attribution', () => {
           workflowExecutionId: 'workflow-run-1',
         },
         ...(parentExecutionId ? { parentExecutionId } : {}),
+        ...(rootExecutionId ? { rootExecutionId } : {}),
       } as never,
       deps: createDeps({ conversationClient }),
       request: { headers: {} } as never,
@@ -2253,11 +2706,22 @@ describe('handleAgentExecution — standalone workflow attribution', () => {
       expect.objectContaining({ workflowExecutionId: 'workflow-run-1' })
     );
   });
+
+  it('runs with the root execution stamped on the execution document', async () => {
+    await runStandalone({ parentExecutionId: 'parent-execution-1', rootExecutionId: 'root-1' });
+
+    expect(executeAgentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ rootExecutionId: 'root-1' })
+    );
+  });
 });
 
 describe('collectAndWriteEvents — error flush', () => {
   it('flushes the pending batch before rejecting', async () => {
-    const executionClient = { appendEvents: jest.fn().mockResolvedValue(undefined) };
+    const executionClient = {
+      createEventBatch: jest.fn().mockResolvedValue(undefined),
+      publishBatchCount: jest.fn().mockResolvedValue(undefined),
+    };
     const source$ = new Subject<ChatEvent>();
     const failure = new Error('stream failed');
 
@@ -2275,7 +2739,12 @@ describe('collectAndWriteEvents — error flush', () => {
     source$.error(failure);
 
     await expect(promise).rejects.toBe(failure);
-    expect(executionClient.appendEvents).toHaveBeenCalledWith('execution-1', [terminal]);
+    expect(executionClient.createEventBatch).toHaveBeenCalledWith('execution-1', {
+      sequence: 0,
+      timestamp: expect.any(String),
+      events: [terminal],
+    });
+    expect(executionClient.publishBatchCount).toHaveBeenCalledWith('execution-1', 1);
   });
 });
 
@@ -2298,6 +2767,24 @@ describe('setUserAttributes', () => {
     expect(span.setAttribute).toHaveBeenCalledWith(UserAttributes.UserName, 'jane');
   });
 
+  it('sets user.email and user.full_name when they are present', () => {
+    const span = { setAttribute: jest.fn() } as unknown as Span;
+
+    setUserAttributes(span, {
+      id: 'profile-1',
+      username: '1234567890',
+      email: 'jane.doe@example.com',
+      fullName: 'Jane Doe',
+    });
+
+    expect(span.setAttribute).toHaveBeenCalledTimes(4);
+    expect(span.setAttribute).toHaveBeenCalledWith(
+      UserAttributes.UserEmail,
+      'jane.doe@example.com'
+    );
+    expect(span.setAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+  });
+
   it('is a no-op when span is undefined', () => {
     expect(() => setUserAttributes(undefined, { id: 'profile-1', username: 'jane' })).not.toThrow();
   });
@@ -2314,14 +2801,22 @@ describe('collectAndWriteEvents', () => {
   };
 
   const createExecutionClient = () => ({
-    appendEvents: jest.fn().mockResolvedValue(undefined),
+    createEventBatch: jest.fn().mockResolvedValue(undefined),
+    publishBatchCount: jest.fn().mockResolvedValue(undefined),
+  });
+
+  /** The batch a write is expected to carry: its timestamp is the time it was built. */
+  const batch = (sequence: number, events: ChatEvent[]) => ({
+    sequence,
+    timestamp: expect.any(String),
+    events,
   });
 
   const execution = {
     executionId: 'execution-1',
   };
 
-  it('appends the events to the execution document and resolves once flushed', async () => {
+  it('stores the events as a batch, publishes the batch count and resolves once flushed', async () => {
     const executionClient = createExecutionClient();
 
     await expect(
@@ -2331,8 +2826,514 @@ describe('collectAndWriteEvents', () => {
         executionClient: executionClient as never,
         logger: loggingSystemMock.createLogger(),
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ batchCount: 1 });
 
-    expect(executionClient.appendEvents).toHaveBeenCalledWith('execution-1', [event]);
+    expect(executionClient.createEventBatch.mock.calls).toEqual([
+      ['execution-1', batch(0, [event])],
+    ]);
+    expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+  });
+
+  it('resolves without writing anything for a stream without events', async () => {
+    const executionClient = createExecutionClient();
+
+    await expect(
+      collectAndWriteEvents({
+        events$: of(),
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      })
+    ).resolves.toEqual({ batchCount: 0 });
+
+    expect(executionClient.createEventBatch).not.toHaveBeenCalled();
+    expect(executionClient.publishBatchCount).not.toHaveBeenCalled();
+  });
+
+  it('resolves with the batch count and the response of the round', async () => {
+    const executionClient = createExecutionClient();
+    const roundComplete = {
+      type: ChatEventType.roundComplete,
+      data: { round: { id: 'round-1', response: { message: 'done' } } },
+    } as unknown as ChatEvent;
+
+    await expect(
+      collectAndWriteEvents({
+        events$: of(event, roundComplete),
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      })
+    ).resolves.toEqual({ batchCount: 1, response: { message: 'done' } });
+  });
+
+  it('resolves when only the last publication failed: the status write carries the count', async () => {
+    const executionClient = createExecutionClient();
+    executionClient.publishBatchCount.mockRejectedValue(new Error('boom'));
+    const logger = loggingSystemMock.createLogger();
+
+    await expect(
+      collectAndWriteEvents({
+        events$: of(event),
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger,
+      })
+    ).resolves.toEqual({ batchCount: 1 });
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
+
+  describe('the last flush, which no later flush can retry', () => {
+    /** Runs a stream to its end, then lets the attempts of its last flush happen. */
+    const runToTheEnd = async (
+      executionClient: ReturnType<typeof createExecutionClient>,
+      { failure, onBatchCreated }: { failure?: Error; onBatchCreated?: jest.Mock } = {}
+    ) => {
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+        onBatchCreated,
+      });
+      // a rejection is asserted by the caller, after the timers have run
+      written.catch(() => undefined);
+
+      source$.next(event);
+      if (failure) {
+        source$.error(failure);
+      } else {
+        source$.complete();
+      }
+      await jest.advanceTimersByTimeAsync(FINAL_FLUSH_MAX_ATTEMPTS * FINAL_FLUSH_RETRY_DELAY_MS);
+
+      return written;
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('retries a last batch whose write failed, with the very same document', async () => {
+      const executionClient = createExecutionClient();
+      // the write may have reached Elasticsearch: only its acknowledgement is known to be lost
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(runToTheEnd(executionClient)).resolves.toEqual({ batchCount: 1 });
+
+      const [firstAttempt, retry] = executionClient.createEventBatch.mock.calls;
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(retry[1]).toBe(firstAttempt[1]);
+      expect(firstAttempt[1]).toMatchObject({ sequence: 0, events: [event] });
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+    });
+
+    it('retries the last batch of a stream that ended in error, before rejecting with that error', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+      const onBatchCreated = jest.fn();
+      const failure = new Error('stream failed');
+
+      await expect(runToTheEnd(executionClient, { failure, onBatchCreated })).rejects.toBe(failure);
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(onBatchCreated.mock.calls).toEqual([[1]]);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 1]]);
+    });
+
+    it('rejects when the last batch still cannot be created after its last attempt', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValue(new Error('boom'));
+
+      await expect(runToTheEnd(executionClient)).rejects.toThrow('boom');
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(FINAL_FLUSH_MAX_ATTEMPTS);
+      expect(executionClient.publishBatchCount).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reports each created batch, also when the stream ends in error', async () => {
+    const executionClient = createExecutionClient();
+    const onBatchCreated = jest.fn();
+    const source$ = new Subject<ChatEvent>();
+    const failure = new Error('stream failed');
+
+    const written = collectAndWriteEvents({
+      events$: source$,
+      execution: execution as never,
+      executionClient: executionClient as never,
+      logger: loggingSystemMock.createLogger(),
+      onBatchCreated,
+    });
+    source$.next(event);
+    source$.error(failure);
+
+    await expect(written).rejects.toBe(failure);
+    expect(onBatchCreated.mock.calls).toEqual([[1]]);
+  });
+
+  it('writes the adjacent text chunks of a batch as a single chunk', async () => {
+    const executionClient = createExecutionClient();
+    const chunk = (text: string): ChatEvent => ({
+      type: ChatEventType.messageChunk,
+      data: { message_id: 'message-1', text_chunk: text },
+    });
+
+    await collectAndWriteEvents({
+      events$: of(chunk('Hel'), chunk('lo '), chunk('world'), event),
+      execution: execution as never,
+      executionClient: executionClient as never,
+      logger: loggingSystemMock.createLogger(),
+    });
+
+    expect(executionClient.createEventBatch.mock.calls).toEqual([
+      ['execution-1', batch(0, [chunk('Hello world'), event])],
+    ]);
+  });
+
+  describe('batch limits and retries', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const start = (executionClient: ReturnType<typeof createExecutionClient>) => {
+      const events$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      return { events$, written };
+    };
+
+    it.each(['createEventBatch', 'publishBatchCount'] as const)(
+      'retries a failed %s while the stream is idle',
+      async (method) => {
+        const executionClient = createExecutionClient();
+        executionClient[method].mockRejectedValueOnce(new Error('transient'));
+        const { events$, written } = start(executionClient);
+        events$.next(event);
+        await jest.advanceTimersByTimeAsync(EVENT_BATCH_RETRY_INITIAL_MS);
+
+        expect(executionClient[method]).toHaveBeenCalledTimes(2);
+        expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', 1);
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(
+          method === 'createEventBatch' ? 2 : 1
+        );
+        events$.complete();
+        await expect(written).resolves.toEqual({ batchCount: 1 });
+      }
+    );
+
+    it('backs off repeated publication failures and cancels retries when the stream ends', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.publishBatchCount.mockRejectedValue(new Error('offline'));
+      const { events$, written } = start(executionClient);
+      events$.next(event);
+      await jest.advanceTimersByTimeAsync(2 * EVENT_BATCH_RETRY_INITIAL_MS);
+      expect(executionClient.publishBatchCount).toHaveBeenCalledTimes(2);
+      events$.complete();
+      await written;
+      const attempts = executionClient.publishBatchCount.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(EVENT_BATCH_RETRY_MAX_MS);
+      expect(executionClient.publishBatchCount).toHaveBeenCalledTimes(attempts);
+    });
+
+    it('preserves the failed batch and remaining events when splitting a large flush', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('transient'));
+      const { events$, written } = start(executionClient);
+      const events = Array.from(
+        { length: 2 * EVENT_BATCH_MAX_EVENTS + 1 },
+        (_, index): ChatEvent => ({
+          type: ChatEventType.messageChunk,
+          data: { message_id: String(index), text_chunk: 'a' },
+        })
+      );
+      for (const item of events) {
+        events$.next(item);
+      }
+      events$.complete();
+      await jest.advanceTimersByTimeAsync(FINAL_FLUSH_RETRY_DELAY_MS);
+
+      await expect(written).resolves.toEqual({ batchCount: 3 });
+      const batches = executionClient.createEventBatch.mock.calls.map(
+        ([, value]): EventBatch => value
+      );
+      expect(batches.map(({ sequence }) => sequence)).toEqual([0, 1, 1, 2]);
+      expect(batches[1]).toBe(batches[2]);
+      expect(batches.every((value) => value.events.length <= EVENT_BATCH_MAX_EVENTS)).toBe(true);
+      expect([batches[0], batches[2], batches[3]].flatMap((value) => value.events)).toEqual(events);
+      expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', 3);
+    });
+  });
+
+  describe('when a write is slower than the batch interval', () => {
+    const conversationUpdated = (title: string): ChatEvent => ({
+      type: ChatEventType.conversationUpdated,
+      data: {
+        conversation_id: 'conversation-1',
+        title,
+        access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+      },
+    });
+    const first = conversationUpdated('first');
+    const second = conversationUpdated('second');
+    const third = conversationUpdated('third');
+
+    /** Stands in for the batch index: a batch lands once its write, of the given duration, ends. */
+    const createSlowExecutionClient = (durations: number[]) => {
+      const landed: ChatEvent[][] = [];
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let writes = 0;
+      const createEventBatch = async (_executionId: string, { events }: EventBatch) => {
+        const duration = durations[writes++] ?? 0;
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, duration));
+        inFlight--;
+        landed.push(events);
+      };
+      const publishBatchCount = jest.fn().mockResolvedValue(undefined);
+      return { createEventBatch, publishBatchCount, landed, getMaxInFlight: () => maxInFlight };
+    };
+
+    /** The first write takes 1s; `second` and `third` are emitted, and the stream ends, while it runs. */
+    const runWithSlowFirstWrite = async () => {
+      const executionClient = createSlowExecutionClient([1000, 10, 10]);
+      const source$ = new Subject<ChatEvent>();
+      const landedWhenResolved = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      }).then(() => executionClient.landed.flat());
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(third);
+      source$.complete();
+      await jest.advanceTimersByTimeAsync(2000);
+
+      return { executionClient, landedWhenResolved };
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('keeps a single write in flight', async () => {
+      const { executionClient } = await runWithSlowFirstWrite();
+
+      expect(executionClient.getMaxInFlight()).toBe(1);
+    });
+
+    it('writes the events emitted meanwhile as the next batch, in emission order', async () => {
+      const { executionClient } = await runWithSlowFirstWrite();
+
+      expect(executionClient.landed).toEqual([[first], [second, third]]);
+    });
+
+    it('resolves only once every batch has landed', async () => {
+      const { landedWhenResolved } = await runWithSlowFirstWrite();
+
+      expect(await landedWhenResolved).toEqual([first, second, third]);
+    });
+
+    /** `first` is written on its own; `second` is emitted one batch interval later. */
+    const runTwoBatches = async (
+      executionClient: ReturnType<typeof createExecutionClient>,
+      logger = loggingSystemMock.createLogger()
+    ) => {
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger,
+      });
+      // a rejection is asserted by the caller, after the timers have run
+      written.catch(() => undefined);
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      source$.complete();
+
+      return written;
+    };
+
+    it('creates each batch under the next sequence, then publishes the count', async () => {
+      const executionClient = createExecutionClient();
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      written.catch(() => undefined);
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      source$.next(third);
+      source$.complete();
+
+      await expect(written).resolves.toEqual({ batchCount: 2 });
+      expect(executionClient.createEventBatch.mock.calls).toEqual([
+        ['execution-1', batch(0, [first])],
+        ['execution-1', batch(1, [second, third])],
+      ]);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([
+        ['execution-1', 1],
+        ['execution-1', 2],
+      ]);
+      // a count is published only once its batch exists
+      expect(executionClient.publishBatchCount.mock.invocationCallOrder[0]).toBeGreaterThan(
+        executionClient.createEventBatch.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('retries a batch that could not be created with the very same document, before later events', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.createEventBatch.mockRejectedValueOnce(new Error('boom'));
+      const logger = loggingSystemMock.createLogger();
+
+      await expect(runTwoBatches(executionClient, logger)).resolves.toEqual({ batchCount: 2 });
+
+      const [firstAttempt, retry, next] = executionClient.createEventBatch.mock.calls;
+      // same sequence, same timestamp, same events
+      expect(retry[1]).toBe(firstAttempt[1]);
+      expect(firstAttempt[1]).toMatchObject({ sequence: 0, events: [first] });
+      expect(next[1]).toMatchObject({ sequence: 1, events: [second] });
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(3);
+      // nothing to publish until the first batch exists
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([['execution-1', 2]]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
+    });
+
+    it('does not recreate a batch whose count could not be published; the next publication covers it', async () => {
+      const executionClient = createExecutionClient();
+      executionClient.publishBatchCount.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(runTwoBatches(executionClient)).resolves.toEqual({ batchCount: 2 });
+
+      expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+      expect(executionClient.publishBatchCount.mock.calls).toEqual([
+        ['execution-1', 1],
+        ['execution-1', 2],
+      ]);
+    });
+
+    it('publishes the count of a write while later events keep arriving', async () => {
+      // every write outlasts the gap between two events, so there are always events pending
+      const executionClient = createSlowExecutionClient([400, 400, 400, 400, 400, 400]);
+      const source$ = new Subject<ChatEvent>();
+      const written = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      });
+      written.catch(() => undefined);
+
+      for (let emitted = 0; emitted < 10; emitted++) {
+        source$.next(conversationUpdated(`event ${emitted}`));
+        await jest.advanceTimersByTimeAsync(100);
+      }
+
+      // the stream is still open: readers were told about the batches written so far
+      expect(executionClient.publishBatchCount).toHaveBeenCalledWith('execution-1', 1);
+
+      source$.complete();
+      await jest.advanceTimersByTimeAsync(2000);
+      const { batchCount } = await written;
+      expect(executionClient.landed.flat()).toHaveLength(10);
+      expect(executionClient.publishBatchCount).toHaveBeenLastCalledWith('execution-1', batchCount);
+    });
+
+    describe('when the writes also fail', () => {
+      const failAfter = (duration: number) =>
+        jest.fn(async () => {
+          await new Promise((resume) => setTimeout(resume, duration));
+          throw new Error('timeout');
+        });
+
+      /** Ten events, 300ms apart, all emitted while the first write, of 5s, is still running. */
+      const runWhileWritesFail = async (
+        executionClient: ReturnType<typeof createExecutionClient>
+      ) => {
+        const source$ = new Subject<ChatEvent>();
+        const written = collectAndWriteEvents({
+          events$: source$,
+          execution: execution as never,
+          executionClient: executionClient as never,
+          logger: loggingSystemMock.createLogger(),
+        });
+        // a rejection is asserted by the caller, after the timers have run
+        written.catch(() => undefined);
+
+        for (let emitted = 0; emitted < 10; emitted++) {
+          source$.next(conversationUpdated(`event ${emitted}`));
+          await jest.advanceTimersByTimeAsync(300);
+        }
+        source$.complete();
+        await jest.advanceTimersByTimeAsync(120_000);
+
+        return written;
+      };
+
+      it('does not queue one retry of a failing batch per flush interval', async () => {
+        const executionClient = createExecutionClient();
+        executionClient.createEventBatch.mockImplementation(failAfter(5000));
+
+        await expect(runWhileWritesFail(executionClient)).rejects.toThrow('timeout');
+
+        // the write running when the stream ended, then the attempts of the last flush
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(
+          1 + FINAL_FLUSH_MAX_ATTEMPTS
+        );
+        const [[, firstAttempt], ...retries] = executionClient.createEventBatch.mock.calls;
+        for (const [, retry] of retries) {
+          expect(retry).toBe(firstAttempt);
+        }
+      });
+
+      it('does not queue one publication of a failing count per flush interval', async () => {
+        const executionClient = createExecutionClient();
+        executionClient.publishBatchCount.mockImplementation(failAfter(5000));
+
+        await expect(runWhileWritesFail(executionClient)).resolves.toEqual({ batchCount: 2 });
+
+        // one publication per batch: the count is left to the terminal status write
+        expect(executionClient.createEventBatch).toHaveBeenCalledTimes(2);
+        expect(executionClient.publishBatchCount.mock.calls).toEqual([
+          ['execution-1', 1],
+          ['execution-1', 2],
+        ]);
+      });
+    });
   });
 });

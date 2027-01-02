@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/crypto'
   - '@kbn/core-base-common'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-execution-context-server-internal'
   - '@kbn/core-http-common'
   - '@kbn/core-http-server'
@@ -40,15 +40,13 @@ dependsOn:
   - '@kbn/core-http-context-server-mocks'
   - '@kbn/logging-mocks'
   - '@kbn/router-to-openapispec'
-  - '@kbn/core-base-server-mocks'
   - '@kbn/core-doc-links-server'
-  - '@kbn/core-doc-links-server-mocks'
-  - '@kbn/core-user-activity-server-internal'
-  - '@kbn/core-user-activity-server-mocks'
+  - '@kbn/core-user-activity-server'
   - '@kbn/core-security-common'
   - '@kbn/core-security-server'
   - '@kbn/core-spaces-common'
   - '@kbn/apm-utils'
+  - '@kbn/core-feature-flags-server'
 tags:
   - shared-server
   - package

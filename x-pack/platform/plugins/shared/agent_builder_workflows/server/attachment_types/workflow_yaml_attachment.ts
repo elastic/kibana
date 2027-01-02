@@ -20,7 +20,10 @@ import {
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import { hasWorkflowReadPrivilege } from '@kbn/agent-builder-tools-base/workflows';
+import {
+  hasWorkflowReadManagedPrivilege,
+  hasWorkflowReadPrivilege,
+} from '@kbn/agent-builder-tools-base/workflows';
 import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import deepEqual from 'fast-deep-equal';
 import { workflowTools } from '../../common/constants';
@@ -82,6 +85,27 @@ const READ_ONLY_REASON_MESSAGES: Record<WorkflowEditorReadOnlyReason, string> = 
 const formatReadOnlySection = (reason: WorkflowEditorReadOnlyReason | undefined): string =>
   reason ? `\n\nEditor is read-only: ${READ_ONLY_REASON_MESSAGES[reason]}` : '';
 
+/** The saved workflow the caller can read, or `null`. Managed workflows need the managed read privilege. */
+const getReadableWorkflow = async (
+  api: WorkflowsManagementApi,
+  getSecurity: () => SecurityPluginStart | undefined,
+  workflowId: string,
+  { request, spaceId }: AttachmentResolveContext
+) => {
+  const security = getSecurity();
+  if (!(await hasWorkflowReadPrivilege({ security, request, spaceId }))) {
+    return null;
+  }
+  const workflow = await api.getWorkflow(workflowId, spaceId, request);
+  if (
+    workflow?.managed === true &&
+    !(await hasWorkflowReadManagedPrivilege({ security, request, spaceId }))
+  ) {
+    return null;
+  }
+  return workflow;
+};
+
 const createWorkflowYamlAttachmentType = (
   api: WorkflowsManagementApi,
   getSecurity: () => SecurityPluginStart | undefined
@@ -104,28 +128,21 @@ const createWorkflowYamlAttachmentType = (
   },
   resolve: async (
     origin: string,
-    { request, spaceId }: AttachmentResolveContext
+    context: AttachmentResolveContext
   ): Promise<WorkflowYamlData | undefined> => {
-    if (!(await hasWorkflowReadPrivilege({ security: getSecurity(), request, spaceId }))) {
-      return undefined;
-    }
-    const workflow = await api.getWorkflow(origin, spaceId, request);
+    const workflow = await getReadableWorkflow(api, getSecurity, origin, context);
     if (!workflow) return undefined;
     return { yaml: workflow.yaml, workflowId: workflow.id, name: workflow.name };
   },
   isStale: async (
     attachment: VersionedAttachment<typeof WORKFLOW_YAML_ATTACHMENT_TYPE, WorkflowYamlData>,
-    { request, spaceId }: AttachmentResolveContext
+    context: AttachmentResolveContext
   ): Promise<boolean> => {
     if (!attachment.origin || !attachment.origin_snapshot_at) {
       return false;
     }
 
-    if (!(await hasWorkflowReadPrivilege({ security: getSecurity(), request, spaceId }))) {
-      return false;
-    }
-
-    const workflow = await api.getWorkflow(attachment.origin, spaceId, request);
+    const workflow = await getReadableWorkflow(api, getSecurity, attachment.origin, context);
     if (
       !workflow ||
       Date.parse(workflow.lastUpdatedAt) <= Date.parse(attachment.origin_snapshot_at)

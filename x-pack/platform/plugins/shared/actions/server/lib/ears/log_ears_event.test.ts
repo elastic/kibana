@@ -24,12 +24,11 @@ describe('logEarsEvent', () => {
       provider: 'google',
       profileUid: 'u_123',
       spaceId: 'default',
-      state: 'state-abc',
       earsRequestId: 'req-1',
     });
 
     expect(logger.info).toHaveBeenCalledWith(
-      'EARS token_exchange success: connectorId=connector-1 provider=google profileUid=u_123 spaceId=default state=state-abc earsRequestId=req-1',
+      'EARS token_exchange success: connectorId=connector-1 provider=google profileUid=u_123 spaceId=default earsRequestId=req-1',
       { tags: ['ears', 'token_exchange', 'success'] }
     );
   });

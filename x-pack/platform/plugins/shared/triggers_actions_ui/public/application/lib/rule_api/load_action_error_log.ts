@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { buildPath } from '@kbn/core-http-browser';
 import type { HttpSetup } from '@kbn/core/public';
 import type { SortOrder } from '@elastic/elasticsearch/lib/api/types';
 import type { IExecutionErrorsResult, ActionErrorLogSortFields } from '@kbn/alerting-plugin/common';
@@ -69,7 +70,7 @@ export const loadActionErrorLog = ({
   const filter = getFilter({ runId, message });
 
   return http.get<IExecutionErrorsResult>(
-    `${INTERNAL_BASE_ALERTING_API_PATH}/rule/${id}/_action_error_log`,
+    buildPath(`${INTERNAL_BASE_ALERTING_API_PATH}/rule/{id}/_action_error_log`, { id }),
     {
       query: {
         date_start: dateStart,

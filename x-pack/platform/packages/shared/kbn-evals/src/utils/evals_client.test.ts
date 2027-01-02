@@ -15,6 +15,7 @@ import {
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   MAX_SCORES_PER_QUERY,
   type EvaluationScoreDocument,
   type IngestScoresRequestBodyInput,
@@ -25,12 +26,12 @@ import { EvalsClient } from './evals_client';
 const createMockKbnClient = (): jest.Mocked<KbnClient> =>
   ({
     request: jest.fn(),
-  } as unknown as jest.Mocked<KbnClient>);
+  }) as unknown as jest.Mocked<KbnClient>;
 
 const asKbnResponse = <T>(value: T, status = 200): Awaited<ReturnType<KbnClient['request']>> =>
-  ({ data: value, status, statusText: 'OK', headers: new Headers() } as unknown as Awaited<
+  ({ data: value, status, statusText: 'OK', headers: new Headers() }) as unknown as Awaited<
     ReturnType<KbnClient['request']>
-  >);
+  >;
 
 const createLog = (): jest.Mocked<SomeDevLog> =>
   ({
@@ -42,7 +43,7 @@ const createLog = (): jest.Mocked<SomeDevLog> =>
     trace: jest.fn(),
     success: jest.fn(),
     fatal: jest.fn(),
-  } as unknown as jest.Mocked<SomeDevLog>);
+  }) as unknown as jest.Mocked<SomeDevLog>;
 
 const createIngestRequest = (): IngestScoresRequestBodyInput => ({
   experiment_id: 'experiment-1',
@@ -147,10 +148,50 @@ describe('EvalsClient', () => {
       expect.objectContaining({
         path: EVALS_SCORES_URL,
         method: 'POST',
+        query: { refresh: 'wait_for' },
         body: requestBody,
         ignoreErrors: [400, 429, 500],
       })
     );
+  });
+
+  it('ingestScores asks the server not to wait for a refresh when waitForRefresh is false', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(
+      asKbnResponse({ ingested: 1, conflicted: 0, failed: [] }, 200)
+    );
+    const client = new EvalsClient(kbnClient, log);
+
+    await client.ingestScores(createIngestRequest(), { waitForRefresh: false });
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { refresh: 'false' } })
+    );
+  });
+
+  it('refreshScores posts to the refresh route', async () => {
+    const kbnClient = createMockKbnClient();
+    kbnClient.request.mockResolvedValue(asKbnResponse(undefined, 200));
+    const client = new EvalsClient(kbnClient, createLog());
+
+    await expect(client.refreshScores()).resolves.toBe(true);
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: EVALS_SCORES_REFRESH_URL,
+        method: 'POST',
+        ignoreErrors: [404],
+      })
+    );
+  });
+
+  it('refreshScores resolves to false when the server has no refresh route', async () => {
+    const kbnClient = createMockKbnClient();
+    kbnClient.request.mockResolvedValue(asKbnResponse({ message: 'Not Found' }, 404));
+    const client = new EvalsClient(kbnClient, createLog());
+
+    await expect(client.refreshScores()).resolves.toBe(false);
   });
 
   it('ingestScores returns partial success payloads without throwing on 207', async () => {
@@ -329,7 +370,7 @@ describe('EvalsClient', () => {
     );
   });
 
-  it('getExperimentScores returns [] and logs when response exceeds MAX_SCORES_PER_QUERY', async () => {
+  it('getExperimentScores keeps the lenient contract by default: subset on truncation, [] on failure', async () => {
     const kbnClient = createMockKbnClient();
     const log = createLog();
     kbnClient.request.mockResolvedValue(
@@ -340,9 +381,35 @@ describe('EvalsClient', () => {
     );
     const client = new EvalsClient(kbnClient, log);
 
-    await expect(client.getExperimentScores('experiment-123')).resolves.toEqual([]);
+    // Polling specs and advisory reads were written against this contract.
+    await expect(client.getExperimentScores('experiment-123')).resolves.toHaveLength(1);
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('per-query cap'));
 
-    expect(log.error).toHaveBeenCalledWith(expect.stringContaining('exceeds MAX_SCORES_PER_QUERY'));
+    kbnClient.request.mockRejectedValue(new Error('socket hang up'));
+    await expect(client.getExperimentScores('experiment-123')).resolves.toEqual([]);
+  });
+
+  it('getExperimentScores with requireComplete throws on truncation and read failures', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(
+      asKbnResponse({
+        scores: [createScoreDocument('example-1')],
+        total: MAX_SCORES_PER_QUERY + 1,
+      })
+    );
+    const client = new EvalsClient(kbnClient, log);
+
+    // Gated evidence: a truncated read must not degrade to a subset, and a failed read
+    // must not degrade to [], which reads as "the run exported nothing".
+    await expect(
+      client.getExperimentScores('experiment-123', undefined, { requireComplete: true })
+    ).rejects.toThrow(/refusing to compare a subset/);
+
+    kbnClient.request.mockRejectedValue(new Error('socket hang up'));
+    await expect(
+      client.getExperimentScores('experiment-123', undefined, { requireComplete: true })
+    ).rejects.toThrow('socket hang up');
   });
 
   it('upsertDataset posts to the upsert route', async () => {
@@ -669,6 +736,120 @@ describe('EvalsClient', () => {
       );
     });
 
+    it('forwards reasoning_effort and picks only a baseline recorded at that effort', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(
+        asKbnResponse({
+          experiments: [
+            makeExperiment('bk-old::smoke-tests::haiku@high', {
+              task_model: { id: 'haiku', reasoning_effort: 'high' },
+            }),
+          ],
+          total: 1,
+        })
+      );
+      const client = new EvalsClient(kbnClient, log);
+
+      const result = await client.findLatestBaselineExperiment({
+        suiteId: 'smoke-tests',
+        branch: 'main',
+        taskModelId: 'haiku',
+        reasoningEffort: 'high',
+      });
+
+      expect(kbnClient.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.objectContaining({ model_id: 'haiku', reasoning_effort: 'high' }),
+        })
+      );
+      expect(result?.executionId).toBe('bk-old::smoke-tests::haiku@high');
+    });
+
+    it('never picks a variant baseline for a target that set no reasoning effort', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(
+        asKbnResponse({
+          experiments: [
+            makeExperiment('bk-newer::smoke-tests::haiku@high', {
+              task_model: { id: 'haiku', reasoning_effort: 'high' },
+            }),
+            makeExperiment('bk-older::smoke-tests::haiku', { task_model: { id: 'haiku' } }),
+          ],
+          total: 2,
+        })
+      );
+      const client = new EvalsClient(kbnClient, log);
+
+      const result = await client.findLatestBaselineExperiment({
+        suiteId: 'smoke-tests',
+        branch: 'main',
+        taskModelId: 'haiku',
+      });
+
+      const call = kbnClient.request.mock.calls[0][0] as { query: Record<string, unknown> };
+      expect(call.query).not.toHaveProperty('reasoning_effort');
+      expect(result?.executionId).toBe('bk-older::smoke-tests::haiku');
+    });
+
+    it('keeps paging past a full page of variant baselines until a matching one appears', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      const variants = Array.from({ length: 10 }, (_, i) =>
+        makeExperiment(`bk-${i}::smoke-tests::haiku@high`, {
+          task_model: { id: 'haiku', reasoning_effort: 'high' },
+        })
+      );
+      kbnClient.request
+        .mockResolvedValueOnce(asKbnResponse({ experiments: variants, total: 11 }))
+        .mockResolvedValueOnce(
+          asKbnResponse({
+            experiments: [
+              makeExperiment('bk-older::smoke-tests::haiku', { task_model: { id: 'haiku' } }),
+            ],
+            total: 11,
+          })
+        );
+      const client = new EvalsClient(kbnClient, log);
+
+      const result = await client.findLatestBaselineExperiment({
+        suiteId: 'smoke-tests',
+        branch: 'main',
+        taskModelId: 'haiku',
+      });
+
+      expect(kbnClient.request).toHaveBeenCalledTimes(2);
+      const second = kbnClient.request.mock.calls[1][0] as { query: Record<string, unknown> };
+      expect(second.query).toHaveProperty('page', 2);
+      expect(result?.executionId).toBe('bk-older::smoke-tests::haiku');
+    });
+
+    it('stops paging at a short page with no matching baseline', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(
+        asKbnResponse({
+          experiments: [
+            makeExperiment('bk-newer::smoke-tests::haiku@high', {
+              task_model: { id: 'haiku', reasoning_effort: 'high' },
+            }),
+          ],
+          total: 1,
+        })
+      );
+      const client = new EvalsClient(kbnClient, log);
+
+      const result = await client.findLatestBaselineExperiment({
+        suiteId: 'smoke-tests',
+        branch: 'main',
+        taskModelId: 'haiku',
+      });
+
+      expect(kbnClient.request).toHaveBeenCalledTimes(1);
+      expect(result).toBeUndefined();
+    });
+
     it('omits model_id from query when taskModelId is not provided', async () => {
       const kbnClient = createMockKbnClient();
       const log = createLog();
@@ -827,6 +1008,90 @@ describe('EvalsClient', () => {
 
       expect(result).toBeUndefined();
       expect(log.error).toHaveBeenCalledWith(expect.stringContaining('timeout'));
+    });
+  });
+
+  describe('pinned baselines', () => {
+    const pinnedBaseline = {
+      baseline_id: 'baseline-1',
+      suite_id: 'suite-1',
+      execution_id: 'bk-1::suite-1::gpt-5',
+      judge_model_id: 'glm-5.2',
+      pinned_at: '2026-11-01T00:00:00.000Z',
+      score_count: 2,
+    };
+
+    it('pinBaseline posts the pin request and returns the created baseline', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(asKbnResponse({ baseline: pinnedBaseline }));
+      const client = new EvalsClient(kbnClient, log);
+
+      const result = await client.pinBaseline({
+        suiteId: 'suite-1',
+        executionId: 'bk-1::suite-1::gpt-5',
+        reason: 'monthly baseline',
+        pinnedBy: 'rakesh',
+        expectedScoreCount: 42,
+      });
+
+      expect(kbnClient.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'POST',
+          body: {
+            suite_id: 'suite-1',
+            execution_id: 'bk-1::suite-1::gpt-5',
+            reason: 'monthly baseline',
+            pinned_by: 'rakesh',
+            expected_score_count: 42,
+          },
+        })
+      );
+      expect(result).toMatchObject({ baseline_id: 'baseline-1', judge_model_id: 'glm-5.2' });
+    });
+
+    it('findLatestPinnedBaseline returns undefined only on a genuine null baseline', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(asKbnResponse({ baseline: null }));
+      const client = new EvalsClient(kbnClient, log);
+
+      await expect(
+        client.findLatestPinnedBaseline({ suiteId: 'suite-1', taskModelId: 'gpt-5' })
+      ).resolves.toBeUndefined();
+
+      expect(kbnClient.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'GET',
+          query: { suite_id: 'suite-1', model_id: 'gpt-5' },
+        })
+      );
+    });
+
+    it('findLatestPinnedBaseline propagates lookup failures instead of masking them as "no pin"', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockRejectedValue(new Error('404 Not Found'));
+      const client = new EvalsClient(kbnClient, log);
+
+      await expect(client.findLatestPinnedBaseline({ suiteId: 'suite-1' })).rejects.toThrow(
+        '404 Not Found'
+      );
+    });
+
+    it('getPinnedBaselineScores returns the snapshot scores and propagates failures', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      const score = createScoreDocument('example-1');
+      kbnClient.request.mockResolvedValueOnce(asKbnResponse({ scores: [score], total: 1 }));
+      const client = new EvalsClient(kbnClient, log);
+
+      await expect(client.getPinnedBaselineScores('baseline-1')).resolves.toHaveLength(1);
+
+      kbnClient.request.mockRejectedValueOnce(new Error('401 Unauthorized'));
+      await expect(client.getPinnedBaselineScores('baseline-1')).rejects.toThrow(
+        '401 Unauthorized'
+      );
     });
   });
 

@@ -10,7 +10,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Type } from '@kbn/config-schema';
 import type { UiCounterMetricType } from '@kbn/analytics';
-import type { SolutionId } from '@kbn/core-chrome-browser';
+import type { KibanaProject } from '@kbn/projects-solutions-groups';
 
 /**
  * UI element type to represent the settings.
@@ -64,7 +64,7 @@ export interface GetUiSettingsContext {
   request?: KibanaRequest;
 }
 
-export type UiSettingsSolutions = Array<SolutionId | 'classic'>;
+export type UiSettingsSolutions = Array<KibanaProject | 'classic'>;
 
 /**
  * Base UiSettings parameters shared by all settings.
@@ -159,6 +159,21 @@ export interface UiSettingsParams<T = unknown> extends UiSettingsParamsBase<T> {
 export interface UserProvidedValues<T = any> {
   userValue?: T;
   isOverridden?: boolean;
+}
+
+/**
+ * The minimal set of fields needed by the browser-side runtime settings client.
+ * This is what gets injected into the page HTML — only the fields required for
+ * value resolution, type coercion, access control, and labeling.
+ * @public
+ */
+export interface UiSettingsRuntimeEntry {
+  name?: string;
+  value?: unknown;
+  type?: UiSettingsType;
+  readonly?: boolean;
+  readonlyMode?: ReadonlyModeType;
+  sensitive?: boolean;
 }
 
 /**

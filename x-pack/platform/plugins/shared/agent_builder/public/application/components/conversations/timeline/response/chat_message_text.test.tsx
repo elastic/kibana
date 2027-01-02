@@ -8,7 +8,8 @@
 import React from 'react';
 import type { Parent } from 'unist';
 import type { MutableNode } from './markdown_plugins';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
+import { EuiProvider, useEuiTheme } from '@elastic/eui';
 import {
   ToolResultType,
   type EsqlResults,
@@ -16,6 +17,7 @@ import {
 } from '@kbn/agent-builder-common/tools/tool_result';
 import { cloneDeep } from 'lodash';
 import type { ConversationRoundStep } from '@kbn/agent-builder-common';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { ConversationRoundStepType } from '@kbn/agent-builder-common';
 import unified from 'unified';
 import remarkParse from 'remark-parse-no-trim';
@@ -24,17 +26,40 @@ import { VisualizeESQL, InlineVisualization } from '@kbn/agent-builder-visualiza
 import { ChatMessageText } from './chat_message_text';
 import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_service';
 import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_turns';
+import { useThreadParentAttachments } from '../../../../hooks/threads/use_thread';
+import { useConversationStatus } from '../../../../hooks/use_conversation';
+import { useIsCurrentConversationRunSettling } from '../../../../hooks/use_is_current_conversation_streaming';
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { AgentBuilderStartDependencies } from '../../../../../types';
 import { setWith } from '@kbn/safer-lodash-set';
 import { ChartType } from '@kbn/visualization-utils';
 import dedent from 'dedent';
 
+// In Jest, `@elastic/eui` is a fake version without styles. Use the real one to check colors.
+jest.mock('@elastic/eui', () => jest.requireActual('@elastic/eui/lib'));
+
+jest.mock('./attachments/inline_attachment_with_actions', () => {
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
+  const _React = require('react');
+  return {
+    InlineAttachmentWithActions: () =>
+      _React.createElement('div', { 'data-test-subj': 'inline-attachment-card' }),
+  };
+});
+
+jest.mock('./attachments/attachment_loading_skeleton', () => {
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
+  const _React = require('react');
+  return {
+    AttachmentLoadingSkeleton: () =>
+      _React.createElement('div', { 'data-test-subj': 'attachment-loading-skeleton' }),
+  };
+});
+
 jest.mock('@kbn/agent-builder-visualizations', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const _React = require('react'); // Use require to avoid hoisting issues with jest.mock
   return {
     VisualizeESQL: jest.fn(() =>
@@ -51,7 +76,6 @@ jest.mock('@kbn/agent-builder-visualizations', () => {
 
 const application = {} as ApplicationStart;
 const http = {} as HttpStart;
-const uiSettings = {} as IUiSettingsClient;
 
 jest.mock('../../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(),
@@ -60,6 +84,27 @@ jest.mock('../../../../hooks/use_agent_builder_service', () => ({
 jest.mock('../../../../hooks/use_steps_from_saved_turns', () => ({
   useStepsFromSavedTurns: jest.fn(),
 }));
+
+jest.mock('../../../../hooks/threads/use_thread', () => ({
+  useThreadParentAttachments: jest.fn(),
+}));
+
+jest.mock('../../../../hooks/use_conversation', () => ({
+  useConversationStatus: jest.fn(),
+}));
+
+jest.mock('../../../../hooks/use_is_current_conversation_streaming', () => ({
+  useIsCurrentConversationRunSettling: jest.fn(),
+}));
+
+jest.mock('./attachments/attachment_unavailable', () => {
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
+  const _React = require('react');
+  return {
+    AttachmentUnavailable: () =>
+      _React.createElement('div', { 'data-test-subj': 'attachment-unavailable' }),
+  };
+});
 
 jest.mock('../../../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -153,6 +198,13 @@ describe('chat_message_text', () => {
       startDependencies: createStartDependencies(),
     } as ReturnType<typeof useAgentBuilderServices>);
     useStepsFromSavedTurnsMock.mockReturnValue([]);
+    jest.mocked(useThreadParentAttachments).mockReturnValue(undefined);
+    jest.mocked(useIsCurrentConversationRunSettling).mockReturnValue(false);
+    jest.mocked(useConversationStatus).mockReturnValue({
+      isLoading: false,
+      isFetching: false,
+      isFetched: true,
+    });
     useConversationContextMock.mockReturnValue({
       isEmbeddedContext: false,
       browserApiTools: undefined,
@@ -262,7 +314,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn: [vegaVisualizationStep],
         stepsFromPreviousTurns: [],
@@ -286,7 +337,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -312,7 +362,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -329,7 +378,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -354,7 +402,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [stepWithoutQuery],
         stepsFromPreviousTurns: [],
@@ -374,7 +421,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [],
         stepsFromPreviousTurns: [toolCallStep],
@@ -390,7 +436,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -412,7 +457,6 @@ describe('chat_message_text', () => {
       const renderer = createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies: createStartDependencies(),
         stepsFromCurrentTurn: [toolCallStep],
         stepsFromPreviousTurns: [],
@@ -428,6 +472,63 @@ describe('chat_message_text', () => {
   });
 
   describe('<ChatMessageText />', () => {
+    it('renders a table that directly follows a paragraph', () => {
+      const content = 'Open (3)\n| PR | Title |\n|---|---|\n| a | b |';
+      const { container } = render(<ChatMessageText content={content} steps={[]} />);
+
+      expect(container.querySelectorAll('table')).toHaveLength(1);
+      expect(screen.getByText('Open (3)')).toBeInTheDocument();
+    });
+
+    describe('code block background', () => {
+      const getTheme = () =>
+        renderHook(() => useEuiTheme(), { wrapper: EuiProvider }).result.current;
+      const getCodeBlock = (language: string) =>
+        screen.getByText(`${language} code block:`).closest('.euiCodeBlock');
+
+      it.each([
+        ['generic', '```js\nconst x = 1;\n```', 'text'],
+        ['ES|QL', '```esql\nFROM logs-* | LIMIT 10\n```', 'esql'],
+      ])('paints %s code blocks plain when asked, for agent answers', (_, content, language) => {
+        const { euiTheme } = getTheme();
+        render(<ChatMessageText content={content} steps={[]} codeBlockBackground="plain" />, {
+          wrapper: EuiProvider,
+        });
+
+        expect(getCodeBlock(language)).toHaveStyle({
+          backgroundColor: euiTheme.colors.backgroundBasePlain,
+        });
+      });
+
+      it.each([
+        ['generic', '```js\nconst x = 1;\n```', 'text'],
+        ['ES|QL', '```esql\nFROM logs-* | LIMIT 10\n```', 'esql'],
+      ])('keeps the EUI background for %s code blocks by default', (_, content, language) => {
+        const { euiTheme } = getTheme();
+        render(<ChatMessageText content={content} steps={[]} />, { wrapper: EuiProvider });
+
+        expect(getCodeBlock(language)).toHaveStyle({
+          backgroundColor: euiTheme.components.codeBackground,
+        });
+      });
+
+      it('keeps the inline code chip look in agent answers', () => {
+        const { euiTheme } = getTheme();
+        render(
+          <ChatMessageText
+            content={'Use `FROM logs-*` here.'}
+            steps={[]}
+            codeBlockBackground="plain"
+          />,
+          { wrapper: EuiProvider }
+        );
+
+        expect(screen.getByText('FROM logs-*')).toHaveStyle({
+          backgroundColor: euiTheme.components.codeInlineBackground,
+        });
+      });
+    });
+
     it('renders VisualizeESQL for visualization tags with matching tool results', () => {
       useStepsFromSavedTurnsMock.mockReturnValue([toolCallStep]);
 
@@ -548,6 +649,263 @@ Area Chart
         // are correctly passed down in the customized `th` and `td` render functions.
         expect(screen.getByText('Column 2').closest('th')).toHaveStyle('text-align: right');
         expect(screen.getByText('ipsum').closest('td')).toHaveStyle('text-align: right');
+      });
+    });
+
+    describe('inline attachments', () => {
+      const attachment = {
+        id: 'a1',
+        type: 'dashboard',
+        versions: [
+          {
+            version: 1,
+            created_at: '2024-01-01T10:00:00.000Z',
+            data: {},
+            content_hash: 'hash',
+          },
+        ],
+        current_version: 1,
+        active: true,
+      } as VersionedAttachment;
+
+      const renderReply = (content: string, isStreaming = false) =>
+        render(
+          <ChatMessageText
+            content={content}
+            steps={[toolCallStep]}
+            conversationAttachments={[attachment]}
+            conversationId="conversation-1"
+            isStreaming={isStreaming}
+          />
+        );
+
+      it('renders an attachment card outside the reply text styles', () => {
+        renderReply('Here is the table.\n\n<render_attachment id="a1" />\n\nAnything else?');
+
+        const card = screen.getByTestId('inline-attachment-card');
+        expect(card.closest('.euiText')).toBeNull();
+        expect(screen.getByText('Here is the table.').closest('.euiText')).not.toBeNull();
+        expect(screen.getByText('Anything else?').closest('.euiText')).not.toBeNull();
+        expect(screen.getAllByText(/Here is the table\./)).toHaveLength(1);
+        expect(screen.getAllByText(/Anything else\?/)).toHaveLength(1);
+      });
+
+      // A new element each time, or React skips the re-render.
+      const replyWithCard = (conversationId: string) => (
+        <ChatMessageText
+          content={'<render_attachment id="a1" />'}
+          steps={[toolCallStep]}
+          conversationAttachments={[attachment]}
+          conversationId={conversationId}
+        />
+      );
+
+      it('keeps the attachment mounted when the conversation refetches', () => {
+        const { rerender } = render(replyWithCard('conversation-1'));
+        const card = screen.getByTestId('inline-attachment-card');
+
+        for (const isFetching of [true, false]) {
+          jest.mocked(useConversationStatus).mockReturnValue({
+            isLoading: false,
+            isFetching,
+            isFetched: true,
+          });
+          rerender(replyWithCard('conversation-1'));
+
+          expect(screen.getByTestId('inline-attachment-card')).toBe(card);
+        }
+      });
+
+      it("keeps the attachment mounted when the thread's parent finishes loading", () => {
+        const parent = { conversationId: 'parent-1', attachments: [] };
+        jest.mocked(useThreadParentAttachments).mockReturnValue({ ...parent, isLoading: true });
+        const { rerender } = render(replyWithCard('thread-1'));
+        const card = screen.getByTestId('inline-attachment-card');
+
+        jest.mocked(useThreadParentAttachments).mockReturnValue({ ...parent, isLoading: false });
+        rerender(replyWithCard('thread-1'));
+
+        expect(screen.getByTestId('inline-attachment-card')).toBe(card);
+      });
+
+      const renderMissing = () =>
+        render(
+          <ChatMessageText
+            content={'<render_attachment id="a1" />'}
+            steps={[toolCallStep]}
+            conversationAttachments={[]}
+            conversationId="thread-1"
+          />
+        );
+
+      it('shows a missing attachment as unavailable once nothing is loading', () => {
+        renderMissing();
+
+        expect(screen.getByTestId('attachment-unavailable')).toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-loading-skeleton')).not.toBeInTheDocument();
+      });
+
+      it('shows a skeleton for a missing attachment while the conversation is fetching', () => {
+        jest.mocked(useConversationStatus).mockReturnValue({
+          isLoading: false,
+          isFetching: true,
+          isFetched: true,
+        });
+
+        renderMissing();
+
+        expect(screen.getByTestId('attachment-loading-skeleton')).toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-unavailable')).not.toBeInTheDocument();
+      });
+
+      it('shows a skeleton for a missing attachment between the end of a stream and the refetch', () => {
+        jest.mocked(useIsCurrentConversationRunSettling).mockReturnValue(true);
+
+        renderMissing();
+
+        expect(screen.getByTestId('attachment-loading-skeleton')).toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-unavailable')).not.toBeInTheDocument();
+      });
+
+      it('shows a skeleton for a missing attachment while the parent is loading', () => {
+        jest.mocked(useThreadParentAttachments).mockReturnValue({
+          conversationId: 'parent-1',
+          attachments: [],
+          isLoading: true,
+        });
+
+        renderMissing();
+
+        expect(screen.getByTestId('attachment-loading-skeleton')).toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-unavailable')).not.toBeInTheDocument();
+      });
+
+      it("renders the parent's attachment in a thread that does not have it", () => {
+        jest.mocked(useThreadParentAttachments).mockReturnValue({
+          conversationId: 'parent-1',
+          attachments: [attachment],
+          isLoading: false,
+        });
+
+        render(
+          <ChatMessageText
+            content={'<render_attachment id="a1" />'}
+            steps={[toolCallStep]}
+            conversationAttachments={[]}
+            conversationId="thread-1"
+          />
+        );
+
+        expect(screen.getByTestId('inline-attachment-card')).toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-loading-skeleton')).not.toBeInTheDocument();
+      });
+
+      it('leaves a tag inside a code block as text', () => {
+        renderReply('```\n<render_attachment id="a1" />\n```');
+
+        expect(screen.queryByTestId('inline-attachment-card')).not.toBeInTheDocument();
+        expect(screen.getByText('<render_attachment id="a1" />')).toBeInTheDocument();
+      });
+
+      it('keeps a numbered list whole and renders the card after it', () => {
+        renderReply('1. First\n2. See <render_attachment id="a1" /> here\n3. Third');
+
+        const card = screen.getByTestId('inline-attachment-card');
+        const list = screen.getByRole('list');
+        const prose = list.closest('.euiText');
+        expect(list).toHaveTextContent('First');
+        expect(list).toHaveTextContent('See here');
+        expect(list).toHaveTextContent('Third');
+        expect(list.contains(card)).toBe(false);
+        expect(card.previousElementSibling).toBe(prose?.parentElement);
+        expect(card.previousElementSibling).toContainElement(list);
+      });
+
+      it('keeps the first markdown block mounted when the first attachment tag arrives', () => {
+        const prose = 'Here is a visualization:\n<visualization tool-result-id="6K4K" />';
+        const { rerender } = render(
+          <ChatMessageText
+            content={prose}
+            steps={[toolCallStep]}
+            conversationAttachments={[attachment]}
+            conversationId="conversation-1"
+          />
+        );
+
+        const markdownBlock = screen
+          .getByTestId('visualize-esql')
+          .closest('.euiText')?.parentElement;
+
+        rerender(
+          <ChatMessageText
+            content={`${prose}\n\n<render_attachment id="a1" />`}
+            steps={[toolCallStep]}
+            conversationAttachments={[attachment]}
+            conversationId="conversation-1"
+          />
+        );
+
+        const card = screen.getByTestId('inline-attachment-card');
+        const currentMarkdownBlock = screen
+          .getByTestId('visualize-esql')
+          .closest('.euiText')?.parentElement;
+        expect(currentMarkdownBlock).toBe(markdownBlock);
+        expect(card.previousElementSibling).toBe(markdownBlock);
+      });
+
+      it('keeps a visualization inside the reply text when an attachment is also present', () => {
+        renderReply(
+          'Here is a visualization:\n<visualization tool-result-id="6K4K" />\n\n<render_attachment id="a1" />'
+        );
+
+        const visualization = screen.getByTestId('visualize-esql');
+        const card = screen.getByTestId('inline-attachment-card');
+        expect(visualization.closest('.euiText')).not.toBeNull();
+        expect(card.closest('.euiText')).toBeNull();
+      });
+
+      it('renders a loading skeleton outside the reply text while streaming', () => {
+        renderReply('Before <render_attachment id="a1" /> after', true);
+
+        const skeleton = screen.getByTestId('attachment-loading-skeleton');
+        expect(skeleton.closest('.euiText')).toBeNull();
+        expect(screen.queryByTestId('inline-attachment-card')).not.toBeInTheDocument();
+        expect(screen.getAllByText(/Before/)).toHaveLength(1);
+        expect(screen.getAllByText(/after/)).toHaveLength(1);
+      });
+
+      it('leaves an unfinished tag in the reply text', () => {
+        renderReply('Before <render_attachment id="a1"');
+
+        expect(screen.queryByTestId('attachment-loading-skeleton')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('inline-attachment-card')).not.toBeInTheDocument();
+        expect(screen.getByText(/Before <render_attachment id="a1"/)).toBeInTheDocument();
+      });
+
+      it('renders no card or empty slot for a tag without an id', () => {
+        renderReply('Hello <render_attachment version="1" />');
+
+        expect(screen.queryByTestId('inline-attachment-card')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-loading-skeleton')).not.toBeInTheDocument();
+        const prose = screen.getByText('Hello').closest('.euiText');
+        const messageContainer = prose?.parentElement?.parentElement;
+        expect(messageContainer?.childElementCount).toBe(1);
+      });
+
+      it('renders no card or empty slot when the attachment cannot be resolved', () => {
+        render(
+          <ChatMessageText
+            content={'Hello <render_attachment id="a1" />'}
+            steps={[]}
+            conversationAttachments={[attachment]}
+          />
+        );
+
+        expect(screen.queryByTestId('inline-attachment-card')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('attachment-loading-skeleton')).not.toBeInTheDocument();
+        const prose = screen.getByText('Hello').closest('.euiText');
+        const messageContainer = prose?.parentElement?.parentElement;
+        expect(messageContainer?.childElementCount).toBe(1);
       });
     });
   });

@@ -12,12 +12,13 @@ import {
   DESTINATION_SIGNALS,
   getDestinationCreateSpec,
   getFormDestinationSignals,
+  localElasticsearchCredentialName,
   PREFIXED_DESTINATION_SIGNALS,
   SIGNAL_INDEX_FIELDS,
   validateAutoWritePattern,
   validateDocsWritePattern,
   validateFreeFormIndexName,
-  validateStaticSignalIndex,
+  validateOtelName,
 } from './destination_models';
 import { getDestinationTypeDefinition } from './destination_type_registry';
 import {
@@ -56,8 +57,8 @@ const getS3Errors = (s3: S3DestinationFormData): S3FieldsErrors => {
     bucket: !bucket
       ? 'required'
       : bucket.length < S3_BUCKET_MIN_LENGTH || bucket.length > S3_BUCKET_MAX_LENGTH
-      ? 'invalid'
-      : undefined,
+        ? 'invalid'
+        : undefined,
     accessKeyId: s3.accessKeyId.trim() ? undefined : 'required',
     secretAccessKey: s3.secretAccessKey.trim() ? undefined : 'required',
   };
@@ -85,15 +86,17 @@ const collectReferencedCredentialNames = (unitDefinition: Unit): Set<string> => 
 const getCredentialNameError = ({
   destinationName,
   unitDefinition,
+  reservedIds,
   getCredentialNames,
 }: {
   destinationName: string;
   unitDefinition: Unit;
+  reservedIds: readonly string[];
   getCredentialNames: (id: string) => string[];
 }): 'tooLong' | 'credentialConflict' | undefined => {
   const id = createDestinationId({
     name: destinationName,
-    existingIds: collectUnitComponentIds(unitDefinition.unit),
+    existingIds: [...collectUnitComponentIds(unitDefinition.unit), ...reservedIds],
   });
   const credentialNames = getCredentialNames(id);
   if (credentialNames.some((name) => name.length > MAX_CREDENTIAL_NAME_LENGTH)) {
@@ -140,21 +143,21 @@ export const validateRemoteEndpoint = (value: string): 'required' | 'invalid' | 
   return canParseUrl(endpoint) ? undefined : 'invalid';
 };
 
-/** Matches the saved node's supported_telemetry: all three in Auto, the filled ones in Fixed. */
+/** Matches the saved node's supported_telemetry: every signal in Auto, the filled ones in Fixed. */
 const getRemoteDestinationSignals = (
   remoteElasticsearch: RemoteElasticsearchDestinationFormData
 ): readonly DestinationSignal[] => {
   if (remoteElasticsearch.auto) {
-    return PREFIXED_DESTINATION_SIGNALS;
+    return DESTINATION_SIGNALS;
   }
   const indexBySignal = getRemoteIndexBySignal(remoteElasticsearch);
-  return PREFIXED_DESTINATION_SIGNALS.filter((signal) => indexBySignal[signal]);
+  return DESTINATION_SIGNALS.filter((signal) => indexBySignal[signal]);
 };
 
 type RemoteElasticsearchErrors = RemoteElasticsearchConnectionErrors &
   Pick<
     DestinationCreationFormErrors,
-    'staticIndexes' | 'logsIndex' | 'metricsIndex' | 'tracesIndex'
+    'staticIndexes' | 'logsIndex' | 'metricsIndex' | 'tracesIndex' | 'docsIndex'
   >;
 
 const getRemoteElasticsearchErrors = (
@@ -171,11 +174,14 @@ const getRemoteElasticsearchErrors = (
     errors.staticIndexes = 'required';
   }
   for (const signal of PREFIXED_DESTINATION_SIGNALS) {
-    const field = SIGNAL_INDEX_FIELDS[signal];
-    const error = validateFreeFormIndexName(remoteElasticsearch[field]);
+    const error = validateOtelName(remoteElasticsearch.staticNames[signal]);
     if (error) {
-      errors[field] = error;
+      errors[SIGNAL_INDEX_FIELDS[signal]] = error;
     }
+  }
+  const docsIndexError = validateFreeFormIndexName(remoteElasticsearch.docsIndex);
+  if (docsIndexError) {
+    errors.docsIndex = docsIndexError;
   }
   return errors;
 };
@@ -242,10 +248,9 @@ const getLocalElasticsearchErrors = (
     errors.staticIndexes = 'required';
   }
   for (const signal of PREFIXED_DESTINATION_SIGNALS) {
-    const field = SIGNAL_INDEX_FIELDS[signal];
-    const error = validateStaticSignalIndex(signal, elasticsearch[field]);
+    const error = validateOtelName(elasticsearch.staticNames[signal]);
     if (error) {
-      errors[field] = error;
+      errors[SIGNAL_INDEX_FIELDS[signal]] = error;
     }
   }
   const docsIndexError = validateFreeFormIndexName(elasticsearch.docsIndex);
@@ -258,20 +263,27 @@ const getLocalElasticsearchErrors = (
 export const getDestinationCreationFormErrors = ({
   formData,
   unitDefinition,
+  mapUnitDefinition = unitDefinition,
+  reservedIds = [],
 }: {
   formData: DestinationCreationFormData;
   unitDefinition: Unit;
+  /** The name is checked only against the Map, so a destination removed there frees its name. */
+  mapUnitDefinition?: Unit;
+  /** Ids the new destination cannot take although the unit lacks them, such as undone drafts. */
+  reservedIds?: readonly string[];
 }): DestinationCreationFormErrors => {
   if (formData.storageKind === 'external_storage') {
     const destinationName =
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: DESTINATION_SIGNALS,
       }) ??
       getCredentialNameError({
         destinationName: formData.destinationName,
         unitDefinition,
+        reservedIds,
         getCredentialNames: (id) => Object.values(s3CredentialNames(id)),
       });
     return { destinationName, ...getS3Errors(formData.s3) };
@@ -281,22 +293,30 @@ export const getDestinationCreationFormErrors = ({
     const destinationName =
       getDestinationNameValidationError({
         destinationName: formData.destinationName,
-        unitDefinition,
+        unitDefinition: mapUnitDefinition,
         signals: getRemoteDestinationSignals(remoteElasticsearch),
       }) ??
       getCredentialNameError({
         destinationName: formData.destinationName,
         unitDefinition,
+        reservedIds,
         getCredentialNames: (id) => [remoteElasticsearchCredentialName(id)],
       });
     return { destinationName, ...getRemoteElasticsearchErrors(remoteElasticsearch) };
   }
   const errors: DestinationCreationFormErrors = {
-    destinationName: getDestinationNameValidationError({
-      destinationName: formData.destinationName,
-      unitDefinition,
-      signals: getFormDestinationSignals(formData.elasticsearch),
-    }),
+    destinationName:
+      getDestinationNameValidationError({
+        destinationName: formData.destinationName,
+        unitDefinition: mapUnitDefinition,
+        signals: getFormDestinationSignals(formData.elasticsearch),
+      }) ??
+      getCredentialNameError({
+        destinationName: formData.destinationName,
+        unitDefinition,
+        reservedIds,
+        getCredentialNames: (id) => [localElasticsearchCredentialName(id)],
+      }),
   };
   return { ...errors, ...getLocalElasticsearchErrors(formData.elasticsearch) };
 };
@@ -318,12 +338,13 @@ const ERROR_FIELD_PATHS: Record<DestinationCreationFormField, readonly FormField
     'remoteElasticsearch.logsIndex',
     'remoteElasticsearch.metricsIndex',
     'remoteElasticsearch.tracesIndex',
+    'remoteElasticsearch.docsIndex',
   ],
   customSignals: ['elasticsearch.customSignals'],
   logsIndex: ['elasticsearch.logsIndex', 'remoteElasticsearch.logsIndex'],
   metricsIndex: ['elasticsearch.metricsIndex', 'remoteElasticsearch.metricsIndex'],
   tracesIndex: ['elasticsearch.tracesIndex', 'remoteElasticsearch.tracesIndex'],
-  docsIndex: ['elasticsearch.docsIndex'],
+  docsIndex: ['elasticsearch.docsIndex', 'remoteElasticsearch.docsIndex'],
   docsWritePatterns: ['elasticsearch.docsWritePatterns'],
   endpoint: ['remoteElasticsearch.endpoint'],
   apiKey: ['remoteElasticsearch.apiKey'],
@@ -336,20 +357,33 @@ const ERROR_FIELD_PATHS: Record<DestinationCreationFormField, readonly FormField
 export const getVisibleDestinationFormErrors = ({
   errors,
   touchedFields,
+  dirtyFields,
   isSubmitted,
 }: {
   errors: DestinationCreationFormErrors;
   touchedFields: object;
+  dirtyFields?: object;
   isSubmitted: boolean;
 }): DestinationCreationFormErrors =>
-  getVisibleFormErrors({ errors, touchedFields, isSubmitted, fieldPaths: ERROR_FIELD_PATHS });
+  getVisibleFormErrors({
+    errors,
+    touchedFields,
+    dirtyFields,
+    revealWhenDirty: ['destinationName'],
+    isSubmitted,
+    fieldPaths: ERROR_FIELD_PATHS,
+  });
 
 export const canSubmitDestinationForm = ({
   formData,
   unitDefinition,
+  mapUnitDefinition,
+  reservedIds,
 }: {
   formData: DestinationCreationFormData;
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
+  reservedIds?: readonly string[];
 }): boolean => {
   if (!getDestinationTypeDefinition(formData.storageKind).available) {
     return false;
@@ -357,6 +391,11 @@ export const canSubmitDestinationForm = ({
   if (!formData.destinationName.trim()) {
     return false;
   }
-  const errors = getDestinationCreationFormErrors({ formData, unitDefinition });
+  const errors = getDestinationCreationFormErrors({
+    formData,
+    unitDefinition,
+    mapUnitDefinition,
+    reservedIds,
+  });
   return Object.values(errors).every((error) => !error);
 };

@@ -71,7 +71,7 @@ export const RESTRICTED_GLOBALS = [
   'top',
 ];
 
-/** Rules `@kbn/eslint-config` applied to every file. */
+/** Rules applied to every file, ported from the former `@kbn/eslint-config`. */
 export const kbnConfigRules: DummyRuleMap = {
   'no-new-func': 'error',
   'no-implied-eval': 'error',
@@ -106,7 +106,6 @@ export const javascriptRules: DummyRuleMap = {
   // 'no-path-concat': 'error',
   // 'no-return-assign': 'error',
   'no-script-url': 'error',
-  // 'no-undef': 'error',
   'no-underscore-dangle': 'off',
   'no-unused-labels': 'error',
   'no-with': 'error',
@@ -114,11 +113,13 @@ export const javascriptRules: DummyRuleMap = {
   // 'yoda': 'off',
 };
 
-/** `@kbn/eslint-config`'s JavaScript-only rules. */
+/** JavaScript-only rules, ported from the former `@kbn/eslint-config`. */
 export const javascriptOverrides: OxlintOverride[] = [
   {
     files: ['**/*.js', '**/*.mjs'],
+    env: { browser: true, es6: true, mocha: true, node: true },
     rules: {
+      'no-undef': 'error',
       '@kbn/compat/eslint-camelcase': ['error', { properties: 'never', allow: ['^UNSAFE_'] }],
       '@kbn/compat/eslint-no-restricted-modules': ['error', { paths: ['gulp-util'] }],
       '@kbn/compat/eslint-strict': ['error', 'never'],

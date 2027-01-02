@@ -70,7 +70,7 @@ export interface IocFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) IOC flyout, in the same mindset as
- * `useExpandableFlyoutApi`, `useDocumentFlyoutApi`, etc. It encapsulates the provider wiring
+ * `useDocumentFlyoutApi`, `useNetworkFlyoutApi`, etc. It encapsulates the provider wiring
  * (`flyoutProviders` + `overlays.openSystemFlyout`), the flyout properties, and building the
  * `IOCDetails` record from the indicator, so call sites don't repeat them.
  *

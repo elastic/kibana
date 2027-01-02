@@ -24,9 +24,8 @@ export const installFeatureIdentificationAgent = async ({
   spaceId: string;
   availability?: AgentAvailabilityConfig;
 }): Promise<void> => {
-  // Nightshift runs in the default space only, so the feature identification agent must not show up in another
-  // space's Agent Builder.
-  assertNightshiftSpace(spaceId);
+  // The feature identification agent must not show up in a space Nightshift does not run in.
+  await assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,
     availability,

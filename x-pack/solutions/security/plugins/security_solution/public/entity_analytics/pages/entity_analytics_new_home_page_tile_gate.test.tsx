@@ -7,8 +7,12 @@
 
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG } from '../../../common/constants';
+import { createStartServicesMock } from '../../common/lib/kibana/kibana_react.mock';
 import { TestProviders } from '../../common/mock';
+import type { StartServices } from '../../types';
 import { EntityAnalyticsNewHomePage } from './entity_analytics_new_home_page';
+import { SecurityPageName } from '../../app/types';
 import * as tileHooks from '../components/home/needs_attention_tiles/hooks';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { useMissingRiskEnginePrivileges } from '../hooks/use_missing_risk_engine_privileges';
@@ -67,8 +71,6 @@ let mockRowsMode: 'resolved' | 'individual' = 'individual';
 let mockUrlStateOverrides: Record<string, unknown> = {};
 jest.mock('../components/home/entities_grid/hooks/use_entity_analytics_url_state', () => ({
   useEntityAnalyticsUrlState: () => ({
-    timeRange: '7d',
-    setTimeRange: jest.fn(),
     entityFilters: jest.requireActual('../components/home/entities_grid/common')
       .EMPTY_ENTITY_FILTERS,
     setEntityFilters: jest.fn(),
@@ -86,6 +88,12 @@ jest.mock('../components/home/entities_grid/hooks/use_entity_analytics_url_state
     ...mockUrlStateOverrides,
   }),
 }));
+jest.mock('../components/home/use_entity_analytics_time_range', () => ({
+  useEntityAnalyticsTimeRange: () => ({
+    timeRange: mockUrlStateOverrides.timeRange ?? '7d',
+    setTimeRange: jest.fn(),
+  }),
+}));
 jest.mock('../components/home/entities_grid/hooks/use_search_bar_expression', () => ({
   useSearchBarExpression: jest.fn(() => ({
     isSearchOverridesPending: false,
@@ -99,8 +107,14 @@ jest.mock('../components/home/entities_grid/components/entities_grid', () => ({
 jest.mock('../components/home/entities_grid/components/entities_groups', () => ({
   EntitiesGroups: () => null,
 }));
+const mockOpenEntityFlyout = jest.fn();
+const mockOpenEntityGraphView = jest.fn();
 jest.mock('../../flyout_v2/use_flyout_api', () => ({
-  useFlyoutApi: () => ({ openEntityFlyout: jest.fn(), openGraphFlyout: jest.fn() }),
+  useFlyoutApi: () => ({
+    openEntityFlyout: mockOpenEntityFlyout,
+    openEntityGraphView: mockOpenEntityGraphView,
+    openGraphFlyout: jest.fn(),
+  }),
 }));
 jest.mock('../../common/hooks/timeline/use_investigate_in_timeline', () => ({
   useInvestigateInTimeline: () => ({ investigateInTimeline: jest.fn() }),
@@ -334,6 +348,13 @@ const seriesReachesBack = (tile: Tile): boolean | undefined => {
   return options.reachesBack;
 };
 
+const HomePage = () => (
+  <EntityAnalyticsNewHomePage
+    pageName={SecurityPageName.entityAnalyticsHomePage}
+    title="Entity analytics"
+  />
+);
+
 describe('EntityAnalyticsNewHomePage: privileges', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -346,7 +367,7 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
 
   it('shows a loader and runs no query while the privileges load', () => {
     mockPrivileges({ isLoading: true });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeInTheDocument();
     expect(hooks.useNewEntityCount).not.toHaveBeenCalled();
@@ -354,7 +375,7 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
 
   it('shows the no-access screen and runs no query without read access to the entity store', () => {
     mockPrivileges({ hasReadPermissions: false });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('noPrivilegesPage')).toBeInTheDocument();
     expect(hooks.useNewEntityCount).not.toHaveBeenCalled();
@@ -362,7 +383,7 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
 
   it('shows the page when the privileges check fails', () => {
     mockPrivileges({ isError: true });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(screen.queryByTestId('noPrivilegesPage')).not.toBeInTheDocument();
     expect(hooks.useNewEntityCount).toHaveBeenCalled();
@@ -374,7 +395,7 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
       isLoading: true,
       isError: true,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(screen.queryByRole('progressbar', { name: 'Loading' })).not.toBeInTheDocument();
     expect(hooks.useNewEntityCount).toHaveBeenCalled();
@@ -390,7 +411,7 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
         clusterPrivileges: { enable: [], run: [] },
       },
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     const wrapper = screen.getByTestId('entityAnalyticsPrivilegesCalloutWrapper');
     expect(within(wrapper).getByText('Insufficient privileges')).toBeInTheDocument();
@@ -399,14 +420,14 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
 
   it('leaves the callout wrapper empty when no privilege is missing', () => {
     mockPrivileges();
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('entityAnalyticsPrivilegesCalloutWrapper')).toBeEmptyDOMElement();
   });
 
   it('titles the tiles section', () => {
     mockPrivileges();
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('eaFaceliftNeedsAttentionTitle')).toHaveTextContent(
       'Entities that need your attention'
@@ -421,7 +442,7 @@ describe('EntityAnalyticsNewHomePage: privileges', () => {
     'skips the %s tiles and says why without read access to them',
     (source, tiles, cardIds) => {
       mockPrivileges({ [source]: false });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       TILES.forEach((tile) => {
         const isSkipped = (tiles as readonly Tile[]).includes(tile);
@@ -461,7 +482,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
 
   it('skips the alert tiles and says why when Alerts is None but the alerts index is readable', () => {
     mockPrivileges({ alerts: true, alertsFeature: false });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     [COUNT_HOOKS.alerts, DELTA_HOOKS.alerts, SERIES_HOOKS.alerts].forEach((hook) => {
       expect(lastOptions(hook).skip).toBe(true);
@@ -479,7 +500,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
 
   it('warns in the privileges callout when only the Alerts feature privilege is missing', () => {
     mockPrivileges({ alerts: true, alertsFeature: false });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     const wrapper = screen.getByTestId('entityAnalyticsPrivilegesCalloutWrapper');
     expect(within(wrapper).getByText('Insufficient privileges')).toBeInTheDocument();
@@ -488,7 +509,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
 
   it('keeps the alert tiles on when Alerts and the alerts index are both readable', () => {
     mockPrivileges({ alerts: true, alertsFeature: true });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(lastOptions(COUNT_HOOKS.alerts).skip).toBe(false);
     expect(getCard('entitiesWithAlerts')?.countIssue).toBeUndefined();
@@ -498,7 +519,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
 
   it('lets the flat grid report its loads, with no tile filter or entity filters on', () => {
     mockPrivileges();
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     const gridCalls = (EntitiesGrid as unknown as jest.Mock).mock.calls;
     expect(gridCalls[gridCalls.length - 1][0].loadTelemetry).toEqual({
@@ -522,7 +543,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
       applicableFilters: [],
       ignoredFields: [],
     });
-    const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    const { rerender } = render(<HomePage />, { wrapper: TestProviders });
     const { runKey, isFilterPending } = loadTelemetry();
     expect(isFilterPending).toBe(true);
 
@@ -534,7 +555,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
       applicableFilters: [],
       ignoredFields: [],
     });
-    rerender(<EntityAnalyticsNewHomePage />);
+    rerender(<HomePage />);
     expect(loadTelemetry()).toMatchObject({ runKey, isFilterPending: false });
 
     (useSearchBarExpression as jest.Mock).mockReturnValue({
@@ -553,7 +574,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
       jest.clearAllMocks();
       mockUrlStateOverrides = overrides;
       mockTiles();
-      const { unmount } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      const { unmount } = render(<HomePage />, { wrapper: TestProviders });
       const { runKey } = lastLoadTelemetry();
       unmount();
       return runKey;
@@ -610,7 +631,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
     it('tells the grid how many entities the tile has, for the resolved rows', () => {
       mockRowsMode = 'resolved';
       selectBigTile();
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       expect(lastGridProps().cappedTile).toEqual({ total: 1423, limit: 1000 });
     });
@@ -619,7 +640,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
       mockRowsMode = 'resolved';
       selectBigTile();
       mockAddWarning.mockClear();
-      const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      const { rerender } = render(<HomePage />, { wrapper: TestProviders });
       // The warning fires when the selection changes, so change it by one entity.
       hooks.useNewEntityCount.mockReturnValue({
         count: manyIds.length + 1,
@@ -629,7 +650,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
         isMissingIndex: false,
         isCountPending: false,
       });
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
 
       expect(mockAddWarning).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -642,7 +663,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
     it('says nothing of it for individual records, which are a different count', () => {
       mockRowsMode = 'individual';
       selectBigTile();
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       expect(lastGridProps().cappedTile).toBeUndefined();
     });
@@ -658,7 +679,7 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
         isMissingIndex: false,
         isCountPending: false,
       });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       expect(lastGridProps().cappedTile).toBeUndefined();
     });
@@ -679,12 +700,12 @@ describe('EntityAnalyticsNewHomePage: alerts feature privilege', () => {
       const gridCalls = (EntitiesGrid as unknown as jest.Mock).mock.calls;
       return gridCalls[gridCalls.length - 1][0].loadTelemetry;
     };
-    const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    const { rerender } = render(<HomePage />, { wrapper: TestProviders });
     const { runKey } = loadTelemetry();
     expect(loadTelemetry()).toMatchObject({ isFilterPending: true, hasTileFilter: true });
 
     hooks.useNewEntityCount.mockReturnValue({ ...loadingTile, isLoading: false });
-    rerender(<EntityAnalyticsNewHomePage />);
+    rerender(<HomePage />);
     expect(loadTelemetry()).toMatchObject({ runKey, isFilterPending: false });
   });
 });
@@ -701,7 +722,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
 
   it('releases and runs every delta and sparkline once all the counts have settled and the store runs', () => {
     mockTiles();
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     TILES.forEach((tile) => {
       expect(deltaIsReady(tile)).toBe(true);
@@ -714,7 +735,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
     'holds back only the delta and sparkline of the %s tile while its count is pending',
     (stuck) => {
       mockTiles({ [stuck]: { isCountPending: true } });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       // The two risk tiles share one sparkline query, which waits for both counts.
       const isRisk = (tile: Tile) => tile === 'riskMovers' || tile === 'newlyHighCritical';
@@ -730,7 +751,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
     (status) => {
       (useEntityStoreStatus as jest.Mock).mockReturnValue({ data: { status }, isLoading: false });
       mockTiles();
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       TILES.forEach((tile) => {
         expect(lastOptions(DELTA_HOOKS[tile]).skip).toBe(true);
@@ -744,7 +765,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
       'hold back only the sparkline that reads the %s delta until it has loaded',
       (loading) => {
         mockTiles({ [loading]: { isDeltaLoading: true } });
-        render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+        render(<HomePage />, { wrapper: TestProviders });
 
         // The two risk tiles share one sparkline query, which waits for both deltas.
         const isRisk = (tile: Tile) => tile === 'riskMovers' || tile === 'newlyHighCritical';
@@ -756,12 +777,12 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
 
     it.each(TILES)('pass the history result of the %s delta on to its sparkline', (tile) => {
       mockTiles({ [tile]: { reachesBack: false } });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
       expect(seriesReachesBack(tile)).toBe(false);
 
       jest.clearAllMocks();
       mockTiles({ [tile]: { reachesBack: undefined } });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
       expect(seriesReachesBack(tile)).toBeUndefined();
     });
   });
@@ -779,7 +800,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
       isTimedOut: false,
       isMissingIndex: true,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(getCard('entitiesWithAlerts')?.countIssue).toEqual(
       expect.objectContaining({ kind: 'issue', text: 'Requires an alerts index' })
@@ -803,7 +824,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
         isCountPending: false,
         isTimedOut: true,
       });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       const issueOf = (id: SignalCardData['id']) => getCard(id)?.countIssue;
       expect(issueOf('entitiesWithAlerts')).toEqual(
@@ -819,7 +840,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
 
     it('warns for nothing when no count timed out', () => {
       mockTiles();
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
       expect(lastOptions('useTilesTimeoutNotice')).toBeFalsy();
     });
   });
@@ -842,7 +863,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
         hasCount: false,
         error: new Error('boom'),
       });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       const [titles, isSettled] = lastErrorNotice();
       expect(titles).toEqual(['Severely alerting', 'New & alerting', 'Watchlisted & alerting']);
@@ -857,7 +878,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
         error: new Error('boom'),
         isTimedOut: true,
       });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       expect(lastErrorNotice()[0]).toEqual([]);
       expect(lastOptions('useTilesTimeoutNotice')).toBe(true);
@@ -865,7 +886,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
 
     it('names nothing, and has not settled, while a count still loads', () => {
       mockTiles({ alerts: { isCountPending: true } });
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       expect(lastErrorNotice()[0]).toEqual([]);
     });
@@ -883,7 +904,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
       count: 0,
       hasCount: false,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(lastOptions(DELTA_HOOKS.newEntity).hasCount).toBe(true);
     expect(lastOptions(DELTA_HOOKS.riskMovers).hasCount).toBe(false);
@@ -904,7 +925,7 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
       count: 0,
       hasCount: true,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(getCard('riskMovers')).toEqual(expect.objectContaining({ value: 0, hasCount: false }));
     expect(getCard('newlyHighCritical')).toEqual(
@@ -919,12 +940,12 @@ describe('EntityAnalyticsNewHomePage: each tile waits for its own count', () => 
       return issue?.kind === 'issue' ? issue.text : undefined;
     };
     mockTiles({}, { anomaliesMissingJobs: true });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
     expect(anomaliesIssueText()).toBe('Requires anomaly detection jobs');
 
     jest.clearAllMocks();
     mockTiles({}, { anomaliesMissingJobs: false });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
     expect(anomaliesIssueText()).toBeUndefined();
   });
 });
@@ -970,7 +991,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       watchlistedTrend: undefined,
       isTrendLoading: true,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(getCard('entitiesWithAlerts')?.deltaFailure).toBeUndefined();
     expect(getCard('entitiesWithAlerts')?.isTrendLoading).toBe(false);
@@ -994,7 +1015,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       },
       isPending: false,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(lastOptions('useSearchedTileEntityIds').searchExpression).toBe('KQL("host.name: a")');
     expect(getCard('entitiesWithAlerts')).toMatchObject({
@@ -1015,8 +1036,8 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       applicableFilters: [],
       ignoredFields: [],
     });
-    const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
-    rerender(<EntityAnalyticsNewHomePage />);
+    const { rerender } = render(<HomePage />, { wrapper: TestProviders });
+    rerender(<HomePage />);
 
     expect(mockAddWarning).toHaveBeenCalledTimes(1);
   });
@@ -1039,7 +1060,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       },
       isPending: false,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(getBriefCard('entitiesWithAlerts')).toMatchObject({
       value: 1,
@@ -1056,7 +1077,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       applicableFilters: [],
       ignoredFields: [],
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(lastOptions('useSearchedTileEntityIds').searchExpression).toBeUndefined();
     expect(getCard('entitiesWithAlerts')).toMatchObject({ value: 5, delta: 1 });
@@ -1068,7 +1089,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       applicableFilters: [],
       ignoredFields: [],
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(getCard('entitiesWithAlerts')).toMatchObject({ value: 5, delta: 1 });
   });
@@ -1084,7 +1105,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       searchedTileEntityIds: undefined,
       isPending: true,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(getCard('entitiesWithAlerts')?.isLoading).toBe(true);
   });
@@ -1100,7 +1121,7 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
       searchedTileEntityIds: undefined,
       isPending: true,
     });
-    render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+    render(<HomePage />, { wrapper: TestProviders });
 
     expect(lastOptions('useSearchedTileEntityIds').isReady).toBe(false);
     expect(getCard('entitiesWithAlerts')?.isLoading).toBe(true);
@@ -1117,62 +1138,158 @@ describe('EntityAnalyticsNewHomePage: the search narrows the tiles', () => {
 
     it('is not shown when no filter was ignored', () => {
       mockIgnoredFields([]);
-      render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      render(<HomePage />, { wrapper: TestProviders });
 
       expect(screen.queryByTestId(CALLOUT)).not.toBeInTheDocument();
     });
 
     it('is shown with the ignored fields, and hidden once dismissed', () => {
       mockIgnoredFields(['kibana.alert.workflow_status']);
-      const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      const { rerender } = render(<HomePage />, { wrapper: TestProviders });
 
       expect(screen.getByTestId(CALLOUT)).toHaveTextContent('kibana.alert.workflow_status');
 
       fireEvent.click(within(screen.getByTestId(CALLOUT)).getByRole('button'));
       expect(screen.queryByTestId(CALLOUT)).not.toBeInTheDocument();
 
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
       expect(screen.queryByTestId(CALLOUT)).not.toBeInTheDocument();
     });
 
     it('stays hidden when an ignored field is removed after the dismiss', () => {
       mockIgnoredFields(['kibana.alert.workflow_status']);
-      const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      const { rerender } = render(<HomePage />, { wrapper: TestProviders });
       fireEvent.click(within(screen.getByTestId(CALLOUT)).getByRole('button'));
 
       mockIgnoredFields(['kibana.alert.workflow_status', 'kibana.alert.severity']);
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
       expect(screen.getByTestId(CALLOUT)).toBeInTheDocument();
       fireEvent.click(within(screen.getByTestId(CALLOUT)).getByRole('button'));
 
       mockIgnoredFields(['kibana.alert.workflow_status']);
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
 
       expect(screen.queryByTestId(CALLOUT)).not.toBeInTheDocument();
     });
 
     it('is shown again when a dismissed field is removed and added back', () => {
       mockIgnoredFields(['kibana.alert.workflow_status']);
-      const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      const { rerender } = render(<HomePage />, { wrapper: TestProviders });
       fireEvent.click(within(screen.getByTestId(CALLOUT)).getByRole('button'));
 
       mockIgnoredFields([]);
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
       mockIgnoredFields(['kibana.alert.workflow_status']);
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
 
       expect(screen.getByTestId(CALLOUT)).toBeInTheDocument();
     });
 
     it('is shown again for other ignored fields', () => {
       mockIgnoredFields(['kibana.alert.workflow_status']);
-      const { rerender } = render(<EntityAnalyticsNewHomePage />, { wrapper: TestProviders });
+      const { rerender } = render(<HomePage />, { wrapper: TestProviders });
       fireEvent.click(within(screen.getByTestId(CALLOUT)).getByRole('button'));
 
       mockIgnoredFields(['kibana.alert.severity']);
-      rerender(<EntityAnalyticsNewHomePage />);
+      rerender(<HomePage />);
 
       expect(screen.getByTestId(CALLOUT)).toHaveTextContent('kibana.alert.severity');
     });
+  });
+});
+
+describe('EntityAnalyticsNewHomePage: the open entity graph row action', () => {
+  const SCOPE_ID = 'entity-analytics-new-entities-table-7d';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrivileges();
+    (useEntityStoreStatus as jest.Mock).mockReturnValue({
+      data: { status: 'running' },
+      isLoading: false,
+    });
+    mockTiles();
+  });
+
+  const getRowActions = () => {
+    const gridCalls = (EntitiesGrid as unknown as jest.Mock).mock.calls;
+    return gridCalls[gridCalls.length - 1][0].rowActions;
+  };
+
+  it('opens the graph view from the entities grid entry point', () => {
+    render(<HomePage />, { wrapper: TestProviders });
+
+    getRowActions().onOpenEntityGraph({ 'entity.id': 'host:host-1', 'entity.name': 'host-1' });
+
+    expect(mockOpenEntityGraphView).toHaveBeenCalledTimes(1);
+    expect(mockOpenEntityGraphView).toHaveBeenCalledWith({
+      entityId: 'host:host-1',
+      entityName: 'host-1',
+      scopeId: SCOPE_ID,
+      entryPoint: 'entity_data_grid',
+      onShowEntity: expect.any(Function),
+    });
+  });
+
+  it('opens a related entity from the graph as an entity flyout, not as the grid entry point', () => {
+    render(<HomePage />, { wrapper: TestProviders });
+    getRowActions().onOpenEntityGraph({ 'entity.id': 'host:host-1', 'entity.name': 'host-1' });
+
+    const [{ onShowEntity }] = mockOpenEntityGraphView.mock.calls[0];
+    onShowEntity({ engineType: 'user', entityId: 'user:u-1', entityName: 'u-1' });
+
+    expect(mockOpenEntityFlyout).toHaveBeenCalledWith({
+      engineType: 'user',
+      entityId: 'user:u-1',
+      entityName: 'u-1',
+      scopeId: SCOPE_ID,
+    });
+  });
+
+  it('opens nothing for a row without an entity id', () => {
+    render(<HomePage />, { wrapper: TestProviders });
+
+    getRowActions().onOpenEntityGraph({ 'entity.name': 'host-1' });
+
+    expect(mockOpenEntityGraphView).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntityAnalyticsNewHomePage: the AI brief button', () => {
+  const renderWithNewNavigation = (isNewNavigationEnabled: boolean) => {
+    const startServices = createStartServicesMock();
+    jest
+      .mocked(startServices.featureFlags.useBooleanValue)
+      .mockImplementation((flag, fallback) =>
+        flag === ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG ? isNewNavigationEnabled : fallback
+      );
+    return render(<HomePage />, {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <TestProviders startServices={startServices as StartServices}>{children}</TestProviders>
+      ),
+    });
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRowsMode = 'resolved';
+    mockPrivileges();
+    (useEntityStoreStatus as jest.Mock).mockReturnValue({
+      data: { status: 'running' },
+      isLoading: false,
+    });
+    mockTiles();
+  });
+
+  it('is offered here without the new navigation, which has no Overview', () => {
+    renderWithNewNavigation(false);
+
+    expect(mockBriefButton).toHaveBeenCalled();
+  });
+
+  it('moves to the Overview with the new navigation', () => {
+    renderWithNewNavigation(true);
+
+    expect(mockBriefButton).not.toHaveBeenCalled();
   });
 });

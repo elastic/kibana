@@ -8,7 +8,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-browser/internal';
 import type { CoreSecurityDelegateContract } from '@kbn/core-security-browser';
 import type {
   InternalSecurityServiceSetup,
@@ -16,9 +16,10 @@ import type {
 } from './internal_contracts';
 import { getDefaultSecurityImplementation, convertSecurityApi } from './utils';
 
-export class SecurityService
-  implements CoreService<InternalSecurityServiceSetup, InternalSecurityServiceStart>
-{
+export class SecurityService implements CoreService<
+  InternalSecurityServiceSetup,
+  InternalSecurityServiceStart
+> {
   private readonly log: Logger;
   private securityApi?: CoreSecurityDelegateContract;
 

@@ -8,6 +8,8 @@
 import type { Observable } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type {
+  AssistantResponse,
+  ChatTriggerMode,
   Conversation,
   ConversationRound,
   ConversationRoundAuthor,
@@ -22,6 +24,7 @@ import type {
   ExecutionStatus,
   InteractivityConfig,
   SerializedExecutionError,
+  UserIdAndName,
 } from '@kbn/agent-builder-common';
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
 import type { HttpSelfService, KibanaRequest } from '@kbn/core-http-server';
@@ -29,15 +32,19 @@ import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-ser
 import type { BrowserApiToolMetadata } from '@kbn/agent-builder-common';
 import type {
   ModelProvider,
+  ModelSource,
   ScopedRunner,
   ToolProvider,
   WritableToolResultStore,
   WritableSkillsStore,
+  SkillLoadLog,
   AttachmentsService,
   PromptManager,
   ConversationStateManager,
   SkillsService,
   PluginsService,
+  ConnectorSkillsService,
+  ContextEngineService,
   RenderersService,
   ConversationEventTypesService,
   ToolManager,
@@ -59,6 +66,14 @@ import type { AgentRegistry } from './registry';
 export interface ConversationClient {
   /** True if a conversation with the given id exists in the current scope. */
   exists(conversationId: string): Promise<boolean>;
+  /** The conversation with the document version the steer drain compares `peekVersion` against. */
+  getWithVersion(
+    conversationId: string
+  ): Promise<{ conversation: Conversation; seqNo: number; primaryTerm: number }>;
+  /** The document version alone, for a cheap change probe. */
+  peekVersion(conversationId: string): Promise<{ seqNo: number; primaryTerm: number }>;
+  /** The user the client acts as; the run owner when the client runs an execution. */
+  getUser(): UserIdAndName;
   /**
    * Validates, serializes, and merges `updates` into the conversation metadata. Recorded as a
    * `metadata_updated` activity event attributed via `options.activity` (default: current user).
@@ -100,12 +115,21 @@ export interface SubAgentExecutionResult {
   events$: Observable<ChatEvent>;
 }
 
+/** Options of a sub-agent run as its own task, outliving the run that spawned it. */
+export interface SubAgentBackgroundOptions {
+  /** How the parent gets the result; unset, the result waits for the parent's next run. */
+  parentTriggerMode?: ChatTriggerMode;
+}
+
 /** Parameters for a one-shot standalone sub-agent execution. */
 export interface ExecuteSubAgentParams {
   agentId: string;
   parentExecutionId: string;
   prompt: string;
-  connectorId?: string;
+  /** Set to run the sub-agent in the background. */
+  background?: SubAgentBackgroundOptions;
+  /** Model source the sub-agent runs on; undefined to let its own configuration decide. */
+  modelSource?: ModelSource;
   autoApprovedApis?: AutoApprovedApi[];
   abortSignal?: AbortSignal;
 }
@@ -115,12 +139,15 @@ export interface CreateSubAgentParams {
   agentId: string;
   parentConversationId: string;
   parentExecutionId: string;
+  /** Set to run the sub-agent in the background. */
+  background?: SubAgentBackgroundOptions;
   subagentName: string;
   subagentPurpose?: string;
   /** Pre-allocated id for the child conversation (assigned by the caller). */
   conversationId: string;
   prompt: string;
-  connectorId?: string;
+  /** Model source the sub-agent runs on; undefined to let its own configuration decide. */
+  modelSource?: ModelSource;
   autoApprovedApis?: AutoApprovedApi[];
   abortSignal?: AbortSignal;
 }
@@ -132,7 +159,9 @@ export interface SendToSubAgentParams {
   /** Existing child conversation id */
   conversationId: string;
   prompt: string;
-  connectorId?: string;
+  background?: SubAgentBackgroundOptions;
+  /** Model source the sub-agent runs on; undefined to let its own configuration decide. */
+  modelSource?: ModelSource;
   abortSignal?: AbortSignal;
 }
 
@@ -157,7 +186,8 @@ export interface SubAgentExecution {
   executionId: string;
   status: ExecutionStatus;
   error?: SerializedExecutionError;
-  events: ChatEvent[];
+  /** The response of the completed round. Absent until the execution completes. */
+  response?: AssistantResponse;
 }
 
 /**
@@ -166,21 +196,18 @@ export interface SubAgentExecution {
 export interface ExperimentalFeatures {
   /** Whether the skills feature is enabled */
   skills: boolean;
-  /** Whether AI index instructions are enabled by the Context Engine setting */
-  aiIndices: boolean;
+  /** Whether memory tools such as `recall` may be offered. */
+  memoryTools: boolean;
   /** Whether SML is available, which follows the Agent Builder experimental setting */
   sml: boolean;
   /** Whether context-aware skill filtering is enabled */
   relevantSkills: boolean;
+  /** Whether a finished background sub-agent wakes its parent; follows the Agent Builder experimental setting */
+  backgroundWake: boolean;
   /** Whether the bash tool (and the just-bash runtime) is enabled */
   bash: boolean;
   /** Whether the `discover_apis` tool is enabled. */
   apiDiscovery: boolean;
-  /**
-   * Whether dynamically loaded tools (skill and attachment-bound tools) are exposed through the
-   * `execute_dynamic_tool` meta-tool instead of being added to the native tool list.
-   */
-  dynamicTools: boolean;
 }
 
 /**
@@ -249,9 +276,10 @@ export interface AgentHandlerContext {
    */
   deployment: DeploymentContext;
   /**
-   * The resolved connector ID for this execution, if any.
+   * The model source this execution runs on: an explicit connector or an inference feature.
+   * Undefined when the model comes from the Agent Builder default.
    */
-  defaultConnectorId?: string;
+  defaultModel?: ModelSource;
   /**
    * A cluster client scoped to the current user.
    * Can be used to access ES on behalf of either the current user or the system user.
@@ -314,6 +342,14 @@ export interface AgentHandlerContext {
    */
   plugins: PluginsService;
   /**
+   * Resolves the skills contributed by the types of an agent's connectors.
+   */
+  connectorSkills: ConnectorSkillsService;
+  /**
+   * Context Engine operations for this run, performed as the current user.
+   */
+  contextEngine: ContextEngineService;
+  /**
    * Tool manager to manage active tools for the agent.
    */
   toolManager: ToolManager;
@@ -326,6 +362,10 @@ export interface AgentHandlerContext {
    * Backs the skills volume in the virtual filesystem.
    */
   skillsStore: WritableSkillsStore;
+  /**
+   * The skills loaded during the run, drained into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadLog;
   /**
    * Attachment state manager to manage conversation attachments during execution.
    */
@@ -377,6 +417,10 @@ export interface AgentHandlerContext {
    * Id of the parent execution that spawned this one, when applicable.
    */
   parentExecutionId?: string;
+  /**
+   * The conversation this one is a thread of, when it is a thread and its parent could be read.
+   */
+  parentConversation?: Conversation;
   /**
    * How this run relates to its conversation, see {@link ExecutionConversationAccess}.
    */
@@ -456,6 +500,8 @@ export interface AgentParams {
    * public conversations). Stamped onto the completed round.
    */
   author?: ConversationRoundAuthor;
+  /** The actor that posted the input, when it is an agent (a sub-agent's report) rather than the requesting user. */
+  actor?: EventActor;
   browserApiTools?: BrowserApiToolMetadata[];
   /**
    * Whether to use structured output mode. When true, the agent will return structured data instead of plain text.

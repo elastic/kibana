@@ -55,8 +55,8 @@ export interface HuntBehaviorModels {
 
 /**
  * Shared service handles the hunt pipeline (Tier 1, Tier 2, correlation and,
- * eventually, investigation write-back) needs from sibling plugins. Assembled
- * once in AlertZeroPlugin#start and threaded through every hunt route/service
+ * eventually, investigation write-back) needs from sibling plugins. Built from the
+ * Worker context by `createHuntServices` and threaded through every hunt route/service
  * so none of them import agentBuilder/inference directly.
  */
 export interface HuntServices {
@@ -80,11 +80,13 @@ export interface HuntServices {
    * chain in `scoped_model.ts` when it is absent.
    */
   getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  /** The core flag `alertzero.hunt.matchValidation.enabled`, which Hunt declares in its Worker flag list. */
+  isMatchValidationEnabled: () => boolean;
   /**
    * MITRE data client instance, for the Tier 2 technique catalog (pinned to ATT&CK Enterprise).
    * Undefined when the optional mitreAttack plugin is disabled or its managed source is off,
    * in which case Tier 2 sees an empty catalog, returns early before extraction, and reports a
    * report-level `catalog_unavailable`.
    */
-  mitreDataClient?: MitreAttackDataClient;
+  readonly mitreDataClient?: MitreAttackDataClient;
 }

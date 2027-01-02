@@ -13,10 +13,15 @@ import {
   createSLOWithTimeslicesBudgetingMethod,
   createTimesliceMetricIndicator,
 } from '../fixtures/slo';
-import { TimesliceMetricTransformGenerator } from './timeslice_metric';
+import { generateTimesliceMetricTransform } from './timeslice_metric';
 
 const SPACE_ID = 'custom-space';
-const generator = new TimesliceMetricTransformGenerator(SPACE_ID, dataViewsService, false);
+const ctx = {
+  spaceId: SPACE_ID,
+  dataViewsService,
+  isServerless: false,
+  isCpsAvailable: false,
+};
 const everythingIndicator = createTimesliceMetricIndicator(
   [
     { name: 'A', aggregation: 'avg', field: 'test.field', filter: 'test.category: "test"' },
@@ -38,7 +43,7 @@ describe('Timeslice Metric Transform Generator', () => {
           '(A / 200) + A'
         ),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(
+      await expect(generateTimesliceMetricTransform(anSLO, ctx)).rejects.toThrow(
         'The sli.metric.timeslice indicator MUST have a timeslice budgeting method.'
       );
     });
@@ -49,7 +54,9 @@ describe('Timeslice Metric Transform Generator', () => {
           '(a / 200) + A'
         ),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid equation/);
+      await expect(generateTimesliceMetricTransform(anSLO, ctx)).rejects.toThrow(
+        /Invalid equation/
+      );
     });
     it('throws when the metric filter is invalid', async () => {
       const anSLO = createSLOWithTimeslicesBudgetingMethod({
@@ -58,7 +65,9 @@ describe('Timeslice Metric Transform Generator', () => {
           '(A / 200) + A'
         ),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL: test:/);
+      await expect(generateTimesliceMetricTransform(anSLO, ctx)).rejects.toThrow(
+        /Invalid KQL: test:/
+      );
     });
     it('throws when the query_filter is invalid', async () => {
       const anSLO = createSLOWithTimeslicesBudgetingMethod({
@@ -68,7 +77,7 @@ describe('Timeslice Metric Transform Generator', () => {
           'test:'
         ),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL/);
+      await expect(generateTimesliceMetricTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL/);
     });
   });
 
@@ -77,7 +86,7 @@ describe('Timeslice Metric Transform Generator', () => {
       id: 'irrelevant',
       indicator: everythingIndicator,
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateTimesliceMetricTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -87,7 +96,7 @@ describe('Timeslice Metric Transform Generator', () => {
       id: 'irrelevant',
       indicator: everythingIndicator,
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateTimesliceMetricTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -96,7 +105,7 @@ describe('Timeslice Metric Transform Generator', () => {
     const anSLO = createSLOWithTimeslicesBudgetingMethod({
       indicator: everythingIndicator,
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateTimesliceMetricTransform(anSLO, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -108,7 +117,7 @@ describe('Timeslice Metric Transform Generator', () => {
         params: { ...everythingIndicator.params, index: 'my-own-index*' },
       },
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateTimesliceMetricTransform(anSLO, ctx);
 
     expect(transform.source.index).toBe('my-own-index*');
   });
@@ -120,7 +129,7 @@ describe('Timeslice Metric Transform Generator', () => {
         params: { ...everythingIndicator.params, timestampField: 'my-date-field' },
       },
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateTimesliceMetricTransform(anSLO, ctx);
 
     expect(transform.sync?.time?.field).toBe('my-date-field');
     // @ts-ignore
@@ -131,7 +140,7 @@ describe('Timeslice Metric Transform Generator', () => {
     const anSLO = createSLOWithTimeslicesBudgetingMethod({
       indicator: everythingIndicator,
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateTimesliceMetricTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!._metric).toEqual({
       bucket_script: {
@@ -180,7 +189,7 @@ describe('Timeslice Metric Transform Generator', () => {
       },
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateTimesliceMetricTransform(slo, ctx);
 
     // @ts-ignore
     const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -194,13 +203,29 @@ describe('Timeslice Metric Transform Generator', () => {
     });
   });
 
+  it('fetches the indicator data view once', async () => {
+    dataViewsService.get.mockClear();
+    dataViewsService.get.mockRejectedValueOnce(new Error('Not found'));
+    const anSLO = createSLOWithTimeslicesBudgetingMethod({
+      indicator: {
+        ...everythingIndicator,
+        params: { ...everythingIndicator.params, dataViewId: 'my-data-view' },
+      },
+    });
+
+    await generateTimesliceMetricTransform(anSLO, ctx);
+
+    expect(dataViewsService.get).toHaveBeenCalledTimes(1);
+    expect(dataViewsService.get).toHaveBeenCalledWith('my-data-view');
+  });
+
   describe('project_routing', () => {
-    const cpsGenerator = new TimesliceMetricTransformGenerator(
-      SPACE_ID,
+    const cpsCtx = {
+      spaceId: SPACE_ID,
       dataViewsService,
-      true,
-      true
-    );
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -219,30 +244,33 @@ describe('Timeslice Metric Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateTimesliceMetricTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateTimesliceMetricTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateTimesliceMetricTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateTimesliceMetricTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

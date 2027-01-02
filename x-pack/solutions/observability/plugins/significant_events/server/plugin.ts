@@ -15,44 +15,34 @@ import type {
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
-import { SavedObjectsClient } from '@kbn/core/server';
 import { registerRoutes } from '@kbn/server-route-repository';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { AlertEventsClientApi } from '@kbn/alerting-v2-plugin/server';
-import {
-  catchError,
-  combineLatest,
-  distinctUntilChanged,
-  exhaustMap,
-  filter,
-  from,
-  of,
-  skip,
-  switchMap,
-  timer,
-} from 'rxjs';
+import { asSpaceId, DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
+import type { AlertActionsClientApi, AlertEventsClientApi } from '@kbn/alerting-v2-plugin/server';
+import { combineLatest, distinctUntilChanged, filter, skip, switchMap } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
-import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import {
+  NIGHTSHIFT_ENABLED_FLAG,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
+} from '@kbn/nightshift-shared';
 import { SIGNIFICANT_EVENTS_SOURCE_RECONCILIATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
 import {
   createSourceKnowledgeStateClient,
   sourceKnowledgeStateSavedObjectType,
   SOURCE_KNOWLEDGE_STATE_TYPE,
   SOURCE_WRITE_LEASE_WAIT_MS,
 } from './lib/knowledge_indicators/source_knowledge_state';
+import { createElasticAppsProvider } from './lib/slack_app_provider';
 import {
-  getRelayAppConnectionSavedObjectType,
-  RELAY_APP_CONNECTION_SO_TYPE,
-} from './lib/slack_app/saved_object';
-import { SlackAppService } from './lib/slack_app/service';
+  createSeveritySync,
+  registerAfterInvestigationHook,
+} from './lib/significant_events/events/severity';
 import { getSignificantEventsMaintenanceStateSavedObjectType } from './lib/maintenance/saved_object';
 import {
-  consumeInvestigationRunQuota,
   createRunQuotaInternalRepository,
-  dayKey,
-  resolveDailyWindow,
+  releaseRunQuota,
   runQuotaLedgerSavedObjectType,
   runQuotaSettingsSavedObjectType,
 } from './lib/run_quotas';
@@ -72,6 +62,14 @@ import { createSignificantEventsAlertingContextResolver } from './lib/significan
 import type { SignificantEventsAlertingContext } from './lib/significant_events/alerting/significant_events_alerting_context';
 
 import { EbtTelemetryService } from './lib/telemetry/ebt';
+import {
+  getDetectionSnapshotKnowledgeCounts,
+  getSlackSnapshotCounts,
+  getSpaceSettingsSnapshot,
+} from './lib/telemetry/detection_snapshot_contributor';
+import { createMaintenanceStateStore } from './lib/maintenance/state_store';
+import { createMaintenanceSystemRequest } from './lib/maintenance/system_request';
+import { mayDiscoveryCreateRules, normalizeHandover } from './lib/maintenance/discovery_handover';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -83,6 +81,7 @@ import type {
   SignificantEventsPluginSetupDependencies,
   SignificantEventsPluginStartDependencies,
   SignificantEventsServer,
+  SignificantEventsServerStart,
 } from './types';
 import {
   type KnowledgeIndicatorClient,
@@ -95,11 +94,13 @@ import {
   createSignificantEventsServices,
 } from './lib/significant_events/significant_events_clients';
 import { detectionsDataStream } from './lib/significant_events/detections';
+import { createKnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import { registerStreamsAgentBuilder } from './agent_builder/register';
 import { registerSignificantEventsSkills } from './agent_builder/skills/register_skills';
 import { registerAgentBuilderSmlTypes } from './agent_builder/sml/register_sml_types';
 import { classifyDetectionsStepDefinition } from './step_definitions/classify_detections';
 import { resolveModelStepDefinition } from './step_definitions/resolve_model';
+import { resolveWrittenDetectionsStepDefinition } from './step_definitions/resolve_written_detections';
 import {
   createContinuousOnboardingWorkflowService,
   type ContinuousOnboardingWorkflowService,
@@ -116,6 +117,7 @@ import {
 import { createWorkflowClients } from './lib/workflows/create_workflow_clients';
 import { registerSignificantEventsWorkflowTriggers } from './workflows/triggers/register_triggers';
 import { createTriggerEmitter } from './workflows/triggers/emit';
+import { KNOWLEDGE_INDICATORS_CHANGED_TRIGGER_ID } from '../common/workflows/triggers';
 import {
   installDiscoveryAgents,
   registerSignificantEventsDiscoveryAgentTypes,
@@ -130,86 +132,163 @@ import {
 } from './agent_builder/agents/ki_query_generation';
 import { createSignificantEventsAvailability } from './agent_builder/tools/significant_events_availability';
 import { SIGNIFICANT_EVENT_TIERED_FEATURES } from '../common/constants';
+import { createEnqueueSourceReconciliation } from './lib/workflows/create_enqueue_source_reconciliation';
 import { isSignificantEventsAvailable } from './routes/utils/assert_significant_events_access';
 import { getRequestAbortSignal } from './routes/utils/get_request_abort_signal';
 import type { SignificantEventsKIsOnboardingClient } from './lib/workflows/onboarding_workflow_client';
 import { WorkflowExecutionService } from './lib/workflows/workflow_execution_service';
 import { createSourceChangeListener } from './routes/internal/knowledge_indicators/reconcile_source_catalog';
 import { syncContinuousOnboarding } from './lib/continuous_onboarding/sync_continuous_onboarding';
+import { syncScheduledDiscovery } from './lib/scheduled_discovery/sync_scheduled_discovery';
+import type { SignificantEventsConfig } from './config';
 
 const SIGNIFICANT_EVENTS_MANAGED_WORKFLOW_OWNER = 'significantEvents';
-const SLACK_CONNECTOR_RECONCILE_INTERVAL_MS = 60_000;
 const RULE_CREATION_APP = 'nightshift';
 
-export class SignificantEventsPlugin
-  implements
-    Plugin<
-      void,
-      void,
-      SignificantEventsPluginSetupDependencies,
-      SignificantEventsPluginStartDependencies
-    >
-{
+export class SignificantEventsPlugin implements Plugin<
+  void,
+  SignificantEventsServerStart,
+  SignificantEventsPluginSetupDependencies,
+  SignificantEventsPluginStartDependencies
+> {
   public logger: Logger;
   public server?: SignificantEventsServer;
   private isDev: boolean;
+  private readonly config: SignificantEventsConfig;
   private ebtTelemetryService = new EbtTelemetryService();
   private getScopedClients?: GetScopedClients;
   private subscriptions: Subscription[] = [];
-  private kibanaVersion: string;
   private streamsKIsOnboardingClient?: SignificantEventsKIsOnboardingClient;
   private managedWorkflowsInstaller?: ManagedWorkflowsInstaller;
+  /** The latest managed resource install, so source changes can wait for it. */
+  private managedResourcesInstall: Promise<void> = Promise.resolve();
   private maintenanceService?: SignificantEventsMaintenanceService;
+  private knowledgeIndicatorService?: KnowledgeIndicatorService;
   constructor(context: PluginInitializerContext) {
     this.isDev = context.env.mode.dev;
+    this.config = context.config.get<SignificantEventsConfig>();
     this.logger = context.logger.get();
-    this.kibanaVersion = context.env.packageInfo.version;
   }
 
   public setup(
     core: CoreSetup<SignificantEventsPluginStartDependencies>,
     plugins: SignificantEventsPluginSetupDependencies
   ): void {
+    const isDiscoveryEnabled = this.config.discovery.enabled;
+    if (!isDiscoveryEnabled) {
+      // significant_events can't read the engine's config, so it can only remind whoever sets this.
+      this.logger.warn(
+        'Discovery is off (xpack.significantEvents.discovery.enabled: false): scheduled discovery ' +
+          "can't be turned on and no rule is created for knowledge indicator queries. Detection " +
+          'runs only where xpack.nightshiftDetection.enabled is true and the engine is set up.'
+      );
+    }
     this.server = {
       logger: this.logger,
+      isDiscoveryEnabled,
       workflowsManagement: plugins.workflowsManagement,
       cloud: plugins.cloud,
-      kibanaVersion: this.kibanaVersion,
+      severitySync: createSeveritySync({
+        getAgenticInvestigations: () => this.server?.agenticInvestigations,
+        logger: this.logger,
+      }),
     } as SignificantEventsServer;
     this.server.workflowsManagement = plugins.workflowsManagement;
 
-    core.savedObjects.registerType(getRelayAppConnectionSavedObjectType());
     core.savedObjects.registerType(getSignificantEventsMaintenanceStateSavedObjectType());
     core.savedObjects.registerType(sourceKnowledgeStateSavedObjectType);
     core.savedObjects.registerType(runQuotaSettingsSavedObjectType);
     core.savedObjects.registerType(runQuotaLedgerSavedObjectType);
 
-    plugins.nightshiftInvestigations?.registerInvestigationQuota(async (trigger) => {
-      if (!this.server?.core) {
-        throw new Error('Significant Events start services are unavailable');
+    plugins.elasticApps.registerProvider(
+      createElasticAppsProvider({
+        getFeatureFlags: async () => (await core.getStartServices())[0].featureFlags,
+        isAssistantEnabled: () =>
+          this.server?.nightshiftInvestigations?.isAssistantEnabled() ?? false,
+      })
+    );
+    const getSlackApp = async () => (await core.getStartServices())[1].elasticApps.slack;
+    plugins.nightshiftInvestigations?.registerSlackChannelBindingChecker(
+      async (request, channelId) => (await getSlackApp()).isChannelBound(request, channelId)
+    );
+
+    const slackCountsByRun = new WeakMap<
+      AbortSignal,
+      Promise<Partial<Awaited<ReturnType<typeof getSlackSnapshotCounts>>>>
+    >();
+    const maintenanceStateStore = createMaintenanceStateStore(this.server);
+    plugins.nightshiftInvestigations?.registerDetectionSnapshotContributor(
+      async ({ spaceId, request, signal }) => {
+        const readSlackCountsOncePerRun = () => {
+          const cached = slackCountsByRun.get(signal);
+          if (cached) return cached;
+          const counts = getSlackApp()
+            .then((slackApp) => getSlackSnapshotCounts(slackApp, request, signal))
+            .catch((error: Error) => {
+              if (signal.aborted) throw error;
+              this.logger.warn(`Failed to read the Slack snapshot counts: ${error.message}`);
+              return {};
+            });
+          slackCountsByRun.set(signal, counts);
+          return counts;
+        };
+        const [coreStart, pluginsStart] = await core.getStartServices();
+        const [knowledgeCounts, slackCounts, spaceSettings] = await Promise.all([
+          getDetectionSnapshotKnowledgeCounts({
+            signal,
+            esClient: coreStart.elasticsearch.client.asInternalUser,
+            rulesClient: await pluginsStart.alertingVTwo.getRulesClientWithRequestInSpace(
+              request,
+              asSpaceId(spaceId)
+            ),
+            space: spaceId,
+            logger: this.logger.get('knowledge_indicators'),
+          }),
+          readSlackCountsOncePerRun(),
+          getSpaceSettingsSnapshot({
+            uiSettingsClient: coreStart.uiSettings.asScopedToClient(
+              coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId)
+            ),
+            readState: maintenanceStateStore.readState,
+            spaceId: asSpaceId(spaceId),
+          }).catch((error: Error) => {
+            if (signal.aborted) throw error;
+            this.logger.warn(`Failed to read the space settings snapshot: ${error.message}`);
+            return {};
+          }),
+        ]);
+        return { ...knowledgeCounts, ...slackCounts, ...spaceSettings };
       }
-      const result = await consumeInvestigationRunQuota({
-        internalRepository: createRunQuotaInternalRepository(this.server),
-        group: trigger === 'manual' ? 'manual_investigation' : 'investigation',
-        date: dayKey(resolveDailyWindow()),
-      });
-      if (result.allowed) {
-        return result;
-      }
-      return {
-        allowed: false,
-        deniedBy: result.deniedBy === 'total_investigation' ? 'all' : trigger,
-        limit: result.limit,
-      };
-    });
+    );
 
     core.dataStreams.registerDataStream(detectionsDataStream);
     core.dataStreams.registerDataStream(knowledgeIndicatorsDataStream);
 
-    this.ebtTelemetryService.setup(core.analytics);
+    this.ebtTelemetryService.setup(
+      core.analytics,
+      {
+        cpsEnabled: plugins.cps?.getCpsEnabled() ?? false,
+        originProjectId: plugins.cloud?.serverless.projectId,
+        getLinkedProjectIds: async (request) => {
+          const [, pluginsStart] = await core.getStartServices();
+          const linkedProjects = await pluginsStart.cps?.getLinkedProjects(request);
+          return linkedProjects?.map(({ id }) => id);
+        },
+      },
+      this.logger.get('telemetry')
+    );
 
     const significantEventsServices = createSignificantEventsServices();
-    const knowledgeIndicatorService = new KnowledgeIndicatorService(core, this.logger);
+    const knowledgeIndicatorService = new KnowledgeIndicatorService(
+      core,
+      this.logger,
+      isDiscoveryEnabled,
+      async (space) =>
+        mayDiscoveryCreateRules(await maintenanceStateStore.readState(asSpaceId(space))),
+      async (space) =>
+        normalizeHandover((await maintenanceStateStore.readState(asSpaceId(space)))?.handover).state
+    );
+    this.knowledgeIndicatorService = knowledgeIndicatorService;
     this.getScopedClients = async ({
       request,
     }: {
@@ -256,6 +335,19 @@ export class SignificantEventsPlugin
         return alertEventsClientPromise;
       };
 
+      let alertActionsClientPromise: Promise<AlertActionsClientApi> | undefined;
+      const getAlertActionsClient = (): Promise<AlertActionsClientApi> => {
+        alertActionsClientPromise ??=
+          pluginsStart.alertingVTwo.getAlertActionsClientWithRequest(request);
+        return alertActionsClientPromise;
+      };
+
+      const triggerEmitter = createTriggerEmitter({
+        workflowsExtensions: pluginsStart.workflowsExtensions,
+        request,
+        logger: this.logger,
+      });
+
       const significantEventsClients = createSignificantEventsClients({
         services: significantEventsServices,
         dataStreams: coreStart.dataStreams,
@@ -264,11 +356,13 @@ export class SignificantEventsPlugin
         logger: this.logger,
         space,
         getAlertEventsClient,
-        triggerEmitter: createTriggerEmitter({
-          workflowsExtensions: pluginsStart.workflowsExtensions,
-          request,
+        getAlertActionsClient,
+        triggerEmitter,
+        telemetry: {
+          trackEventStatusChanged: (params) =>
+            this.ebtTelemetryService.getClient().trackEventStatusChanged(params, request),
           logger: this.logger,
-        }),
+        },
       });
 
       const getAlertingV2RulesClient = async () =>
@@ -311,6 +405,11 @@ export class SignificantEventsPlugin
                   : source?.esql_updated_at,
               run,
             });
+          },
+          // The emitter does not wait and logs its own failures, so a workflow can never hold up
+          // or fail a write that already committed. The request carries the space to the workflow.
+          onWrite: (sourceId) => {
+            triggerEmitter?.(KNOWLEDGE_INDICATORS_CHANGED_TRIGGER_ID, { source_ids: [sourceId] });
           },
         });
 
@@ -384,6 +483,7 @@ export class SignificantEventsPlugin
           return true;
         },
         getAlertEventsClient,
+        getAlertActionsClient,
         ...significantEventsClients,
         inferenceClient,
         fieldsMetadataClient,
@@ -397,14 +497,22 @@ export class SignificantEventsPlugin
     };
 
     const telemetryClient = this.ebtTelemetryService.getClient();
+    const { server: runQuotaServer } = this;
 
     const workflowClients = createWorkflowClients(
       plugins.workflowsManagement?.management,
       telemetryClient,
+      this.logger,
       async (request) => {
         const [, pluginsStart] = await core.getStartServices();
         return pluginsStart.nightshiftSources.getSourcesClient({ request });
-      }
+      },
+      ({ date }) =>
+        releaseRunQuota({
+          internalRepository: createRunQuotaInternalRepository(runQuotaServer),
+          group: 'ki_extraction',
+          date,
+        })
     );
     const streamsKIsOnboardingClient = workflowClients.streamsKIsOnboardingClient;
     this.streamsKIsOnboardingClient = streamsKIsOnboardingClient;
@@ -426,6 +534,20 @@ export class SignificantEventsPlugin
     }
 
     if (plugins.agentBuilder) {
+      registerAfterInvestigationHook({
+        agentBuilder: plugins.agentBuilder,
+        logger: this.logger.get('afterInvestigation'),
+        getDeps: () => {
+          const { getScopedClients, server } = this;
+          if (!getScopedClients || !server) return undefined;
+          return {
+            agenticInvestigations: server.agenticInvestigations,
+            severitySync: server.severitySync,
+            getEventClient: async (request) =>
+              (await getScopedClients({ request })).getEventSearchClient(),
+          };
+        },
+      });
       registerSignificantEventsDiscoveryAgentTypes({ agentBuilder: plugins.agentBuilder });
       registerSignificantEventsFeatureIdentificationAgentTypes({
         agentBuilder: plugins.agentBuilder,
@@ -472,6 +594,11 @@ export class SignificantEventsPlugin
     );
     plugins.workflowsExtensions?.registerStepDefinition(
       classifyDetectionsStepDefinition({ logger: this.logger.get('classify_detections') })
+    );
+    plugins.workflowsExtensions?.registerStepDefinition(
+      resolveWrittenDetectionsStepDefinition({
+        logger: this.logger.get('resolve_written_detections'),
+      })
     );
 
     // Custom event-driven triggers users can subscribe to from their own workflows.
@@ -540,6 +667,13 @@ export class SignificantEventsPlugin
           return rulesClient.bulkDisableRules(params);
         },
       },
+      uninstallScheduledDiscovery: async (spaceId) => {
+        // Without workflows management no per-space workflow can exist, so there is nothing to remove.
+        await significantEventsScheduledWorkflowsService?.uninstall({
+          request: createMaintenanceSystemRequest(),
+          spaceId,
+        });
+      },
     });
 
     const sourceReconciliation = plugins.workflowsManagement?.management
@@ -551,16 +685,29 @@ export class SignificantEventsPlugin
       : undefined;
     plugins.nightshiftSources.onSourceChange(
       createSourceChangeListener({
-        enqueueReconciliation: async ({ sourceId, sourceSlug, request }) => {
-          if (!sourceReconciliation) {
-            throw new Error('Workflows management is required to reconcile source knowledge');
-          }
-          await sourceReconciliation.execute({
-            executionSpaceId: request.spaceId,
-            inputs: { sourceId, sourceSlug },
-            request,
-          });
-        },
+        enqueueReconciliation: createEnqueueSourceReconciliation({
+          whenInstalled: () => this.managedResourcesInstall,
+          isAvailable: async () => {
+            const [, pluginsStart] = await core.getStartServices();
+            return this.server
+              ? isSignificantEventsAvailable({
+                  server: this.server,
+                  licensing: pluginsStart.licensing,
+                })
+              : false;
+          },
+          execute: async ({ sourceId, sourceSlug, request }) => {
+            if (!sourceReconciliation) {
+              throw new Error('Workflows management is required to reconcile source knowledge');
+            }
+            await sourceReconciliation.execute({
+              executionSpaceId: request.spaceId,
+              inputs: { sourceId, sourceSlug },
+              request,
+            });
+          },
+          logger: this.logger,
+        }),
         ensurePeriodicReconciliation: async (request) => {
           // Keep periodic repair available even when continuous onboarding is switched off.
           if ((await this.maintenanceService?.getState({ request })) !== 'paused') {
@@ -571,6 +718,18 @@ export class SignificantEventsPlugin
           syncContinuousOnboarding({
             event,
             workflowService: continuousOnboardingWorkflowService,
+            maintenanceService: this.maintenanceService,
+            getStartServices: async () => {
+              const [coreStart, pluginsStart] = await core.getStartServices();
+              return { coreStart, pluginsStart };
+            },
+            logger: this.logger,
+          }),
+        syncScheduledDiscovery: (event) =>
+          syncScheduledDiscovery({
+            event,
+            isDiscoveryEnabled,
+            workflowService: significantEventsScheduledWorkflowsService,
             maintenanceService: this.maintenanceService,
             getStartServices: async () => {
               const [coreStart, pluginsStart] = await core.getStartServices();
@@ -614,7 +773,13 @@ export class SignificantEventsPlugin
     });
   }
 
-  public start(core: CoreStart, plugins: SignificantEventsPluginStartDependencies): void {
+  public start(
+    core: CoreStart,
+    plugins: SignificantEventsPluginStartDependencies
+  ): SignificantEventsServerStart {
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      core.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     if (this.server) {
       this.server.core = core;
       this.server.isServerless = this.server.cloud?.isServerlessEnabled ?? false;
@@ -628,40 +793,6 @@ export class SignificantEventsPlugin
       this.server.agentBuilder = plugins.agentBuilder;
       this.server.nightshiftInvestigations = plugins.nightshiftInvestigations;
       this.server.agenticInvestigations = plugins.agenticInvestigations;
-
-      this.server.relayClient = plugins.actions.getRelayClient();
-
-      // The Elastic Slack connector is in-memory, so it survives neither a restart nor a connect
-      // handled by another node. The connection document is namespace-agnostic, so one internal
-      // client covers the deployment. Relay config is static at start, so skip the poller when the
-      // client is absent rather than ticking a reconcile loop that can never do anything.
-      if (this.server.relayClient) {
-        const slackAppService = new SlackAppService(this.server);
-        const soClient = new SavedObjectsClient(
-          core.savedObjects.createInternalRepository([RELAY_APP_CONNECTION_SO_TYPE])
-        );
-
-        // `timer(0, …)` makes the first tick the startup restore. `catchError` must stay inside the
-        // inner observable — outside, one failed tick would end the loop for the process's lifetime.
-        this.subscriptions.push(
-          timer(0, SLACK_CONNECTOR_RECONCILE_INTERVAL_MS)
-            .pipe(
-              exhaustMap(() =>
-                from(slackAppService.reconcileConnector(soClient)).pipe(
-                  catchError((error: unknown) => {
-                    this.logger.warn(
-                      `Failed to reconcile the Elastic Slack connector: ${
-                        error instanceof Error ? error.message : String(error)
-                      }`
-                    );
-                    return of(undefined);
-                  })
-                )
-              )
-            )
-            .subscribe()
-        );
-      }
     }
 
     // Availability is the same requirement registry that gates requests, so a deployment never gets
@@ -804,11 +935,48 @@ export class SignificantEventsPlugin
           this.logger.error(`Failed to register significant events skills: ${err.message}`);
         });
     }
+
+    const { knowledgeIndicatorService } = this;
+
+    const getIndicatorReader = (spaceId: SpaceId) => {
+      if (!knowledgeIndicatorService) {
+        throw new Error('Knowledge indicators are read only after the plugin is set up');
+      }
+      // The data stream is read as the internal user, filtered by the space, as the plugin's own
+      // knowledge indicator client does.
+      return knowledgeIndicatorService.getReader({
+        esClient: core.elasticsearch.client.asInternalUser,
+        space: spaceId,
+      });
+    };
+
+    const getMaintenanceService = (): SignificantEventsMaintenanceService => {
+      if (!this.maintenanceService) {
+        throw new Error('Discovery is handed over only after the plugin is set up');
+      }
+      return this.maintenanceService;
+    };
+
+    return {
+      isDiscoveryEnabled: this.config.discovery.enabled,
+      retireDiscovery: (params) => getMaintenanceService().retireDiscovery(params),
+      purgeDiscovery: (params) => getMaintenanceService().purgeDiscovery(params),
+      getKnowledgeIndicatorReader: ({ spaceId }) =>
+        createKnowledgeIndicatorReader({ indicatorReader: getIndicatorReader(spaceId) }),
+      getTopologySnapshotReader: ({ spaceId }) =>
+        new TopologySnapshotClient({
+          reader: getIndicatorReader(spaceId),
+          logger: this.logger.get('topology'),
+        }),
+    };
   }
 
-  private async ensureSignificantEventsInstalled(
-    isAvailable: () => Promise<boolean>
-  ): Promise<void> {
+  private ensureSignificantEventsInstalled(isAvailable: () => Promise<boolean>): Promise<void> {
+    this.managedResourcesInstall = this.installManagedResources(isAvailable);
+    return this.managedResourcesInstall;
+  }
+
+  private async installManagedResources(isAvailable: () => Promise<boolean>): Promise<void> {
     if (!(await isAvailable())) {
       this.logger.debug(
         'significantEvents: availability flag disabled, skipping managed resource installation'
@@ -843,7 +1011,7 @@ export class SignificantEventsPlugin
 
   private logFlagOffPauseError(error: unknown): void {
     this.logger.error(
-      `significantEvents: failed to pause after Nightshift was turned off: ${
+      `significantEvents: failed to pause after nightshift was turned off: ${
         error instanceof Error ? error.message : String(error)
       }`
     );

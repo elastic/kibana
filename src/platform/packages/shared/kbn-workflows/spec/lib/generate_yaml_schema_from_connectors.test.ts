@@ -100,6 +100,35 @@ describe('generateYamlSchemaFromConnectors', () => {
     });
   });
 
+  describe('unknown step types', () => {
+    const schema = generateYamlSchemaFromConnectors([]);
+    const waitStep = { name: 'pause', type: 'wait', with: { duration: '1s' } };
+    const inLoop = (step: Record<string, unknown>) => ({
+      name: 'loop',
+      type: 'foreach',
+      foreach: '{{ inputs.items }}',
+      steps: [step],
+    });
+    // `merge` was a built-in step type that never ran. This is a complete snippet that
+    // used to validate, so it fails only because the type is gone.
+    const unknownSteps = [
+      { name: 'combine', type: 'merge', sources: ['a', 'b'], steps: [waitStep] },
+      { name: 'unknown', type: 'not.a.step' },
+    ];
+
+    it.each(unknownSteps)('rejects type "$type" at the workflow root', (step) => {
+      expect(schema.safeParse({ ...BASE_WORKFLOW, steps: [step] }).success).toBe(false);
+    });
+
+    it.each(unknownSteps)('rejects type "$type" inside a container step', (step) => {
+      expect(schema.safeParse({ ...BASE_WORKFLOW, steps: [inLoop(step)] }).success).toBe(false);
+    });
+
+    it('accepts the same container with a known step type', () => {
+      expect(schema.safeParse({ ...BASE_WORKFLOW, steps: [inLoop(waitStep)] }).success).toBe(true);
+    });
+  });
+
   describe('with field optionality', () => {
     it('does not require `with` for a step whose paramsSchema has no fields', () => {
       const connectors: ConnectorContractUnion[] = [
@@ -312,6 +341,91 @@ describe('generateYamlSchemaFromConnectors', () => {
       expect(
         (result.data as { steps: Array<{ 'on-failure': unknown }> }).steps[0]['on-failure']
       ).toEqual(onFailure);
+    });
+  });
+
+  describe('mock property scoping', () => {
+    const schema = generateYamlSchemaFromConnectors([
+      {
+        summary: 'Console',
+        description: 'Console',
+        type: 'console',
+        paramsSchema: z.object({
+          message: z.string(),
+        }),
+        outputSchema: z.object({
+          message: z.string(),
+        }),
+      },
+    ]);
+
+    it('accepts `mock` on atomic connector and data.set steps', () => {
+      expect(
+        schema.safeParse({
+          ...BASE_WORKFLOW,
+          steps: [
+            {
+              name: 's1',
+              type: 'console',
+              with: { message: 'hi' },
+              mock: { output: { message: 'mocked' } },
+            },
+            {
+              name: 's2',
+              type: 'data.set',
+              with: { foo: 'bar' },
+              mock: { output: { foo: 'mocked' } },
+            },
+          ],
+        }).success
+      ).toBe(true);
+    });
+
+    it('keeps `mock` on workflow.awaitExecutions steps', () => {
+      const mock = { output: { results: [] } };
+      const parsed = schema.parse({
+        ...BASE_WORKFLOW,
+        steps: [
+          {
+            name: 'await',
+            type: 'workflow.awaitExecutions',
+            with: { 'from-steps': ['start'] },
+            mock,
+          },
+        ],
+      }) as { steps: Array<{ mock?: unknown }> };
+
+      expect(parsed.steps[0].mock).toEqual(mock);
+    });
+
+    it('does not include `mock` in the shape of structural steps like `if` and `foreach`', () => {
+      const parsed = schema.parse({
+        ...BASE_WORKFLOW,
+        steps: [
+          {
+            name: 'check',
+            type: 'if',
+            condition: 'true',
+            mock: { output: true },
+            steps: [
+              {
+                name: 's1',
+                type: 'console',
+                with: { message: 'hi' },
+                mock: { output: { message: 'mocked' } },
+              },
+            ],
+          },
+        ],
+      }) as {
+        steps: Array<{
+          mock?: unknown;
+          steps?: Array<{ mock?: unknown }>;
+        }>;
+      };
+
+      expect(parsed.steps[0].mock).toBeUndefined();
+      expect(parsed.steps[0].steps?.[0].mock).toEqual({ output: { message: 'mocked' } });
     });
   });
 });

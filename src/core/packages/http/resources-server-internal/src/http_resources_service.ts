@@ -8,7 +8,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type {
   IRouter,
   RouteConfig,
@@ -137,7 +137,6 @@ export class HttpResourcesService implements CoreService<InternalHttpResourcesSe
         const { uiSettings } = await context.core;
         const { body, headers: renderHeaders } = await deps.rendering.render(request, uiSettings, {
           isAnonymousPage: false,
-          includeExposedConfigKeys: options.includeExposedConfigKeys,
         });
 
         return response.ok({
@@ -149,7 +148,6 @@ export class HttpResourcesService implements CoreService<InternalHttpResourcesSe
         const { uiSettings } = await context.core;
         const { body, headers: renderHeaders } = await deps.rendering.render(request, uiSettings, {
           isAnonymousPage: true,
-          includeExposedConfigKeys: options.includeExposedConfigKeys,
         });
 
         return response.ok({

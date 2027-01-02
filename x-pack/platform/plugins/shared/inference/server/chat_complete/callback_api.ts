@@ -6,17 +6,17 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import type { ChatCompleteOptions, Model } from '@kbn/inference-common';
+import type { ChatCompleteOptions, InferenceConnector, Model } from '@kbn/inference-common';
 import type { AnonymizationRule } from '@kbn/ai-anonymization-common';
 import {
   createInferenceInternalError,
-  createInferenceRequestAbortedError,
   createInferenceRequestError,
   InferenceTaskErrorCode,
   getConnectorFamily,
   getConnectorProvider,
   getConnectorPlatform,
   getConnectorDefaultModel,
+  validateReasoningEffort,
   type ChatCompleteCompositeResponse,
   MessageRole,
 } from '@kbn/inference-common';
@@ -31,7 +31,11 @@ import type {
   InferenceAnonymizationOptions,
   RegexWorkerService,
 } from '@kbn/ai-anonymization-server';
-import type { ActionsClientProvider, ScopedFeatureEndpointResolver } from '../types';
+import type {
+  ActionsClientProvider,
+  InferenceModelTarget,
+  ScopedFeatureEndpointResolver,
+} from '../types';
 import type {
   InferenceAdapterChatCompleteOptions,
   InferenceConnectorAdapterChatCompleteEvent,
@@ -51,6 +55,10 @@ import {
 import type { InferenceCallbackManager } from '../inference_client/callback_manager';
 import { getRetryFilter } from '../../common/utils/error_retry_filter';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
+import {
+  resolveFeatureEndpointOrThrow,
+  type ResolvedFeatureEndpoint,
+} from '../util/resolve_feature_endpoint';
 import { anonymizeChatTemplate } from './anonymize_chat_template';
 import { prepareAnonymization } from './prepare_anonymization';
 import type { TokenUsageLogger } from '../token_usage';
@@ -83,15 +91,11 @@ type CreateChatCompleteApiOptionsKey =
   | 'retryConfiguration'
   | 'maxRetries';
 
-type ChatCompleteTarget =
-  | { connectorId: string; featureId?: never }
-  | { featureId: string; connectorId?: never };
-
 type ChatCompleteApiWithCallbackInitOptions = Pick<
   ChatCompleteOptions,
   CreateChatCompleteApiOptionsKey
 > &
-  ChatCompleteTarget;
+  InferenceModelTarget;
 
 export interface ChatCompleteCallbackContext {
   model?: Partial<Model>;
@@ -112,6 +116,7 @@ type SpanModel = Parameters<typeof withChatCompleteSpan>[0]['model'];
 
 interface ResolvedPipelineContext {
   callbackContext: ChatCompleteCallbackContext;
+  connector?: InferenceConnector;
   getSpanModel: (modelName?: string) => SpanModel | undefined;
   /** Inference endpoints can send `{ template }` instead of messages. */
   supportsTemplates: boolean;
@@ -206,31 +211,19 @@ async function resolveEndpoint({
   resolveFeatureEndpoint,
   abortSignal,
 }: {
-  target: ChatCompleteTarget;
+  target: InferenceModelTarget;
   resolveFeatureEndpoint?: ScopedFeatureEndpointResolver;
   abortSignal?: AbortSignal;
-}): Promise<Pick<ChatCompleteOptions, 'connectorId' | 'reasoning'>> {
+}): Promise<ResolvedFeatureEndpoint> {
   if (target.featureId === undefined) {
     return { connectorId: target.connectorId };
   }
-  const { featureId } = target;
-  if (!resolveFeatureEndpoint) {
-    throw createInferenceInternalError(
-      `Cannot call chatComplete with featureId "${featureId}": no feature endpoint resolver is registered`
-    );
-  }
-  // Skips the resolver call for an already-aborted request; `handleCancellation` covers later aborts.
-  if (abortSignal?.aborted) {
-    throw createInferenceRequestAbortedError();
-  }
-  const endpoint = await resolveFeatureEndpoint(featureId);
-  if (!endpoint) {
-    throw createInferenceRequestError(
-      `No endpoint is available for feature "${featureId}". Check the feature's model settings and the default AI connector settings.`,
-      400
-    );
-  }
-  return endpoint;
+  // Later aborts are covered by `handleCancellation`.
+  return resolveFeatureEndpointOrThrow({
+    featureId: target.featureId,
+    resolveFeatureEndpoint,
+    abortSignal,
+  });
 }
 
 function createChatCompletePipeline({
@@ -269,7 +262,7 @@ function createChatCompletePipeline({
     anonymizationRules: from(anonymizationRulesPromise),
   }).pipe(
     switchMap(({ context, anonymizationRules }) => {
-      const { callbackContext, getSpanModel, chatComplete, supportsTemplates } = context;
+      const { callbackContext, connector, getSpanModel, chatComplete, supportsTemplates } = context;
 
       const {
         system,
@@ -288,6 +281,11 @@ function createChatCompletePipeline({
         template,
       } = callback(callbackContext);
 
+      // Reject reasoning levels the model is known not to support before sending the request, so callers get a 400
+      if (connector && reasoning?.effort) {
+        validateReasoningEffort(connector, reasoning.effort);
+      }
+
       const logTokenUsage = tokenUsageLogger
         ? handleTokenUsageLogging({
             tokenUsageLogger,
@@ -297,8 +295,11 @@ function createChatCompletePipeline({
                 spaceId: namespace,
                 model: callbackContext.model,
                 modelName,
-                featureId: featureId ?? metadata?.connectorTelemetry?.pluginId,
+                // The caller's pluginId names who spent the tokens; the bound feature only
+                // picked the endpoint, so it is kept separately instead of replacing it.
+                featureId: metadata?.connectorTelemetry?.pluginId ?? featureId,
                 parentFeatureId: metadata?.connectorTelemetry?.aggregateBy,
+                endpointFeatureId: featureId,
               }),
             logger,
             isEnabled: isTokenUsageTrackingEnabled,
@@ -507,6 +508,7 @@ function resolveAndCreatePipeline({
               resolvedAsInferenceEndpoint = true;
               return resolveInferenceEndpointContext({
                 inferenceId: connector.connectorId,
+                connector,
                 esClient,
                 shouldStreamInferenceEndpoint,
               });
@@ -531,6 +533,7 @@ function resolveAndCreatePipeline({
                   platform: getConnectorPlatform(connector),
                 },
               },
+              connector,
               getSpanModel: (modelName) => ({
                 id: modelName ?? getConnectorDefaultModel(connector),
                 family: getConnectorFamily(connector),
@@ -581,10 +584,12 @@ function resolveAndCreatePipeline({
 
 async function resolveInferenceEndpointContext({
   inferenceId,
+  connector,
   esClient,
   shouldStreamInferenceEndpoint,
 }: {
   inferenceId: string;
+  connector?: InferenceConnector;
   esClient: ElasticsearchClient;
   shouldStreamInferenceEndpoint?: (service?: string) => Promise<boolean>;
 }): Promise<ResolvedPipelineContext> {
@@ -598,6 +603,7 @@ async function resolveInferenceEndpointContext({
     callbackContext: {
       model: endpointMeta.modelId ? { id: endpointMeta.modelId } : undefined,
     },
+    connector,
     getSpanModel: (modelName) =>
       endpointMeta.provider
         ? ({

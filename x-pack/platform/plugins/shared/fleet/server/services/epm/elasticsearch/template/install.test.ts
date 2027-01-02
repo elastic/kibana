@@ -39,9 +39,7 @@ const packageInstallContext = {
 describe('EPM index template install', () => {
   beforeEach(async () => {
     appContextService.start(
-      createAppContextStartContractMock({}, undefined, undefined, {
-        enableOtelIntegrations: true,
-      } as ExperimentalFeatures)
+      createAppContextStartContractMock({}, undefined, undefined, {} as ExperimentalFeatures)
     );
 
     mockedLoadFieldsFromYaml.mockReturnValue([
@@ -708,7 +706,7 @@ describe('EPM index template install', () => {
           } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -859,7 +857,7 @@ describe('EPM index template install', () => {
           } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -1017,7 +1015,7 @@ describe('EPM index template install', () => {
           { internal: { disableILMPolicies: false } } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -1069,7 +1067,7 @@ describe('EPM index template install', () => {
           { internal: { disableILMPolicies: false } } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -1096,99 +1094,6 @@ describe('EPM index template install', () => {
       ]);
       // OTel @custom component templates are installed alongside the package ones
       expect(Object.keys(componentTemplates)).toContain('logs-otel@custom');
-    });
-
-    it('should NOT apply .otel suffix for use_otel_suffix when enableOtelIntegrations is false', () => {
-      const useOtelSuffixPackageInstallContext = {
-        packageInfo: {
-          name: 'good_integration_otel',
-          version: '0.0.1',
-          type: 'integration',
-        },
-        paths: [],
-        archiveIterator: {},
-      } as any as PackageInstallContext;
-
-      appContextService.start(
-        createAppContextStartContractMock(
-          { internal: { disableILMPolicies: false } } as any,
-          undefined,
-          undefined,
-          { enableOtelIntegrations: false } as ExperimentalFeatures
-        )
-      );
-
-      const dataStream = {
-        type: 'logs',
-        dataset: 'good_integration_otel.otel_logs',
-        title: 'OTel Logs',
-        release: 'experimental',
-        package: 'good_integration_otel',
-        path: 'otel_logs',
-        ingest_pipeline: 'default',
-        use_otel_suffix: true,
-      } as RegistryDataStream;
-
-      const { indexTemplate } = prepareTemplate({
-        packageInstallContext: useOtelSuffixPackageInstallContext,
-        fieldAssetsMap: new Map(),
-        dataStream,
-        ilmMigrationStatusMap: new Map(),
-      });
-
-      expect(indexTemplate.indexTemplate.index_patterns).toEqual([
-        'logs-good_integration_otel.otel_logs-*',
-      ]);
-    });
-
-    it('should NOT apply .otel suffix when enableOtelIntegrations is false, even for named otelcol input', () => {
-      const integrationOtelPackageInstallContext = {
-        packageInfo: {
-          name: 'good_integration_otel',
-          version: '0.0.1',
-          type: 'integration',
-          policy_templates: [
-            {
-              name: 'otel',
-              title: 'OTel template',
-              inputs: [{ name: 'otel_logs', type: 'otelcol', title: 'OTel Logs', description: '' }],
-            },
-          ],
-        },
-        paths: [],
-        archiveIterator: {},
-      } as any as PackageInstallContext;
-
-      appContextService.start(
-        createAppContextStartContractMock(
-          { internal: { disableILMPolicies: false } } as any,
-          undefined,
-          undefined,
-          { enableOtelIntegrations: false } as ExperimentalFeatures
-        )
-      );
-
-      const dataStream = {
-        type: 'logs',
-        dataset: 'good_integration_otel.otel_logs',
-        title: 'OTel Logs',
-        release: 'experimental',
-        package: 'good_integration_otel',
-        path: 'otel_logs',
-        ingest_pipeline: 'default',
-        streams: [{ input: 'otel_logs', title: 'OTel log stream' }],
-      } as RegistryDataStream;
-
-      const { indexTemplate } = prepareTemplate({
-        packageInstallContext: integrationOtelPackageInstallContext,
-        fieldAssetsMap: new Map(),
-        dataStream,
-        ilmMigrationStatusMap: new Map(),
-      });
-
-      expect(indexTemplate.indexTemplate.index_patterns).toEqual([
-        'logs-good_integration_otel.otel_logs-*',
-      ]);
     });
   });
 

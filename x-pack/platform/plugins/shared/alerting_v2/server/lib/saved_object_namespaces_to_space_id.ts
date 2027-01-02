@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { SavedObjectsUtils } from '@kbn/core/server';
+import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 
 export const savedObjectNamespacesToSpaceId = (namespaces?: string[]): string =>
   SavedObjectsUtils.namespaceIdToString(namespaces?.[0]);

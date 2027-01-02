@@ -99,6 +99,12 @@ describe('createSandboxToolAvailability', () => {
     await expect(check()).resolves.toEqual({ status: 'available' });
     expect(checkPrivileges).not.toHaveBeenCalled();
   });
+
+  it('lets Agent Builder cache the result per space and principal for 60 seconds', () => {
+    const availability = createSandboxToolAvailability({ getDeps: () => ({}) });
+
+    expect(availability).toMatchObject({ cacheMode: 'space-user', cacheTtl: 60 });
+  });
 });
 
 describe('checkSandboxAccess', () => {
@@ -110,7 +116,7 @@ describe('checkSandboxAccess', () => {
         checkPrivilegesDynamicallyWithRequest: () => async () => ({ hasAllRequested }),
         actions: { api: { get: (operation: string) => `api:${operation}` } },
       },
-    } as unknown as SecurityPluginStart);
+    }) as unknown as SecurityPluginStart;
   const { featureFlags } = coreMock.createStart();
   featureFlags.getBooleanValue$.mockReturnValue(of(true));
 

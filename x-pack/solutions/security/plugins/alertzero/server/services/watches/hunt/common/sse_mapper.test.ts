@@ -13,7 +13,15 @@ import { significantSecurityEventAttachmentDataSchema } from '../../../../../com
 import type { HuntModels } from '../types';
 import { huntCoordinator } from '../hunt_coordinator';
 import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
-import { buildSseData, buildSseAttachmentId } from './sse_mapper';
+import { buildSseData, buildSseAttachmentId, buildUnconfirmedSseData } from './sse_mapper';
+import {
+  MATCH_HOST,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+  MATCH_USER,
+  matchBehavior,
+  matchRunResult,
+} from './match_run_shapes.fixture';
 
 const huntResultOf = (entry: ReturnType<typeof buildSseData>[number]) => {
   const huntResult = entry.data.hunt_result;
@@ -286,6 +294,23 @@ describe('buildSseAttachmentId', () => {
     expect(buildSseAttachmentId({ spaceId: 'default|r', reportId: 'x' })).not.toEqual(
       buildSseAttachmentId({ spaceId: 'default', reportId: 'r|x' })
     );
+  });
+
+  // A rerun finds a confirmed finding by this id, so it must not move.
+  it('keeps the id a confirmed finding has always had', () => {
+    expect(
+      buildSseAttachmentId({ spaceId: 'default', reportId: 'tr-1', techniqueId: 'T1078.004' })
+    ).toBe('sse-ed9990af6b336968b433dc3acd546a28c8ff0772e6dc311dc2355bbcc4cdde09');
+  });
+
+  it('gives a finding that needs review its own stable id, never a confirmed one', () => {
+    const subject = { spaceId: 'default', reportId: 'tr-1', techniqueId: 'T1078.004' };
+    const unconfirmed = buildSseAttachmentId({ ...subject, kind: 'unconfirmed' });
+
+    expect(unconfirmed).toMatch(/^sse-[0-9a-f]{64}$/);
+    expect(unconfirmed).toBe(buildSseAttachmentId({ ...subject, kind: 'unconfirmed' }));
+    expect(unconfirmed).not.toBe(buildSseAttachmentId(subject));
+    expect(unconfirmed).not.toBe(buildSseAttachmentId({ spaceId: 'default', reportId: 'tr-1' }));
   });
 });
 
@@ -785,6 +810,11 @@ describe('buildSseData publishes an entry only for a corroborated technique', ()
       'IOC Hunt matched 1 event(s) for this report in the hunt window, at least one in a required index; 1 are referenced here (see hunt_result.tier1.per_index for the required/optional split).'
     );
     expect(entries[0].data.corroborated_technique_id).toBe('T1552.001');
+    // Nothing in this technique's scope matched an IOC or a behavior, so the entry says so
+    // with an empty array rather than leaving `detections` absent: an absent array is what
+    // the reader derives from the report-wide `per_ioc`, which this technique never matched.
+    expect(entries[0].data.detections).toEqual([]);
+    expect(entries[0].data.basis).toBeUndefined();
   });
 
   it('does not let an optional-index hit attributed to a technique promote it', async () => {
@@ -1136,6 +1166,53 @@ describe('buildSseData holds coordinator output to the SSE schema bounds', () =>
       hit: false,
       inconclusive_reason: 'rows_unclassifiable',
     });
+  });
+
+  it('says a row count that reached the query limit is a floor', () => {
+    const execution = { executed: true, row_count: 25, hit: true, row_limit_reached: true };
+    const result = withBehaviors(tier1Result({}), [
+      behaviorFixture({ technique_id: 'T1078.004', execution }),
+    ]);
+
+    expect(schemaIssues(result)).toEqual([]);
+    const [entry] = buildSseData(result, 'tr-1', { spaceId: 'default' });
+
+    expect(entry.data.evidence_for).toEqual([
+      'Behavior Hunt executed T1078.004 with at least 25 required-index row(s); the query reached its row limit, so more may exist.',
+    ]);
+    expect(huntResultOf(entry).tier2?.behaviors[0].execution).toEqual(execution);
+  });
+
+  it('opens no finding for a technique whose rows were not tied to the report', () => {
+    const execution = {
+      executed: true,
+      row_count: 25,
+      hit: false,
+      inconclusive_reason: 'unlinked_to_report' as const,
+      row_limit_reached: true,
+    };
+    const nothingToSearch = tier1Result({
+      status: 'no_searchable_terms',
+      has_confirmed_hit: false,
+      searched_iocs: 0,
+      resolved_iocs: [],
+      counts: { total_hits: 0, returned_hits: 0, affected_hosts: 0, affected_users: 0 },
+      per_index: [],
+    });
+    const result = withBehaviors(nothingToSearch, [
+      behaviorFixture({ technique_id: 'T1078.004', execution }),
+    ]);
+
+    expect(schemaIssues(result)).toEqual([]);
+    const entries = buildSseData(result, 'tr-1', { spaceId: 'default' });
+
+    expect(entries).toHaveLength(1);
+    const [entry] = entries;
+    expect(entry.data.corroborated_technique_id).toBeUndefined();
+    expect(huntResultOf(entry).has_confirmed_hit).toBe(false);
+    expect(entry.data.evidence_for).toEqual([]);
+    expect(entry.data.evidence_against).toEqual([]);
+    expect(huntResultOf(entry).tier2?.behaviors[0].execution).toEqual(execution);
   });
 
   it('keeps an IOC attributed only to another technique out of a technique entry', () => {
@@ -1674,5 +1751,373 @@ describe('buildSseData holds hit-centric fields to the SSE schema', () => {
     expect(entry.data.events?.[0].matched?.detection).toBe(detection.id);
     expect(entry.data.summary?.startsWith('url https://evil.example.com/')).toBe(true);
     expect(significantSecurityEventAttachmentDataSchema.safeParse(entry.data).success).toBe(true);
+  });
+});
+
+const writeIssues = (data: unknown): string[] => {
+  const parsed = significantSecurityEventAttachmentDataSchema.safeParse(data);
+  return parsed.success
+    ? []
+    : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+};
+
+const unconfirmedOf = (result: HuntCoordinatorCoreResult) =>
+  buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+const confirmedOf = (result: HuntCoordinatorCoreResult) =>
+  buildSseData(result, 'tr-1', { spaceId: 'default' });
+const withTier2Behaviors = (
+  result: HuntCoordinatorCoreResult,
+  behaviors: ReturnType<typeof matchBehavior>[]
+): HuntCoordinatorCoreResult => ({
+  ...result,
+  tier2: result.tier2 && { ...result.tier2, behaviors },
+});
+const MATCHES_ONLY = matchRunResult('matches only');
+const IOC_PLUS_MATCH = matchRunResult('a confirmed IOC Hunt hit with no technique plus a match');
+
+describe('buildUnconfirmedSseData', () => {
+  it.each(MATCH_RUN_SHAPES.map((shape) => [shape.name, shape] as const))(
+    'builds one entry per match the run did not corroborate, on %s',
+    (_name, { result, unconfirmedTechniqueIds }) => {
+      expect(
+        unconfirmedOf(result).map((entry) => ({
+          attachment_id: entry.attachment_id,
+          technique: entry.data.unconfirmed_technique_id,
+          issues: writeIssues(entry.data),
+        }))
+      ).toEqual(
+        unconfirmedTechniqueIds.map((techniqueId) => ({
+          attachment_id: buildSseAttachmentId({
+            spaceId: 'default',
+            reportId: 'tr-1',
+            techniqueId,
+            kind: 'unconfirmed',
+          }),
+          technique: techniqueId,
+          issues: [],
+        }))
+      );
+    }
+  );
+
+  it('is a low finding that needs review, with no extraction numbers and only the match rows', () => {
+    const [entry] = unconfirmedOf(MATCHES_ONLY);
+    const { data } = entry;
+    const huntResult = huntResultOf(entry);
+    const [behavior] = huntResult.tier2?.behaviors ?? [];
+
+    expect({
+      severity: data.severity,
+      confidence: data.confidence,
+      status: data.status,
+      corroborated: data.corroborated_technique_id,
+      hasConfirmedHit: huntResult.has_confirmed_hit,
+      hitSources: huntResult.hit_sources,
+      behaviorConfidence: behavior?.confidence,
+      indicators: data.security_knowledge_indicators,
+      entities: data.entities,
+      events: data.events?.map(({ event_id: id, host }) => ({ id, host })),
+      alerts: data.alerts,
+      detections: data.detections,
+      basis: data.basis,
+      summary: data.summary,
+      remediation: data.maps_to_proposal,
+      evidenceFor: data.evidence_for,
+      evidenceAgainst: data.evidence_against,
+      execution: behavior?.execution,
+      unlinkedMatch: behavior?.unlinked_match,
+    }).toEqual({
+      severity: 'low',
+      confidence: 0.3,
+      status: 'open',
+      corroborated: undefined,
+      hasConfirmedHit: false,
+      hitSources: [],
+      behaviorConfidence: 0.3,
+      indicators: [
+        {
+          type: 'technique',
+          value: 'T1543.002 (Create or Modify System Process: Systemd Service)',
+          confidence: 0.3,
+          technique_id: MATCH_TECHNIQUE_ID,
+        },
+      ],
+      entities: [
+        { field: 'host.name', value: MATCH_HOST },
+        { field: 'user.name', value: MATCH_USER },
+      ],
+      events: [{ id: 'match-evt-1', host: MATCH_HOST }],
+      alerts: [],
+      detections: [],
+      basis: undefined,
+      summary: undefined,
+      remediation: undefined,
+      evidenceFor: [
+        'Needs review: the Behavior Hunt query for T1543.002 matched at least 100 row(s), and nothing ties them to this report.',
+      ],
+      evidenceAgainst: [],
+      execution: matchBehavior().execution,
+      unlinkedMatch: matchBehavior().unlinked_match,
+    });
+
+    // The query still runs, but the line carrying extraction severity and risk score is gone.
+    const query = behavior?.validated_esql ?? '';
+    expect({
+      severityLine: query.includes('// severity:'),
+      riskScore: query.includes('risk_score'),
+      stillRuns: query.endsWith(
+        'FROM logs-endpoint.events.process-* | WHERE process.name == "systemctl"'
+      ),
+    }).toEqual({ severityLine: false, riskScore: false, stillRuns: true });
+  });
+
+  it("copies IOC Hunt's status and counts, and none of its hits, refs, assets or indicators", () => {
+    const [entry] = unconfirmedOf(IOC_PLUS_MATCH);
+
+    expect({
+      tier1: huntResultOf(entry).tier1,
+      alerts: entry.data.alerts,
+      entities: entry.data.entities.map(({ value }) => value),
+      indicatorTypes: entry.data.security_knowledge_indicators.map(({ type }) => type),
+    }).toEqual({
+      tier1: {
+        status: 'environment_hits_found',
+        counts: { total_hits: 3, returned_hits: 1, affected_hosts: 1, affected_users: 0 },
+        per_index: [],
+      },
+      alerts: [],
+      entities: [MATCH_HOST, MATCH_USER],
+      indicatorTypes: ['technique'],
+    });
+  });
+
+  it('still builds the entry when the match kept no rows', () => {
+    const [{ unlinked_match: _rows, ...withoutRows }] = MATCHES_ONLY.tier2?.behaviors ?? [];
+    const [entry] = unconfirmedOf(withTier2Behaviors(MATCHES_ONLY, [withoutRows]));
+
+    expect({
+      technique: entry.data.unconfirmed_technique_id,
+      entities: entry.data.entities,
+      events: entry.data.events,
+      issues: writeIssues(entry.data),
+    }).toEqual({ technique: MATCH_TECHNIQUE_ID, entities: [], events: [], issues: [] });
+  });
+
+  it('holds the list to 20 entries', () => {
+    const behaviors = Array.from({ length: 21 }, (_, i) =>
+      matchBehavior({ technique_id: `T15${String(i).padStart(2, '0')}` })
+    );
+
+    expect(unconfirmedOf(withTier2Behaviors(MATCHES_ONLY, behaviors))).toHaveLength(20);
+  });
+
+  describe("a match's validation", () => {
+    const rows = matchBehavior().unlinked_match;
+    const validation = {
+      outcome: 'suspected' as const,
+      severity: 'high' as const,
+      reason_code: 'attack' as const,
+      verdict: 'needs_more_work' as const,
+      reason: 'A service unit is written from a temporary path.',
+    };
+    const storedOf = (unlinkedMatch: ReturnType<typeof matchBehavior>['unlinked_match']) => {
+      const [entry] = unconfirmedOf(
+        withTier2Behaviors(MATCHES_ONLY, [matchBehavior({ unlinked_match: unlinkedMatch })])
+      );
+      return {
+        unlinkedMatch: huntResultOf(entry).tier2?.behaviors[0].unlinked_match,
+        entities: entry.data.entities.map(({ value }) => value),
+        events: entry.data.events?.map(({ event_id: id }) => id),
+        issues: writeIssues(entry.data),
+      };
+    };
+
+    it('is stored beside the rows', () => {
+      expect(storedOf({ ...rows, validation })).toEqual({
+        unlinkedMatch: { ...rows, validation },
+        entities: [MATCH_HOST, MATCH_USER],
+        events: ['match-evt-1'],
+        issues: [],
+      });
+    });
+
+    it('is dropped alone when invalid, keeping the hosts, users and rows', () => {
+      expect(storedOf({ ...rows, validation: { ...validation, reason: 'r'.repeat(601) } })).toEqual(
+        {
+          unlinkedMatch: rows,
+          entities: [MATCH_HOST, MATCH_USER],
+          events: ['match-evt-1'],
+          issues: [],
+        }
+      );
+    });
+
+    it('is stored alone when the match kept no rows', () => {
+      expect(storedOf({ validation })).toEqual({
+        unlinkedMatch: { validation },
+        entities: [],
+        events: [],
+        issues: [],
+      });
+    });
+
+    const findingOf = (unlinkedMatch: ReturnType<typeof matchBehavior>['unlinked_match']) => {
+      const [entry] = unconfirmedOf(
+        withTier2Behaviors(MATCHES_ONLY, [
+          matchBehavior({
+            execution: {
+              executed: true,
+              row_count: 3,
+              hit: false,
+              inconclusive_reason: 'unlinked_to_report',
+            },
+            unlinked_match: unlinkedMatch,
+          }),
+        ])
+      );
+      const huntResult = huntResultOf(entry);
+      return {
+        severity: entry.data.severity,
+        confidence: entry.data.confidence,
+        indicatorConfidence: entry.data.security_knowledge_indicators.map(
+          ({ confidence }) => confidence
+        ),
+        hasConfirmedHit: huntResult.has_confirmed_hit,
+        hitSources: huntResult.hit_sources,
+        unconfirmedTechniqueId: entry.data.unconfirmed_technique_id,
+        corroboratedTechniqueId: entry.data.corroborated_technique_id,
+        evidenceFor: entry.data.evidence_for,
+        storedReason: huntResult.tier2?.behaviors[0].unlinked_match?.validation?.reason,
+        issues: writeIssues(entry.data),
+      };
+    };
+
+    it('makes a Suspected hit at the severity the model gave, still unconfirmed, with its reason kept', () => {
+      expect(findingOf({ ...rows, validation })).toEqual({
+        severity: 'high',
+        confidence: 0.3,
+        indicatorConfidence: [0.3],
+        hasConfirmedHit: false,
+        hitSources: [],
+        unconfirmedTechniqueId: MATCH_TECHNIQUE_ID,
+        corroboratedTechniqueId: undefined,
+        evidenceFor: [
+          'Suspected hit: the Behavior Hunt query for T1543.002 matched 3 row(s), and a model read at least one row as attack activity, at high severity. Nothing ties the rows to this report, so nothing here is confirmed.',
+        ],
+        storedReason: validation.reason,
+        issues: [],
+      });
+    });
+
+    it('keeps the model reason out of the evidence bullet', () => {
+      expect(findingOf({ ...rows, validation }).evidenceFor.join('\n')).not.toContain(
+        validation.reason
+      );
+    });
+
+    const NEEDS_REVIEW_THREE_ROWS =
+      'Needs review: the Behavior Hunt query for T1543.002 matched 3 row(s), and nothing ties them to this report.';
+
+    it.each([
+      ['not_validated', undefined],
+      ['check_failed', undefined],
+      ['row_limit', 'needs_more_work'],
+      ['read_as_routine', 'not_important'],
+      ['inconclusive', 'inconclusive'],
+    ] as const)(
+      'stays a low finding that needs review, with the same bullet, when the reason code is %s',
+      (reasonCode, verdict) => {
+        expect(
+          findingOf({
+            ...rows,
+            validation: {
+              outcome: 'needs_review',
+              severity: 'low',
+              reason_code: reasonCode,
+              ...(verdict ? { verdict } : {}),
+              reason: 'The rows look like a scheduled task.',
+            },
+          })
+        ).toMatchObject({ severity: 'low', evidenceFor: [NEEDS_REVIEW_THREE_ROWS] });
+      }
+    );
+
+    it('takes a severity only from a Suspected hit', () => {
+      expect(
+        findingOf({
+          ...rows,
+          validation: {
+            outcome: 'needs_review',
+            severity: 'critical',
+            reason_code: 'inconclusive',
+          },
+        })
+      ).toMatchObject({ severity: 'low', evidenceFor: [NEEDS_REVIEW_THREE_ROWS] });
+    });
+
+    it('stays a low finding that needs review when the validation is invalid', () => {
+      expect(
+        findingOf({ ...rows, validation: { ...validation, reason: 'r'.repeat(601) } })
+      ).toMatchObject({ severity: 'low', evidenceFor: [NEEDS_REVIEW_THREE_ROWS], issues: [] });
+    });
+  });
+});
+
+describe('buildSseData on a run with a match', () => {
+  it.each(MATCH_RUN_SHAPES.filter(({ result }) => result.has_confirmed_hit))(
+    "keeps the match's rows out of the confirmed finding, on $name",
+    ({ result }) => {
+      const entries = confirmedOf(result);
+      const confirmedFields = entries.map(({ data }) => ({
+        entities: data.entities,
+        events: data.events,
+        alerts: data.alerts,
+        affectedHosts: data.hunt_result?.tier2?.behaviors.flatMap(
+          ({ affected_hosts: hosts = [], affected_users: users = [] }) => [...hosts, ...users]
+        ),
+      }));
+      const behaviors = entries.flatMap((entry) => huntResultOf(entry).tier2?.behaviors ?? []);
+
+      expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_HOST);
+      expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_USER);
+      expect(entries.flatMap(({ data }) => writeIssues(data))).toEqual([]);
+      expect({
+        count: behaviors.length > 0,
+        withRows: behaviors.filter((behavior) => Object.hasOwn(behavior, 'unlinked_match')),
+        stored: JSON.stringify(entries),
+      }).toEqual({
+        count: true,
+        withRows: [],
+        stored: expect.not.stringContaining('match-evt-1'),
+      });
+    }
+  );
+
+  it("still keeps the match's rows on the unconfirmed entry of the same run", () => {
+    const [confirmed] = confirmedOf(IOC_PLUS_MATCH);
+    const [unconfirmed] = unconfirmedOf(IOC_PLUS_MATCH);
+    const rowsOf = (entry: typeof confirmed) =>
+      huntResultOf(entry).tier2?.behaviors.map(({ unlinked_match: rows }) => rows);
+
+    expect({ confirmed: rowsOf(confirmed), unconfirmed: rowsOf(unconfirmed) }).toEqual({
+      confirmed: [undefined],
+      unconfirmed: [matchBehavior().unlinked_match],
+    });
+  });
+
+  it('never lets an oversized unlinked_match reach a report-scoped confirmed entry', () => {
+    const oversized = matchBehavior({
+      unlinked_match: { hosts: Array.from({ length: 21 }, (_, i) => `host-${i}`) },
+    });
+    const [entry] = confirmedOf(withTier2Behaviors(IOC_PLUS_MATCH, [oversized]));
+
+    expect({
+      corroborated: entry.data.corroborated_technique_id,
+      hasUnlinkedMatch: Object.hasOwn(
+        huntResultOf(entry).tier2?.behaviors[0] ?? {},
+        'unlinked_match'
+      ),
+      issues: writeIssues(entry.data),
+    }).toEqual({ corroborated: undefined, hasUnlinkedMatch: false, issues: [] });
   });
 });

@@ -6,7 +6,10 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
+import { euiSelectors } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import type { ConditionEntryField } from '@kbn/securitysolution-utils';
+import { TrustedDeviceConditionEntryField } from '@kbn/securitysolution-utils';
 import { TRUSTED_APP_HASH } from '../artifact_tabs_test_data';
 
 export type PolicyArtifactKind =
@@ -47,6 +50,14 @@ const ARTIFACT_FORM_IDENTITY_FIELDS: Record<
   },
 };
 
+const TRUSTED_APPS_CONDITION_PREFIX = 'trustedApps-form-conditionsBuilder-group1';
+
+/** Option labels of the trusted devices OS combo box. */
+export type TrustedDevicesOsLabel = 'Windows and Mac' | 'Windows' | 'Mac';
+
+/** Option values of the trusted devices operator select. */
+export type TrustedDevicesOperator = 'is' | 'match';
+
 export type BlocklistOperator = 'is' | 'is one of' | 'Match';
 
 /** Field option values for which the blocklist form offers the Match (wildcard) operator. */
@@ -82,6 +93,9 @@ export class PolicyArtifactsPage {
   readonly blocklistOperatorSelect: Locator;
   readonly blocklistValueInput: Locator;
   readonly blocklistValuesInput: Locator;
+  readonly eventFiltersValueInput: Locator;
+  readonly eventFiltersValueOptionsList: Locator;
+  readonly hostIsolationExceptionsIpInput: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.emptyUnexisting = this.page.testSubj.locator('policy-artifacts-empty-unexisting');
@@ -114,6 +128,25 @@ export class PolicyArtifactsPage {
     );
     this.blocklistValueInput = this.page.testSubj.locator('blocklist-form-value-input');
     this.blocklistValuesInput = this.page.testSubj.locator('blocklist-form-values-input');
+    this.eventFiltersValueInput = this.page.testSubj
+      .locator('valuesAutocompleteMatch')
+      .getByRole('combobox');
+    // EUI renders the options list in a portal, outside the combo box.
+    this.eventFiltersValueOptionsList = this.page.locator(
+      euiSelectors.comboBox.optionsListFor('valuesAutocompleteMatch')
+    );
+    this.hostIsolationExceptionsIpInput = this.page.testSubj.locator(
+      'hostIsolationExceptions-form-ip-input'
+    );
+  }
+
+  eventFiltersValueOptions(): Locator {
+    return this.eventFiltersValueOptionsList.getByRole('option');
+  }
+
+  /** EUI shows this hint only once the list has loaded and no option matches `value`. */
+  eventFiltersValueNoMatchHint(value: string): Locator {
+    return this.eventFiltersValueOptionsList.getByText(`Add ${value} as a custom option`);
   }
 
   criteria(selector: string): Locator {
@@ -241,11 +274,105 @@ export class PolicyArtifactsPage {
       .fill(TRUSTED_APP_HASH.toUpperCase());
   }
 
+  async selectTrustedAppsOs(os: string) {
+    await this.page.components
+      .superSelect('trustedApps-form-osSelectField')
+      .selectOptionByValue(os);
+  }
+
+  /**
+   * Selects the field of one condition entry of the first group. The
+   * Signature option of an OS is only offered once that OS is selected.
+   */
+  async selectTrustedAppsConditionField(entry: number, field: ConditionEntryField) {
+    await this.page.components
+      .superSelect(`${TRUSTED_APPS_CONDITION_PREFIX}-entry${entry}-field`)
+      .selectOptionByValue(field);
+  }
+
+  trustedAppsConditionValueInput(entry: number): Locator {
+    return this.page.testSubj.locator(`${TRUSTED_APPS_CONDITION_PREFIX}-entry${entry}-value`);
+  }
+
+  /** Types at the end of a condition value with real key presses, keeping what it holds. */
+  async typeInTrustedAppsConditionValue(entry: number, text: string) {
+    const input = this.trustedAppsConditionValueInput(entry);
+    await input.focus();
+    // `End` does not move the caret of a text input on macOS, so place it explicitly.
+    await input.evaluate((element: HTMLInputElement) => {
+      element.setSelectionRange(element.value.length, element.value.length);
+    });
+    await input.pressSequentially(text);
+  }
+
+  async replaceTrustedAppsConditionValue(entry: number, text: string) {
+    const input = this.trustedAppsConditionValueInput(entry);
+    await input.clear();
+    await input.pressSequentially(text);
+  }
+
+  async addTrustedAppsAndCondition() {
+    await this.page.testSubj.locator(`${TRUSTED_APPS_CONDITION_PREFIX}-AndButton`).click();
+  }
+
+  async removeTrustedAppsCondition(entry: number) {
+    await this.page.testSubj
+      .locator(`${TRUSTED_APPS_CONDITION_PREFIX}-entry${entry}-remove`)
+      .click();
+  }
+
   private async fillEventFiltersForm(name = 'Event filter name') {
     await this.fillNameAndDescription('eventFilters', name, 'This is the event filter description');
     await this.fillComboBox('fieldAutocompleteComboBox', '@timestamp');
     await this.fillComboBox('valuesAutocompleteMatch', '1234', true);
     await this.page.testSubj.locator('eventFilters-form-description-input').click();
+  }
+
+  /**
+   * Swaps the field of the single event filters condition in the open
+   * flyout; the builder clears the old value when the field changes.
+   */
+  async replaceEventFiltersCondition(field: string, value: string) {
+    // The form shows a loader until the field list loads. Driving the combo
+    // before it renders makes the helper clear the field first, and the
+    // builder then re-fills the edited item's original field.
+    await this.page.testSubj.locator('fieldAutocompleteComboBox').waitFor({ state: 'visible' });
+    await this.fillComboBox('fieldAutocompleteComboBox', field);
+    await this.fillComboBox('valuesAutocompleteMatch', value, true);
+    await this.page.testSubj.locator('eventFilters-form-description-input').click();
+  }
+
+  /**
+   * Types at the end of the event filters condition value with real key
+   * presses. The combo box shows the selected value as plain text, so the
+   * typed text appends to it; the EUI helper clears the input first.
+   */
+  async typeInEventFiltersValue(text: string) {
+    await this.openEventFiltersValueList();
+    await this.eventFiltersValueInput.press('End');
+    await this.eventFiltersValueInput.pressSequentially(text);
+  }
+
+  /**
+   * Focusing the combo box opens its list and re-focuses the input on the
+   * next frame, which moves the caret; keys sent before that land elsewhere.
+   */
+  private async openEventFiltersValueList() {
+    await this.eventFiltersValueInput.click();
+    await this.eventFiltersValueOptionsList.waitFor({ state: 'visible' });
+  }
+
+  async pressInEventFiltersValue(key: string) {
+    await this.eventFiltersValueInput.press(key);
+  }
+
+  /**
+   * Empties the event filters condition value with select-all and Backspace,
+   * as a user does: the builder renders this combo box without a clear button.
+   */
+  async clearEventFiltersValue() {
+    await this.eventFiltersValueInput.press('ControlOrMeta+A');
+    await this.eventFiltersValueInput.press('Backspace');
   }
 
   private async fillBlocklistForm(name = 'Blocklist name') {
@@ -343,7 +470,12 @@ export class PolicyArtifactsPage {
       name,
       'This is the host isolation exception description'
     );
-    await this.page.testSubj.locator('hostIsolationExceptions-form-ip-input').fill('1.1.1.1');
+    await this.hostIsolationExceptionsIpInput.fill('1.1.1.1');
+  }
+
+  /** Replaces the IP of the host isolation exception in the open flyout. */
+  async replaceHostIsolationExceptionsIp(ip: string) {
+    await this.hostIsolationExceptionsIpInput.fill(ip);
   }
 
   private async fillTrustedDevicesForm(name = 'Trusted device name') {
@@ -352,13 +484,54 @@ export class PolicyArtifactsPage {
       name,
       'This is the trusted device description'
     );
-    // OS is an EuiComboBox; field is an EuiSuperSelect. Both render options in
-    // a body portal, so page-wide `getByRole('option')` can hit the wrong list.
-    await this.fillComboBox('trustedDevices-form-osSelectField', 'Windows and Mac');
+    await this.selectTrustedDevicesOs('Windows and Mac');
+    await this.selectTrustedDevicesConditionField(0, TrustedDeviceConditionEntryField.HOST);
+    await this.typeTrustedDevicesConditionValue(0, 'test-host');
+  }
+
+  /**
+   * Selects the OS by its exact label (`Windows` is a prefix of `Windows and
+   * Mac`). Selecting the option that is already selected changes nothing.
+   */
+  async selectTrustedDevicesOs(os: TrustedDevicesOsLabel) {
+    await this.fillComboBox('trustedDevices-form-osSelectField', os);
+  }
+
+  /** The Username field is only offered once a Windows-only OS is selected. */
+  async selectTrustedDevicesConditionField(entry: number, field: TrustedDeviceConditionEntryField) {
     await this.page.components
-      .superSelect('trustedDevices-form-entry0fieldSelect')
-      .selectOptionByLabel('Host');
-    await this.fillComboBox('trustedDevices-form-entry0valueField', 'test-host', true);
+      .superSelect(`trustedDevices-form-entry${entry}fieldSelect`)
+      .selectOptionByValue(field);
+  }
+
+  async selectTrustedDevicesOperator(entry: number, operator: TrustedDevicesOperator) {
+    await this.page.components
+      .superSelect(`trustedDevices-form-entry${entry}operatorSelect`)
+      .selectOptionByValue(operator);
+  }
+
+  trustedDevicesConditionValueInput(entry: number): Locator {
+    return this.page.testSubj
+      .locator(`trustedDevices-form-entry${entry}valueField`)
+      .getByRole('combobox');
+  }
+
+  /** Types a value with real key presses and commits it as a custom option with Enter. */
+  async typeTrustedDevicesConditionValue(entry: number, value: string) {
+    const input = this.trustedDevicesConditionValueInput(entry);
+    await input.click();
+    await input.pressSequentially(value);
+    await input.press('Enter');
+  }
+
+  /**
+   * Empties the value with select-all and Backspace, as a user does: the
+   * combo box renders without a clear button.
+   */
+  async clearTrustedDevicesConditionValue(entry: number) {
+    const input = this.trustedDevicesConditionValueInput(entry);
+    await input.press('ControlOrMeta+A');
+    await input.press('Backspace');
   }
 
   private async fillEndpointExceptionsForm(name = 'Endpoint exception name') {

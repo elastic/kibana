@@ -183,7 +183,7 @@ export function MaintenanceSection({ canManage }: { canManage: boolean }) {
               })}
               text={i18n.translate('xpack.nightshift.settings.maintenance.noManageBody', {
                 defaultMessage:
-                  'You can view pause status, but pausing or resuming requires the Nightshift Manage engines privilege.',
+                  'You can view pause status, but pausing or resuming requires the nightshift Manage engines privilege.',
               })}
             />
             <EuiSpacer />
@@ -209,12 +209,12 @@ export function MaintenanceSection({ canManage }: { canManage: boolean }) {
                     defaultMessage: 'Checking status…',
                   })
                 : paused
-                ? i18n.translate('xpack.nightshift.settings.maintenance.resumeButton', {
-                    defaultMessage: 'Resume detection engine',
-                  })
-                : i18n.translate('xpack.nightshift.settings.maintenance.pauseButton', {
-                    defaultMessage: 'Pause detection engine',
-                  })}
+                  ? i18n.translate('xpack.nightshift.settings.maintenance.resumeButton', {
+                      defaultMessage: 'Resume detection engine',
+                    })
+                  : i18n.translate('xpack.nightshift.settings.maintenance.pauseButton', {
+                      defaultMessage: 'Pause detection engine',
+                    })}
             </EuiButton>
           </EuiFlexItem>
           {(isPausing || paused) && (

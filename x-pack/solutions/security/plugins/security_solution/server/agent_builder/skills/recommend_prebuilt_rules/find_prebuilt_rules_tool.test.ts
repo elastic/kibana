@@ -70,7 +70,7 @@ const makeRule = (overrides: Partial<RuleResponse> = {}): RuleResponse =>
     ],
     related_integrations: [{ package: 'windows', version: '^1.0.0' }],
     ...overrides,
-  } as RuleResponse);
+  }) as RuleResponse;
 
 const createMockDeps = () => {
   const { mockCore, mockLogger, mockEsClient, mockRequest } = createToolTestMocks();
@@ -151,6 +151,32 @@ describe('reduceMitreToTacticsOnly', () => {
     );
     expect(result.threat).toEqual([
       { framework: 'MITRE ATLAS', tactic: { id: 'AML.TA0000', name: 'Reconnaissance' } },
+      { framework: 'MITRE ATT&CK', tactic: { id: 'TA0001', name: 'Initial Access' } },
+    ]);
+  });
+
+  it('drops ICS entries until ICS is enabled for consumers', () => {
+    const result = reduceMitreToTacticsOnly(
+      makeRule({
+        threat: [
+          {
+            framework: 'MITRE ATT&CK ICS',
+            tactic: {
+              id: 'TA0107',
+              name: 'Inhibit Response Function',
+              reference: 'https://example',
+            },
+            technique: [],
+          },
+          {
+            framework: 'MITRE ATT&CK',
+            tactic: { id: 'TA0001', name: 'Initial Access', reference: 'https://example' },
+            technique: [],
+          },
+        ],
+      })
+    );
+    expect(result.threat).toEqual([
       { framework: 'MITRE ATT&CK', tactic: { id: 'TA0001', name: 'Initial Access' } },
     ]);
   });

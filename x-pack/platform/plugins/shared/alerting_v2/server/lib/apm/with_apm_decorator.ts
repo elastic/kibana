@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import { withSpan as apmWithSpan } from '@kbn/apm-utils';
-import { APP_ID } from '../constants';
+import { withAlertingV2Span } from './with_alerting_v2_span';
 
 /**
- * Returns a method decorator that wraps the method in an APM span.
+ * Returns a method decorator that wraps the method in an OpenTelemetry span.
  * Use on public async methods to ensure they are traced with name `methodName` and the given type.
- * @param type - APM span type (e.g. 'rules_client'); used for grouping spans.
+ * @param type - span type (e.g. 'rules_client'); used for grouping spans.
  */
 export function withApm(type: string) {
   return function (
@@ -26,7 +25,7 @@ export function withApm(type: string) {
     }
 
     descriptor.value = function (this: object, ...args: unknown[]) {
-      return apmWithSpan({ name: propertyKey, type, labels: { plugin: APP_ID } }, () =>
+      return withAlertingV2Span(propertyKey, { attributes: { 'span.type': type } }, () =>
         original.apply(this, args)
       );
     };

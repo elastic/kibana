@@ -9,7 +9,7 @@ import React from 'react';
 import moment from 'moment-timezone';
 import { waitFor, screen, within, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
 import {
   TestProviders,
@@ -253,9 +253,7 @@ describe('AllCasesListGeneric', () => {
     renderWithTestingProviders(<AllCasesList />);
 
     await userEvent.hover(
-      (
-        await screen.findAllByTestId('case-user-profile-avatar-damaged_raccoon')
-      )[0]
+      (await screen.findAllByTestId('case-user-profile-avatar-damaged_raccoon'))[0]
     );
 
     await waitFor(() => {

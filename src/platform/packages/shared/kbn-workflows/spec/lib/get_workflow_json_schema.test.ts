@@ -9,8 +9,15 @@
 
 import { stringify } from 'yaml';
 import { isoDateTime, z } from '@kbn/zod/v4';
-import { getWorkflowJsonSchema } from './get_workflow_json_schema';
+import { generateYamlSchemaFromConnectors } from './generate_yaml_schema_from_connectors';
+import {
+  getWorkflowJsonSchema,
+  guardStepUnionAlternativesByType,
+} from './get_workflow_json_schema';
 import { getValidateWithYamlLsp } from './test_utils/validate_with_yaml_lsp';
+import { getOrResolveObject } from '../../common/utils';
+import { getKibanaConnectors } from '../kibana';
+import { DataSetStepInputSchema, MaxIterationsSchema } from '../schema';
 
 describe('getWorkflowJsonSchema', () => {
   it('should set `additionalProperties: {}` for loose objects', () => {
@@ -68,6 +75,22 @@ describe('getWorkflowJsonSchema', () => {
     }
   });
 
+  it('does not require fields with a default in a refined object', () => {
+    const jsonSchema = getWorkflowJsonSchema(
+      z.object({
+        with: z
+          .object({
+            summary: z.string(),
+            severity: z.enum(['critical', 'info']).default('info').describe('The severity'),
+          })
+          .superRefine(() => {}),
+      })
+    );
+
+    expect(JSON.stringify(jsonSchema)).toContain('"required":["summary"]');
+    expect(JSON.stringify(jsonSchema)).not.toContain('"severity"]');
+  });
+
   it('merges built-in kibana workflow input definitions at the document root', () => {
     const baseSchema = z.object({
       version: z.literal('1').default('1'),
@@ -93,6 +116,31 @@ describe('getWorkflowJsonSchema', () => {
         },
       },
     });
+  });
+});
+
+describe('guardStepUnionAlternativesByType', () => {
+  it('guards each step union alternative with an `if` on its `type` literal', () => {
+    const jsonSchema = getWorkflowJsonSchema(
+      generateYamlSchemaFromConnectors(getKibanaConnectors())
+    );
+    if (!jsonSchema) {
+      throw new Error('Expected a workflow JSON schema');
+    }
+    guardStepUnionAlternativesByType(jsonSchema);
+
+    const steps = jsonSchema.properties?.steps as z.core.JSONSchema.JSONSchema;
+    const stepUnion = getOrResolveObject<z.core.JSONSchema.JSONSchema>(steps.items, jsonSchema);
+    const alternatives = stepUnion?.oneOf ?? [];
+
+    expect(alternatives.length).toBeGreaterThan(1);
+    expect(alternatives).toEqual(
+      alternatives.map(() => ({
+        if: { properties: { type: { const: expect.any(String) } }, required: ['type'] },
+        then: expect.anything(),
+        else: false,
+      }))
+    );
   });
 });
 
@@ -337,5 +385,43 @@ describe('ZodPipe unwrapping for Monaco YAML', () => {
       );
       expect(enabledIssue).toBeDefined();
     }
+  });
+
+  describe('labels the step form shows', () => {
+    // `title` is what the YAML editor shows on hover and in its messages; these labels are only
+    // for the form, so they use a key the JSON schema does not read.
+    it('are not emitted as JSON schema titles', () => {
+      const json = JSON.stringify(
+        getWorkflowJsonSchema(z.object({ cap: MaxIterationsSchema, vars: DataSetStepInputSchema }))
+      );
+
+      ['Limit + behavior', 'Number', 'Variables'].forEach((label) => {
+        expect(json).not.toContain(`"title":"${label}"`);
+      });
+    });
+
+    it('are not emitted under any key, nor are the other form hints', () => {
+      const json = JSON.stringify(
+        getWorkflowJsonSchema(z.object({ cap: MaxIterationsSchema, vars: DataSetStepInputSchema }))
+      );
+
+      ['Limit + behavior', 'Variables', 'templatable', 'workflowForm'].forEach((text) => {
+        expect(json).not.toContain(text);
+      });
+    });
+
+    it('leave the rest of the schema meta where it was', () => {
+      const json = getWorkflowJsonSchema(
+        z.object({
+          query: z
+            .string()
+            .describe('The query')
+            .meta({ workflowForm: { advanced: true, language: 'esql' } }),
+        })
+      );
+
+      expect(JSON.stringify(json)).not.toContain('workflowForm');
+      expect(JSON.stringify(json)).toContain('The query');
+    });
   });
 });

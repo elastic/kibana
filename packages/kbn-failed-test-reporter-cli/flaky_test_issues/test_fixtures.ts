@@ -58,6 +58,8 @@ export const flakyTest = (overrides: Partial<FlakyTestEntry> = {}): FlakyTestEnt
         timestamp: new Date('2026-09-09T06:04:41.000Z'),
         buildUrl: 'https://buildkite.com/elastic/kibana-on-merge/builds/12346',
       },
+      failedDaysAgo: [0, 1, 3, 4, 6],
+      ranDaysAgo: [0, 1, 2, 3, 4, 5, 6],
     },
   ],
   byTarget: [
@@ -150,7 +152,14 @@ export const flakyReport = (
     frameworks: ['jest', 'ftr', 'cypress', 'playwright'],
     classifications: ['flaky'],
   },
-  thresholds: { minBuilds: 10, minFailedBuilds: 2, minFailRate: 0.03, maxTests: 200 },
+  thresholds: {
+    minBuilds: 10,
+    minFailedBuilds: 2,
+    minFailRate: 0.03,
+    recentBuilds: 15,
+    minRecentFailedBuilds: 3,
+    maxTests: 200,
+  },
   summary: {
     totalFlaky: flaky.length,
     totalConsistentlyFailing: 0,
@@ -163,6 +172,7 @@ export const flakyReport = (
 });
 
 export const githubIssue = (overrides: Partial<GithubIssue> & { number: number }): GithubIssue => ({
+  id: 1000 + overrides.number,
   html_url: `https://github.com/elastic/kibana/issues/${overrides.number}`,
   node_id: `node-${overrides.number}`,
   title: `Issue #${overrides.number}`,

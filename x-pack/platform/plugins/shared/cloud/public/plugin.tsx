@@ -19,6 +19,7 @@ import { parseDeploymentIdFromDeploymentUrl } from '../common/parse_deployment_i
 import { ELASTICSEARCH_CONFIG_ROUTE } from '../common/constants';
 import { decodeCloudId, type DecodedCloudId } from '../common/decode_cloud_id';
 import { parseOnboardingSolution } from '../common/parse_onboarding_default_solution';
+import { parseCreatedAt } from '../common/parse_created_at';
 import type { CloudDataAttributes, ElasticsearchConfigType } from '../common/types';
 import type { CloudSetup, CloudStart, PublicElasticsearchConfigType } from './types';
 import { CloudUrlsService } from './urls';
@@ -30,6 +31,7 @@ export interface CloudConfigType {
   cname?: string;
   csp?: string;
   region?: string;
+  created_at?: string;
   base_url?: string;
   profile_url?: string;
   deployments_url?: string;
@@ -43,6 +45,8 @@ export interface CloudConfigType {
   performance_url?: string;
   trial_end_date?: string;
   isSaasContainer?: boolean;
+  isFedrampHigh?: boolean;
+  isElasticCloudHosted?: boolean;
   is_elastic_staff_owned?: boolean;
   managed_otlp?: {
     url?: string;
@@ -64,6 +68,7 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
   private readonly config: CloudConfigType;
   private readonly isCloudEnabled: boolean;
   private readonly isServerlessEnabled: boolean;
+  private readonly isEce: boolean | undefined;
   private readonly contextProviders: Array<FC<PropsWithChildren<unknown>>> = [];
   private readonly logger: Logger;
   private elasticsearchConfig?: PublicElasticsearchConfigType;
@@ -73,6 +78,11 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
     this.config = this.initializerContext.config.get<CloudConfigType>();
     this.isCloudEnabled = getIsCloudEnabled(this.config.id);
     this.isServerlessEnabled = !!this.config.serverless?.project_id;
+    this.isEce = getIsEce({
+      isCloudEnabled: this.isCloudEnabled,
+      isServerlessEnabled: this.isServerlessEnabled,
+      isSaasContainer: this.config.isSaasContainer,
+    });
     this.logger = initializerContext.logger.get();
     this.elasticsearchConfig = undefined;
   }
@@ -89,11 +99,6 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
     const kibanaUrl = decodedId?.kibanaUrl;
 
     this.cloudUrls.setup(this.config, core, kibanaUrl);
-    const isEce = getIsEce({
-      isCloudEnabled: this.isCloudEnabled,
-      isServerlessEnabled: this.isServerlessEnabled,
-      isSaasContainer: this.config.isSaasContainer,
-    });
 
     return {
       cloudId: id,
@@ -102,12 +107,15 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
       cname,
       csp,
       region,
+      createdAt: parseCreatedAt(this.config.created_at, this.logger),
       cloudHost: decodedId?.host,
       cloudDefaultPort: decodedId?.defaultPort,
       trialEndDate: this.config.trial_end_date ? new Date(this.config.trial_end_date) : undefined,
       isElasticStaffOwned,
       isCloudEnabled: this.isCloudEnabled,
-      isEce,
+      isEce: this.isEce,
+      isFedrampHigh: this.config.isFedrampHigh,
+      isElasticCloudHosted: this.config.isElasticCloudHosted,
       managedOtlp: {
         url: this.config.managed_otlp?.url,
       },
@@ -172,6 +180,7 @@ export class CloudPlugin implements Plugin<CloudSetup, CloudStart> {
     return {
       CloudContextProvider,
       isCloudEnabled: this.isCloudEnabled,
+      isEce: this.isEce,
       cloudId: this.config.id,
       isServerlessEnabled: this.isServerlessEnabled,
       serverless: {

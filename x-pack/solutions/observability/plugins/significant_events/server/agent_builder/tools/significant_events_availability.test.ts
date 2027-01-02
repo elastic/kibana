@@ -46,4 +46,12 @@ describe('createSignificantEventsAvailability', () => {
     });
     expect(assertSignificantEventsAccess).not.toHaveBeenCalled();
   });
+
+  it('caches its answer briefly, so a multi-space flag change shows up quickly', () => {
+    const { cacheTtl } = createSignificantEventsAvailability({
+      server: { licensing: {} } as unknown as SignificantEventsServer,
+      logger: loggingSystemMock.createLogger(),
+    });
+    expect(cacheTtl).toBe(30);
+  });
 });

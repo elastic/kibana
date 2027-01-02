@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PackageReportBehavior } from '../../../../../common/step_types/package_report';
+import type { PackageReportBehavior } from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import { stripEsqlComments } from './coverage_data_sources';
 import type { CoverageBehavior, EsqlStatus } from './types';
 
@@ -83,8 +83,8 @@ export const selectCoverageBehavior = ({
     esqlStatus: best.hit
       ? 'executed_hit'
       : best.inconclusiveReason
-      ? 'executed_inconclusive'
-      : 'executed_no_rows',
+        ? 'executed_inconclusive'
+        : 'executed_no_rows',
     behavior: best,
   };
 };

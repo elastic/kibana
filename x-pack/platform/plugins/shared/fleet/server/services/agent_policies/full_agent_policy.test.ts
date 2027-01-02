@@ -218,9 +218,6 @@ describe('getFullAgentPolicy', () => {
   beforeEach(() => {
     appContextService.start(createAppContextStartContractMock());
     jest.spyOn(appContextService, 'getMessageSigningService').mockReturnValue(undefined);
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableOtelIntegrations: true,
-    } as any);
 
     mockedGetFleetServerHostsForAgentPolicy.mockResolvedValue({
       name: 'default Fleet Server',
@@ -321,6 +318,55 @@ describe('getFullAgentPolicy', () => {
         },
       ],
     } as any);
+  });
+
+  describe('the Fleet Server host agent key', () => {
+    beforeEach(async () => {
+      const related = await mockedFetchRelatedSavedObjects({} as any, {} as any);
+      mockedFetchRelatedSavedObjects.mockResolvedValue({
+        ...related,
+        fleetServerHost: {
+          id: 'default-fleet-server-host',
+          name: 'Default',
+          is_default: true,
+          is_preconfigured: false,
+          host_urls: ['https://fleetserver:8220'],
+          ssl: {
+            agent_certificate_authorities: ['/etc/ca.crt'],
+            agent_certificate: 'agent-cert',
+            agent_key: 'HOST_AGENT_KEY',
+          },
+        },
+      });
+      mockAgentPolicy({ revision: 1 });
+    });
+
+    it('is left out of fleet.ssl when redactSecrets=true, keeping the CAs and certificate', async () => {
+      const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', {
+        redactSecrets: true,
+      });
+
+      expect(agentPolicy?.fleet).toEqual({
+        hosts: ['https://fleetserver:8220'],
+        ssl: {
+          certificate_authorities: ['/etc/ca.crt'],
+          certificate: 'agent-cert',
+        },
+      });
+    });
+
+    it('is included in fleet.ssl when secrets are not redacted', async () => {
+      const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy');
+
+      expect(agentPolicy?.fleet).toEqual({
+        hosts: ['https://fleetserver:8220'],
+        ssl: {
+          certificate_authorities: ['/etc/ca.crt'],
+          certificate: 'agent-cert',
+          key: 'HOST_AGENT_KEY',
+        },
+      });
+    });
   });
 
   it('should return a policy without monitoring if monitoring is not enabled', async () => {
@@ -1363,6 +1409,55 @@ describe('getFullAgentPolicy', () => {
     });
   });
 
+  describe('uninstall token hash', () => {
+    const mockScoped = jest.fn();
+
+    beforeEach(() => {
+      (appContextService.getMessageSigningService as jest.Mock).mockReturnValue(
+        createMessageSigningServiceMock()
+      );
+      mockScoped.mockReset();
+      mockScoped.mockReturnValue({
+        getHashedTokenForPolicyId: jest.fn().mockResolvedValue('hashed-token'),
+      });
+      jest
+        .spyOn(appContextService, 'getUninstallTokenService')
+        .mockReturnValue({ scoped: mockScoped } as any);
+    });
+
+    afterEach(() => {
+      jest.mocked(appContextService.getUninstallTokenService).mockRestore();
+    });
+
+    it('should read the token from the agent policy space for a cross-space caller', async () => {
+      mockAgentPolicy({ space_ids: ['test-space'] });
+      const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', {
+        spaceId: '*',
+      });
+
+      expect(mockScoped).toHaveBeenCalledWith('test-space');
+      expect(agentPolicy!.agent!.protection!.uninstall_token_hash).toEqual('hashed-token');
+    });
+
+    it('should read the token from the client space for a policy shared to all spaces', async () => {
+      const soClient = createSavedObjectClientMock();
+      soClient.getCurrentNamespace.mockReturnValue(undefined);
+      mockAgentPolicy({ space_ids: ['*'] });
+      await getFullAgentPolicy(soClient, 'agent-policy', { spaceId: '*' });
+
+      expect(mockScoped).toHaveBeenCalledWith(undefined);
+    });
+
+    it('should read the token from the client space when no spaceId is given', async () => {
+      const soClient = createSavedObjectClientMock();
+      soClient.getCurrentNamespace.mockReturnValue('client-space');
+      mockAgentPolicy({ space_ids: ['test-space'] });
+      await getFullAgentPolicy(soClient, 'agent-policy');
+
+      expect(mockScoped).toHaveBeenCalledWith('client-space');
+    });
+  });
+
   it('should not populate agent.protection and signed properties for standalone policies', async () => {
     mockAgentPolicy({});
     const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', {
@@ -2279,7 +2374,24 @@ describe('getFullAgentPolicy', () => {
   });
 
   describe('OTel config generation', () => {
-    it('should call generateOtelcolConfig with packageInfoCache when enableOtelIntegrations is true', async () => {
+    it.each([
+      [{}, false],
+      [{ standalone: true }, true],
+      [{ standalone: true, kubernetes: true }, false],
+    ])(
+      'should pass standalone to generateOtelcolConfig for options %j',
+      async (options, expected) => {
+        mockAgentPolicy({});
+
+        await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', options);
+
+        expect(mockedGenerateOtelcolConfig).toHaveBeenCalledWith(
+          expect.objectContaining({ standalone: expected })
+        );
+      }
+    );
+
+    it('should call generateOtelcolConfig with packageInfoCache', async () => {
       const packageInfo: PackageInfo = {
         name: 'otelpackage',
         version: '1.0.0',
@@ -2434,42 +2546,6 @@ describe('getFullAgentPolicy', () => {
         processors: mockOtelConfig.processors,
         service: mockOtelConfig.service,
       });
-    });
-
-    it('should not call generateOtelcolConfig when enableOtelIntegrations is false', async () => {
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-        enableOtelIntegrations: false,
-      } as any);
-
-      mockAgentPolicy({
-        package_policies: [
-          {
-            id: 'package-policy-1',
-            name: 'otel-policy',
-            namespace: 'default',
-            enabled: true,
-            package: { name: 'otelpackage', version: '1.0.0', title: 'OTel Package' },
-            inputs: [
-              {
-                type: 'otelcol',
-                enabled: true,
-                streams: [],
-              },
-            ],
-            created_at: '',
-            updated_at: '',
-            created_by: '',
-            updated_by: '',
-            revision: 1,
-            policy_id: '',
-            policy_ids: [''],
-          },
-        ],
-      });
-
-      await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy');
-
-      expect(mockedGenerateOtelcolConfig).not.toHaveBeenCalled();
     });
 
     it('should pass the resolved proxy to generateOtelcolConfig when dataOutput has a proxy_id', async () => {
@@ -2816,6 +2892,27 @@ describe('getFullAgentPolicy', () => {
     });
   });
 
+  describe('overrides', () => {
+    it('ignores stored overrides with denied keys and keeps the allowed ones', async () => {
+      mockAgentPolicy({
+        revision: 1,
+        overrides: {
+          receivers: { 'filelog/x': { include: ['/etc/hosts'] } },
+          'extensions.pprof.save_to_file': '/tmp/x',
+          service: { pipelines: {} },
+          'agent.logging.level': 'debug',
+        },
+      });
+      const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy');
+
+      expect(agentPolicy).not.toHaveProperty('receivers');
+      expect(agentPolicy).not.toHaveProperty('service');
+      expect(agentPolicy).not.toHaveProperty('extensions.pprof.save_to_file');
+      expect(agentPolicy).not.toHaveProperty(['extensions.pprof.save_to_file']);
+      expect(agentPolicy).toHaveProperty(['agent.logging.level'], 'debug');
+    });
+  });
+
   describe('secret_references reconciliation', () => {
     const buildPolicyWithSecretRef = (id: string, compiledInputValue: string | null) => ({
       id: `pp-${id}`,
@@ -2867,10 +2964,6 @@ describe('getFullAgentPolicy', () => {
     });
 
     it('keeps a reference whose placeholder appears only in otelcolConfig', async () => {
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-        enableOtelIntegrations: true,
-      } as any);
-
       mockAgentPolicy({
         package_policies: [
           {
@@ -3475,6 +3568,7 @@ ssl.test: 123
           auth_type: 'keytab',
           config_path: '/etc/krb5.conf',
           keytab: '/etc/kafka.keytab',
+          username: 'kafka',
           realm: 'EXAMPLE.COM',
         },
       } as any);
@@ -3484,6 +3578,7 @@ ssl.test: 123
         enabled: true,
         auth_type: 'keytab',
         keytab: '/etc/kafka.keytab',
+        username: 'kafka',
         config_path: '/etc/krb5.conf',
         realm: 'EXAMPLE.COM',
       });
@@ -3660,7 +3755,7 @@ ssl.test: 123
     expect((policyOutput as any).ssl?.key).toBeUndefined();
   });
 
-  it('should redact proxy_headers and ssl.key when redactProxySecrets=true', () => {
+  it('should redact proxy_headers and ssl.key when redactSecrets=true', () => {
     const proxy = {
       id: 'proxy-1',
       name: 'proxy1',
@@ -3684,7 +3779,7 @@ ssl.test: 123
       } as any,
       proxy,
       false,
-      true // redactProxySecrets
+      true // redactSecrets
     );
 
     expect(policyOutput.proxy_url).toBe('https://proxy.fr');
@@ -3844,6 +3939,29 @@ describe('generateFleetConfig', () => {
   `);
   });
 
+  it('should leave out an inline agent key when redactSecrets=true', () => {
+    const res = generateFleetConfig(
+      {
+        host_urls: ['https://test.fr'],
+        ssl: {
+          agent_certificate_authorities: ['/tmp/ssl/ca.crt'],
+          agent_certificate: 'my-cert',
+          agent_key: 'my-key',
+        },
+      } as any,
+      [],
+      true // redactSecrets
+    );
+
+    expect(res).toEqual({
+      hosts: ['https://test.fr'],
+      ssl: {
+        certificate: 'my-cert',
+        certificate_authorities: ['/tmp/ssl/ca.crt'],
+      },
+    });
+  });
+
   it('should generate ssl config when a default ES output has ssl options', () => {
     const res = generateFleetConfig(
       {
@@ -3875,7 +3993,7 @@ describe('generateFleetConfig', () => {
     });
   });
 
-  it('should redact proxy_headers and ssl.key when redactProxySecrets=true', () => {
+  it('should redact proxy_headers and ssl.key when redactSecrets=true', () => {
     const res = generateFleetConfig(
       {
         host_urls: ['https://test.fr'],
@@ -3891,7 +4009,7 @@ describe('generateFleetConfig', () => {
           certificate_key: 'PRIVATE_KEY',
         } as any,
       ],
-      true // redactProxySecrets
+      true // redactSecrets
     );
 
     expect(res).toMatchInlineSnapshot(`
@@ -4406,6 +4524,37 @@ describe('getBinarySourceSettings', () => {
     });
   });
 
+  it.each([true, false])(
+    'should return agent download config with reserve_diskspace.enabled %s if set',
+    (reserveDiskspace) => {
+      expect(
+        getBinarySourceSettings(
+          [{ ...downloadSource, reserve_diskspace: reserveDiskspace }],
+          undefined
+        )
+      ).toEqual({
+        sourceURI: 'http://custom-registry-test',
+        sources: ['http://custom-registry-test'],
+        reserve_diskspace: { enabled: reserveDiskspace },
+      });
+    }
+  );
+
+  it('should use reserve_diskspace of the primary download source only', () => {
+    expect(
+      getBinarySourceSettings(
+        [
+          downloadSource,
+          { ...downloadSource, id: 'test-ds-2', host: 'http://other', reserve_diskspace: false },
+        ],
+        undefined
+      )
+    ).toEqual({
+      sourceURI: 'http://custom-registry-test',
+      sources: ['http://custom-registry-test', 'http://other'],
+    });
+  });
+
   it('should return agent download config with ssl options if present', () => {
     const downloadSourceSSL = {
       ...downloadSource,
@@ -4594,7 +4743,7 @@ describe('getBinarySourceSettings', () => {
       });
     });
 
-    it('should redact proxy_headers and ssl.key when redactProxySecrets=true', () => {
+    it('should redact proxy_headers and ssl.key when redactSecrets=true', () => {
       const result = getBinarySourceSettings([downloadSource], proxy, true);
       expect(result).toEqual({
         proxy_url: 'http://proxy_uri.it',

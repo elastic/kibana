@@ -22,7 +22,7 @@ import type { UnifiedDocViewerStart } from '@kbn/unified-doc-viewer-plugin/publi
 import type { ComponentType } from 'react';
 import type { AlertSubjectSnapshot } from '../../../common/subjects/subject';
 import { isUniversalAlertSnapshot } from '../../../common/subjects/subject';
-import type { AlertFlyoutProps } from '../../types';
+import type { AlertFlyoutProps, ViaFlyoutProps } from '../../types';
 
 /** The services a subject row reads. Every entry is optional: without one the row degrades. */
 export interface SubjectServices {
@@ -47,6 +47,8 @@ export interface SubjectServices {
     source?: string,
     snapshot?: AlertSubjectSnapshot
   ) => ComponentType<AlertFlyoutProps> | undefined;
+  /** The flyout a solution registered for the page a locator opens, if any. */
+  getViaFlyout?: (locatorId: string) => ComponentType<ViaFlyoutProps> | undefined;
 }
 
 /** The services the alerting v2 episode flyout requires, all present. */
@@ -55,6 +57,7 @@ export type EpisodeFlyoutServices = SubjectServices &
     Pick<
       SubjectServices,
       | 'http'
+      | 'application'
       | 'uiSettings'
       | 'userProfile'
       | 'notifications'
@@ -70,7 +73,7 @@ export type EpisodeFlyoutServices = SubjectServices &
 export type SubjectFlyoutServices = SubjectServices;
 
 /**
- * Whether the episode flyout can render: it takes eight services, and a deployment that does not
+ * Whether the episode flyout can render: it takes eleven services, and a deployment that does not
  * start one of them (for example `spaces`) keeps the plain link instead.
  */
 export const hasEpisodeFlyoutServices = (
@@ -78,15 +81,16 @@ export const hasEpisodeFlyoutServices = (
 ): services is EpisodeFlyoutServices =>
   Boolean(
     services.http &&
-      services.uiSettings &&
-      services.userProfile &&
-      services.notifications &&
-      services.charts &&
-      services.data &&
-      services.dataViews &&
-      services.expressions &&
-      services.spaces &&
-      services.unifiedDocViewer
+    services.application &&
+    services.uiSettings &&
+    services.userProfile &&
+    services.notifications &&
+    services.charts &&
+    services.data &&
+    services.dataViews &&
+    services.expressions &&
+    services.spaces &&
+    services.unifiedDocViewer
   );
 
 /**

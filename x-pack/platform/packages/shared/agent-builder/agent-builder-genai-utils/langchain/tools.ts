@@ -10,8 +10,8 @@ import { z } from '@kbn/zod/v4';
 import type { StructuredTool } from '@langchain/core/tools';
 import { tool as toTool } from '@langchain/core/tools';
 import type { Logger } from '@kbn/logging';
-import type { ChatAgentEvent, ToolResult } from '@kbn/agent-builder-common';
-import { ChatEventType } from '@kbn/agent-builder-common';
+import type { ChatAgentEvent, DynamicToolDefinition, ToolResult } from '@kbn/agent-builder-common';
+import { ChatEventType, isOtherResult, isTextResult } from '@kbn/agent-builder-common';
 import type {
   AgentBuilderToolEvent,
   AgentEventEmitterFn,
@@ -21,6 +21,7 @@ import type {
 } from '@kbn/agent-builder-server';
 import { createErrorResult } from '@kbn/agent-builder-server';
 import { isDynamicToolEvent, isDynamicToolRunReturn } from '@kbn/agent-builder-server/runner';
+import { zodToolInputToJsonSchema } from '../tools/utils/json_schema';
 import type { ToolCall } from './messages';
 
 export type ToolIdMapping = Map<string, string>;
@@ -69,13 +70,50 @@ export interface BuildToolContentParams {
 
 export type BuildToolContentFn = (params: BuildToolContentParams) => string;
 
+/** Render model-facing content without changing the structured tool artifact. */
+export const serializeToolResults = (results: ToolResult[]): string => {
+  if (results.length === 1) {
+    const [result] = results;
+    if (isTextResult(result)) {
+      return result.data.content;
+    }
+    if (isOtherResult(result)) {
+      return JSON.stringify(result.data) ?? 'null';
+    }
+  }
+  return JSON.stringify({ results });
+};
+
+/** The description the model sees for a tool, natively bound or dynamic. */
+export const getToolLlmDescription = async (tool: ExecutableTool): Promise<string> =>
+  tool.getLlmDescription
+    ? tool.getLlmDescription({ description: tool.description, config: tool.configuration })
+    : tool.description;
+
+/**
+ * Renders the definition the model sees for a dynamic tool: the description and input schema
+ * `toolToLangchain` gives it as a native tool, with the schema serialized the same way the
+ * inference adapter serializes natively bound tools.
+ */
+export const renderDynamicToolDefinition = async (
+  tool: ExecutableTool
+): Promise<DynamicToolDefinition> => {
+  const description = await getToolLlmDescription(tool);
+  const schema = await tool.getSchema();
+  return {
+    tool_id: tool.id,
+    description,
+    parameters: zodToolInputToJsonSchema(schema),
+  };
+};
+
 export const toolToLangchain = async ({
   tool,
   toolId,
   logger,
   sendEvent,
   addIntentParam = false,
-  buildContent = ({ results }) => JSON.stringify({ results }),
+  buildContent = ({ results }) => serializeToolResults(results),
 }: {
   tool: ExecutableTool;
   toolId?: string;
@@ -84,9 +122,7 @@ export const toolToLangchain = async ({
   addIntentParam?: boolean;
   buildContent?: BuildToolContentFn;
 }): Promise<StructuredTool> => {
-  const description = tool.getLlmDescription
-    ? await tool.getLlmDescription({ description: tool.description, config: tool.configuration })
-    : tool.description;
+  const description = await getToolLlmDescription(tool);
 
   const schema = await tool.getSchema();
 

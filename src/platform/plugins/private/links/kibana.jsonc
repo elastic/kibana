@@ -13,12 +13,10 @@
       "contentManagement",
       "dashboard",
       "embeddable",
-      "kibanaReact",
-      "kibanaUtils",
       "uiActions",
       "visualizations"
     ],
-    "optionalPlugins": ["triggersActionsUi", "usageCollection", "savedObjectsTaggingOss"],
+    "optionalPlugins": ["usageCollection", "savedObjectsTaggingOss"],
     "requiredBundles": ["savedObjects"]
   }
 }

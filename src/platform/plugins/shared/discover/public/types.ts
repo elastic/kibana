@@ -24,11 +24,9 @@ import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { SavedObjectTaggingOssPluginStart } from '@kbn/saved-objects-tagging-oss-plugin/public';
 import type { SavedObjectsManagementPluginStart } from '@kbn/saved-objects-management-plugin/public';
-import type { SavedSearchPublicPluginStart } from '@kbn/saved-search-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { UnifiedDocViewerStart } from '@kbn/unified-doc-viewer-plugin/public';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
@@ -46,6 +44,7 @@ import type { ApmSourceAccessPluginStart } from '@kbn/apm-sources-access-plugin/
 import type { Setup as InspectorPublicPluginSetup } from '@kbn/inspector-plugin/public/plugin';
 import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
 import type { SearchSessionsManagementPluginStart } from '@kbn/search-sessions-management-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
@@ -153,7 +152,6 @@ export interface DiscoverStartPlugins {
   aiops?: AiopsPluginStart;
   alertingVTwo?: AlertingV2PublicStart;
   charts: ChartsPluginStart;
-  contentManagement: ContentManagementPublicStart;
   data: DataPublicPluginStart;
   dataViewEditor: DataViewEditorStart;
   dataViewFieldEditor: IndexPatternFieldEditorStart;
@@ -171,7 +169,6 @@ export interface DiscoverStartPlugins {
   observabilityAIAssistant?: ObservabilityAIAssistantPublicStart;
   savedObjectsManagement: SavedObjectsManagementPluginStart;
   savedObjectsTaggingOss?: SavedObjectTaggingOssPluginStart;
-  savedSearch: SavedSearchPublicPluginStart;
   searchSessionsManagement?: SearchSessionsManagementPluginStart;
   share?: SharePluginStart;
   spaces?: SpacesPluginStart;
@@ -184,6 +181,7 @@ export interface DiscoverStartPlugins {
   apmSourcesAccess?: ApmSourceAccessPluginStart;
   fileUpload?: FileUploadPluginStart;
   cps?: CPSPluginStart;
+  licensing?: LicensingPluginStart;
   feedback?: {
     setContext: (
       appId: string,

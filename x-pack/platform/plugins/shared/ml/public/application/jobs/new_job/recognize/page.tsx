@@ -5,40 +5,41 @@
  * 2.0.
  */
 
-import type { FC } from 'react';
-import React, { useState, Fragment, useEffect, useCallback } from 'react';
-import { FormattedMessage } from '@kbn/i18n-react';
+import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { EuiTitle, EuiFlexItem, EuiFlexGroup, EuiSpacer, EuiPanel, EuiText } from '@elastic/eui';
-import { KbnWarningCallout } from '@kbn/ui-callout';
-import { isEqual, merge } from 'lodash';
-import moment from 'moment';
-import { isPopulatedObject } from '@kbn/ml-is-populated-object';
-import { addExcludeFrozenToQuery } from '@kbn/ml-query-utils';
-import { TIME_FORMAT } from '@kbn/ml-date-utils';
-import { type RuntimeMappings } from '@kbn/ml-runtime-field-utils';
-import type { Module } from '@kbn/ml-common-types/modules';
+import { FormattedMessage } from '@kbn/i18n-react';
+import type { JobId } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
+import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
 import type {
   DatafeedResponse,
   JobOverride,
   JobResponse,
   KibanaObject,
-  KibanaObjects,
   KibanaObjectResponse,
+  KibanaObjects,
+  Module,
   ModuleJob,
 } from '@kbn/ml-common-types/modules';
-import type { JobId } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
-import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
-import { useMlKibana, useMlLocator } from '../../../contexts/kibana';
-import { useDataSource } from '../../../contexts/ml';
-import { CreateResultCallout } from './components/create_result_callout';
-import { KibanaObjectList } from './components/kibana_objects';
-import { ModuleJobs } from './components/module_jobs';
-import type { JobSettingsFormValues } from './components/job_settings_form';
-import { JobSettingsForm } from './components/job_settings_form';
-import type { TimeRange } from '../common/components';
+import { TIME_FORMAT } from '@kbn/ml-date-utils';
+import { isPopulatedObject } from '@kbn/ml-is-populated-object';
+import { addExcludeFrozenToQuery } from '@kbn/ml-query-utils';
+import { type RuntimeMappings } from '@kbn/ml-runtime-field-utils';
+import { KbnWarningCallout } from '@kbn/ui-callout';
+import { isEqual, merge } from 'lodash';
+import moment from 'moment';
+import type { FC } from 'react';
+import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { JobsAwaitingNodeWarning } from '../../../components/jobs_awaiting_node_warning';
 import { MlAppHeader, useAnomalyDetectionJobsBack } from '../../../components/ml_app_header';
+import { useMlKibana, useMlLocator } from '../../../contexts/kibana';
+import { useDataSource } from '../../../contexts/ml';
+import type { TimeRange } from '../common/components';
+import { CreateResultCallout } from './components/create_result_callout';
+import type { JobSettingsFormValues } from './components/job_settings_form';
+import { JobSettingsForm } from './components/job_settings_form';
+import { getKibanaObjectLabels, KibanaObjectList } from './components/kibana_objects';
+import { ModuleJobs } from './components/module_jobs';
+import { getUnwritableKibanaObjectTypes } from './kibana_objects_permissions';
 
 export interface ModuleJobUI extends ModuleJob {
   datafeedResult?: DatafeedResponse;
@@ -65,6 +66,7 @@ export enum SAVE_STATE {
 export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
   const {
     services: {
+      application: { capabilities },
       notifications,
       mlServices: {
         mlApi: { getTimeFieldRange, setupDataRecognizerConfig, getDataRecognizerModule },
@@ -82,6 +84,10 @@ export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
   const [resultsUrl, setResultsUrl] = useState<string>('');
   const [existingGroups, setExistingGroups] = useState(existingGroupIds);
   const [jobsAwaitingNodeCount, setJobsAwaitingNodeCount] = useState(0);
+  const unwritableKibanaObjectTypes = useMemo(
+    () => getUnwritableKibanaObjectTypes(kibanaObjects, capabilities),
+    [kibanaObjects, capabilities]
+  );
 
   const {
     selectedSavedSearch,
@@ -230,8 +236,8 @@ export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
           failedJobsCount === 0
             ? SAVE_STATE.SAVED
             : failedJobsCount === jobs.length
-            ? SAVE_STATE.FAILED
-            : SAVE_STATE.PARTIAL_FAILURE
+              ? SAVE_STATE.FAILED
+              : SAVE_STATE.PARTIAL_FAILURE
         );
       } catch (e) {
         setSaveState(SAVE_STATE.FAILED);
@@ -372,6 +378,33 @@ export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
             <>
               <EuiSpacer size="m" />
               <EuiPanel grow={false} hasShadow={false} hasBorder>
+                {unwritableKibanaObjectTypes.length > 0 && (
+                  <>
+                    <KbnWarningCallout
+                      data-test-subj="mlModuleSetupKibanaSavedObjectsPermissionWarning"
+                      title={
+                        <FormattedMessage
+                          id="xpack.ml.newJob.recognize.kibanaSavedObjectsPermissionTitle"
+                          defaultMessage="Dashboards, visualizations and saved Discover sessions will not be created"
+                        />
+                      }
+                      text={
+                        <FormattedMessage
+                          id="xpack.ml.newJob.recognize.kibanaSavedObjectsPermissionDescription"
+                          defaultMessage="You don't have permission to create some of the saved objects ({objectTypes}). The jobs will be created, but the dashboards, visualizations or saved Discover sessions will not be created."
+                          values={{
+                            objectTypes: unwritableKibanaObjectTypes
+                              .map(
+                                (objectType) => getKibanaObjectLabels()[objectType] ?? objectType
+                              )
+                              .join(', '),
+                          }}
+                        />
+                      }
+                    />
+                    <EuiSpacer size="s" />
+                  </>
+                )}
                 {Object.keys(kibanaObjects).map((objectType, i) => (
                   <Fragment key={objectType}>
                     <KibanaObjectList

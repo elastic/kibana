@@ -52,6 +52,79 @@ const tier1OnlyHunt = {
   },
 };
 
+const matchBehavior = {
+  technique_id: 'T1543.002',
+  tactic_ids: ['TA0003'],
+  confidence: 0.3,
+  title: 'Systemd service persistence',
+  execution: {
+    executed: true,
+    row_count: 100,
+    hit: false,
+    inconclusive_reason: 'unlinked_to_report' as const,
+    row_limit_reached: true,
+  },
+  unlinked_match: {
+    hosts: ['match-host-1'],
+    users: ['match-user-1'],
+    hits: [],
+  },
+};
+
+/** A "Needs review" finding: IOC Hunt hit elsewhere in the report, and its counts are the report's. */
+const needsReviewPayload = {
+  ...baseParsed,
+  severity: 'low' as const,
+  confidence: 0.3,
+  unconfirmed_technique_id: 'T1543.002',
+  detections: [],
+  entities: [
+    { field: 'host.name' as const, value: 'match-host-1' },
+    { field: 'user.name' as const, value: 'match-user-1' },
+  ],
+  hunt_result: {
+    has_confirmed_hit: false,
+    hit_sources: [],
+    time_range: { from: '2024-01-01T00:00:00Z', to: '2024-01-02T00:00:00Z' },
+    tier1: {
+      status: 'environment_hits_found' as const,
+      counts: { total_hits: 12, returned_hits: 12, affected_hosts: 5, affected_users: 4 },
+      per_index: [],
+    },
+    tier2: { status: 'behaviors_proposed' as const, behaviors: [matchBehavior] },
+  },
+};
+
+/** The same finding with a model's read of its match, plus any top-level overrides. */
+const withValidation = (
+  validation: Record<string, unknown>,
+  over: Record<string, unknown> = {}
+) => ({
+  ...needsReviewPayload,
+  ...over,
+  hunt_result: {
+    ...needsReviewPayload.hunt_result,
+    tier2: {
+      status: 'behaviors_proposed' as const,
+      behaviors: [
+        { ...matchBehavior, unlinked_match: { ...matchBehavior.unlinked_match, validation } },
+      ],
+    },
+  },
+});
+
+/** The same finding read by the model as an attack, at the severity it gave. */
+const suspectedPayload = withValidation(
+  {
+    outcome: 'suspected',
+    severity: 'high',
+    reason_code: 'attack',
+    verdict: 'needs_more_work',
+    reason: 'A service unit is written from a temporary path.',
+  },
+  { severity: 'high' }
+);
+
 const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => {
   const parsed = parseSignificantSecurityEventData(data);
   if (!parsed) {
@@ -59,6 +132,20 @@ const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => 
   }
   return parsed;
 };
+
+/** A confirmed finding whose Behavior Hunt behaviors include a match row. */
+const confirmedWithMatch = (over: Record<string, unknown> = {}) =>
+  parseOrThrow({
+    ...baseParsed,
+    ...over,
+    hunt_result: {
+      ...tier1OnlyHunt,
+      tier2: {
+        status: 'behaviors_proposed',
+        behaviors: [{ ...matchBehavior, confidence: 0.93 }],
+      },
+    },
+  });
 
 describe('toSseViewModel', () => {
   it('keeps stored summary, basis and detections on a new payload', () => {
@@ -181,6 +268,30 @@ describe('toSseViewModel', () => {
     expect(toSseViewModel(parsed).basis).toBe('ioc_weak');
   });
 
+  it('keeps a stored empty detections array instead of deriving from the report-wide per_ioc', () => {
+    // A technique-scoped entry confirmed by an attributed alert alone has nothing that
+    // matched; the mapper writes `detections: []`. The report-wide `per_ioc` still rides
+    // on `hunt_result`, and deriving from it would show another technique's IOCs here.
+    const parsed = parseOrThrow({
+      ...baseParsed,
+      corroborated_technique_id: 'T1021',
+      detections: [],
+      events: [],
+      hunt_result: {
+        ...tier1OnlyHunt,
+        tier1: {
+          ...tier1OnlyHunt.tier1,
+          per_ioc: [{ type: 'ip', value: '203.0.113.5', field: 'destination.ip', count: 4 }],
+        },
+      },
+    });
+
+    const viewModel = toSseViewModel(parsed);
+    expect(viewModel.detections).toEqual([]);
+    expect(viewModel.basis).toBeUndefined();
+    expect(viewModel.summary).toBe(baseParsed.title);
+  });
+
   it('omits the basis for a Tier 1 hit whose IOC strength is unknown, instead of grading it weak', () => {
     const parsed = parseOrThrow({
       ...baseParsed,
@@ -189,6 +300,36 @@ describe('toSseViewModel', () => {
     });
 
     expect(toSseViewModel(parsed).basis).toBeUndefined();
+  });
+
+  it('derives a technique-scoped payload without detections from its cited events, not the report-wide per_ioc', () => {
+    // Entries written before `detections[]` existed carry the report-wide `per_ioc`, which
+    // can name IOCs another technique matched. The cited events are already scoped.
+    const parsed = parseOrThrow({
+      ...baseParsed,
+      corroborated_technique_id: 'T1021',
+      detections: undefined,
+      events: [
+        {
+          event_id: 'evt-1',
+          source_index: '.ds-logs-endpoint.events.process-default-2026.09.22-000001',
+          matched: { ioc: { type: 'ip', value: '127.0.0.1' }, field: 'source.ip' },
+        },
+      ],
+      hunt_result: {
+        ...tier1OnlyHunt,
+        tier1: {
+          ...tier1OnlyHunt.tier1,
+          per_ioc: [
+            { type: 'ip', value: '127.0.0.1', field: 'source.ip', count: 4 },
+            { type: 'ip', value: '203.0.113.5', field: 'destination.ip', count: 4 },
+          ],
+        },
+      },
+    });
+
+    const ids = toSseViewModel(parsed).detections.map((detection) => detection.id);
+    expect(ids).toEqual(['ioc:ip:127.0.0.1']);
   });
 
   it('falls back to hit_sources when no IOC event exists', () => {
@@ -275,6 +416,107 @@ describe('toSseViewModel', () => {
     ]);
   });
 
+  it('counts hosts and users from the match rows only on a finding that needs review', () => {
+    const { entityLine } = toSseViewModel(parseOrThrow(needsReviewPayload));
+
+    expect(entityLine).toMatchObject({ hostCount: 1, userCount: 1 });
+  });
+
+  it('reads a Suspected hit with the model reason, counting hosts and users from the match rows only', () => {
+    expect(toSseViewModel(parseOrThrow(suspectedPayload))).toMatchObject({
+      unconfirmed: {
+        status: 'suspected',
+        note: 'A model read at least one row as attack activity. Nothing ties the rows to this report, so a person still has to confirm it.',
+        reason: 'A service unit is written from a temporary path.',
+      },
+      entityLine: { hostCount: 1, userCount: 1 },
+    });
+  });
+
+  const READS_AS_CLEARED = /benign|not a hit|no confirmed hit|\bclean\b/i;
+  const needsReviewWith = (validation: Record<string, unknown>) =>
+    parseOrThrow(withValidation(validation));
+
+  it.each([
+    [
+      'not_validated',
+      undefined,
+      'No model checked these rows in the time the hunt allows. A person still has to look at them.',
+    ],
+    [
+      'check_failed',
+      undefined,
+      'The model check on these rows failed. A person still has to look at them.',
+    ],
+    [
+      'row_limit',
+      'needs_more_work',
+      'The query matched more rows than a model can read in full, so no model verdict applies. A person still has to look at them.',
+    ],
+    [
+      'read_as_routine',
+      'not_important',
+      'A model read these rows as routine activity. A person still has to look at them.',
+    ],
+    [
+      'inconclusive',
+      'inconclusive',
+      'A model could not tell whether these rows are an attack. A person still has to look at them.',
+    ],
+  ])(
+    'says why a match still needs review when the reason code is %s, never quoting the model',
+    (reasonCode, verdict, note) => {
+      const { unconfirmed } = toSseViewModel(
+        needsReviewWith({
+          outcome: 'needs_review',
+          severity: 'low',
+          reason_code: reasonCode,
+          ...(verdict ? { verdict } : {}),
+          reason: 'The rows look like a scheduled backup.',
+        })
+      );
+
+      expect(unconfirmed).toEqual({ status: 'needs_review', note });
+      expect(note).not.toMatch(READS_AS_CLEARED);
+    }
+  );
+
+  it('reads a match no model checked as needing review, with no note', () => {
+    expect(toSseViewModel(parseOrThrow(needsReviewPayload)).unconfirmed).toEqual({
+      status: 'needs_review',
+    });
+  });
+
+  it('reads a stored validation that does not parse as a match that needs review, keeping its rows', () => {
+    const event = {
+      event_id: 'match-evt-1',
+      source_index: '.ds-logs-endpoint.events.process-default-2026.09.22-000001',
+      matched: { technique_id: 'T1543.002', field: 'process.name' },
+    };
+    const viewModel = toSseViewModel(
+      parseOrThrow(
+        withValidation(
+          { outcome: 'suspected', severity: 'severe', reason_code: 'attack' },
+          { severity: 'high', events: [event] }
+        )
+      )
+    );
+
+    expect({
+      unconfirmed: viewModel.unconfirmed,
+      events: viewModel.eventGroups.flatMap(({ events }) => events.map(({ event_id: id }) => id)),
+      hosts: viewModel.entityLine.hostCount,
+    }).toEqual({ unconfirmed: { status: 'needs_review' }, events: ['match-evt-1'], hosts: 1 });
+  });
+
+  it('reads no unconfirmed outcome on a confirmed finding with a match row', () => {
+    expect(toSseViewModel(confirmedWithMatch()).unconfirmed).toBeUndefined();
+  });
+
+  it('keeps the larger IOC Hunt counts on a confirmed finding with a match row', () => {
+    expect(toSseViewModel(confirmedWithMatch()).entityLine.hostCount).toBe(5);
+  });
+
   it('groups events by detection, including an Other events bucket with old-payload M', () => {
     const parsed = parseOrThrow({
       ...baseParsed,
@@ -342,5 +584,37 @@ describe('buildSignificantSecurityEventHeadline', () => {
     const viewModel = toSseViewModel(parsed);
     expect(headline.title).toBe(viewModel.summary);
     expect(headline.basisBadge?.label).toBe('Weak IOC');
+  });
+
+  it('badges a finding that needs review in the header', () => {
+    const headline = buildSignificantSecurityEventHeadline(
+      parseOrThrow(needsReviewPayload),
+      undefined
+    );
+
+    expect(headline.basisBadge).toEqual({ label: 'Needs review', color: 'warning' });
+    expect(headline.title).toBe('Suspicious lateral movement');
+  });
+
+  it('badges a Suspected hit in the header, with the same title and no model reason', () => {
+    const suspected = buildSignificantSecurityEventHeadline(
+      parseOrThrow(suspectedPayload),
+      undefined
+    );
+
+    expect(suspected).toEqual({
+      ...buildSignificantSecurityEventHeadline(parseOrThrow(needsReviewPayload), undefined),
+      basisBadge: { label: 'Suspected hit', color: 'warning' },
+    });
+    expect(JSON.stringify(suspected)).not.toContain('temporary path');
+  });
+
+  it('keeps the basis badge on a confirmed finding with a match row', () => {
+    const parsed = confirmedWithMatch({ basis: 'ioc_strong' });
+
+    expect(buildSignificantSecurityEventHeadline(parsed, undefined).basisBadge).toEqual({
+      label: 'Strong IOC',
+      color: 'hollow',
+    });
   });
 });

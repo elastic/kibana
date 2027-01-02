@@ -9,6 +9,7 @@
 
 import { uniq } from 'lodash';
 import type { ProjectRouting } from '@kbn/es-query';
+import type { StoreReducer } from '@kbn/shared-ux-utility';
 import type { CPSProject } from '../../../types';
 import {
   FilterOperator,
@@ -24,7 +25,6 @@ import {
 } from '../utils';
 import { getEnabledFiltersIdentity } from '../utils/state_utils';
 import { computeVisibleProjectIds, getIncludedVisibleProjectIds } from './derivatives';
-import type { StoreReducer } from './store';
 
 export interface FilterEntry {
   expression: FilterExpressionValue;

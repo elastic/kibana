@@ -29,16 +29,8 @@ import {
   SPAN_STATUS_ERROR,
   WEB_VITAL_NAME,
   WEB_VITAL_VALUE,
+  ENVIRONMENT_FIELDS,
 } from '../../../common/otel_data';
-
-/**
- * `service.environment` aliases the deprecated `deployment.environment`, which newer SDKs replace
- * with `deployment.environment.name`.
- */
-export const ENVIRONMENT_FIELDS = [
-  SERVICE_ENVIRONMENT,
-  RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME,
-];
 
 /** The browser SDK documents of the time range, for every application. */
 export const browserDocuments = (start: number, end: number) => [
@@ -103,29 +95,38 @@ export const inEnvironmentFilter = (
     ? { bool: { filter: [environmentFilter(ENVIRONMENT_FIELDS, environment), ...filters] } }
     : environmentFilter(ENVIRONMENT_FIELDS, environment);
 
+export const pickerEnvironmentAggs = () => ({
+  ...environmentTerms(MAX_ENVIRONMENTS),
+  environmentNotDefined: { filter: environmentNotDefinedFilter(ENVIRONMENT_FIELDS) },
+});
+
 /**
  * Up to 100 environments for the picker, whatever the selected one, and `aggs` in that one, and in
  * the documents of `filters` too.
  */
 export const byEnvironment = <
-  TAggs extends Record<string, estypes.AggregationsAggregationContainer>
+  TAggs extends Record<string, estypes.AggregationsAggregationContainer>,
 >(
   environment: string | undefined,
   aggs: TAggs,
   filters: estypes.QueryDslQueryContainer[] = []
 ) => ({
-  ...environmentTerms(MAX_ENVIRONMENTS),
-  environmentNotDefined: { filter: environmentNotDefinedFilter(ENVIRONMENT_FIELDS) },
+  ...pickerEnvironmentAggs(),
   inEnvironment: { filter: inEnvironmentFilter(environment, filters), aggs },
 });
 
-/** One vital's samples (the filter's doc count) and stats, matching `cls` and `CLS` alike. */
+/** The web vital events of one vital, by its name, matching `cls` and `CLS` alike. */
+export const webVitalNameFilter = (vital: CoreWebVital) => ({
+  term: { [WEB_VITAL_NAME]: { value: vital, case_insensitive: true } },
+});
+
+/** One vital's samples (the filter's doc count) and stats. */
 export const webVital = (vital: CoreWebVital) => ({
   filter: {
     bool: {
       filter: [
         ...termQuery(OTEL_EVENT_NAME, EVENT_WEB_VITAL),
-        { term: { [WEB_VITAL_NAME]: { value: vital, case_insensitive: true } } },
+        webVitalNameFilter(vital),
         { exists: { field: WEB_VITAL_VALUE } },
       ],
     },

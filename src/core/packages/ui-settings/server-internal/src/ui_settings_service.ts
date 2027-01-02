@@ -13,7 +13,7 @@ import { mapToObject } from '@kbn/std';
 
 import type { Logger } from '@kbn/logging';
 import { stripVersionQualifier } from '@kbn/std';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { InternalSavedObjectsServiceSetup } from '@kbn/core-saved-objects-server-internal';
@@ -47,13 +47,14 @@ export interface SetupDeps {
 type ClientType<T> = T extends 'global'
   ? UiSettingsGlobalClient
   : T extends 'namespace'
-  ? UiSettingsClient
-  : never;
+    ? UiSettingsClient
+    : never;
 
 /** @internal */
-export class UiSettingsService
-  implements CoreService<InternalUiSettingsServiceSetup, InternalUiSettingsServiceStart>
-{
+export class UiSettingsService implements CoreService<
+  InternalUiSettingsServiceSetup,
+  InternalUiSettingsServiceStart
+> {
   private readonly log: Logger;
   private readonly config$: Observable<UiSettingsConfigType>;
   private readonly isDist: boolean;

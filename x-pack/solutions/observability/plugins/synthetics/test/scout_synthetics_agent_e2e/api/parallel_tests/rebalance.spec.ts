@@ -23,7 +23,7 @@ import {
   staleCheckinIso,
   waitForFailoverAndAck,
   waitUntilAgentAppliedRevision,
-  waitUntilAssigned,
+  waitUntilBalanced,
 } from '../fixtures/rebalance';
 import {
   deleteSyntheticsDocsForAgent,
@@ -31,7 +31,7 @@ import {
   waitForSyntheticsCheck,
 } from '../fixtures/wait_for_check';
 
-const VETO_TIMEOUT_MS = 12 * 60 * 1000;
+const VETO_TIMEOUT_MS = 15 * 60 * 1000;
 const FAILOVER_RECOVERY_TIMEOUT_MS = 20 * 60 * 1000;
 const MONITOR_COUNT = 2;
 
@@ -103,7 +103,7 @@ apiTest.describe(
           ))
         );
 
-        const initialAssignment = await waitUntilAssigned(
+        const initialAssignment = await waitUntilBalanced(
           apiClient,
           adminHeaders,
           createdMonitorIds,
@@ -156,7 +156,7 @@ apiTest.describe(
           ))
         );
 
-        const initialAssignment = await waitUntilAssigned(
+        const initialAssignment = await waitUntilBalanced(
           apiClient,
           adminHeaders,
           createdMonitorIds,

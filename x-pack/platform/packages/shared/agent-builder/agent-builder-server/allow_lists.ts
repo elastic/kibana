@@ -17,7 +17,7 @@ import {
 import { internalNamespaces } from '@kbn/agent-builder-common/base/namespaces';
 import { chatAgentTypeId, relevantSkillsHookId } from '@kbn/agent-builder-common';
 import type { SkillDefinition } from './skills/type_definition';
-import { ELASTIC_SKILLS_BASE_PATH } from './skills/type_definition';
+import { CONNECTORS_SKILLS_BASE_PATH, ELASTIC_SKILLS_BASE_PATH } from './skills/type_definition';
 
 /**
  * This is a manually maintained list of all built-in tools registered in Agent Builder.
@@ -35,6 +35,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
 
   // Alerting
   `${internalNamespaces.platformAlerting}.manage_rule`,
+  `${internalNamespaces.platformAlerting}.link_rule_and_action_policy`,
 
   // Proposals
   'platform.proposals.revise',
@@ -148,6 +149,12 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   'nightshift_time_converter_tool',
   `${internalNamespaces.platformNightshift}.slack_read`,
 
+  // Nightshift – Detection triager
+  `${internalNamespaces.platformNightshift}.detection_read_case_evidence`,
+  `${internalNamespaces.platformNightshift}.detection_summarize_logs`,
+  `${internalNamespaces.platformNightshift}.detection_sample_logs`,
+  `${internalNamespaces.platformNightshift}.lookup_service_topology`,
+
   // Nightshift – Decision trees
   'nightshift_submit_optimizer_result',
   'nightshift_record_system_learning',
@@ -203,6 +210,7 @@ export const AGENT_BUILDER_AGENT_TYPES = [
   chatAgentTypeId,
   `${internalNamespaces.platformNightshift}.investigation-type`,
   `${internalNamespaces.platformNightshift}.assistant-type`,
+  `${internalNamespaces.platformNightshift}.detection-triager-type`,
   `${internalNamespaces.platformSignificantEvents}.decision-tree-reinforcement-type`,
   `${internalNamespaces.platformSignificantEvents}.discovery-type`,
   `${internalNamespaces.security}.alertzero-type`,
@@ -236,6 +244,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   // Platform – Alerting
   'rule-authoring',
   'action-policy-authoring',
+  'universal-alerting-failure-diagnosis',
 
   // Platform – Dashboard
   'dashboards',
@@ -337,7 +346,11 @@ export const isAllowedBuiltinSkill = (skillId: string): skillId is AgentBuilderB
 export const isAllowedSkillRegistration = (
   skill: Pick<SkillDefinition, 'id' | 'basePath'>
 ): boolean => {
-  return isAllowedBuiltinSkill(skill.id) || skill.basePath === ELASTIC_SKILLS_BASE_PATH;
+  return (
+    isAllowedBuiltinSkill(skill.id) ||
+    skill.basePath === ELASTIC_SKILLS_BASE_PATH ||
+    skill.basePath === CONNECTORS_SKILLS_BASE_PATH
+  );
 };
 
 /**
@@ -366,6 +379,7 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'connector_setup',
   'skill',
   'image',
+  'binary',
 
   // Platform – Visualizations
   'visualization',
@@ -462,6 +476,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
 
   // Observability – Nightshift
   'nightshift.notification_routing',
+  // gated behind xpack.nightshiftDetection.enabled
+  'platform.nightshift_detection_case',
 ] as const;
 
 export type AgentBuilderBuiltinAttachment = (typeof AGENT_BUILDER_BUILTIN_ATTACHMENTS)[number];

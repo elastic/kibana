@@ -8,6 +8,7 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { ConversationParentRelation } from '@kbn/agent-builder-common';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import { queryKeys } from '../query_keys';
 import { ChatTriggerMode } from '../../../common/http_api/chat';
@@ -24,9 +25,19 @@ const { useConversationContext } = jest.requireMock('../context/conversation/con
 const conversationId = 'conv-1';
 const updatedConversation = { id: conversationId, events: [{ id: 'evt-1', type: 'user_message' }] };
 
+const sentAttachments = [
+  {
+    type: 'group',
+    id: 'group-1',
+    label: 'Group',
+    items: [{ id: 'a-1', type: AttachmentType.text, data: { content: 'hello' } }],
+  },
+];
+
 describe('useSendUserMessage', () => {
   let queryClient: QueryClient;
   let sendUserMessage: jest.Mock;
+  let removeAttachments: jest.Mock;
   let resetAttachments: jest.Mock;
 
   const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -36,18 +47,13 @@ describe('useSendUserMessage', () => {
   beforeEach(() => {
     queryClient = new QueryClient();
     sendUserMessage = jest.fn().mockResolvedValue(updatedConversation);
+    removeAttachments = jest.fn();
     resetAttachments = jest.fn();
     useAgentBuilderServices.mockReturnValue({ chatService: { sendUserMessage } });
     useConversationId.mockReturnValue(conversationId);
     useConversationContext.mockReturnValue({
-      attachments: [
-        {
-          type: 'group',
-          id: 'group-1',
-          label: 'Group',
-          items: [{ id: 'a-1', type: AttachmentType.text, data: { content: 'hello' } }],
-        },
-      ],
+      attachments: sentAttachments,
+      removeAttachments,
       resetAttachments,
     });
   });
@@ -82,7 +88,40 @@ describe('useSendUserMessage', () => {
         updatedConversation
       )
     );
-    expect(resetAttachments).toHaveBeenCalledTimes(1);
+    expect(removeAttachments).toHaveBeenCalledWith(sentAttachments);
+    expect(resetAttachments).not.toHaveBeenCalled();
+  });
+
+  it('sends a pasted PDF as its file id only, for the server to read', async () => {
+    const pdf = { type: AttachmentType.binary, origin: 'file-1', description: 'invoice.pdf' };
+    useConversationContext.mockReturnValue({ attachments: [pdf], removeAttachments });
+    const { result } = renderHook(() => useSendUserMessage(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync('hello');
+    });
+
+    expect(sendUserMessage).toHaveBeenCalledWith(expect.objectContaining({ attachments: [pdf] }));
+    expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+  });
+
+  it('invalidates parent thread summaries when posting a message in a thread', async () => {
+    const threadConversation = {
+      ...updatedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    };
+    sendUserMessage.mockResolvedValue(threadConversation);
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useSendUserMessage(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync('hello thread');
+    });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
   });
 
   it('rejects without a conversation id and leaves the cache alone', async () => {
@@ -92,6 +131,6 @@ describe('useSendUserMessage', () => {
     await expect(result.current.mutateAsync('hello')).rejects.toThrow('conversation id');
 
     expect(sendUserMessage).not.toHaveBeenCalled();
-    expect(resetAttachments).not.toHaveBeenCalled();
+    expect(removeAttachments).not.toHaveBeenCalled();
   });
 });

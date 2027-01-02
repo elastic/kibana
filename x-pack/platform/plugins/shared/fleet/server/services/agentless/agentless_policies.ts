@@ -59,6 +59,7 @@ import {
   packagePolicyBreakingChangesToError,
 } from '../epm/packages';
 import { runWithCache } from '../epm/packages/cache';
+import { preserveInputConfig } from '../package_policies/preserve_input_config';
 import { appContextService, cloudConnectorService } from '..';
 import { FleetError, FleetNotFoundError, PackagePolicyRequestError } from '../../errors';
 import { MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_10 } from '../../constants';
@@ -155,7 +156,6 @@ export const packagePolicyToAgentlessPolicy = (packagePolicy: PackagePolicy): Ag
     throw new Error(`Agentless policy ${packagePolicy.id} is missing a package reference`);
   }
 
-  const supportsAgentless = true;
   return {
     id: packagePolicy.id,
     name: packagePolicy.name,
@@ -166,7 +166,10 @@ export const packagePolicyToAgentlessPolicy = (packagePolicy: PackagePolicy): Ag
       title: packagePolicy.package.title,
       version: packagePolicy.package.version,
     },
-    inputs: formatInputs(packagePolicy.inputs, supportsAgentless) ?? {},
+    // Return the stored input state as is: deployment modes are validated against the package
+    // manifest on write, and re-checking here without the manifest would fall back to the
+    // agentless input blocklist and report allowed inputs (e.g. aws-s3) as disabled.
+    inputs: formatInputs(packagePolicy.inputs) ?? {},
     vars: formatVars(packagePolicy.vars),
     var_group_selections: packagePolicy.var_group_selections,
     additional_datastreams_permissions: packagePolicy.additional_datastreams_permissions,
@@ -578,13 +581,17 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
         var_group_selections: data.var_group_selections ?? {},
         supports_cloud_connector: cloudConnectorEnabled,
         cloud_connector_id: cloudConnectorEnabled
-          ? data.cloud_connector?.cloud_connector_id ?? null
+          ? (data.cloud_connector?.cloud_connector_id ?? null)
           : null,
       };
 
       let newPackagePolicy = simplifiedPackagePolicytoNewPackagePolicy(newPolicy, pkgInfo, {
         policyTemplate,
       });
+      newPackagePolicy.inputs = preserveInputConfig(
+        newPackagePolicy.inputs,
+        existingPackagePolicy.inputs
+      );
 
       // Handle cloud-connector add / reuse / swap. Detaching or swapping only updates the reference;
       // Previous connector is left in place, as connectors are shareable and managed via their own API.
@@ -857,9 +864,8 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
 
     // Batched agentless guard: missing or non-agentless ids become per-policy 404
     // failures rather than failing the whole batch
-    const { agentlessPackagePolicies, guardFailures } = await this.partitionAgentlessPolicyIds(
-      policyIds
-    );
+    const { agentlessPackagePolicies, guardFailures } =
+      await this.partitionAgentlessPolicyIds(policyIds);
 
     const results: BulkUpgradeAgentlessPolicyResult[] = [...guardFailures];
 
@@ -929,9 +935,8 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
   ): Promise<AgentlessPolicyUpgradeDryRunResponse> {
     this.logger.debug(`Computing upgrade dry-run for ${policyIds.length} agentless policies`);
 
-    const { agentlessPackagePolicies, guardFailures } = await this.partitionAgentlessPolicyIds(
-      policyIds
-    );
+    const { agentlessPackagePolicies, guardFailures } =
+      await this.partitionAgentlessPolicyIds(policyIds);
 
     // A guard failure (missing / non-agentless) is surfaced as a dry-run item with
     // `hasErrors: true` plus the per-policy statusCode/body, keeping the response a flat

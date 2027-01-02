@@ -55,6 +55,7 @@ export function registerPromptRoute({
       metadata,
       prevMessages,
       toolChoice,
+      reasoning,
     } = request.body;
 
     return client.prompt({
@@ -75,6 +76,7 @@ export function registerPromptRoute({
       metadata,
       prevMessages,
       toolChoice,
+      reasoning,
     });
   }
 
@@ -100,7 +102,7 @@ export function registerPromptRoute({
       } catch (e) {
         logger.debug(() => e);
         return response.custom({
-          statusCode: isInferenceError(e) ? e.meta?.status ?? 500 : 500,
+          statusCode: isInferenceError(e) ? (e.meta?.status ?? 500) : 500,
           bypassErrorFormat: true,
           body: {
             type: InferenceTaskEventType.error,

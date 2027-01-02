@@ -23,16 +23,16 @@ import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/pu
 import { getAnnotationAccessor } from '@kbn/event-annotation-components';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
 import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
 import { type AccessorConfig, DimensionTrigger } from '@kbn/visualization-ui-components';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
-import { getColorsFromMapping } from '@kbn/coloring';
 import { ToolbarButton } from '@kbn/shared-ux-button-toolbar';
-import { getKbnPalettes, useKbnPalettes, KbnPalette } from '@kbn/palettes';
+import { getKbnPalettes, KbnPalette, type KbnPalettes } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import type {
@@ -84,7 +84,7 @@ import {
   getColorAssignments,
   getLayerPaletteName,
 } from './color_assignment';
-import { getDefaultPalette } from './default_palette';
+import { getDefaultPalette, isLineOptimizedPalette } from './default_palette';
 import {
   AREA_SERIES,
   getAnnotationLayerErrors,
@@ -153,6 +153,10 @@ import { AnnotationsPanel } from './xy_config_panel/annotations_config_panel/ann
 import { ReferenceLinePanel } from './xy_config_panel/reference_line_config_panel/reference_line_panel';
 import { convertToRuntimeState } from './runtime_state';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
+import {
+  getPaletteColorCount,
+  getPaletteDisplayColors,
+} from '../../shared_components/coloring/utils';
 import { XyStyleSettings, XyLegendSettings, updateLayer } from './toolbar';
 
 const XY_ID = 'lnsXY';
@@ -413,12 +417,10 @@ export const getXyVisualization = ({
     }
   },
 
-  hasLayerSettings({ state, layerId: currentLayerId, frame }) {
+  hasLayerSettings({ state, layerId: currentLayerId }) {
     const layer = state.layers?.find(({ layerId }) => layerId === currentLayerId);
     return {
-      // the only annotation layer setting (ignore global filters) only affects query-based
-      // annotations, which are not supported on ES|QL charts
-      data: Boolean(layer && isAnnotationsLayer(layer) && !isEsqlChart(frame.datasourceLayers)),
+      data: Boolean(layer && isAnnotationsLayer(layer)),
       appearance: false,
     };
   },
@@ -479,8 +481,8 @@ export const getXyVisualization = ({
     // Check locally if it has one accessor OR one accessor per axis
     const layerHasOnlyOneAccessor = Boolean(
       dataLayer.accessors.length < 2 ||
-        (left.length && left.length < 2) ||
-        (right.length && right.length < 2)
+      (left.length && left.length < 2) ||
+      (right.length && right.length < 2)
     );
     // Check also for multiple layers that can stack for percentage charts
     // Make sure that if multiple dimensions are defined for a single dataLayer, they should belong to the same axis
@@ -507,23 +509,13 @@ export const getXyVisualization = ({
         }
       ).length < 2;
 
-    const canUseColorMapping = layer.colorMapping ? true : false;
-    let colors: string[] = [];
-    if (canUseColorMapping) {
-      kibanaTheme.theme$
-        .subscribe({
-          next(theme) {
-            const palettes = getKbnPalettes(theme);
-            colors = getColorsFromMapping(palettes, theme.darkMode, layer.colorMapping);
-          },
-        })
-        .unsubscribe();
-    } else {
-      const palette = paletteService.get(
-        dataLayer.palette?.name || getDefaultPalette(dataLayer.seriesType)
-      );
-      colors = palette.getCategoricalColors(10, dataLayer.palette?.params);
-    }
+    const colors = getPaletteDisplayColors(
+      paletteService,
+      getKbnPalettes(kibanaTheme.getTheme()),
+      isDarkMode,
+      dataLayer.palette ?? { type: 'palette', name: getDefaultPalette(dataLayer.seriesType) },
+      layer.colorMapping
+    );
 
     return {
       groups: [
@@ -557,8 +549,8 @@ export const getXyVisualization = ({
                 triggerIconType: dataLayer.collapseFn
                   ? 'aggregate'
                   : i === 0
-                  ? 'colorBy'
-                  : undefined,
+                    ? 'colorBy'
+                    : undefined,
                 palette: dataLayer.collapseFn ? undefined : i === 0 ? colors : undefined,
               }))
             : [],
@@ -584,8 +576,8 @@ export const getXyVisualization = ({
     return firstDataLayer?.colorMapping
       ? { type: 'colorMapping', value: firstDataLayer.colorMapping }
       : firstDataLayer?.palette
-      ? { type: 'legacyPalette', value: firstDataLayer.palette }
-      : undefined;
+        ? { type: 'legacyPalette', value: firstDataLayer.palette }
+        : undefined;
   },
 
   getDropProps(dropProps) {
@@ -1248,12 +1240,14 @@ export const getXyVisualization = ({
         });
     }
 
+    const theme = kibanaTheme.getTheme();
     const info = getNotifiableFeatures(
       state,
       frame,
       paletteService,
+      getKbnPalettes(theme),
       fieldFormats,
-      kibanaTheme.getTheme().darkMode
+      theme.darkMode
     );
 
     return errors.concat(warnings, info);
@@ -1309,12 +1303,14 @@ export const getXyVisualization = ({
   },
 
   getVisualizationInfo(state, frame) {
+    const theme = kibanaTheme.getTheme();
     return getVisualizationInfo(
       state,
       frame,
       paletteService,
+      getKbnPalettes(theme),
       fieldFormats,
-      kibanaTheme.getTheme().darkMode
+      theme.darkMode
     );
   },
 
@@ -1406,7 +1402,7 @@ function applySeriesDefaultsIfNeeded(
 /**
  * Applies chart-type-specific defaults after a type switch.
  */
-export const applyChartDefaultsIfNeeded = (
+const applyChartDefaultsIfNeeded = (
   state: XYVisualizationState,
   toSeriesType: SeriesType
 ): XYVisualizationState => {
@@ -1423,8 +1419,8 @@ export const applyChartDefaultsIfNeeded = (
 /**
  * Resolves the default palette when switching between series types.
  * Uses direction-specific matching so that user-chosen palettes are preserved:
- *  - Switching TO line: only replaces 'default' with 'elastic_line_optimized'
- *  - Switching FROM line: only replaces 'elastic_line_optimized' with 'default'
+ *  - Switching TO line: only replaces 'default' with 'elastic_lines'
+ *  - Switching FROM line: only replaces a line palette (including legacy/aliases) with 'default'
  */
 function resolveDefaultPaletteForSeriesType(
   colorMapping: NonNullable<XYDataLayerConfig['colorMapping']>,
@@ -1436,9 +1432,9 @@ function resolveDefaultPaletteForSeriesType(
   }
 
   if (isLineSeries(toSeriesType) && colorMapping.paletteId === KbnPalette.Default) {
-    return { ...colorMapping, paletteId: KbnPalette.ElasticLineOptimized };
+    return { ...colorMapping, paletteId: KbnPalette.ElasticLines };
   }
-  if (isLineSeries(fromSeriesType) && colorMapping.paletteId === KbnPalette.ElasticLineOptimized) {
+  if (isLineSeries(fromSeriesType) && isLineOptimizedPalette(colorMapping.paletteId)) {
     return { ...colorMapping, paletteId: KbnPalette.Default };
   }
 
@@ -1449,6 +1445,7 @@ function getVisualizationInfo(
   state: XYVisualizationState,
   frame: Partial<FramePublicAPI> | undefined,
   paletteService: PaletteRegistry,
+  palettes: KbnPalettes,
   fieldFormats: FieldFormatsStart,
   isDarkMode = false
 ): VisualizationInfo {
@@ -1512,7 +1509,12 @@ function getVisualizationInfo(
         if (!layer.collapseFn) {
           const paletteDefinition =
             paletteService.get(getLayerPaletteName(layer)) ?? paletteService.get('default');
-          palette.push(...paletteDefinition.getCategoricalColors(10, layer.palette?.params));
+          palette.push(
+            ...paletteDefinition.getCategoricalColors(
+              getPaletteColorCount(palettes, paletteDefinition.id),
+              layer.palette?.params
+            )
+          );
         }
       }
     }
@@ -1587,6 +1589,7 @@ function getNotifiableFeatures(
   state: XYVisualizationState,
   frame: Pick<FramePublicAPI, 'dataViews'> & Partial<FramePublicAPI>,
   paletteService: PaletteRegistry,
+  palettes: KbnPalettes,
   fieldFormats: FieldFormatsStart,
   isDarkMode = false
 ): UserMessage[] {
@@ -1603,6 +1606,7 @@ function getNotifiableFeatures(
     state,
     frame,
     paletteService,
+    palettes,
     fieldFormats,
     isDarkMode
   );
@@ -1632,7 +1636,7 @@ function getNotifiableFeatures(
 
 const defaultSeriesTypesByIndex = ['bar', 'area', 'bar_horizontal'];
 
-export const stackingTypes = [
+const stackingTypes = [
   {
     type: 'stacked',
     label: i18n.translate('xpack.lens.shared.barLayerStacking.stacked', {

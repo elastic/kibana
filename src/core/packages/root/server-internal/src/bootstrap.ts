@@ -11,7 +11,7 @@ import chalk from 'chalk';
 import { getPackages } from '@kbn/repo-packages';
 import type { CliArgs } from '@kbn/config';
 import { Env, RawConfigService } from '@kbn/config';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 import { Root } from './root';
 import { MIGRATION_EXCEPTION_CODE } from './constants';
 import { registerFatalExitLogging } from './register_fatal_exit_logging';
@@ -38,7 +38,7 @@ export async function bootstrap({ configs, cliArgs, applyConfigOverrides }: Boot
   // from `core/server` will load `dev-utils`. As some tests are mocking the `fs` package,
   // and as `REPO_ROOT` is initialized on the fly when importing `dev-utils` and requires
   // the `fs` package, it causes failures. This is why we use a dynamic `require` here.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const { REPO_ROOT } = require('@kbn/repo-info');
 
   const env = Env.createDefault(REPO_ROOT, {

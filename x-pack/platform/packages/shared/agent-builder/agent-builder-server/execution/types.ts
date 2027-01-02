@@ -8,6 +8,7 @@
 import type { Observable } from 'rxjs';
 import type {
   AgentExecutionMode,
+  AssistantResponse,
   ChatEvent,
   ChatTriggerMode,
   ConverseInput,
@@ -18,6 +19,7 @@ import type {
   ConversationOrigin,
   ConversationRoundAuthor,
   ConversationRoundAuthorDecoration,
+  EventActor,
   ExecutionStatus,
   InteractivityConfig,
   InteractivityConfigInput,
@@ -39,6 +41,8 @@ export interface BaseExecutionParams {
   agentId?: string;
   /** Id of the genAI connector to use. */
   connectorId?: string;
+  /** Id of the inference feature the run uses - can't be used with connectorId */
+  inferenceFeatureId?: string;
   /** The input for this execution. */
   nextInput: ConverseInput;
   /** Whether to use structured output mode. */
@@ -52,6 +56,11 @@ export interface BaseExecutionParams {
    * execution's owner, so it must name the running parent, never a value from user or model input.
    */
   parentExecutionId?: string;
+  /**
+   * Set on a background sub-agent: how its parent gets the result when it finishes. `always`
+   * starts the parent conversation, `never` leaves the message for the parent's next run.
+   */
+  parentTriggerMode?: ChatTriggerMode;
   /**
    * Connector telemetry to attribute this execution's LLM calls to a specific feature
    * (sets `metadata.connectorTelemetry` on inference calls). When omitted, the default
@@ -113,6 +122,10 @@ export interface ConversationExecutionParams extends BaseExecutionParams {
    * for interactive users. Never affects the actor's `id`, `username` or `type`.
    */
   author?: ConversationRoundAuthorDecoration;
+  /** Actor of the user message this request writes, when it is not the request principal. */
+  actor?: EventActor;
+  /** The background sub-agent the message reports; consumed in the same write, refused once reported. */
+  reportsBackgroundExecution?: string;
   /** Callback delivery configuration for this execution. */
   callback?: {
     /** URL to deliver the execution result to. */
@@ -198,14 +211,18 @@ interface BaseAgentExecution {
   error?: SerializedExecutionError;
   /** Why the execution was aborted, present when status is 'aborted' and the origin recorded it. */
   abortReason?: ExecutionAbortReason;
-  /** Number of events stored on the document (kept in sync with `events.length`). */
-  eventCount: number;
-  /** Inline events emitted during the execution. The array index is the event number. */
-  events: ChatEvent[];
+  /** The response of the completed round. Absent until the execution completes. */
+  response?: AssistantResponse;
   /** Caller-provided metadata. */
   metadata?: Record<string, string>;
   /** The ID of the parent execution that spawned this standalone execution. */
   parentExecutionId?: string;
+  /**
+   * Id of the top execution of the run tree, stamped at creation: its own id on a root, else the
+   * root of the execution it was spawned by or reports. Read as its own id on documents created
+   * before it was recorded.
+   */
+  rootExecutionId?: string;
   /**
    * Canonical interactivity config for this execution, snapshotted at creation.
    */
@@ -306,7 +323,7 @@ export type ExecuteAgentParams = ExecuteConversationAgentParams | ExecuteStandal
  * Options for {@link AgentExecutionService.followExecution}.
  */
 export interface FollowExecutionOptions {
-  /** Only return events with event_number greater than this value. */
+  /** Number of events to skip from the start of the execution. */
   since?: number;
 }
 
@@ -376,9 +393,22 @@ export interface AgentExecutionService {
   maybeExecuteAgent(params: ExecuteAgentParams): Promise<MaybeExecuteAgentResult>;
 
   /**
-   * Retrieve an agent execution by its ID.
+   * Refuses a caller who could not start a run of `agentId` themselves: no `use` access to the
+   * agent, or no invoke privilege when it is bound to a service account. The check `executeAgent`
+   * runs before any write, for callers that join a run instead of starting one.
    */
-  getExecution(executionId: string): Promise<AgentExecution | undefined>;
+  assertCanRunAgent(params: { request: KibanaRequest; agentId: string }): Promise<void>;
+
+  /** Include a snapshot of the events stored so far, without waiting for the execution to finish. */
+  getExecution(
+    executionId: string,
+    options: { includeEvents: true }
+  ): Promise<(AgentExecution & { events: ChatEvent[] }) | undefined>;
+  /** Retrieve an execution by ID. Events are omitted by default. */
+  getExecution(
+    executionId: string,
+    options?: { includeEvents?: boolean }
+  ): Promise<AgentExecution | undefined>;
 
   /**
    * Abort an ongoing execution.
@@ -395,7 +425,7 @@ export interface AgentExecutionService {
 
   /**
    * Follow an execution by polling for events.
-   * Returns an observable that emits events as they are written to the data stream.
+   * Returns an observable that emits events as they are stored.
    * The observable completes when the execution reaches a terminal status.
    */
   followExecution(executionId: string, options?: FollowExecutionOptions): Observable<ChatEvent>;
@@ -403,7 +433,7 @@ export interface AgentExecutionService {
   /**
    * Find executions matching the given filters. Defaults to current space unless spaceId is explicitly provided.
    * Callers that override spaceId are responsible for their own authorization.
-   * Note: returned executions have `events: []` (events are excluded for performance). Use `getExecution` or `readEvents` for full events.
+   * Returned executions carry no events. `response` is only set for executions stored in batches.
    */
   findExecutions(
     request: KibanaRequest,

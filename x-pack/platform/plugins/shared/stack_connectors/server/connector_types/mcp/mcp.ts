@@ -16,7 +16,7 @@ import {
 } from '@kbn/connector-schemas/mcp/schemas/v1';
 import { SUB_ACTION } from '@kbn/connector-schemas/mcp';
 import type { ServiceParams } from '@kbn/actions-plugin/server/sub_action_framework/types';
-import type { LeasePool } from '@kbn/actions-plugin/server/lib';
+import type { ActionExecutionSource, LeasePool } from '@kbn/actions-plugin/server/lib';
 import {
   buildClientLeaseKey,
   createConnectorNetworkSettings,
@@ -141,6 +141,7 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
   private readonly platform: PlatformServices;
   private readonly credential: CredentialAccessor;
   private readonly authHeaders: Record<string, string>;
+  private readonly source: ActionExecutionSource<unknown> | undefined;
 
   constructor(
     params: ServiceParams<MCPConnectorConfig, MCPConnectorSecrets>,
@@ -150,6 +151,7 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
 
     this.pool = pool as LeasePool<McpClient>;
     this.connectorVersion = params.connectorVersion;
+    this.source = params.source;
     const configHeaders = this.config.headers ?? {};
     const authHeaders = buildHeadersFromSecrets(this.secrets, this.config);
     this.authHeaders = authHeaders;
@@ -426,11 +428,13 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
     connectorUsageCollector: ConnectorUsageCollector
   ): Promise<CallToolResponse> {
     connectorUsageCollector.addRequestBodyBytes(undefined, params);
+    const meta = params.includeMetadata ? this.source?.meta : undefined;
 
     const result = await this.withBreaker(() =>
       this.withPooledClient(
         `callTool(${params.name})`,
-        (client) => client.callTool({ name: params.name, arguments: params.arguments }),
+        (client) =>
+          client.callTool({ name: params.name, arguments: params.arguments, _meta: meta }),
         { redactToolError: true }
       )
     );

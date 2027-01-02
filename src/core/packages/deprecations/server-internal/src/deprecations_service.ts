@@ -10,7 +10,7 @@
 import { firstValueFrom, map } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type { IConfigService } from '@kbn/config';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
@@ -57,9 +57,10 @@ export interface DeprecationsSetupDeps {
 }
 
 /** @internal */
-export class DeprecationsService
-  implements CoreService<InternalDeprecationsServiceSetup, InternalDeprecationsServiceStart>
-{
+export class DeprecationsService implements CoreService<
+  InternalDeprecationsServiceSetup,
+  InternalDeprecationsServiceStart
+> {
   private readonly logger: Logger;
   private readonly configService: IConfigService;
   private deprecationsFactory?: DeprecationsFactory;

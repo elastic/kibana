@@ -22,11 +22,16 @@ import { z } from '@kbn/zod/v4';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
-import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
+import type {
+  AgentBuilderPluginSetup,
+  ConnectorSpecSummaryProvider,
+} from '@kbn/agent-builder-server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { hasWorkflowExecutePrivilege } from '@kbn/agent-builder-tools-base/workflows';
 import { confirmToolCall, hashDefinition } from './utils/confirm_tool_call';
 import { formatCodeBlock } from './utils/code_block';
+import { getSpecProvider } from './utils/get_spec_provider';
 import { findUnsafeSteps, resolveYamlAliases, type UnsafeStep } from './utils/step_risk';
 
 export const WORKFLOW_EXECUTE_STEP_TOOL_ID = 'platform.workflows.workflow_execute_step';
@@ -97,7 +102,8 @@ const getDescendantStepIds = (stepId: string, allSteps: Record<string, StepInfo>
 const findUnsafeStepsIn = (
   stepId: string,
   allSteps: Record<string, StepInfo>,
-  interactivity: ToolHandlerContext['interactivity']
+  interactivity: ToolHandlerContext['interactivity'],
+  specProvider: ConnectorSpecSummaryProvider
 ): UnsafeStep[] => {
   const step = allSteps[stepId];
   if (!step) return [];
@@ -105,7 +111,7 @@ const findUnsafeStepsIn = (
   const descendants = getDescendantStepIds(stepId, allSteps)
     .map((id) => allSteps[id])
     .filter((descendant): descendant is StepInfo => descendant !== undefined);
-  return findUnsafeSteps([step, ...descendants], interactivity);
+  return findUnsafeSteps([step, ...descendants], interactivity, specProvider);
 };
 
 /**
@@ -454,7 +460,8 @@ const pollExecution = async (
 export function registerWorkflowExecuteStepTool(
   agentBuilder: AgentBuilderPluginSetup,
   api: WorkflowsManagementApi,
-  getSecurity: () => SecurityPluginStart | undefined
+  getSecurity: () => SecurityPluginStart | undefined,
+  getActions: () => ActionsPluginStart | undefined
 ): void {
   agentBuilder.tools.register({
     id: WORKFLOW_EXECUTE_STEP_TOOL_ID,
@@ -467,8 +474,8 @@ export function registerWorkflowExecuteStepTool(
       openWorldHint: true,
     },
     description: `Execute a single workflow step against the real environment.
-- Safe steps (data, read-scoped connector actions, and ES/Kibana APIs that \`execute_api\` does not treat as destructive, e.g. searches, \`indices.create\`, and \`create\` for new documents): executed and output returned with no prompt.
-- Unsafe steps (slack.sendMessage, elasticsearch.indices.delete, elasticsearch.index and other writes that can overwrite data, kibana.request, http, …): in a conversation, execution is gated by a user confirmation dialog. With no user to confirm (for example in an \`ai.agent\` workflow step), they are refused unless the run pre-approved the workflows API, like \`execute_workflow\`. ALWAYS populate \`confirmation_body\` with a Markdown preview describing: (1) resolved inputs (e.g. Slack channel + message text, ES index + operation + approximate doc count), (2) the side effect this step will produce, (3) whether the action is reversible. Without \`confirmation_body\` the dialog falls back to a flat key/value dump, which is a degraded UX.
+- Safe steps (data, read-scoped connector actions, and read-only ES/Kibana APIs such as searches): executed and output returned with no prompt.
+- Unsafe steps (slack.sendMessage, elasticsearch.indices.create, elasticsearch.indices.delete, elasticsearch.index and other write APIs, kibana.request, http, …): in a conversation, execution is gated by a user confirmation dialog. With no user to confirm (for example in an \`ai.agent\` workflow step), they are refused unless the run pre-approved the workflows API, like \`execute_workflow\`. ALWAYS populate \`confirmation_body\` with a Markdown preview describing: (1) resolved inputs (e.g. Slack channel + message text, ES index + operation + approximate doc count), (2) the side effect this step will produce, (3) whether the action is reversible. Without \`confirmation_body\` the dialog falls back to a flat key/value dump, which is a degraded UX.
 - if/while steps containing unsafe children: children are auto-replaced with safe stubs so the condition can be tested — returns which branch was taken (no prompt).
 - Other safe-container steps with unsafe descendants (e.g. foreach with an unsafe child): one prompt authorizes the whole container.
 
@@ -562,7 +569,12 @@ API documentation — Workflows guide: https://www.elastic.co/docs/explore-analy
         });
       }
 
-      const unsafeSteps = findUnsafeStepsIn(stepName, lookup.steps, context.interactivity);
+      const unsafeSteps = findUnsafeStepsIn(
+        stepName,
+        lookup.steps,
+        context.interactivity,
+        getSpecProvider(getActions)
+      );
       const isCondition = CONDITION_STEP_TYPES.has(stepInfo.stepType);
 
       // Conditions with unsafe descendants: stub the children and run the

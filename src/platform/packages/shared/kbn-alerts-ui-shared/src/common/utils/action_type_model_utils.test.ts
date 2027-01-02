@@ -8,6 +8,7 @@
  */
 import { httpServiceMock, docLinksServiceMock } from '@kbn/core/public/mocks';
 import { connectorsSpecs } from '@kbn/connector-specs';
+import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import type { ConnectorSpecWireResponse } from '../apis/fetch_connector_spec';
 import {
@@ -106,6 +107,17 @@ describe('action_type_model_utils', () => {
       expect(await model.validateParams({}, null)).toEqual({ errors: {} });
     });
 
+    it.each([undefined, '1.3'])(
+      'preserves the served spec version %s in the form model',
+      (specVersion) => {
+        const model = transformSpecToActionTypeModel(
+          { ...baseSpec, metadata: { ...baseSpec.metadata, specVersion } },
+          docLinks
+        );
+        expect(model.specVersion).toBe(specVersion);
+      }
+    );
+
     it('sets isTestable from the spec response', () => {
       const testableModel = transformSpecToActionTypeModel(
         { ...baseSpec, isTestable: true },
@@ -140,16 +152,26 @@ describe('action_type_model_utils', () => {
       expect(modelPreview.isExperimental).toBe(true);
     });
 
-    it('uses metadata icon when set, otherwise plugs when id is not in the icon map', () => {
-      const withIcon = transformSpecToActionTypeModel(
+    it('returns the bundled icon directly even when the response includes a catalog URL', () => {
+      const { id } = connectorsSpecs.AlienVaultOTXConnector.metadata;
+      const model = transformSpecToActionTypeModel(
         {
           ...baseSpec,
-          metadata: { ...baseSpec.metadata, icon: 'custom-icon' },
+          metadata: {
+            ...baseSpec.metadata,
+            id,
+            icon: `/internal/actions/connector_types/${id}/icon`,
+          },
         },
         docLinks
       );
-      expect(withIcon.iconClass).toBe('custom-icon');
-      expect(transformSpecToActionTypeModel(baseSpec, docLinks).iconClass).toBe('plugs');
+      expect(model.iconClass).toBe(ConnectorIconsMap.get(id));
+    });
+
+    it('defers catalog-only icons to render time', () => {
+      expect(transformSpecToActionTypeModel(baseSpec, docLinks).iconClass).toEqual(
+        expect.any(Function)
+      );
     });
 
     describe('docsUrl derivation', () => {

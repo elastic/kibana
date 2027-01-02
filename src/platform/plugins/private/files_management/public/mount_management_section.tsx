@@ -11,10 +11,8 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import { Router } from '@kbn/shared-ux-router';
 import { Route } from '@kbn/shared-ux-router';
-import { FormattedRelative } from '@kbn/i18n-react';
 import type { CoreStart } from '@kbn/core/public';
 import type { ManagementAppMountParams } from '@kbn/management-plugin/public';
-import { TableListViewKibanaProvider } from '@kbn/content-management-table-list-view-table';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { StartDependencies } from './types';
 import { App } from './app';
@@ -34,17 +32,16 @@ export const mountManagementSection = (
   ReactDOM.render(
     coreStart.rendering.addContext(
       <QueryClientProvider client={queryClient}>
-        <TableListViewKibanaProvider {...{ core: coreStart, FormattedRelative }}>
-          <FilesManagementAppContextProvider
-            filesClient={filesClientFactory.asUnscoped()}
-            getFileKindDefinition={getFileKindDefinition}
-            getAllFindKindDefinitions={getAllFindKindDefinitions}
-          >
-            <Router history={history}>
-              <Route path="/" component={App} />
-            </Router>
-          </FilesManagementAppContextProvider>
-        </TableListViewKibanaProvider>
+        <FilesManagementAppContextProvider
+          core={coreStart}
+          filesClient={filesClientFactory.asUnscoped()}
+          getFileKindDefinition={getFileKindDefinition}
+          getAllFindKindDefinitions={getAllFindKindDefinitions}
+        >
+          <Router history={history}>
+            <Route path="/" component={App} />
+          </Router>
+        </FilesManagementAppContextProvider>
       </QueryClientProvider>
     ),
     element

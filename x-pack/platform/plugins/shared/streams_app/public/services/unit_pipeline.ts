@@ -184,6 +184,27 @@ export const usedComponentIds = (unit: Unit): Set<string> =>
     ...unit.unit.pipelines.map(({ id }) => id),
   ]);
 
+const appendMissingComponents = <Component extends { id: string }>(
+  staged: readonly Component[],
+  persisted: readonly Component[]
+): Component[] => {
+  const stagedIds = new Set(staged.map(({ id }) => id));
+  return [...staged, ...persisted.filter(({ id }) => !stagedIds.has(id))];
+};
+
+export const withReservedComponents = (staged: Unit, persisted: Unit): Unit => {
+  const processors = appendMissingComponents(
+    staged.unit.processors ?? [],
+    persisted.unit.processors ?? []
+  );
+  return replaceUnit(staged, {
+    sources: appendMissingComponents(staged.unit.sources, persisted.unit.sources),
+    destinations: appendMissingComponents(staged.unit.destinations, persisted.unit.destinations),
+    ...(processors.length > 0 ? { processors } : {}),
+    pipelines: appendMissingComponents(staged.unit.pipelines, persisted.unit.pipelines),
+  });
+};
+
 /**
  * Allocates a valid identifier derived from `stem` that is not in `taken`, and
  * marks it taken. With `bareFirst` the stem itself is tried before `-2`, `-3`, …;
@@ -307,7 +328,7 @@ export const pruneUnit = (previous: Unit, next: Unit): Unit => {
   );
   const reachableBefore = reachablePipelineIds(previous.unit.pipelines);
   let pipelines = next.unit.pipelines;
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     const ids = new Set(pipelines.map(({ id }) => id));
     const cleaned = pipelines.flatMap((pipeline) => {
       const updated = dropMissingDelegations(pipeline, ids);

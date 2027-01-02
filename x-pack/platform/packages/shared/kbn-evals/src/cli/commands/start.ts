@@ -18,6 +18,7 @@ import {
   formatEvalCliCommand,
   evalRunFlags,
 } from '../run_helpers';
+import { formatProfilesSummary } from '../profiles';
 import { formatScoutTarget } from '../scout_target';
 
 export const startCmd: Command<void> = {
@@ -33,6 +34,7 @@ export const startCmd: Command<void> = {
     node scripts/evals start --suite agent-builder
     node scripts/evals start --suite agent-builder --model eis-gpt-4.1
     node scripts/evals start --suite agent-builder --model eis-gpt-4.1,eis-claude-4-sonnet
+    node scripts/evals start --suite significant-events --model eis-anthropic-claude-4.6-opus --reasoning-effort high
     node scripts/evals start --suite agent-builder --grep "product documentation"
     node scripts/evals start --suite agent-builder --skip-server
     node scripts/evals start --suite nightshift-investigations --scout-arch stateful
@@ -59,8 +61,8 @@ export const startCmd: Command<void> = {
       projects,
       profileEnvOverrides,
       suiteScoutEnv,
-      exportProfile,
-      datasetsProfile,
+      tracingProfile,
+      evaluationsKbnProfile,
       requiresEisCcm,
     } = await resolveEvalRunContext({ repoRoot, log, flagsReader, profile, suite });
 
@@ -82,9 +84,7 @@ export const startCmd: Command<void> = {
     if (suite?.serverConfigSet) {
       log.info(`Config:    ${suite.serverConfigSet}`);
     }
-    log.info(
-      `Profiles:  datasets=${datasetsProfile ?? 'config'} export=${exportProfile ?? 'none'}`
-    );
+    log.info(`Profiles:  ${formatProfilesSummary({ evaluationsKbnProfile, tracingProfile })}`);
     log.info('');
 
     const rerunArgs = buildEvalRunArgs({

@@ -14,6 +14,7 @@ import {
 } from './automation_form_values';
 import type { Automation } from '../../../../data/automations/use_automations';
 import type { AlertSeverity } from '@kbn/rule-data-utils';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { toAutomationRequestBody, toAutomationUpdateBody } from './to_automation_request';
 
 const buildAutomation = (overrides: Partial<Automation>): Automation => ({
@@ -91,6 +92,10 @@ describe('automation request', () => {
             severities: ['critical', 'major'],
             alertSources: ['classic', 'elastic.significant_events'],
             alertSourceMode: 'exclude',
+            ruleTypeIds: [],
+            actionGroups: [],
+            messageFilter: ' ',
+            messageFilterRegex: true,
           },
         })
       ).toEqual({
@@ -163,32 +168,40 @@ describe('automation request', () => {
       });
     });
 
-    it('sends a Slack trigger with its event, channels, people, and message filter', () => {
-      expect(
-        toAutomationRequestBody({
-          ...values,
-          name: 'Slack',
-          trigger: {
-            kind: 'slack_message',
-            channels: ['#oncall'],
-            users: ['emily'],
-            bots: ['PagerDuty'],
-            messageFilter: ' outage ',
-          },
-        }).trigger
-      ).toEqual({
-        rows: [
-          {
-            kind: 'slack',
-            event: 'message',
-            channels: ['#oncall'],
-            users: ['emily'],
-            bots: ['PagerDuty'],
-            messageFilter: 'outage',
-          },
-        ],
-      });
-    });
+    it.each([
+      [false, {}],
+      [true, { messageFilterMatchMode: 'regex' }],
+    ])(
+      'sends a Slack trigger with its event, channels, people, and message filter (regex %s)',
+      (messageFilterRegex, matchMode) => {
+        expect(
+          toAutomationRequestBody({
+            ...values,
+            name: 'Slack',
+            trigger: {
+              kind: 'slack_message',
+              channels: ['#oncall'],
+              users: ['emily'],
+              bots: ['PagerDuty'],
+              messageFilter: ' outage ',
+              messageFilterRegex,
+            },
+          }).trigger
+        ).toEqual({
+          rows: [
+            {
+              kind: 'slack',
+              event: 'message',
+              channels: ['#oncall'],
+              users: ['emily'],
+              bots: ['PagerDuty'],
+              messageFilter: 'outage',
+              ...matchMode,
+            },
+          ],
+        });
+      }
+    );
   });
 
   describe('toAutomationUpdateBody', () => {
@@ -197,6 +210,51 @@ describe('automation request', () => {
       name: 'Triage',
       trigger: { ...createTriggerFormValues('alert'), ruleNamePattern: 'cpu' },
     } as Parameters<typeof toAutomationUpdateBody>[0];
+
+    it('reopens the dedicated event trigger and clears its severity without changing the trigger kind', () => {
+      const automation = buildAutomation({
+        trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
+      });
+      const values = toAutomationFormValues(automation);
+      expect(values.trigger).toEqual({ kind: 'significant_event', severities: ['high'] });
+      expect(
+        toAutomationUpdateBody(
+          { ...values, trigger: { kind: 'significant_event', severities: [] } },
+          automation
+        ).trigger
+      ).toEqual({ rows: [{ kind: 'significant_event' }] });
+    });
+
+    it('preserves an unrestricted source filter when editing alert severity', () => {
+      const automation = buildAutomation({});
+      const values = toAutomationFormValues(automation);
+      if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
+      const update = toAutomationUpdateBody(
+        { ...values, trigger: { ...values.trigger, severities: ['high'] } },
+        automation
+      );
+      expect(update.trigger).toEqual({ rows: [{ kind: 'alert', severities: ['high'] }] });
+    });
+
+    it.each([
+      ['include', [SIGNIFICANT_EVENTS_ALERT_SOURCE]],
+      ['include', [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'internal']],
+      ['exclude', [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'external']],
+    ] as const)(
+      'preserves the saved %s source filter %j when editing alert severity',
+      (alertSourceMode, alertSources) => {
+        const row = { kind: 'alert' as const, alertSourceMode, alertSources: [...alertSources] };
+        const automation = buildAutomation({ trigger: { rows: [row] } });
+        const values = toAutomationFormValues(automation);
+        if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
+        expect(
+          toAutomationUpdateBody(
+            { ...values, trigger: { ...values.trigger, severities: ['high'] } },
+            automation
+          ).trigger
+        ).toEqual({ rows: [{ ...row, severities: ['high'] }] });
+      }
+    );
 
     it('edits and clears instructions while preserving a legacy reasoning mode', () => {
       const automation = buildAutomation({
@@ -260,6 +318,33 @@ describe('automation request', () => {
       }
     );
 
+    it('round trips rule type, action group and reason filters', () => {
+      const row = {
+        kind: 'alert' as const,
+        ruleTypeIds: ['slo.rules.burnRate'],
+        actionGroups: ['slo.burnRate.alert'],
+        messageFilter: '^CRITICAL:',
+        messageFilterMatchMode: 'regex' as const,
+      };
+      const values = toAutomationFormValues(buildAutomation({ trigger: { rows: [row] } }));
+      const { trigger } = values;
+      if (trigger?.kind !== 'alert') throw new Error('Expected an alert trigger');
+
+      expect(trigger).toMatchObject({
+        ruleTypeIds: ['slo.rules.burnRate'],
+        actionGroups: ['slo.burnRate.alert'],
+        messageFilter: '^CRITICAL:',
+        messageFilterRegex: true,
+      });
+      expect(toAutomationRequestBody({ ...values, trigger }).trigger.rows).toEqual([row]);
+      expect(
+        toAutomationRequestBody({
+          ...values,
+          trigger: { ...trigger, ruleTypeIds: [], actionGroups: [], messageFilterRegex: false },
+        }).trigger.rows
+      ).toEqual([{ kind: 'alert', messageFilter: '^CRITICAL:' }]);
+    });
+
     it('keeps trigger fields and rows the form does not model', () => {
       const automation = buildAutomation({
         trigger: {
@@ -270,7 +355,14 @@ describe('automation request', () => {
         },
       });
 
-      expect(toAutomationUpdateBody(alertValues, automation).trigger).toEqual({
+      const values = toAutomationFormValues(automation);
+      if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
+      expect(
+        toAutomationUpdateBody(
+          { ...values, trigger: { ...values.trigger, ruleNamePattern: 'cpu' } },
+          automation
+        ).trigger
+      ).toEqual({
         rows: [
           { kind: 'alert', ruleNamePattern: 'cpu', ruleNameMatchMode: 'regex' },
           { kind: 'schedule', schedulePreset: 'daily', time: '09:00' },
@@ -278,7 +370,7 @@ describe('automation request', () => {
       });
     });
 
-    it('keeps the schedule scope query', () => {
+    it('updates a schedule and keeps the other trigger rows', () => {
       const automation = buildAutomation({
         trigger: {
           rows: [
@@ -286,8 +378,8 @@ describe('automation request', () => {
               kind: 'schedule',
               schedulePreset: 'daily',
               time: '09:00',
-              scopeQuery: 'host:a',
             },
+            { kind: 'alert', ruleNames: ['CPU usage'] },
           ],
         },
       });
@@ -302,17 +394,15 @@ describe('automation request', () => {
           schedulePreset: 'daily',
           time: '10:00',
           timezone: 'UTC',
-          scopeQuery: 'host:a',
         },
+        { kind: 'alert', ruleNames: ['CPU usage'] },
       ]);
     });
 
     it('replaces the rows when the trigger kind changes', () => {
       const automation = buildAutomation({
         trigger: {
-          rows: [
-            { kind: 'schedule', schedulePreset: 'daily', time: '09:00', scopeQuery: 'host:a' },
-          ],
+          rows: [{ kind: 'schedule', schedulePreset: 'daily', time: '09:00' }],
         },
       });
 

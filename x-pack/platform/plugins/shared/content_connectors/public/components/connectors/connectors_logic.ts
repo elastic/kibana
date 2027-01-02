@@ -31,19 +31,16 @@ export interface ConnectorsActions {
     from,
     size,
     searchQuery,
-    http,
   }: {
     fetchCrawlersOnly: boolean;
     from: number;
     searchQuery?: string;
     size: number;
-    http?: HttpSetup;
   }): {
     fetchCrawlersOnly: boolean;
     from: number;
     searchQuery?: string;
     size: number;
-    http?: HttpSetup;
   };
   makeRequest: FetchConnectorsApiLogicActions['makeRequest'];
   onPaginate(newPageIndex: number): { newPageIndex: number };
@@ -82,19 +79,20 @@ export interface ConnectorsValues {
 }
 
 export interface ConnectorsProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
-export const ConnectorsLogic = kea<MakeLogicType<ConnectorsValues, ConnectorsActions>>({
+export const ConnectorsLogic = kea<
+  MakeLogicType<ConnectorsValues, ConnectorsActions, ConnectorsProps>
+>({
   key: (props) => props.http,
   actions: {
     closeDeleteModal: true,
-    fetchConnectors: ({ fetchCrawlersOnly, from, size, searchQuery, http }) => ({
+    fetchConnectors: ({ fetchCrawlersOnly, from, size, searchQuery }) => ({
       fetchCrawlersOnly,
       from,
       searchQuery,
       size,
-      http,
     }),
     onPaginate: (newPageIndex) => ({ newPageIndex }),
     openDeleteModal: (connectorName, connectorId, indexName) => ({

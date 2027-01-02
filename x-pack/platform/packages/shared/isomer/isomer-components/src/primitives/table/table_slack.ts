@@ -13,8 +13,12 @@ import { noRowsNote, rowsNote, tableView } from './table_model';
 
 const cell = (text: string): SlackTableCell => ({ type: 'raw_text', text });
 
+/**
+ * Counts an empty cell as the one-character `—` the SDK's Slack envelope shows in it:
+ * https://github.com/elastic/isomer/blob/29523b06d2fd3e58323e5d1b7fa684d5a0c529cc/packages/isomer-sdk/src/render/slack/rich_text.ts#L45
+ */
 const chars = (row: readonly string[]): number =>
-  row.reduce((total, text) => total + text.length, 0);
+  row.reduce((total, text) => total + (text.length || 1), 0);
 
 const note = (text: string): SlackBlock => ({
   type: 'context',

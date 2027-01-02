@@ -28,8 +28,11 @@ import { SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID } from '../../../../../comm
 import type { GetScopedClients } from '../../../../routes/types';
 import { assertCanReadSignificantEvents } from '../../../../routes/utils/assert_can_manage_significant_events';
 import type { SignificantEventsServer } from '../../../../types';
+import type { EbtTelemetryClient } from '../../../../lib/telemetry/ebt';
+import { reportToolFailure } from '../../../tools/tool_failure';
 import { getRequestAbortSignal } from '../../../../routes/utils/get_request_abort_signal';
 import { sourceToAnalysisTarget } from '../../../../lib/significant_events/source_to_analysis_target';
+import { toExistingQuerySummaries } from '../../../../lib/significant_events/to_existing_query_summaries';
 import {
   loadSourceCatalog,
   resolveSourcesBySlugOrId,
@@ -48,12 +51,6 @@ const TOOL_EXECUTION_TIMEOUT_MS = 240_000;
 
 const candidateQuerySchema = lazySchema(() =>
   z.object({
-    type: z
-      .enum(['match', 'stats'])
-      .optional()
-      .describe(
-        'Hint for query type. "match" for WHERE-only filters, "stats" for aggregation queries. The system derives the authoritative type from ES|QL content.'
-      ),
     esql: z.string().max(MAX_TEXT_LENGTH).describe('The ES|QL detection query.'),
     title: z.string().max(MAX_TITLE_LENGTH).describe('Short human-readable name for the query.'),
     description: z
@@ -118,10 +115,12 @@ export const createValidateQueriesTool = ({
   getScopedClients,
   server,
   logger,
+  telemetry,
 }: {
   getScopedClients: GetScopedClients;
   server: Pick<SignificantEventsServer, 'security'>;
   logger: Logger;
+  telemetry: EbtTelemetryClient;
 }): BuiltinSkillBoundedTool<typeof validateQueriesSchema> => {
   return {
     id: SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID,
@@ -168,14 +167,7 @@ export const createValidateQueriesTool = ({
           }),
           kiClient.getSourceToQueryLinksMap([target.id]),
         ]);
-        const existingQueries = existingLinks.map(({ query }) => ({
-          id: query.id,
-          title: query.title,
-          type: query.type,
-          severity_score: query.severity_score,
-          description: query.description,
-          esql: query.esql.query,
-        }));
+        const existingQueries = toExistingQuerySummaries(existingLinks);
         const deadline = timeoutSignal(TOOL_EXECUTION_TIMEOUT_MS);
         try {
           const signal = AbortSignal.any([getRequestAbortSignal(context.request), deadline]);
@@ -221,7 +213,16 @@ export const createValidateQueriesTool = ({
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        logger.warn(`KI query validation failed: ${message}`);
+        reportToolFailure({
+          error,
+          toolId: SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID,
+          errorLogMessage: `KI query validation failed: ${message}`,
+          errorLogLevel: 'warn',
+          logger,
+          telemetry,
+          request: context.request,
+          runContext: context.runContext,
+        });
         return {
           results: [{ type: ToolResultType.error, data: { message } }],
         };

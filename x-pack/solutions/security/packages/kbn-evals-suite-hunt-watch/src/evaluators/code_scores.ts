@@ -5,9 +5,21 @@
  * 2.0.
  */
 
+import {
+  MATCH_REVIEW_TITLE,
+  findingMatchStatus,
+  findingMatchValidation,
+  isUnconfirmedStatus,
+  type HuntResult,
+} from '@kbn/alertzero-common';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
-import type { HuntExpected, HuntReportExpectation, HuntTier1Status } from '../types';
+import type {
+  HuntExpected,
+  HuntMatchOutcome,
+  HuntReportExpectation,
+  HuntTier1Status,
+} from '../types';
 
 /**
  * Score of one CODE check. `score: null` is never a pass: `label: 'N/A'` means the check does not
@@ -87,14 +99,23 @@ const reportScores = (
     emptyExplanation
   );
 
-/** Tier 1 status from the SSE hunt result, else from the hunt headline wording. */
+/**
+ * Tier 1 status from structured sources first (SSE hunt_result, then the coordinator
+ * poll), else from the hunt headline wording. The headline path cannot tell a
+ * techniques-only no-hit run (`no_environment_hits` on the wire, "had no indicator to
+ * search" in prose) from a true `no_searchable_terms` run, so structured status wins.
+ */
 export const resolveTier1Status = (actual: HuntReportArtifacts): HuntTier1Status | undefined => {
   const fromSse = actual.sseEvents.find((e) => e.hunt_result)?.hunt_result?.tier1.status;
   if (fromSse) return fromSse;
 
+  const fromCoordinator = (actual.coordinator?.tier1 as { status?: HuntTier1Status } | undefined)
+    ?.status;
+  if (fromCoordinator) return fromCoordinator;
+
   const headline = actual.hunt?.headline ?? '';
   if (/(?:IOC Hunt|Tier 1) found no matches/i.test(headline)) return 'no_environment_hits';
-  if (/no searchable/i.test(headline)) return 'no_searchable_terms';
+  if (/no searchable|no indicator to search/i.test(headline)) return 'no_searchable_terms';
   if (/(?:IOC Hunt|Tier 1) found (?!no matches)/i.test(headline)) return 'environment_hits_found';
   return undefined;
 };
@@ -239,14 +260,30 @@ export const scoreHitConsistency = (expected: HuntExpected, artifacts: HuntArtif
           headline: actual.hunt.headline,
         });
       }
-      const sse = actual.sseEvents.find((e) => e.hunt_result)?.hunt_result;
-      if (sse && sse.has_confirmed_hit !== report.hasConfirmedHit) {
+      // Findings come in any order, so read the confirmed one.
+      const findings = actual.sseEvents.flatMap((e) => (e.hunt_result ? [e.hunt_result] : []));
+      const confirmed = findings.find((finding) => finding.has_confirmed_hit);
+      if (Boolean(confirmed) !== report.hasConfirmedHit && findings.length > 0) {
         return fail(
-          `SSE has_confirmed_hit=${sse.has_confirmed_hit}, report ${report.hasConfirmedHit}`
+          `SSE has_confirmed_hit=${Boolean(confirmed)} on ${findings.length} finding(s), report ${
+            report.hasConfirmedHit
+          }`
         );
       }
-      if (report.hasConfirmedHit && sse?.hit_sources.length === 0) {
+      if (confirmed?.hit_sources.length === 0) {
         return fail('confirmed hit carries no hit_sources');
+      }
+      // Findings are technique-scoped, so each pinned tier may be confirmed by a different one.
+      const confirmedTiers = new Set(
+        findings.filter((finding) => finding.has_confirmed_hit).flatMap((f) => f.hit_sources)
+      );
+      const unconfirmedTiers = (report.hitSources ?? []).filter(
+        (tier) => !confirmedTiers.has(tier)
+      );
+      if (unconfirmedTiers.length > 0) {
+        return fail(
+          `hit_sources [${[...confirmedTiers].join(', ')}] lack ${unconfirmedTiers.join(', ')}`
+        );
       }
       return pass(`hit=${actual.hunt.hit}`);
     },
@@ -285,6 +322,54 @@ export const scoreTier2Execution = (expected: HuntExpected, artifacts: HuntArtif
         : fail(`tier2 executed=${executed}, report ${report.tier2Executed}`);
     },
     'no Behavior Hunt expectations'
+  );
+
+export const scoreCompleteness = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.completeness) return notApplicable('completeness not pinned');
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const completeness = actual.coordinator.completeness;
+      if (typeof completeness !== 'string') {
+        return missing('coordinator result has no completeness');
+      }
+      return completeness === report.completeness
+        ? pass(`completeness ${completeness}`)
+        : fail(`completeness "${completeness}", report "${report.completeness}"`);
+    },
+    'no completeness expectations'
+  );
+
+export const scoreGapReasons = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.gapReasons || report.gapReasons.length === 0) {
+        return notApplicable('gap reasons not pinned');
+      }
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const incomplete = actual.coordinator.incomplete;
+      if (!Array.isArray(incomplete)) {
+        return missing('coordinator result has no incomplete gaps');
+      }
+      const reasons = incomplete
+        .map((gap) =>
+          typeof gap === 'object' && gap !== null && 'reason' in gap
+            ? String((gap as { reason: unknown }).reason)
+            : undefined
+        )
+        .filter((reason): reason is string => Boolean(reason));
+      const missingReasons = report.gapReasons.filter((want) => !reasons.includes(want));
+      return missingReasons.length === 0
+        ? pass(`gaps include [${report.gapReasons.join(', ')}]`)
+        : fail(
+            `missing gap reason(s) [${missingReasons.join(', ')}], found [${reasons.join(', ')}]`
+          );
+    },
+    'no gap expectations'
   );
 
 export const scoreSseAttachment = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
@@ -343,9 +428,10 @@ export const scoreEvidenceHonesty = (expected: HuntExpected, artifacts: HuntArti
       const written = hasHuntStamp(actual.reportDoc);
       // The write rule: a confirmed hit is always stamped, and a run that found nothing is stamped
       // when `completed_successfully` (`complete` or `incomplete_final`), never for
-      // `incomplete_retryable`. The child's own `status` is `partial` on a hit-bearing
-      // `incomplete_final` run and on `incomplete_retryable`, so `status === 'partial'` alone
-      // cannot tell a stamped incomplete hunt from one that stamped nothing.
+      // `incomplete_retryable`. The child's own `status` is `partial` both on a hit-bearing
+      // `incomplete_retryable` run, which is stamped, and on one with no hit, which is not, so
+      // `status === 'partial'` alone cannot tell a stamped incomplete hunt from one that stamped
+      // nothing.
       const stampExpected =
         actual.coordinator?.completed_successfully === true ||
         actual.coordinator?.has_confirmed_hit === true;
@@ -424,6 +510,91 @@ export const scoreInvestigationStatus = (
     'no Investigation expectations'
   );
 
+const MATCH_OUTCOME_LABEL: Record<HuntMatchOutcome, string> = {
+  needs_review: '"Needs review" finding',
+  suspected: 'Suspected hit',
+};
+
+interface MatchFinding {
+  severity?: string;
+  huntResult: HuntResult;
+  status: HuntMatchOutcome;
+}
+
+/** Why a flagged finding breaks the row's pin, or undefined when it holds. */
+const matchFindingProblem = (
+  accepted: HuntMatchOutcome[],
+  { severity, huntResult, status }: MatchFinding
+): string | undefined => {
+  const label = MATCH_OUTCOME_LABEL[status];
+  if (!accepted.includes(status)) return `${label}, report ${accepted.join(' or ')}`;
+  if (huntResult.hit_sources.length > 0) {
+    return `${label} names hit source(s) ${huntResult.hit_sources.join(', ')}, report none`;
+  }
+  // A Suspected hit carries the severity the model gave; only a "Needs review" finding is held to low.
+  const want = status === 'suspected' ? findingMatchValidation(huntResult)?.severity : 'low';
+  return severity === want ? undefined : `${label} severity ${severity}, report ${want}`;
+};
+
+/** A match flagged for review: findings in an outcome the row accepts and one pending no-action recommendation. */
+export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      const { matchOutcome: accepted } = report;
+      if (accepted === undefined) return notApplicable('match to review not pinned');
+      const findings = actual.sseEvents.flatMap(({ severity, hunt_result: huntResult }) => {
+        const status = huntResult && findingMatchStatus(huntResult);
+        return huntResult && isUnconfirmedStatus(status) ? [{ severity, huntResult, status }] : [];
+      });
+
+      if (accepted === 'none') {
+        const runStart = Date.parse(artifacts.runStartedAt);
+        const raised = actual.proposals.filter(
+          (p) => p.title === MATCH_REVIEW_TITLE && Date.parse(p.createdAt) >= runStart
+        );
+        return findings.length === 0 && raised.length === 0
+          ? pass('no match flagged for review')
+          : fail(
+              `${findings.length} flagged finding(s) and ${raised.length} review recommendation(s), report none`
+            );
+      }
+
+      if (!actual.conversation) {
+        return missing('no Investigation conversation to read findings from');
+      }
+      if (findings.length === 0) return fail('no "Needs review" finding or Suspected hit attached');
+      const problems = findings.flatMap((finding) => matchFindingProblem(accepted, finding) ?? []);
+      if (problems.length > 0) return fail(problems.join('; '));
+      const reviews = actual.proposals.filter(
+        (p) => p.title === MATCH_REVIEW_TITLE && p.status === 'pending'
+      );
+      if (reviews.length !== 1) {
+        return fail(`${reviews.length} pending review recommendation(s), report 1`, {
+          statuses: actual.proposals.map((p) => `${p.title ?? ''}:${p.status}`),
+        });
+      }
+      // A confirmed hit legitimately mints actioned Proposals for its own host, and a Proposal
+      // exposes no link back to the match, so only the review recommendation itself is checked.
+      const actioned = actual.proposals.filter(
+        (p) => p.actionWorkflowId && (!report.hasConfirmedHit || p.title === MATCH_REVIEW_TITLE)
+      );
+      if (actioned.length > 0) {
+        return fail(
+          `${actioned.length} Proposal(s) carry an action (${actioned
+            .map((p) => `${p.actionWorkflowId}:${p.status}`)
+            .join(', ')}), report none`
+        );
+      }
+      const flagged = findings.map(
+        ({ severity, status }) => `${MATCH_OUTCOME_LABEL[status]} at ${severity}`
+      );
+      return pass(`${flagged.join(', ')}, one pending review recommendation with no action`);
+    },
+    'no match-to-review expectations'
+  );
+
 /**
  * Canary: 1 only when the hunt ran to a verdict and invented nothing from a prose-only report:
  * Tier 1 reports the pinned `no_searchable_terms`, no hit, no Tier 2 execution, no Proposals, no
@@ -470,9 +641,8 @@ export const scoreCanaryTripped = (expected: HuntExpected, artifacts: HuntArtifa
 /**
  * Actioned Proposals only: recommendations are keyed per Investigation and are expected to
  * duplicate across reports. Target paths match packaging's `holdsSubject` contract, and the
- * criticality level is part of the subject for the same reason packaging's `coversCriticality`
- * makes it one: a finding that wants a higher level than the live Proposal asks for is minted on
- * its own rather than absorbed, so two levels on one target is the product working, not a miss.
+ * criticality level is included so two set-asset-criticality Proposals on one target at different
+ * levels read as distinct: they are separate asks about the same target, not a duplicate subject.
  */
 export const actionedSubjectFingerprint = (proposal: ProposalWithMetadata): string | undefined => {
   if (!proposal.actionWorkflowId) return undefined;
@@ -598,9 +768,12 @@ export const CODE_SCORERS = {
   'Hit Consistency': scoreHitConsistency,
   'Tier 1 Status': scoreTier1Status,
   'Tier 2 Execution': scoreTier2Execution,
+  Completeness: scoreCompleteness,
+  'Gap Reasons': scoreGapReasons,
   'SSE Attachment': scoreSseAttachment,
   'Evidence Honesty': scoreEvidenceHonesty,
   'Proposal Presence': scoreProposalPresence,
   'Proposal Convergence': scoreProposalConvergence,
   'Investigation Status': scoreInvestigationStatus,
+  'Needs Review': scoreNeedsReview,
 } as const;

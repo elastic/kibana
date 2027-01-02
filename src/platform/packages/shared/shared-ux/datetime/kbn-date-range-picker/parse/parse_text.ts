@@ -27,6 +27,7 @@ import type {
   TimeRangeTransformOptions,
   TimeRangeBoundsOption,
 } from '../types';
+import { resolveDateFormat } from '../format/resolve_date_format';
 import { isValidTimeRange } from '../utils';
 import {
   ENGLISH_GRAMMAR,
@@ -164,18 +165,23 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
     presets = [],
     delimiter,
     inputDateFormats = [],
+    dateFormat,
     roundRelativeTime,
     locale,
+    displayNow,
   } = options ?? {};
   const compiled = getCompiledGrammar(locale ?? i18n.getLocale());
-  const formats = [...inputDateFormats, ...ABSOLUTE_FORMATS];
+  const customFormats = resolveDateFormat(dateFormat)?.parseFormats ?? [];
+  const formats = [...customFormats, ...inputDateFormats, ...ABSOLUTE_FORMATS];
+  // Anchor both bounds to the same instant
+  const forceNow = new Date(displayNow ?? Date.now());
 
   // (1) Preset label match
   const preset = matchPreset(trimmed, presets);
   if (preset) {
     const roundedStart = applyRelativeRounding(preset.start, roundRelativeTime);
     const roundedEnd = applyRelativeRounding(preset.end, roundRelativeTime);
-    return buildRange(text, roundedStart, roundedEnd, formats, true);
+    return buildRange(text, roundedStart, roundedEnd, formats, true, forceNow);
   }
 
   // (2) Named range ("today", "yesterday", "this week", ...) or alias ("td", "yd", "tmr")
@@ -183,7 +189,7 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
   const canonicalKey = compiled.namedRangeAliases[lower] ?? lower;
   const named = compiled.namedRanges[canonicalKey];
   if (named) {
-    return buildRange(text, named.start, named.end, formats, true);
+    return buildRange(text, named.start, named.end, formats, true, forceNow);
   }
 
   // (3) Natural duration ("last 7 minutes", "next 3 days")
@@ -191,7 +197,7 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
   if (duration) {
     const roundedStart = applyRelativeRounding(duration.start, roundRelativeTime);
     const roundedEnd = applyRelativeRounding(duration.end, roundRelativeTime);
-    return buildRange(text, roundedStart, roundedEnd, formats, true);
+    return buildRange(text, roundedStart, roundedEnd, formats, true, forceNow);
   }
 
   // (4) Try splitting on delimiters (extra + locale grammar + universal dash).
@@ -207,30 +213,31 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
   ];
   for (const splitDelimiter of splitDelimiters) {
     for (const candidate of findDelimiterSplits(trimmed, splitDelimiter)) {
-      const startDateString = instantToDateString(candidate.left, compiled, formats);
+      const startDateString = instantToDateString(candidate.left, compiled, formats, customFormats);
       const endDateString = instantToDateString(
         stripRangeEndSuffix(candidate.right, compiled),
         compiled,
-        formats
+        formats,
+        customFormats
       );
       if (startDateString && endDateString) {
         const roundedStart = applyRelativeRounding(startDateString, roundRelativeTime);
         const roundedEnd = applyRelativeRounding(endDateString, roundRelativeTime);
-        return buildRange(text, roundedStart, roundedEnd, formats, false);
+        return buildRange(text, roundedStart, roundedEnd, formats, false, forceNow);
       }
     }
   }
 
   // (5) Single instant (no delimiter candidate produced two parseable sides)
-  const dateString = instantToDateString(trimmed, compiled, formats);
+  const dateString = instantToDateString(trimmed, compiled, formats, customFormats);
   if (!dateString) return buildInvalidRange(text);
 
   if (dateString.startsWith('now+')) {
     const roundedEnd = applyRelativeRounding(dateString, roundRelativeTime);
-    return buildRange(text, 'now', roundedEnd, formats, false);
+    return buildRange(text, 'now', roundedEnd, formats, false, forceNow);
   }
   const roundedStart = applyRelativeRounding(dateString, roundRelativeTime);
-  return buildRange(text, roundedStart, 'now', formats, false);
+  return buildRange(text, roundedStart, 'now', formats, false, forceNow);
 }
 
 // ---------------------------------------------------------------------------
@@ -309,12 +316,14 @@ function parseChainedDateMath(text: string): DateString | null {
 /**
  * Converts a single text fragment into a {@link DateString}.
  * Tries (in order): "now", shorthand, natural instant, unix timestamp,
- * chained/rounding-only date math, absolute formats, and dateMath/ISO fallback.
+ * chained/rounding-only date math, the custom date format, absolute formats,
+ * and dateMath/ISO fallback.
  */
 function instantToDateString(
   text: string,
   compiled: CompiledGrammar,
-  formats: string[]
+  formats: string[],
+  customFormats: string[]
 ): DateString | null {
   const trimmed = text.trim();
 
@@ -345,6 +354,12 @@ function instantToDateString(
   // Before the vocabulary guard: unit letters in these expressions are also grammar words.
   const chained = parseChainedDateMath(trimmed);
   if (chained) return chained;
+
+  // Also before the vocabulary guard: a custom format may write grammar words, e.g. `YYYY年MM月DD日`.
+  if (customFormats.length) {
+    const customDate = moment(trimmed, customFormats, true);
+    if (customDate.isValid()) return customDate.toISOString();
+  }
 
   // Natural-language vocabulary (a unit word, direction word, or instant
   // marker) that reached this point is a failed PHRASE, not an absolute
@@ -433,12 +448,11 @@ function buildRange(
   start: DateString,
   end: DateString,
   formats: string[],
-  isNaturalLanguage: boolean
+  isNaturalLanguage: boolean,
+  forceNow: Date
 ): TimeRange {
   const startType = dateStringToType(start);
   const endType = dateStringToType(end);
-  // Anchor both bounds to the same instant
-  const forceNow = new Date();
   const range: TimeRange = {
     value: text,
     start,

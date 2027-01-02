@@ -7,4 +7,3 @@
 
 export * from './permission_denied';
 export * from './agent_list';
-export * from './agent_details';

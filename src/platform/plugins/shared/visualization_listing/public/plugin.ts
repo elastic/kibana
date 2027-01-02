@@ -7,19 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import React from 'react';
 import type { Plugin, CoreSetup, CoreStart } from '@kbn/core/public';
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type { SavedObjectTaggingOssPluginStart } from '@kbn/saved-objects-tagging-oss-plugin/public';
 import type { VisualizationsStart } from '@kbn/visualizations-plugin/public';
 import type { DashboardSetup, DashboardListingTab } from '@kbn/dashboard-plugin/public';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
-import type { TableListTabParentProps } from '@kbn/content-management-tabbed-table-list-view';
 import { i18n } from '@kbn/i18n';
-import type { VisualizationListingPageServices } from './get_table_list';
 
 export interface VisualizationListingStartDependencies {
   visualizations: VisualizationsStart;
-  contentManagement: ContentManagementPublicStart;
   embeddable: EmbeddableStart;
   savedObjectsTaggingOss?: SavedObjectTaggingOssPluginStart;
 }
@@ -33,15 +30,12 @@ export type VisualizationListingPluginStart = void;
 export type VisualizationListingPluginSetup = void;
 
 /** @public */
-export class VisualizationListingPlugin
-  implements
-    Plugin<
-      VisualizationListingPluginSetup,
-      VisualizationListingPluginStart,
-      SetupDependencies,
-      VisualizationListingStartDependencies
-    >
-{
+export class VisualizationListingPlugin implements Plugin<
+  VisualizationListingPluginSetup,
+  VisualizationListingPluginStart,
+  SetupDependencies,
+  VisualizationListingStartDependencies
+> {
   public setup(
     core: CoreSetup<VisualizationListingStartDependencies>,
     dependencies: SetupDependencies
@@ -52,19 +46,20 @@ export class VisualizationListingPlugin
     const visualizationsTabConfig: DashboardListingTab = {
       title: tabTitle,
       id: 'visualizations',
-      getTableList: async (props: TableListTabParentProps) => {
-        const [coreStart, pluginsStart] = await core.getStartServices();
+      pageDataTestSubject: 'visualizationLandingPage',
+      load: async ({ getBreadcrumbs }) => {
+        const [[coreStart, pluginsStart], { VisualizationContentList }] = await Promise.all([
+          core.getStartServices(),
+          import('./components/visualization_content_list'),
+        ]);
 
-        const services: VisualizationListingPageServices = {
+        return React.createElement(VisualizationContentList, {
           core: coreStart,
           visualizations: pluginsStart.visualizations,
-          contentManagement: pluginsStart.contentManagement,
           embeddable: pluginsStart.embeddable,
-          savedObjectsTagging: pluginsStart.savedObjectsTaggingOss?.getTaggingApi,
-        };
-
-        const { getTableList } = await import('./get_table_list');
-        return getTableList(props, services);
+          savedObjectsTagging: pluginsStart.savedObjectsTaggingOss?.getTaggingApi(),
+          getBreadcrumbs,
+        });
       },
       deepLink: {
         title: i18n.translate('visualizationListing.deepLinkTitle', {
@@ -80,8 +75,19 @@ export class VisualizationListingPlugin
         iconType: 'chartBarVertical',
         create: async (path: string) => {
           const [coreStart, pluginsStart] = await core.getStartServices();
-          const { showNewVisModalFromDashboard } = await import('./get_table_list');
-          showNewVisModalFromDashboard(coreStart, pluginsStart, tabTitle, path);
+          const { showNewVisModalFromDashboard } = await import('./show_new_vis_modal');
+          const { application } = coreStart;
+          const stateTransfer = pluginsStart.embeddable.getStateTransfer();
+          await showNewVisModalFromDashboard(coreStart, pluginsStart.visualizations, (appId) => [
+            {
+              text: stateTransfer.getAppNameFromId(appId) ?? appId,
+              href: application.getUrlForApp(appId),
+            },
+            {
+              text: tabTitle,
+              href: application.getUrlForApp(appId, { path }),
+            },
+          ]);
         },
       },
     };

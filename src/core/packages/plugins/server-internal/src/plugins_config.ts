@@ -11,7 +11,7 @@ import type { TypeOf } from '@kbn/config-schema';
 import { schema, type Type } from '@kbn/config-schema';
 import { get } from 'lodash';
 import type { Env } from '@kbn/config';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 
 import { KIBANA_GROUPS, type KibanaGroup } from '@kbn/projects-solutions-groups';
 import { ENABLE_ALL_PLUGINS_CONFIG_PATH, INCLUDED_PLUGIN_GROUPS } from './constants';
@@ -31,7 +31,7 @@ const configSchema = schema.object({
     schema.arrayOf(
       schema.oneOf(
         KIBANA_GROUPS.map((groupName) => schema.literal(groupName)) as [
-          Type<KibanaGroup> // This cast is needed because it's different to Type<T>[] :sight:
+          Type<KibanaGroup>, // This cast is needed because it's different to Type<T>[] :sight:
         ]
       ),
       { maxSize: 50 }

@@ -141,7 +141,7 @@ export function useGetPackagePoliciesQuery(
   options: Partial<{ enabled: boolean }> = {}
 ) {
   return useQuery<GetPackagePoliciesResponse, RequestError>(
-    ['packagePolicies'],
+    ['packagePolicies', query],
     () =>
       sendRequestForRq<GetPackagePoliciesResponse>({
         method: 'get',
@@ -256,12 +256,12 @@ export function sendUpgradePackagePolicyDryRun(
 
 export function useUpgradePackagePoliciesMutation() {
   return useMutation<
-    UpgradePackagePolicyDryRunResponse,
+    UpgradePackagePolicyResponse,
     RequestError,
     { packagePolicyIds: string[]; acknowledgeBreakingChanges?: boolean }
   >(
     ({ packagePolicyIds, acknowledgeBreakingChanges }) =>
-      sendRequestForRq<UpgradePackagePolicyDryRunResponse>({
+      sendRequestForRq<UpgradePackagePolicyResponse>({
         path: packagePolicyRouteService.getUpgradePath(),
         method: 'post',
         version: API_VERSIONS.public.v1,

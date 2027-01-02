@@ -6,14 +6,21 @@
  */
 
 import React, { useState } from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import { EuiButton, EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
 import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../common/ebt_constants';
+import {
   createTriggerFormValues,
+  getScheduledRunsPerDay,
   isSlackTrigger,
   type TriggerFormValues,
 } from '../automation_form_values';
 import { DailyLimitField } from './daily_limit_field';
 import { AlertTriggerEditor } from './editors/alert_trigger_editor';
+import { SignificantEventTriggerEditor } from './editors/significant_event_trigger_editor';
 import { EveryTriggerEditor } from './editors/every_trigger_editor';
 import { SlackTriggerEditor } from './editors/slack_trigger_editor';
 import { triggerLabels } from './translations';
@@ -51,6 +58,7 @@ export const AutomationTriggerSection = ({
     Partial<Record<TriggerFormValues['kind'], TriggerFormValues>>
   >({});
   const selectTrigger = (kind: TriggerFormValues['kind']) => {
+    if (trigger?.kind === kind) return;
     if (trigger) setStashedTriggers((stash) => ({ ...stash, [trigger.kind]: trigger }));
     onTriggerChange(stashedTriggers[kind] ?? createTriggerFormValues(kind));
   };
@@ -58,6 +66,11 @@ export const AutomationTriggerSection = ({
   return (
     <>
       <SectionHeader title={triggerLabels.triggers} />
+      {trigger && isSlackTrigger(trigger) && (
+        <EuiText size="xs" color="subdued" data-test-subj="automationSlackTriggerMentionHelp">
+          {triggerLabels.slackMentionHelp}
+        </EuiText>
+      )}
       <EuiSpacer size="s" />
       <EuiPanel hasBorder hasShadow={false} paddingSize={trigger && !readOnly ? 's' : 'm'}>
         {!trigger && (
@@ -76,6 +89,10 @@ export const AutomationTriggerSection = ({
                     color="text"
                     onClick={toggle}
                     data-test-subj="automationAddTrigger"
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.ADD_AUTOMATION_TRIGGER,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+                    })}
                   >
                     {triggerLabels.addTrigger}
                   </EuiButton>
@@ -93,6 +110,13 @@ export const AutomationTriggerSection = ({
           >
             {trigger.kind === 'alert' && (
               <AlertTriggerEditor
+                trigger={trigger}
+                onChange={onTriggerChange}
+                readOnly={readOnly}
+              />
+            )}
+            {trigger.kind === 'significant_event' && (
+              <SignificantEventTriggerEditor
                 trigger={trigger}
                 onChange={onTriggerChange}
                 readOnly={readOnly}
@@ -127,6 +151,7 @@ export const AutomationTriggerSection = ({
             savedLimit={savedLimit}
             onRaiseLimit={onRaiseLimit}
             readOnly={readOnly}
+            scheduledRunsPerDay={getScheduledRunsPerDay(trigger)}
           />
         )}
         {trigger && (

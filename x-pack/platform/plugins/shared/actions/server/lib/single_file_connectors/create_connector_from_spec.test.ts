@@ -54,7 +54,7 @@ describe('createConnectorTypeFromSpec', () => {
       },
       test: overrides.test ?? { handler: jest.fn(), enabled: false },
       ...overrides,
-    } as ConnectorSpec);
+    }) as ConnectorSpec;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -715,6 +715,16 @@ describe('createConnectorTypeFromSpec', () => {
 
       expect(() => createConnectorTypeFromSpec(spec, mockActionsPlugin)).toThrow(
         TEST_CONNECTOR_SUB_ACTION
+      );
+    });
+
+    it('throws when the spec config schema defines the reserved outboundEnabled key', () => {
+      const spec = createMockSpec({
+        schema: z4.object({ outboundEnabled: z4.boolean().optional() }),
+      });
+
+      expect(() => createConnectorTypeFromSpec(spec, mockActionsPlugin)).toThrow(
+        `Connector spec "${spec.metadata.id}" defines a reserved config key "outboundEnabled".`
       );
     });
 

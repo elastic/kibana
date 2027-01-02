@@ -115,18 +115,20 @@ export const AttachmentHeader: React.FC<AttachmentHeaderProps> = ({
   const headerBorderRadius = isCanvas
     ? `0 ${euiTheme.border.radius.small} 0 0`
     : isHeaderOnly
-    ? `${ATTACHMENT_INNER_RADIUS}px`
-    : `${ATTACHMENT_INNER_RADIUS}px ${ATTACHMENT_INNER_RADIUS}px 0 0`;
+      ? `${ATTACHMENT_INNER_RADIUS}px`
+      : `${ATTACHMENT_INNER_RADIUS}px ${ATTACHMENT_INNER_RADIUS}px 0 0`;
 
   const headerStyles = css`
     position: relative;
     display: flex;
-    ${!isHeaderOnly
-      ? `
+    ${
+      !isHeaderOnly
+        ? `
       border-bottom: ${euiTheme.border.thin};
       border-color: ${dividerColor};
     `
-      : ''}
+        : ''
+    }
     border-radius: ${headerBorderRadius};
     min-height: ${isCanvas ? CANVAS_HEADER_HEIGHT : INLINE_HEADER_HEIGHT}px;
     padding: ${isCanvas ? euiTheme.size.base : euiTheme.size.xs} ${euiTheme.size.s}
@@ -145,13 +147,13 @@ export const AttachmentHeader: React.FC<AttachmentHeaderProps> = ({
   const hasCloseButton = Boolean(onClose);
   const hasActionButtons = actionButtons && actionButtons.length > 0;
 
-  if (!hasCloseButton && !hasActionButtons && previewBadgeState === 'none') {
+  if (!isHeaderOnly && !hasCloseButton && !hasActionButtons && previewBadgeState === 'none') {
     return null;
   }
 
   return (
     <div ref={setMeasureElement} style={{ width: '100%' }}>
-      <EuiSplitPanel.Inner color={color ?? 'subdued'} css={headerStyles} paddingSize="none">
+      <EuiSplitPanel.Inner color={color ?? 'plain'} css={headerStyles} paddingSize="none">
         {previewBadgeState === 'preview_available' && (
           <EuiBadge iconType="readOnly" css={badgeStyles}>
             {PREVIEW_ONLY_LABEL}

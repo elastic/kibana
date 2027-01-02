@@ -41,8 +41,8 @@ import { ScheduleIntervalField } from './schedule_interval_field';
 import { SettingRow } from './setting_row';
 import { FeatureSettingsLink } from './feature_settings_link';
 import { ViewExecutionsLink } from '../../../components/view_executions_link/view_executions_link';
-import { ThreatIntelSupplySection } from './threat_intel_supply_section';
-import { HuntIndexCoverageCallout } from './hunt_index_coverage_callout';
+import { ThreatIntelSupplySection } from '../../../workers/continuous_threat_hunt/threat_intel_supply_section';
+import { HuntIndexCoverageCallout } from '../../../workers/continuous_threat_hunt/hunt_index_coverage_callout';
 import { useHuntWorkerIndexCoverage } from '../../../hooks/hunt/use_hunt_worker_index_coverage';
 import { getWorkerCustomSettingsComponent } from '../custom_settings/registry';
 import * as settingsI18n from '../settings_translations';
@@ -406,7 +406,7 @@ export const WorkerSettingsPanel = React.memo(function WorkerSettingsPanel({
           </p>
         </EuiText>
       </SettingRow>
-      {/* Watch-owned settings for this Worker's `extras`; extras replaces whole-object on save. */}
+      {/* Worker-owned settings for this Worker's `extras`; extras replaces whole-object on save. */}
       {CustomSettings ? (
         <CustomSettings
           worker={worker}
@@ -425,6 +425,7 @@ export const WorkerSettingsPanel = React.memo(function WorkerSettingsPanel({
           id={`${worker.id}-settings`}
           arrowDisplay="left"
           paddingSize="none"
+          initialIsOpen
           forceState={isExpanded ? 'open' : 'closed'}
           onToggle={(isOpen) => onToggle(worker.id, isOpen)}
           // `div` so the Worker name can be a real `h2` (a heading inside a `<button>` is

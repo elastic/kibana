@@ -15,15 +15,18 @@ import {
 } from './entities_in_view';
 import {
   ESQL_MAX_QUERY_LENGTH,
-  ESQL_MAX_RESULT_ROWS,
-  buildLookupJoinClause,
   buildRowFieldsSteps,
   buildSortSuffix,
   fetchPerIdChunk,
   getSortedPage,
-  toList,
   fetchInChunks,
 } from './esql';
+import {
+  ESQL_MAX_RESULT_ROWS,
+  SET_UNMAPPED_NULLIFY,
+  buildLookupJoinClause,
+  toList,
+} from './esql_fragments';
 import type { ColumnQuerySpec, EnrichedFields, SortPageContext } from './types';
 import { isMissingIndexError } from '../../is_missing_index_error';
 
@@ -73,6 +76,7 @@ const buildEmptyRowsQuery = (
   limit: number,
   afterId: string | null = null
 ): string[] => [
+  SET_UNMAPPED_NULLIFY,
   ...buildEntitiesInViewSteps(args),
   ...(valueIds.length ? [`| WHERE NOT ${ENTITY_ID_FIELD} IN (${toList(valueIds)})`] : []),
   ...(afterId != null ? [`| WHERE ${ENTITY_ID_FIELD} > ${escapeStringValue(afterId)}`] : []),
@@ -204,6 +208,7 @@ const fetchSearchedPage = async (
   ctx: SortPageContext
 ): Promise<Row[]> => {
   const matches = await ctx.runQuery([
+    SET_UNMAPPED_NULLIFY,
     ...buildEntitiesInViewSteps(args),
     `| LIMIT ${MAX_ROWS + 1}`,
     ...buildRowFieldsSteps(args),

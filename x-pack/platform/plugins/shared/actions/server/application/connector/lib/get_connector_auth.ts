@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
+import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import type { AuthMode } from '@kbn/connector-specs';
 import type { RawAction, ActionType } from '../../../types';
 import { getActionKibanaPrivileges } from '../../../lib/get_action_kibana_privileges';
@@ -13,6 +15,8 @@ import { isSystemAction } from '../../../lib/is_system_action';
 import { ACTION_SAVED_OBJECT_TYPE } from '../../../constants/saved_objects';
 import type { ActionsClientContext } from '../../../actions_client';
 import { validateSecrets } from '../../../lib';
+import { SpecVersionUnavailableError } from '../../../lib/errors';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from '../../../lib/outbound_actions_enabled';
 
 export interface ResolvedConnectorAuth {
   connectorId: string;
@@ -49,6 +53,7 @@ export async function getConnectorAuth(
 
   let actionTypeId: string | undefined;
   let authMode: AuthMode | undefined;
+  let specVersion: string | undefined;
   let config: Record<string, unknown> = {};
 
   try {
@@ -68,6 +73,7 @@ export async function getConnectorAuth(
 
       actionTypeId = attributes.actionTypeId;
       authMode = attributes.authMode;
+      specVersion = attributes.specVersion;
       config = attributes.config ?? {};
     }
   } catch (err) {
@@ -75,7 +81,17 @@ export async function getConnectorAuth(
     throw err;
   }
 
-  const actionType = actionTypeRegistry.get(actionTypeId!);
+  let actionType: ActionType;
+  try {
+    actionType = actionTypeRegistry.get(actionTypeId!, specVersion, { requireMajorOne: true });
+  } catch (err) {
+    if (err instanceof SpecVersionUnavailableError) {
+      throw err.reason === 'not_loaded'
+        ? Boom.serverUnavailable(err.message)
+        : Boom.badRequest(err.message);
+    }
+    throw err;
+  }
   onActionType?.(actionType, actionTypeId!);
 
   await authorization.ensureAuthorized({
@@ -84,11 +100,17 @@ export async function getConnectorAuth(
     actionTypeId,
   });
 
+  // A connector with outbound off gives out no credentials, even when secrets are stored.
+  if (!isConnectorOutboundActionsEnabled({ actionTypeId: actionTypeId!, config })) {
+    throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+  }
+
   const inMemoryAction = inMemoryConnectors.find(
     (inMemoryConnector) => inMemoryConnector.id === connectorId
   );
 
   let secrets;
+  let actionTypeIdOfSecrets = actionTypeId;
 
   if (inMemoryAction) {
     secrets = inMemoryAction.secrets;
@@ -107,8 +129,17 @@ export async function getConnectorAuth(
       spaceId && spaceId !== 'default' ? { namespace: spaceId } : {}
     );
 
+    // The type of the copy whose secrets are used, which can differ if the connector changed
+    // between the two reads.
+    actionTypeIdOfSecrets = rawAction.attributes.actionTypeId;
     secrets = rawAction.attributes.secrets;
     config = rawAction.attributes.config ?? config;
+  }
+
+  // The connector was read twice. Check the copy whose secrets are used too, in case outbound
+  // was turned off between the reads.
+  if (!isConnectorOutboundActionsEnabled({ actionTypeId: actionTypeIdOfSecrets!, config })) {
+    throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
   }
 
   const configurationUtilities = actionTypeRegistry.getUtils();

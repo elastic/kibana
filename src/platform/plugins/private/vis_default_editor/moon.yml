@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/data-plugin'
   - '@kbn/visualizations-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/data-views-plugin'
@@ -38,11 +37,13 @@ dependsOn:
   - '@kbn/saved-search-plugin'
   - '@kbn/code-editor'
   - '@kbn/react-kibana-context-render'
-  - '@kbn/palettes'
   - '@kbn/css-utils'
   - '@kbn/visualizations-common'
   - '@kbn/chart-expressions-common'
   - '@kbn/kql'
+  - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

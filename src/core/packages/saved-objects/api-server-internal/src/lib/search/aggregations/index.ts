@@ -8,3 +8,5 @@
  */
 
 export { validateAndConvertAggregations } from './validation';
+export { getUnsupportedFindAggsReason } from './validate_find_aggs';
+export { hasTopHits, removeAclFromTopHits } from './remove_acl_from_top_hits';

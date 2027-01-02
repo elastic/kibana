@@ -10,6 +10,7 @@ import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { EvaluateFn } from '@kbn/evals-plugin/server';
 import type { NightshiftTelemetryClient } from '../telemetry';
 import type { EvaluateResult } from '../online_evals/build_score_event';
+import * as tracing from '../tracing';
 import { scoreOnlineEvalsRoundStepDefinition } from './score_online_evals_round';
 
 jest.mock('@kbn/workflows-extensions/server', () => ({
@@ -117,6 +118,29 @@ const setup = ({
 };
 
 describe('scoreOnlineEvalsRoundStepDefinition', () => {
+  it('runs the judges in a span on the investigator round trace', async () => {
+    const roundTraceId = 'ebf7677419199e9edc53ac5dc26b9e0e';
+    const spanSpy = jest
+      .spyOn(tracing, 'withNightshiftBackgroundSpan')
+      .mockImplementation((_options, fn) => fn(undefined));
+    const evaluate = jest.fn().mockResolvedValue([okResult('conclusion_quality')]);
+    const { run } = setup({ evaluate, rounds: [{ ...ROUND, trace_id: ['other', roundTraceId] }] });
+
+    await run();
+
+    expect(spanSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'nightshift.onlineEvals.score',
+        foregroundTraceId: roundTraceId,
+        roundId: 'round-1',
+        spaceId: 'ops',
+      }),
+      expect.any(Function)
+    );
+    expect(evaluate).toHaveBeenCalledTimes(1);
+    spanSpy.mockRestore();
+  });
+
   it('scores the round with every evaluator on the judge connector and reports the event', async () => {
     const evaluate = jest
       .fn<ReturnType<EvaluateFn>, Parameters<EvaluateFn>>()
@@ -149,6 +173,7 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
         { name: 'conclusion_quality', connector_id: 'judge-connector' },
         { name: 'rca_reward', version: '1.0.0', connector_id: 'judge-connector' },
       ],
+      interactionId: 'investigation-exec-1',
     });
     expect(reportOnlineEvalScore).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -174,6 +199,26 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
     );
     expect(reportOnlineEvalScore.mock.calls[0][0].scores[0]).not.toHaveProperty('explanation');
   });
+
+  it.each([
+    ['is missing', undefined],
+    ['is empty', ''],
+    ['is not header-safe', 'investigation-exec-1\r\nX-Injected: 1'],
+  ])(
+    'attributes judge calls to the scoring run when the investigation run %s',
+    async (_, investigationExecutionId) => {
+      const evaluate = jest
+        .fn<ReturnType<EvaluateFn>, Parameters<EvaluateFn>>()
+        .mockResolvedValue([okResult('conclusion_quality')]);
+      const { run } = setup({ evaluate });
+
+      await run({ investigation_execution_id: investigationExecutionId });
+
+      expect(evaluate).toHaveBeenCalledWith(
+        expect.objectContaining({ interactionId: 'scoring-exec-1' })
+      );
+    }
+  );
 
   describe('an alert recovery round', () => {
     const RECOVERY = {
@@ -227,23 +272,66 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
       );
     });
 
-    it.each(['current', 'pre_recovery'])(
-      'never grades the recovery itself: rejects the %s report as invalid input',
-      async (gradedReport) => {
-        const { run, evaluate, reportOnlineEvalScore, reportOnlineEvalsStepFailed } = setup({
-          rounds: [ROUND, RECOVERY],
-        });
+    it('rejects the pre_recovery report as invalid input', async () => {
+      const { run, evaluate, reportOnlineEvalScore, reportOnlineEvalsStepFailed } = setup({
+        rounds: [ROUND, RECOVERY],
+      });
 
-        await expect(run({ ...RECOVERY_INPUT, graded_report: gradedReport })).resolves.toEqual({
-          output: { scored: false, skip_reason: 'scoring_failed' },
-        });
-        expect(evaluate).not.toHaveBeenCalled();
-        expect(reportOnlineEvalScore).not.toHaveBeenCalled();
-        expect(reportOnlineEvalsStepFailed).toHaveBeenCalledWith(
-          expect.objectContaining({ step: 'score', code: 'invalid_input' })
-        );
-      }
-    );
+      await expect(run({ ...RECOVERY_INPUT, graded_report: 'pre_recovery' })).resolves.toEqual({
+        output: { scored: false, skip_reason: 'scoring_failed' },
+      });
+      expect(evaluate).not.toHaveBeenCalled();
+      expect(reportOnlineEvalScore).not.toHaveBeenCalled();
+      expect(reportOnlineEvalsStepFailed).toHaveBeenCalledWith(
+        expect.objectContaining({ step: 'score', code: 'invalid_input' })
+      );
+    });
+
+    it("grades the recovery round's own analysis with the current report, against the earlier answers and with no ground truth", async () => {
+      const evaluate = jest
+        .fn<ReturnType<EvaluateFn>, Parameters<EvaluateFn>>()
+        .mockResolvedValue([okResult('nightshift_recovery_causal_checklist')]);
+      const { run, reportOnlineEvalScore } = setup({
+        evaluate,
+        rounds: [ROUND, RECOVERY],
+      });
+
+      await run({
+        ...RECOVERY_INPUT,
+        graded_report: 'current',
+        evaluator_set: 'recovery_due_diligence',
+      });
+
+      expect(evaluate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          evidence: {
+            round: {
+              input: { message: 'An alert in this investigation has recovered.' },
+              steps: [],
+              response: {
+                message: 'Confirmed: rolling back the payments deploy cleared the alert.',
+              },
+            },
+            // The rounds before it, from the conversation: what the recovery's analysis revisits.
+            reference_data: {
+              earlier_rounds: [
+                {
+                  answer: 'A bad deploy of the payments service.',
+                  tool_calls: [expect.objectContaining({ tool_call_id: 'call-1' })],
+                },
+              ],
+            },
+          },
+        })
+      );
+      expect(reportOnlineEvalScore).toHaveBeenCalledWith(
+        expect.objectContaining({
+          round_kind: 'alert_recovery',
+          graded_report: 'current',
+          evaluator_set: 'recovery_due_diligence',
+        })
+      );
+    });
 
     it('never grades a recovery that is the first round against itself', async () => {
       const { run, evaluate, reportOnlineEvalsStepFailed } = setup({ rounds: [RECOVERY] });
@@ -415,7 +503,7 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
     const { run, evaluate, reportOnlineEvalScore, reportOnlineEvalsStepFailed } = setup();
 
     await expect(
-      run({ evaluators: ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name })) })
+      run({ evaluators: ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => ({ name })) })
     ).resolves.toEqual({ output: { scored: false, skip_reason: 'scoring_failed' } });
     expect(evaluate).not.toHaveBeenCalled();
     expect(reportOnlineEvalScore).not.toHaveBeenCalled();

@@ -10,8 +10,9 @@ import { EuiPageTemplate } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
-import { Redirect, useHistory, useLocation, useParams } from 'react-router-dom';
+import { Redirect, useHistory, useParams } from 'react-router-dom';
 import { NightshiftAppHeader } from '../../components/app_header';
+import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { useKibana } from '../../hooks/use_kibana';
 import { DetectionsSettingsTab } from './detections_settings_tab';
 import { GeneralSettingsTab } from './general_settings_tab';
@@ -23,14 +24,6 @@ import {
   isSettingsTabId,
   type SettingsTabId,
 } from './settings_tabs';
-
-const nightshiftLabel = i18n.translate('xpack.nightshift.settingsPage.backToNightshiftLabel', {
-  defaultMessage: 'Nightshift',
-});
-
-const detectionsLabel = i18n.translate('xpack.nightshift.settingsPage.backToDetectionsLabel', {
-  defaultMessage: 'Detections',
-});
 
 const settingsTabLabels: Record<SettingsTabId, string> = {
   general: i18n.translate('xpack.nightshift.settingsPage.tabs.general', {
@@ -53,8 +46,8 @@ export function SettingsPage({ headerProps }: { headerProps: SettingsPageHeaderP
   const { application } = useKibana().services;
   const { tab } = useParams<{ tab?: string }>();
   const history = useHistory();
-  const { search } = useLocation();
   const isAppsEnabled = useAppsEnabled();
+  const sectionPaddingSize = usePageSectionPaddingSize();
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
 
   if (isAppsEnabled === undefined) {
@@ -78,22 +71,16 @@ export function SettingsPage({ headerProps }: { headerProps: SettingsPageHeaderP
     },
     'data-test-subj': `nightshiftSettingsTab-${id}`,
   }));
-  const backToDetections =
-    tab === 'detections' && new URLSearchParams(search).get('origin') === 'detections';
 
   return (
     <>
-      <NightshiftAppHeader
-        page="settings"
-        back={{
-          href: application.getUrlForApp(NIGHTSHIFT_APP_ID, {
-            path: backToDetections ? '/detections/events' : '/',
-          }),
-          label: backToDetections ? detectionsLabel : nightshiftLabel,
-        }}
-        tabs={tabs}
-      />
-      <EuiPageTemplate.Section component="div" restrictWidth={false}>
+      <NightshiftAppHeader page="settings" tabs={tabs} />
+      <EuiPageTemplate.Section
+        component="div"
+        color="transparent"
+        restrictWidth={false}
+        paddingSize={sectionPaddingSize}
+      >
         {tab === 'general' && <GeneralSettingsTab />}
         {tab === 'investigations' && (
           <InvestigationsSettingsTab

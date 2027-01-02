@@ -17,7 +17,7 @@ import {
   TimelineEventType,
   isConversationCreatedEvent,
   isConversationUpdatedEvent,
-  isRoundCompleteEvent,
+  isExecutionTerminatedEvent,
   type Conversation,
   type ConversationEvent,
   type ToolCallStep,
@@ -51,7 +51,10 @@ import {
 } from '../../../../scout_agent_builder_shared/lib/proxy_scenario';
 import { createToolViaKbn } from '../../../../scout_agent_builder_shared/lib/tools_kbn';
 import { createSystemIndicesEsClient } from '../../../../scout_agent_builder_shared/lib/system_indices_es_client';
-import { AGENT_EXECUTIONS_INDEX } from '../../../../scout_agent_builder_shared/lib/constants';
+import {
+  AGENT_EXECUTIONS_INDEX,
+  AGENT_EXECUTION_EVENT_BATCHES_INDEX,
+} from '../../../../scout_agent_builder_shared/lib/constants';
 import {
   apiTest,
   API_AGENT_BUILDER,
@@ -175,7 +178,31 @@ apiTest.describe(
       await deleteAgentViaKbn(kbnClient, HITL_AGENT_ID);
       await asAdmin.delete(`${API_AGENT_BUILDER}/tools/${encodeURIComponent(HITL_TOOL_ID)}`);
       // Conversation deletion does not cascade to execution documents; remove the ones this
-      // suite created so repeated runs do not accumulate them on a shared server.
+      // suite created so repeated runs do not accumulate them on a shared server. Their event
+      // batches go first, selected by execution so that none is deleted while its execution stays.
+      // Both are refreshed first: the search and the deletions only see refreshed documents.
+      await sysEsClient.indices.refresh({
+        index: [AGENT_EXECUTIONS_INDEX, AGENT_EXECUTION_EVENT_BATCHES_INDEX],
+        ignore_unavailable: true,
+      });
+      const { hits } = await sysEsClient.search({
+        index: AGENT_EXECUTIONS_INDEX,
+        size: 1000,
+        _source: false,
+        query: { range: { '@timestamp': { gte: suiteStartedAt } } },
+      });
+      const executionIds = hits.hits.flatMap(({ _id: executionId }) =>
+        executionId ? [executionId] : []
+      );
+      if (executionIds.length > 0) {
+        await sysEsClient.deleteByQuery({
+          index: AGENT_EXECUTION_EVENT_BATCHES_INDEX,
+          query: { terms: { execution_id: executionIds } },
+          refresh: true,
+          conflicts: 'proceed',
+          ignore_unavailable: true,
+        });
+      }
       await sysEsClient.deleteByQuery({
         index: AGENT_EXECUTIONS_INDEX,
         query: { range: { '@timestamp': { gte: suiteStartedAt } } },
@@ -209,9 +236,10 @@ apiTest.describe(
       return requests;
     };
 
-    const collectCompletedRoundRequests = () =>
+    /** Reads through execution_terminated, the last event a completed execution delivers. */
+    const collectCompletedExecutionRequests = () =>
       collectCallbackRequestsUntil(
-        (payload) => isEventPayload(payload) && isRoundCompleteEvent(payload.event)
+        (payload) => isEventPayload(payload) && isExecutionTerminatedEvent(payload.event)
       );
 
     const waitForFailurePayload = async (): Promise<ChatCallbackFailureResponse> => {
@@ -530,7 +558,7 @@ apiTest.describe(
           'abort-1'
         );
         expect(first).toHaveStatusCode(202);
-        const firstRequests = await collectCompletedRoundRequests();
+        const firstRequests = await collectCompletedExecutionRequests();
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
         const conversationId = getConversationId(firstRequests);
         conversationIds.add(conversationId);
@@ -633,7 +661,7 @@ apiTest.describe(
           'abort-3'
         );
         expect(third).toHaveStatusCode(202);
-        await collectCompletedRoundRequests();
+        await collectCompletedExecutionRequests();
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         const userMessages = userMessagesOfFinalAnswerFor(

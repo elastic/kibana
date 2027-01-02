@@ -14,6 +14,7 @@
 
 /* eslint-disable @kbn/eslint/scout_require_api_client_in_api_test */
 
+import { randomUUID } from 'crypto';
 import { keyBy } from 'lodash';
 import { expect } from '@kbn/scout/api';
 import type { AlertEvent } from '../../../../../server/resources/datastreams/alert_events';
@@ -98,6 +99,43 @@ apiTest.describe('Rule executor', { tag: testData.API_ENGINE_TAG }, () => {
 
     expect(breachEvents).toHaveLength(2);
   });
+
+  apiTest(
+    'persists metadata.routing_tags as routing.tags on the breach event',
+    async ({ apiServices }) => {
+      await apiServices.alertingV2.sourceIndex.indexDocs({
+        index: SOURCE_INDEX,
+        docs: [
+          {
+            '@timestamp': new Date().toISOString(),
+            'host.name': 'host-routing-tags',
+            severity: 'high',
+            value: 1,
+          },
+        ],
+      });
+
+      const rule = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: {
+            name: 'executor-routing-tags',
+            routing_tags: ['sre', 'payments'],
+          },
+          query: {
+            base: `FROM ${SOURCE_INDEX} | WHERE host.name == "host-routing-tags" | STATS count = COUNT(*) BY host.name`,
+          },
+        })
+      );
+
+      await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
+
+      const [breachEvent] = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'breached',
+      });
+
+      expect(breachEvent.routing).toStrictEqual({ tags: ['sre', 'payments'] });
+    }
+  );
 
   apiTest(
     'writes the columns returned by the query to the data field correctly',
@@ -1392,6 +1430,119 @@ apiTest.describe('Rule executor', { tag: testData.API_ENGINE_TAG }, () => {
   );
 
   apiTest(
+    'keeps the breach group_hash in the recovery and data-presence queries for a rule grouped by a date column',
+    async ({ apiServices }) => {
+      const HOST_RECOVER = 'host-date-group-recover';
+      const HOST_GAP = 'host-date-group-gap';
+      const HOSTS = `"${HOST_RECOVER}", "${HOST_GAP}"`;
+      // A fixed date keeps the bucket identical across executions.
+      const EVENT_CREATED = '2026-01-15T10:30:00.000Z';
+      const BUCKET_MILLIS = Date.parse('2026-01-15T00:00:00.000Z');
+      const BY_GROUP = 'BY host.name, bucket = BUCKET(event.created, 1 day)';
+
+      await apiServices.alertingV2.sourceIndex.indexDocs({
+        index: SOURCE_INDEX,
+        docs: [HOST_RECOVER, HOST_GAP].map((host) => ({
+          '@timestamp': new Date().toISOString(),
+          'event.created': EVENT_CREATED,
+          'host.name': host,
+          severity: 'high',
+          value: 1,
+        })),
+      });
+
+      // All three queries group by the same date-typed `bucket` column.
+      const rule = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: { name: 'executor-date-group-hash' },
+          grouping: { fields: ['host.name', 'bucket'] },
+          recovery: {
+            strategy: 'query',
+            query: `FROM ${SOURCE_INDEX} | WHERE host.name IN (${HOSTS}) AND severity == "recovered" | STATS count = COUNT(*) ${BY_GROUP} | WHERE count >= 1`,
+          },
+          no_data: {
+            strategy: 'keep_last',
+            query: `FROM ${SOURCE_INDEX} | WHERE host.name IN (${HOSTS}) | STATS count = COUNT(*) ${BY_GROUP}`,
+          },
+          query: {
+            base: `FROM ${SOURCE_INDEX} | WHERE host.name IN (${HOSTS}) AND severity == "high" | STATS count = COUNT(*) ${BY_GROUP} | WHERE count >= 1`,
+          },
+        })
+      );
+
+      await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 2, { status: 'breached' });
+
+      const initialBreachedEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'breached',
+      });
+      const breachedByHost = groupEventsByHost(initialBreachedEvents);
+      const recoverHash = breachedByHost[HOST_RECOVER].group_hash;
+      const gapHash = breachedByHost[HOST_GAP].group_hash;
+
+      expect(breachedByHost[HOST_RECOVER].data.bucket).toBe(BUCKET_MILLIS);
+
+      // HOST_RECOVER moves to the recovery query. HOST_GAP keeps data that
+      // matches neither the breach nor the recovery query.
+      await apiServices.alertingV2.sourceIndex.indexDocs({
+        index: SOURCE_INDEX,
+        docs: [
+          {
+            '@timestamp': new Date().toISOString(),
+            'event.created': EVENT_CREATED,
+            'host.name': HOST_RECOVER,
+            severity: 'recovered',
+            value: 0,
+          },
+          {
+            '@timestamp': new Date().toISOString(),
+            'event.created': EVENT_CREATED,
+            'host.name': HOST_GAP,
+            severity: 'medium',
+            value: 86,
+          },
+        ],
+      });
+
+      await apiServices.alertingV2.sourceIndex.deleteDocs({
+        index: SOURCE_INDEX,
+        query: {
+          bool: {
+            filter: [
+              { terms: { 'host.name': [HOST_RECOVER, HOST_GAP] } },
+              { term: { severity: 'high' } },
+            ],
+          },
+        },
+      });
+
+      await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'recovered' });
+
+      // Recovery query: the recovery row hashes to the breach group_hash and
+      // persists the date as epoch millis, like the breach row.
+      const recoveredEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'recovered',
+      });
+      expect(recoveredEvents[0].group_hash).toBe(recoverHash);
+      expect(recoveredEvents[0].data.bucket).toBe(BUCKET_MILLIS);
+
+      // Data-presence query: HOST_GAP is seen as present, so it keeps breaching
+      // through a continued-breach event (empty data) and gets no no_data event.
+      const breachedEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'breached',
+      });
+      const continuedBreachHashes = breachedEvents
+        .filter((event) => Object.keys(event.data ?? {}).length === 0)
+        .map((event) => event.group_hash);
+      expect(continuedBreachHashes).toContain(gapHash);
+
+      const noDataEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'no_data',
+      });
+      expect(noDataEvents).toHaveLength(0);
+    }
+  );
+
+  apiTest(
     "recovery.strategy 'no_breach' recovers absent groups with data and emits no_data for absent groups without data",
     async ({ apiServices }) => {
       const HOST_RECOVER = 'host-no-breach-recover';
@@ -2368,5 +2519,107 @@ apiTest.describe('Rule executor', { tag: testData.API_ENGINE_TAG }, () => {
 
     const events = await apiServices.alertingV2.ruleEvents.find(rule.id);
     expect(events).toHaveLength(0);
+  });
+
+  apiTest(
+    'writes the rendered reason on the breached event, with query columns and rule variables',
+    async ({ apiServices }) => {
+      // A unique host keeps the event count at 1 even if a previous run left documents in the shared index
+      const host = `host-reason-rendered-${randomUUID()}`;
+      await apiServices.alertingV2.sourceIndex.indexDocs({
+        index: SOURCE_INDEX,
+        docs: [
+          {
+            '@timestamp': new Date().toISOString(),
+            'host.name': host,
+            severity: 'high',
+            value: 1,
+          },
+        ],
+      });
+
+      const rule = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: { name: 'executor-reason-rendered' },
+          query: {
+            base: `FROM ${SOURCE_INDEX} | WHERE host.name == "${host}" | STATS count = COUNT(*) BY host.name`,
+          },
+          reason: {
+            template: 'Host {{ data.host.name }} has {{ data.count }} event(s) ({{ rule.name }})',
+          },
+        })
+      );
+
+      await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
+
+      const [firstBreach] = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'breached',
+      });
+      expect(firstBreach.reason).toBe(`Host ${host} has 1 event(s) (executor-reason-rendered)`);
+    }
+  );
+
+  apiTest(
+    'renders a reason variable that does not exist as an empty string',
+    async ({ apiServices }) => {
+      await apiServices.alertingV2.sourceIndex.indexDocs({
+        index: SOURCE_INDEX,
+        docs: [
+          {
+            '@timestamp': new Date().toISOString(),
+            'host.name': 'host-reason-missing-variable',
+            severity: 'high',
+            value: 1,
+          },
+        ],
+      });
+
+      const rule = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: { name: 'executor-reason-missing-variable' },
+          query: {
+            base: `FROM ${SOURCE_INDEX} | WHERE host.name == "host-reason-missing-variable" | STATS count = COUNT(*) BY host.name`,
+          },
+          reason: { template: 'Host {{ data.host.name }}{{ data.not_a_column }}.' },
+        })
+      );
+
+      await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
+
+      const [firstBreach] = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+        status: 'breached',
+      });
+      expect(firstBreach.reason).toBe('Host host-reason-missing-variable.');
+    }
+  );
+
+  apiTest('writes no reason on the events of a rule without one', async ({ apiServices }) => {
+    await apiServices.alertingV2.sourceIndex.indexDocs({
+      index: SOURCE_INDEX,
+      docs: [
+        {
+          '@timestamp': new Date().toISOString(),
+          'host.name': 'host-reason-none',
+          severity: 'high',
+          value: 1,
+        },
+      ],
+    });
+
+    const rule = await apiServices.alertingV2.rules.create(
+      buildCreateRuleData({
+        metadata: { name: 'executor-reason-none' },
+        query: {
+          base: `FROM ${SOURCE_INDEX} | WHERE host.name == "host-reason-none" | STATS count = COUNT(*) BY host.name`,
+        },
+      })
+    );
+
+    await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
+
+    const [firstBreach] = await apiServices.alertingV2.ruleEvents.find(rule.id, {
+      status: 'breached',
+    });
+    expect(firstBreach.reason).toBeUndefined();
   });
 });

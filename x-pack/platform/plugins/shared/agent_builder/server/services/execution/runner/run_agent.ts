@@ -27,6 +27,8 @@ import {
   createSubAgentExecutor,
 } from './utils';
 import { createPluginsService } from './utils/plugins';
+import { createConnectorSkillsService } from './utils/connector_skills_service';
+import { createContextEngineService } from './utils/context_engine_service';
 import type { RunnerManager } from './runner';
 
 export const createAgentHandlerContext = async <TParams = Record<string, unknown>>({
@@ -50,12 +52,15 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     conversationEventsService,
     resultStore,
     skillsStore,
+    skillLoads,
     attachmentStateManager,
     logger,
     promptManager,
     stateManager,
     skillServiceStart,
     pluginsServiceStart,
+    actions,
+    contextEngine,
     toolManager,
     analyticsService,
     trackingService,
@@ -67,18 +72,16 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     licensing,
   } = manager.deps;
 
-  const spaceId = getCurrentSpaceId({ request, spaces });
+  const spaceId = getCurrentSpaceId({ request });
   const toolRegistry = await toolsService.getRegistry({ request });
   const agentRegistry = await manager.deps.agentsService.getRegistry({ request });
   // Under a bound service account's credential the conversation still belongs to the caller.
-  const { owner, runAs } = manager.deps;
-  const conversationClient = owner
-    ? await manager.deps.conversationService.getScopedClientAsUser({
-        request,
-        user: { ...owner, isAdmin: false },
-        runAs: runAs?.serviceAccountId,
-      })
-    : await manager.deps.conversationService.getScopedClient({ request });
+  const { owner, runAs, conversationService } = manager.deps;
+  const conversationClient = await conversationService.getScopedClientAsUser({
+    request,
+    user: owner && { ...owner, isAdmin: false },
+    runAs: runAs?.serviceAccountId,
+  });
   const deployment = await resolveDeploymentContext({
     deploymentInfo,
     request,
@@ -100,7 +103,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     spaceId,
     runAs: runAs?.serviceAccountId,
     deployment,
-    defaultConnectorId: manager.deps.defaultConnectorId,
+    defaultModel: manager.deps.defaultModel,
     logger,
     modelProvider,
     esClient: elasticsearch.client.asScoped(
@@ -122,6 +125,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     }),
     resultStore,
     skillsStore,
+    skillLoads,
     attachmentStateManager,
     stateManager,
     promptManager,
@@ -143,6 +147,8 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     conversationEvents: conversationEventsService,
     conversationTemplates,
     plugins: createPluginsService({ pluginsServiceStart, request }),
+    connectorSkills: createConnectorSkillsService({ actions, request, logger }),
+    contextEngine: createContextEngineService({ contextEngine, request, logger }),
     toolManager,
     events: createAgentEventEmitter({ eventHandler: onEvent, context: manager.context }),
     hooks: manager.deps.hooks,
@@ -150,6 +156,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     executionMode: manager.deps.executionMode,
     interactivity: manager.deps.interactivity,
     parentExecutionId: manager.deps.parentExecutionId,
+    parentConversation: manager.deps.parentConversation,
     conversationAccess: manager.deps.conversationAccess,
     subAgentExecutor: manager.deps.subAgentExecutor,
     agentRegistry,
@@ -206,6 +213,7 @@ export const runAgent = async ({
     agentName: agent.name,
     executionId,
     conversationId: agentParams.conversation?.id,
+    rootExecutionId: parentManager.deps.rootExecutionId,
     origin: resolveTelemetryOrigin({
       conversation: agentParams.conversation,
       requestOrigin: agentParams.origin?.type,

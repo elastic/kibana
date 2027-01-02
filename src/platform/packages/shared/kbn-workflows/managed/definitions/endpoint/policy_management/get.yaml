@@ -1,0 +1,20 @@
+version: '1'
+name: 'Elastic Defend: policy management get'
+description: >-
+  Read an Elastic Defend policy. Internal: reached only by id through execute_workflow.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        idOrName:
+          description: Policy ID or exact stored name in the execution space.
+          type: string
+          minLength: 1
+      required: [idOrName]
+      additionalProperties: false
+steps:
+  - name: get
+    type: security.getEndpointPolicy
+    with:
+      idOrName: "${{ inputs.idOrName }}"

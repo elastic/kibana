@@ -14,8 +14,12 @@ import {
   isElementCommandBadge,
 } from './command_badge';
 import { COMMAND_METADATA_ATTRIBUTE } from './command_badge/attributes';
-import { insertImagePlaceholderChip } from './image_placeholder';
+import { insertAttachmentPlaceholderChip } from './attachment_placeholder';
+import { attachFiles } from './attach_files';
+import type { FileMimeType } from '../file_type';
 import { ensureCaretTargetBeforeFirstBadge, insertNodeAtCursor } from './utils';
+
+const NO_FILE_TYPES: readonly FileMimeType[] = [];
 
 const stringContainsBadge = (html: string): boolean => html.includes(COMMAND_BADGE_ATTRIBUTE);
 
@@ -23,7 +27,7 @@ const stringContainsBadge = (html: string): boolean => html.includes(COMMAND_BAD
  * Removes all pasted markup except the elements and attributes used by command badges.
  */
 const sanitizePastedHtml = (html: string): DocumentFragment => {
-  return DOMPurify.sanitize(html, {
+  const sanitizedHtml = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: ['span', 'br'],
     ALLOWED_ATTR: [
@@ -38,6 +42,7 @@ const sanitizePastedHtml = (html: string): DocumentFragment => {
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
   });
+  return sanitizedHtml ?? document.createDocumentFragment();
 };
 
 const createTextAndBadgeFragment = (sanitizedHtml: DocumentFragment): DocumentFragment => {
@@ -64,30 +69,34 @@ const createTextAndBadgeFragment = (sanitizedHtml: DocumentFragment): DocumentFr
 
 export interface HandleEditorPasteOpts {
   onPasteFile?: (file: File) => string | undefined;
+  onUnsupportedFile?: (file: File) => void;
+  acceptedFileMimeTypes?: readonly FileMimeType[];
   editorRef: RefObject<HTMLDivElement>;
   onChange: () => void;
   onAfterInput?: () => void;
 }
 
-/** Handles the image-file branch of a paste event. Returns true if consumed. */
-const handleImageFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
-  const { onPasteFile, onChange } = opts;
+/** Handles the image and file branch of a paste event. Returns true if consumed. */
+const handleFilePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): boolean => {
+  const { onPasteFile, onUnsupportedFile, acceptedFileMimeTypes = NO_FILE_TYPES, onChange } = opts;
   if (!onPasteFile || !event.clipboardData) return false;
 
-  const imageItem = Array.from(event.clipboardData.items).find(
-    (item) => item.kind === 'file' && item.type.startsWith('image/')
-  );
-  if (!imageItem) return false;
+  const files = Array.from(event.clipboardData.items)
+    .filter((item) => item.kind === 'file')
+    .flatMap((item) => item.getAsFile() ?? []);
+  if (files.length === 0) return false;
 
   event.preventDefault();
-  const file = imageItem.getAsFile();
-  if (file) {
-    const label = onPasteFile(file);
-    if (label) {
-      insertImagePlaceholderChip(label);
+  attachFiles({
+    files,
+    acceptedFileMimeTypes,
+    onPasteFile,
+    onUnsupportedFile,
+    insertPlaceholder: (label, kind) => {
+      insertAttachmentPlaceholderChip(label, kind);
       onChange();
-    }
-  }
+    },
+  });
   return true;
 };
 
@@ -112,11 +121,11 @@ const handleBadgePaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): v
 
 /**
  * Full paste handler for the message editor contentEditable.
- * Dispatches to image-file paste or command badge paste based on clipboard content.
+ * Dispatches to image/file paste or command badge paste based on clipboard content.
  */
 export const handleEditorPaste = (event: ClipboardEvent, opts: HandleEditorPasteOpts): void => {
-  const handledAsImage = handleImageFilePaste(event, opts);
-  if (!handledAsImage) {
+  const handledAsFile = handleFilePaste(event, opts);
+  if (!handledAsFile) {
     handleBadgePaste(event, opts);
   }
   opts.onAfterInput?.(); // to sync with the pills

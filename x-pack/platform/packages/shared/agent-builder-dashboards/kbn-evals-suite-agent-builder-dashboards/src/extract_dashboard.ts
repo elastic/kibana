@@ -33,7 +33,7 @@ export const getToolErrors = (steps: Step[]): ToolError[] =>
             ? [
                 {
                   toolId: String(step.tool_id),
-                  error: isRecord(result.data) ? result.data.message ?? result.data : result.data,
+                  error: isRecord(result.data) ? (result.data.message ?? result.data) : result.data,
                 },
               ]
             : []
@@ -216,10 +216,6 @@ const getStepFailures = ({ results }: Step, call: number): DashboardFailure[] =>
       error,
       call,
     }));
-
-/** Failures every `generate_dashboard` call reported. */
-export const getDashboardFailures = (steps: Step[]): DashboardFailure[] =>
-  getGenerateDashboardSteps(steps).flatMap(getStepFailures);
 
 const CONTROL_FAILURE_KIND = 'control';
 

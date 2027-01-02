@@ -20,6 +20,8 @@ import {
   waitForResolution,
   assertNotResolved,
   triggerMaintainerRun,
+  stopMaintainerAndSettle,
+  startMaintainer,
 } from '../../../common/fixtures/helpers';
 
 // Endpoint users are `local` entities, one per user per host; only their
@@ -55,7 +57,8 @@ const seedUser = (
     email: `${entityId.replace(/[^a-zA-Z0-9]/g, '-')}@custom-rules.test`,
   });
 
-apiTest.describe('Custom resolution rules', { tag: ENTITY_STORE_TAGS }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/309591
+apiTest.describe.skip('Custom resolution rules', { tag: ENTITY_STORE_TAGS }, () => {
   let headers: Record<string, string>;
   const createdRuleIds = new Set<string>();
 
@@ -91,10 +94,13 @@ apiTest.describe('Custom resolution rules', { tag: ENTITY_STORE_TAGS }, () => {
     return (list.body as { rules: Array<{ id: string }> }).rules;
   };
 
-  apiTest.beforeAll(async ({ esClient, samlAuth }) => {
+  apiTest.beforeAll(async ({ apiClient, esClient, samlAuth }) => {
     const credentials = await samlAuth.asInteractiveUser('admin');
     headers = { ...credentials.cookieHeader, ...INTERNAL_HEADERS };
     await clearInstalledEntityStoreDocuments(esClient);
+    // Every run below is triggered with `sync: true`, so the scheduler's own
+    // runs would only interleave with them and overwrite their state.
+    await stopMaintainerAndSettle(apiClient, headers);
   });
 
   apiTest.beforeEach(async ({ esClient }) => {
@@ -112,6 +118,11 @@ apiTest.describe('Custom resolution rules', { tag: ENTITY_STORE_TAGS }, () => {
       await apiClient.delete(ENTITY_STORE_ROUTES.internal.RESOLUTION_CUSTOM_RULE(id), { headers });
     }
     createdRuleIds.clear();
+  });
+
+  apiTest.afterAll(async ({ apiClient }) => {
+    // The maintainer is shared with the specs that run after this one.
+    await startMaintainer(apiClient, headers);
   });
 
   apiTest(

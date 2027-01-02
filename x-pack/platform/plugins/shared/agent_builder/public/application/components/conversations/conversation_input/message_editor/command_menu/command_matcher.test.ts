@@ -157,4 +157,19 @@ describe('matchCommand', () => {
       expect(result.activeCommand?.query).toBe('sum');
     });
   });
+
+  describe('isAtStart', () => {
+    it('is true when the trigger starts the input or follows only whitespace or zero-width spaces', () => {
+      expect(matchCommand('/', allCommands).activeCommand?.isAtStart).toBe(true);
+      expect(matchCommand('  /thread', allCommands).activeCommand?.isAtStart).toBe(true);
+      expect(matchCommand('\n\t/thread', allCommands).activeCommand?.isAtStart).toBe(true);
+      expect(matchCommand('\u200B /thread', allCommands).activeCommand?.isAtStart).toBe(true);
+    });
+
+    it('is false when non-whitespace text precedes the trigger', () => {
+      expect(matchCommand('please use /', allCommands).activeCommand?.isAtStart).toBe(false);
+      expect(matchCommand('/thread use /', allCommands).activeCommand?.isAtStart).toBe(false);
+      expect(matchCommand('hello\n/sum', allCommands).activeCommand?.isAtStart).toBe(false);
+    });
+  });
 });

@@ -24,7 +24,7 @@ import { runScoutHook } from '../../src/cli/scout_hook';
 /**
  * Vault-backed config used by @kbn/evals CI and local development.
  *
- * This is intentionally minimal: we store OpenRouter credentials, plus credentials for
+ * This is intentionally minimal: we store the LLM Gateway settings, plus credentials for
  * the centralized Elasticsearch cluster where eval results are exported.
  */
 
@@ -59,13 +59,18 @@ const configSchema = schema.object(
     creation_date: schema.maybe(schema.string()),
     refresh_interval: schema.maybe(schema.string()),
 
-    openrouter: schema.object(
+    llmGateway: schema.object(
       {
-        baseUrl: schema.string({ minLength: 1 }),
         /**
-         * OpenRouter API key used for non-EIS models.
+         * OpenAI-compatible base URL of the LLM Gateway (Agent Router), used for non-EIS models.
          */
-        apiKey: schema.string({ minLength: 1 }),
+        baseUrl: schema.string({ minLength: 1 }),
+        workloadIdentityProvider: schema.maybe(schema.string({ minLength: 1 })),
+        serviceAccount: schema.maybe(schema.string({ minLength: 1 })),
+        /**
+         * The gateway model ids these evals support.
+         */
+        models: schema.maybe(schema.arrayOf(schema.string({ minLength: 1 }), { minSize: 1 })),
       },
       { unknowns: 'allow' }
     ),
@@ -246,12 +251,16 @@ const runVaultKv = async (
   }
 };
 
-export const retrieveConfigFromVault = async (
-  target: VaultTarget,
+/**
+ * Reads the base64 JSON `config` field of any secret in `vault`. Parse errors get a fixed message,
+ * because a JSON parser's message can quote the secret.
+ */
+export const readVaultSecret = async (
+  vault: KbnEvalsVaultType,
+  vaultPath: string,
   /** An earlier KV v2 version to read, e.g. to roll back a bad upload. */
   version?: number
-) => {
-  const { vault, vaultPath, filePath, validate } = target;
+): Promise<unknown> => {
   const versionArgs = version === undefined ? [] : [`-version=${version}`];
   const stdout = await runVaultKv(vault, [
     'get',
@@ -259,9 +268,31 @@ export const retrieveConfigFromVault = async (
     ...versionArgs,
     vaultPath,
   ]);
+  try {
+    return JSON.parse(Buffer.from(stdout, 'base64').toString('utf-8').trim());
+  } catch {
+    throw new Error(`${vaultPath} in the ${vault} vault is not base64-encoded JSON`);
+  }
+};
 
-  const value = Buffer.from(stdout, 'base64').toString('utf-8').trim();
-  const validated = validate(JSON.parse(value));
+/** Writes `config` as the base64 JSON `config` field of a secret, through stdin. */
+export const writeVaultSecret = async (
+  vault: KbnEvalsVaultType,
+  vaultPath: string,
+  config: object
+): Promise<void> => {
+  const asB64 = Buffer.from(JSON.stringify(config)).toString('base64');
+  // `<field>=-` reads the value from stdin, keeping the config out of the process arguments.
+  await runVaultKv(vault, ['put', vaultPath, `${KBN_EVALS_CONFIG_FIELD}=-`], asB64);
+};
+
+export const retrieveConfigFromVault = async (
+  target: VaultTarget,
+  /** An earlier KV v2 version to read, e.g. to roll back a bad upload. */
+  version?: number
+) => {
+  const { vault, vaultPath, filePath, validate } = target;
+  const validated = validate(await readVaultSecret(vault, vaultPath, version));
   await Fs.promises.mkdir(Path.dirname(filePath), { recursive: true });
   // `mode` only applies when the file is created, so also tighten a copy that already exists.
   await writeFile(filePath, JSON.stringify(validated, null, 2), { mode: 0o600 });

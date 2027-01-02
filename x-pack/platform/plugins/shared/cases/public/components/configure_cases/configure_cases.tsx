@@ -75,6 +75,7 @@ export const ConfigureCases: React.FC = React.memo(() => {
     customFields,
     templates,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
     workflowTags,
     isPersistingConfiguration,
@@ -101,6 +102,7 @@ export const ConfigureCases: React.FC = React.memo(() => {
     ConnectorEditFlyout,
     onEditObservableType,
     onDeleteObservableType,
+    onSaveObservableTypeRows,
     AddOrEditObservableTypeFlyout,
   } = useConfigureCasesController<LegacyFlyoutType>();
 
@@ -220,8 +222,14 @@ export const ConfigureCases: React.FC = React.memo(() => {
                   >
                     <ObservableTypes
                       observableTypes={observableTypes}
+                      observableTypeSettings={observableTypeSettings}
                       isLoading={isLoadingCaseConfiguration}
-                      disabled={isLoadingCaseConfiguration}
+                      disabled={
+                        isLoadingCaseConfiguration ||
+                        !isCaseConfigurationFetched ||
+                        isConfigurationFetchError
+                      }
+                      showFields={isExtractObservablesEnabled}
                       hideTitle
                       useLineSeparators
                       handleAddObservableType={() =>
@@ -229,6 +237,7 @@ export const ConfigureCases: React.FC = React.memo(() => {
                       }
                       handleDeleteObservableType={onDeleteObservableType}
                       handleEditObservableType={onEditObservableType}
+                      handleSaveObservableTypeRows={onSaveObservableTypeRows}
                     />
                   </SettingsSection>
                 )}

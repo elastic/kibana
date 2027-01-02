@@ -10,7 +10,7 @@ import { renderHook, act } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { ALERTS_LIST_APP_STATE_KEY } from '../utils/episodes_list_url_state';
 import { useEpisodesListUrlState } from './use_episodes_list_url_state';
 

@@ -12,7 +12,6 @@ import { useAiIndexOverviewSections } from './use_ai_index_overview_sections';
 const baseIndex: GetAiIndexResponse = {
   id: 'my-ai-index',
   managed: false,
-  memory_enabled: false,
   dest: { type: 'data_stream', value: 'ai-index-ds-my-ai-index' },
   automations: [],
   sources: [],
@@ -29,19 +28,28 @@ const baseParams = {
 };
 
 describe('useAiIndexOverviewSections', () => {
-  it('locks downstream sections and shows onboarding when setup is empty', () => {
+  it('shows the no docs Overview for a new AI index', () => {
     const { result } = renderHook(() => useAiIndexOverviewSections(baseParams));
 
     expect(result.current).toEqual({
       hideEditControls: false,
-      showOnboardingPanel: true,
+      showNoDocsOverview: true,
+      showOnboardingPanel: false,
       showAutomationsPanel: false,
-      showSignalsSection: false,
-      showSignalsPanel: false,
+      showSpendPanel: false,
     });
   });
 
-  it('shows automations and keeps onboarding visible until knowledge indicators exist', () => {
+  it('keeps the spend panel when only removed automations have spend', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, hasRetainedSpend: true })
+    );
+
+    expect(result.current.showAutomationsPanel).toBe(false);
+    expect(result.current.showSpendPanel).toBe(true);
+  });
+
+  it('shows automations and keeps the no docs Overview until knowledge indicators exist', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({
         ...baseParams,
@@ -50,11 +58,10 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showOnboardingPanel).toBe(true);
-    expect(result.current.showSignalsPanel).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(true);
   });
 
-  it('keeps automations and onboarding visible when only automations are configured', () => {
+  it('keeps automations and the no docs Overview when only automations are configured', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({
         ...baseParams,
@@ -67,24 +74,23 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showOnboardingPanel).toBe(true);
-    expect(result.current.showSignalsPanel).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(true);
   });
 
-  it('hides onboarding when knowledge indicators exist', () => {
+  it('shows the full Overview when knowledge indicators exist', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({ ...baseParams, hasKnowledgeIndicators: true })
     );
 
-    expect(result.current.showOnboardingPanel).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(false);
   });
 
-  it('hides onboarding while the knowledge indicators summary is still loading', () => {
+  it('shows the full Overview while the knowledge indicators summary is still loading', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({ ...baseParams, isKnowledgeIndicatorsLoading: true })
     );
 
-    expect(result.current.showOnboardingPanel).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(false);
   });
 
   it('bypasses setup locks for managed AI indexes', () => {
@@ -94,29 +100,56 @@ describe('useAiIndexOverviewSections', () => {
 
     expect(result.current).toEqual({
       hideEditControls: true,
+      showNoDocsOverview: false,
       showOnboardingPanel: false,
       showAutomationsPanel: true,
-      showSignalsSection: false,
-      showSignalsPanel: false,
+      showSpendPanel: true,
     });
   });
 
-  it('signals section is always hidden', () => {
-    const { result } = renderHook(() => useAiIndexOverviewSections(baseParams));
-
-    expect(result.current.showSignalsSection).toBe(false);
-    expect(result.current.showSignalsPanel).toBe(false);
-  });
-
-  it('shows real panels and hides onboarding while loading to avoid locked-state flash', () => {
+  it('shows real panels and the full Overview while loading to avoid locked-state flash', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({ ...baseParams, aiIndex: undefined, isLoading: true })
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showOnboardingPanel).toBe(false);
-    expect(result.current.showSignalsPanel).toBe(false);
-    expect(result.current.showSignalsSection).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(false);
     expect(result.current.hideEditControls).toBe(true);
+  });
+
+  it('shows the connect panel on the full Overview', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, hasKnowledgeIndicators: true })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(true);
+  });
+
+  it('shows the connect panel while the knowledge indicators summary is still loading', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, isKnowledgeIndicatorsLoading: true })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(true);
+  });
+
+  it('hides the connect panel while the AI index loads', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, aiIndex: undefined, isLoading: true })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(false);
+  });
+
+  it('hides the connect panel for a managed AI index with knowledge documents', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({
+        ...baseParams,
+        aiIndex: { ...baseIndex, managed: true },
+        hasKnowledgeIndicators: true,
+      })
+    );
+
+    expect(result.current.showOnboardingPanel).toBe(false);
   });
 });

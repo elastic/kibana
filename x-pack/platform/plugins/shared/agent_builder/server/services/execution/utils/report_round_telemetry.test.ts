@@ -14,6 +14,7 @@ import type {
 import {
   CONVERSATION_SCHEMA_VERSION,
   ChatEventType,
+  ConversationParentRelation,
   ConversationRoundStatus,
 } from '@kbn/agent-builder-common';
 import { AgentPromptType } from '@kbn/agent-builder-common/agents/prompts';
@@ -51,10 +52,10 @@ const conversation = (parts: Partial<Conversation> = {}): Conversation =>
     updated_at: '2026-01-01T00:00:00.000Z',
     rounds: [],
     ...parts,
-  } as Conversation);
+  }) as Conversation;
 
 const completeEvent = (data: Partial<RoundCompleteEvent['data']>): RoundCompleteEvent =>
-  ({ type: ChatEventType.roundComplete, data: { round: round(), ...data } } as RoundCompleteEvent);
+  ({ type: ChatEventType.roundComplete, data: { round: round(), ...data } }) as RoundCompleteEvent;
 
 /** The stored terminal of execution `index`, which the next resume measures its latency against. */
 const terminatedEvent = (index: number, createdAt: string) =>
@@ -65,7 +66,7 @@ const terminatedEvent = (index: number, createdAt: string) =>
     execution_id: index === 0 ? 'r1::execution' : `r1::execution::${index}`,
     actor: { type: 'agent', id: 'agent-1' },
     data: {},
-  } as unknown as NonNullable<Conversation['events']>[number]);
+  }) as unknown as NonNullable<Conversation['events']>[number];
 
 const pauseTerminatedEvent = (createdAt: string) => terminatedEvent(0, createdAt);
 
@@ -310,7 +311,7 @@ describe('reportRoundTelemetry', () => {
       event: completeEvent({
         resumed: true,
         resume_execution: { follow_up_round: round() },
-        attachment_events: [produced],
+        notice_events: [produced],
       }),
       conversation: conversation({
         schema_version: CONVERSATION_SCHEMA_VERSION,
@@ -458,5 +459,34 @@ describe('round attribution', () => {
     );
 
     expect(analyticsService.reportRoundComplete).not.toHaveBeenCalled();
+  });
+
+  it("passes the conversation's parent link to the round and execution events", () => {
+    const parentConversation = { id: 'parent-1', relation: ConversationParentRelation.thread };
+    const analyticsService = {
+      reportExecutionComplete: jest.fn(),
+      reportRoundComplete: jest.fn(),
+    };
+
+    reportRoundTelemetry({
+      event: completeEvent({ round: round() }),
+      conversation: conversation({
+        schema_version: CONVERSATION_SCHEMA_VERSION,
+        parent_conversation: parentConversation,
+      }),
+      agentId: 'agent-1',
+      executionId: 'execution-0',
+      modelProvider: 'OpenAI' as never,
+      meteringService: { reportExecution: jest.fn().mockResolvedValue(undefined) } as never,
+      analyticsService: analyticsService as never,
+      logger: { debug: jest.fn(), warn: jest.fn(), error: jest.fn() } as never,
+    });
+
+    expect(analyticsService.reportExecutionComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ parentConversation })
+    );
+    expect(analyticsService.reportRoundComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ parentConversation })
+    );
   });
 });

@@ -118,13 +118,15 @@ export function registerEntityMaintainerTask({
               taskInstance,
               signal,
               fakeRequest,
+              executionUuid,
               setCustomTaskRunEventFields,
             }) => ({
               run: async () =>
                 coreStart.executionContext.withContext(
                   buildEaExecutionContext(
                     EA_EXECUTION_CONTEXT_NAMES.ENTITY_MAINTAINERS_TASK,
-                    taskInstance.id
+                    taskInstance.id,
+                    id
                   ),
                   async () => {
                     const status = taskInstance.state;
@@ -154,6 +156,7 @@ export function registerEntityMaintainerTask({
                       status,
                       request: fakeRequest,
                       taskId: taskInstance.id,
+                      executionUuid,
                       signal,
                       id,
                       run,

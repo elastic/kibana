@@ -37,6 +37,14 @@ import type {
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/create_rule/create_rule_route.gen';
 import type { DeleteAlertsIndexResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/delete_index/delete_index.gen';
 import type {
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
+import type {
   DeleteRuleRequestQueryInput,
   DeleteRuleResponse,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/delete_rule/delete_rule_route.gen';
@@ -172,11 +180,11 @@ export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
  */
 export type ScoutResponseBody<
   TResponseType extends ScoutResponseType,
-  TJsonBody = ApiClientResponse['body']
+  TJsonBody = ApiClientResponse['body'],
 > = TResponseType extends 'text' ? string : TResponseType extends 'buffer' ? Buffer : TJsonBody;
 
 export interface ScoutApiRequestOptions<
-  TResponseType extends ScoutResponseType = ScoutResponseType
+  TResponseType extends ScoutResponseType = ScoutResponseType,
 > {
   /** Extra headers merged on top of the defaults, e.g. an API key or a SAML cookie for auth */
   headers?: Record<string, string>;
@@ -328,13 +336,13 @@ Additionally, you can set up notifications for when rules create alerts. The not
 > info
 > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
 For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
 * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-* [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+* [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
 
       */
   async createRule<TResponseType extends ScoutResponseType = 'json'>(
@@ -379,6 +387,37 @@ Call `GET /api/detection_engine/index` first to confirm the index that will be r
       body: options.body,
       responseType: options.responseType ?? 'json',
     });
+  },
+  /**
+      * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  async deleteGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, DeleteGapAutoFillSchedulerResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.delete<ScoutResponseBody<TResponseType, DeleteGapAutoFillSchedulerResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: options.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
   },
   /**
       * Delete a detection rule using the `rule_id` or `id` field.
@@ -501,6 +540,35 @@ finishes and then call this operation once.
     );
   },
   /**
+      * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  async getGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetGapAutoFillSchedulerResponse>>> {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.get<ScoutResponseBody<TResponseType, GetGapAutoFillSchedulerResponse>>(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
+  },
+  /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
 - The `Content-Type: multipart/form-data` HTTP header.
 - A link to the `.ndjson` file containing the rules.
@@ -576,6 +644,56 @@ providing you with the most current and effective threat detection capabilities.
       body: options.body,
       responseType: options.responseType ?? 'json',
     });
+  },
+  /**
+      * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written back to their Security
+Solution values on every request; sending them, or any other property, including the
+read-only fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  async patchGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    props: PatchGapAutoFillSchedulerProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, PatchGapAutoFillSchedulerResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.patch<ScoutResponseBody<TResponseType, PatchGapAutoFillSchedulerResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: props.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
   },
   /**
       * Update specific fields of an existing detection rule using the `rule_id` or `id` field.
@@ -790,10 +908,7 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/detection_engine/rules/{ruleId}/execution/results',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/detection_engine/rules/{ruleId}/execution/results', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, ReadRuleExecutionResultsResponse>>(
       path,
@@ -840,10 +955,7 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, RestoreRuleFromHistoryResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/detection_engine/rules/{ruleId}/history/{changeId}/_restore',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/detection_engine/rules/{ruleId}/history/{changeId}/_restore', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, RestoreRuleFromHistoryResponse>>(path, {
       headers: {
@@ -912,10 +1024,7 @@ the immediately preceding revision in `old_values`.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, RuleChangesHistoryResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/detection_engine/rules/{ruleId}/history/_list',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/detection_engine/rules/{ruleId}/history/_list', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, RuleChangesHistoryResponse>>(
       `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
@@ -1051,6 +1160,8 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       * Assign users to detection alerts, and unassign them from alerts.
 > info
 > You cannot add and remove the same assignee in the same request.
+
+Select the alerts with `ids` or with a `query`. Send exactly one of the two.
 
       */
   async setAlertAssignees<TResponseType extends ScoutResponseType = 'json'>(
@@ -1325,6 +1436,58 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       responseType: options.responseType ?? 'json',
     });
   },
+  /**
+      * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written to their Security Solution
+values on every request; sending them, or any other property, including the read-only
+fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  async upsertGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    props: UpsertGapAutoFillSchedulerProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, UpsertGapAutoFillSchedulerResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.put<ScoutResponseBody<TResponseType, UpsertGapAutoFillSchedulerResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: props.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
+  },
 });
 
 export function SecuritySolutionScoutApiServiceProvider(apiClient: ApiClientFixture) {
@@ -1355,6 +1518,9 @@ export interface FindRulesProps {
 }
 export interface ImportRulesProps {
   query: ImportRulesRequestQueryInput;
+}
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
 }
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;
@@ -1435,4 +1601,7 @@ export interface SuggestUserProfilesProps {
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }

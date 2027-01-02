@@ -10,7 +10,7 @@
 import { useCallback } from 'react';
 import { getViewEsqlQuery, getViews } from '@kbn/esql-utils';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { useEsqlEditorActions } from '../editor_actions_context';
+import { useEsqlEditorActions } from '../editor_actions/context';
 import type { ESQLEditorDeps } from '../types';
 
 /**

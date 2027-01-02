@@ -121,6 +121,7 @@ describe('createMetricAggregation with gridSettings override', () => {
     gaugeAggregation: 'min' as const,
     histogramPercentile: 'p90' as const,
     histogramVisualization: 'lnsXY' as const,
+    showExemplars: false,
     dimensions: [],
     searchTerm: '',
   };
@@ -162,6 +163,7 @@ describe('createMetricAggregation with gridSettings override', () => {
           gaugeAggregation,
           histogramPercentile: 'p95',
           histogramVisualization: 'lnsXY' as const,
+          showExemplars: false,
           dimensions: [],
           searchTerm: '',
         },

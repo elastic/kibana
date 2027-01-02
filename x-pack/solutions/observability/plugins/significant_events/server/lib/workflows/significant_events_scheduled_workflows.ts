@@ -13,10 +13,8 @@ import {
 } from '@kbn/workflows/managed';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import {
-  isNightshiftSupportedSpace,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
-} from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
+import { nightshiftSpaceGate } from '../assert_nightshift_space';
 import { SCHEDULED_DISCOVERY_WORKFLOW_IDS } from '../maintenance/managed_workflow_targets';
 import { pollUntil } from './poll_until';
 
@@ -45,14 +43,22 @@ export interface SignificantEventsScheduledWorkflowsService {
    *   new cadence and batch values, preserving enablement.
    * - Disabling disables both workflows, cancels non-terminal scheduled
    *   wrapper executions in that space, and uninstalls the per-space dynamic
-   *   workflow instances.
+   *   workflow instances. `skipExecutionDrain` only disables scheduling, so a
+   *   source delete is not blocked on in-flight runs and does not force-delete
+   *   a workflow that still has one.
    */
   ensureWorkflow(params: {
     enabled: boolean;
     request: KibanaRequest;
     spaceId: string;
     config: SignificantEventsScheduledWorkflowsConfig;
+    skipExecutionDrain?: boolean;
   }): Promise<void>;
+  /**
+   * Disables both per-space workflows, cancels their running executions and uninstalls them,
+   * as `ensureWorkflow` does when disabling. Used to purge Discovery from a space; temporary.
+   */
+  uninstall(params: { request: KibanaRequest; spaceId: string }): Promise<void>;
 }
 
 export const createSignificantEventsScheduledWorkflowsService = ({
@@ -247,30 +253,46 @@ export const createSignificantEventsScheduledWorkflowsService = ({
     ]);
   };
 
+  const uninstall = async ({ request, spaceId }: { request: KibanaRequest; spaceId: string }) => {
+    await setAllEnabled({ enabled: false, request, spaceId });
+    await cancelRunningScheduledExecutions({ request, spaceId });
+    const client = await getManagedWorkflowsClient();
+    await uninstallScheduledWorkflows({ client, spaceId });
+  };
+
   return {
-    async ensureWorkflow({ enabled, request, spaceId, config }) {
-      // Installing enabled workflows binds work to a space, and Nightshift only runs in the
-      // default one. Disabling stays allowed everywhere, so a space set up on an earlier build
+    uninstall,
+    async ensureWorkflow({ enabled, request, spaceId, config, skipExecutionDrain = false }) {
+      // Installing enabled workflows binds work to a space, so it is refused in a space
+      // Nightshift does not run in. Disabling stays allowed everywhere, so a space set up on an earlier build
       // can still be taken down.
-      if (enabled && !isNightshiftSupportedSpace(spaceId)) {
+      if (enabled && !(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
         log.warn(
           `Not installing the scheduled Significant Events discovery workflows in space ${spaceId}: ${NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE}`
         );
         return;
       }
 
-      const client = await getManagedWorkflowsClient();
-
       if (enabled) {
+        const client = await getManagedWorkflowsClient();
         await installOrUpdate({ client, spaceId, config });
         await setAllEnabled({ enabled: true, request, spaceId });
         log.info(`Enabled scheduled Significant Events discovery workflows in space ${spaceId}`);
         return;
       }
 
-      await setAllEnabled({ enabled: false, request, spaceId });
-      await cancelRunningScheduledExecutions({ request, spaceId });
-      await uninstallScheduledWorkflows({ client, spaceId });
+      // Stop scheduling new runs. Leave the documents in place when a source delete
+      // must not wait on in-flight work: uninstall force-deletes them and fails
+      // while an execution is still running.
+      if (skipExecutionDrain) {
+        await setAllEnabled({ enabled: false, request, spaceId });
+        log.info(
+          `Disabled scheduled Significant Events discovery workflow scheduling in space ${spaceId}`
+        );
+        return;
+      }
+
+      await uninstall({ request, spaceId });
       log.info(
         `Disabled and uninstalled scheduled Significant Events discovery workflows in space ${spaceId}`
       );

@@ -9,6 +9,7 @@
 
 import type {
   BulkCreateWorkflowsCommand,
+  ExecutionIdentityFilters,
   ExecutionStatus,
   ExecutionType,
   UpdatedWorkflowResponseDto,
@@ -29,6 +30,12 @@ export interface BulkCreateWorkflowsResponse {
   failed: Array<{ index: number; id: string; error: string }>;
 }
 
+export interface BulkDeleteWorkflowsResponse {
+  total: number;
+  deleted: number;
+  failures: Array<{ id: string; error: string }>;
+}
+
 export interface CreateWorkflowParams {
   [key: string]: unknown;
 }
@@ -40,6 +47,11 @@ export interface UpdateWorkflowParams {
 export interface MgetWorkflowsParams {
   ids: string[];
   source?: string[];
+}
+
+export interface GetTriggerQuotaUsageParams {
+  ids: string[];
+  signal?: AbortSignal;
 }
 
 export interface CheckWorkflowIdConflictsParams {
@@ -81,9 +93,13 @@ export interface TestWorkflowParams {
   workflowId?: string;
   workflowYaml?: string;
   inputs: Record<string, unknown>;
+  debug?: {
+    enabled: boolean;
+    breakpoints?: string[];
+  };
 }
 
-export interface SearchExecutionsParams {
+export interface SearchExecutionsParams extends ExecutionIdentityFilters {
   kql?: string;
   statuses?: ExecutionStatus[];
   executionTypes?: ExecutionType[];
@@ -100,7 +116,7 @@ export interface SearchExecutionsParams {
   trackTotalHits?: boolean;
 }
 
-export interface GetWorkflowExecutionsParams {
+export interface GetWorkflowExecutionsParams extends ExecutionIdentityFilters {
   statuses?: ExecutionStatus[];
   executionTypes?: ExecutionType[];
   executedBy?: string[];

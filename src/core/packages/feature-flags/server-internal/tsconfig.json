@@ -15,10 +15,9 @@
   ],
   "kbn_references": [
     "@kbn/apm-utils",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-feature-flags-server",
     "@kbn/logging",
-    "@kbn/core-base-server-mocks",
     "@kbn/config-schema",
     "@kbn/config-mocks",
     "@kbn/logging-mocks",
@@ -27,5 +26,9 @@
     "@kbn/core-http-server-mocks",
     "@kbn/core-http-router-server-mocks",
     "@kbn/core-http-server",
+    "@kbn/core-saved-objects-api-server",
+    "@kbn/core-saved-objects-server",
+    "@kbn/core-saved-objects-api-server-mocks",
+    "@kbn/core-saved-objects-server-mocks",
   ]
 }

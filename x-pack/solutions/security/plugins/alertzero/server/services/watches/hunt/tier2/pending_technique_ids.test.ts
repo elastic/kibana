@@ -10,7 +10,7 @@ import { getPendingTechniqueIds } from './pending_technique_ids';
 import type { BehaviorExecution, ValidatedBehavior } from './types';
 
 const behavior = (techniqueId: string, execution?: BehaviorExecution): ValidatedBehavior =>
-  ({ technique_id: techniqueId, execution } as ValidatedBehavior);
+  ({ technique_id: techniqueId, execution }) as ValidatedBehavior;
 
 describe('getPendingTechniqueIds', () => {
   it('lists the techniques named by a retryable gap', () => {
@@ -20,6 +20,49 @@ describe('getPendingTechniqueIds', () => {
         incomplete: [
           { reason: 'execute_failed', detail: 'failed', technique_id: 'T1001' },
           { reason: 'quote_ungrounded', detail: 'not in the report', technique_id: 'T1002' },
+        ],
+      })
+    ).toEqual(['T1001', 'T1002']);
+  });
+
+  it('lists a technique whose match was not tied to the report', () => {
+    expect(
+      getPendingTechniqueIds({
+        behaviors: [
+          behavior('T1001', {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+        ],
+        incomplete: [
+          { reason: 'unlinked_to_report', detail: 'matched 3 rows', technique_id: 'T1001' },
+        ],
+      })
+    ).toEqual(['T1001']);
+  });
+
+  it('carries the unlinked match along with the technique that lost the budget', () => {
+    expect(
+      getPendingTechniqueIds({
+        behaviors: [
+          behavior('T1001', {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+          behavior('T1002', {
+            executed: false,
+            row_count: 0,
+            hit: false,
+            inconclusive_reason: 'generation_budget',
+          }),
+        ],
+        incomplete: [
+          { reason: 'unlinked_to_report', detail: 'matched 3 rows', technique_id: 'T1001' },
+          { reason: 'generation_budget', detail: 'over budget', technique_id: 'T1002' },
         ],
       })
     ).toEqual(['T1001', 'T1002']);

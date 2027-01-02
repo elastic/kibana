@@ -23,16 +23,12 @@ import { DetectionPage } from './page';
 jest.mock('../../components/app_header', () => ({
   NightshiftAppHeader: ({
     hideMenu,
-    onKnowledgeClick,
-    knowledgeHref,
     onSourcesClick,
     sourcesHref,
     onSettingsClick,
     settingsHref,
   }: {
     hideMenu?: boolean;
-    onKnowledgeClick?: () => void;
-    knowledgeHref?: string;
     onSourcesClick?: () => void;
     sourcesHref?: string;
     onSettingsClick?: () => void;
@@ -50,9 +46,6 @@ jest.mock('../../components/app_header', () => ({
             <a data-test-subj="nightshiftSettingsLinkStub" href={settingsHref}>
               Settings
             </a>
-          )}
-          {onKnowledgeClick && knowledgeHref && (
-            <button data-test-subj="nightshiftOverflowMenuStub">More</button>
           )}
         </>
       )}
@@ -72,6 +65,9 @@ jest.mock('./rules/rules_tab', () => ({
 }));
 jest.mock('./signals/signals_tab', () => ({
   SignalsTab: () => <div data-test-subj="signalsTabStub" />,
+}));
+jest.mock('./topology/tab', () => ({
+  TopologyTab: () => <div data-test-subj="topologyTabStub" />,
 }));
 jest.mock('./run_limits_banner', () => ({ RunLimitsBanner: () => null }));
 let mockRecommendedSourcesTableMountCount = 0;
@@ -224,20 +220,20 @@ describe('DetectionPage', () => {
           isHistoryLookup && mockHistoryError && !mockHistoryHasCachedData
             ? undefined
             : isHistoryLookup
-            ? {
-                entities: 0,
-                knowledge_indicators: 0,
-                active_rules: 0,
-                detections: mockHistoryDetections,
-                significant_events: mockHistorySignificantEvents,
-              }
-            : {
-                entities: 6,
-                knowledge_indicators: 113,
-                active_rules: 80,
-                detections: 40,
-                significant_events: 23,
-              },
+              ? {
+                  entities: 0,
+                  knowledge_indicators: 0,
+                  active_rules: 0,
+                  detections: mockHistoryDetections,
+                  significant_events: mockHistorySignificantEvents,
+                }
+              : {
+                  entities: 6,
+                  knowledge_indicators: 113,
+                  active_rules: 80,
+                  detections: 40,
+                  significant_events: 23,
+                },
         isLoading: false,
         isFetching: isHistoryLookup && mockHistoryIsFetching,
         isError: isHistoryLookup && mockHistoryError,
@@ -255,7 +251,6 @@ describe('DetectionPage', () => {
     expect(screen.queryByTestId('nightshiftDetectionTab-events')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftSourcesLinkStub')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftSettingsLinkStub')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftOverflowMenuStub')).not.toBeInTheDocument();
   });
 
   it('shows earlier results and a warning when the space has no sources', async () => {
@@ -411,7 +406,6 @@ describe('DetectionPage', () => {
       'href',
       '/app/nightshift/settings/detections'
     );
-    expect(screen.getByTestId('nightshiftOverflowMenuStub')).toBeInTheDocument();
   });
 
   it('shows the locked onboarding to a viewer with no sources or history', () => {
@@ -440,15 +434,16 @@ describe('DetectionPage', () => {
       'true'
     );
     expect(screen.queryByTestId('nightshiftDetectionTab-signals')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftDetectionTab-topology')).not.toBeInTheDocument();
   });
 
-  it('shows the Signals tab in developer mode', async () => {
+  it.each(['signals', 'topology'] as const)('shows the %s tab in developer mode', async (id) => {
     mockUseDeveloperMode.mockReturnValue({ isDeveloperMode: true });
 
-    renderPage('/detections/signals', 'signals');
+    renderPage(`/detections/${id}`, id);
 
-    expect(await screen.findByTestId('signalsTabStub')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftDetectionTab-signals')).toHaveAttribute(
+    expect(await screen.findByTestId(`${id}TabStub`)).toBeInTheDocument();
+    expect(screen.getByTestId(`nightshiftDetectionTab-${id}`)).toHaveAttribute(
       'aria-selected',
       'true'
     );
@@ -510,6 +505,15 @@ describe('DetectionPage', () => {
     expect(compactSlot).toHaveAttribute('data-collapsed', 'true');
   });
 
+  it('counts the same statuses in the overview tile as the events list filter selects', async () => {
+    renderPage('/detections/events?status=inactive');
+
+    expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+    expect(mockUseDetectionOverview).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ['inactive'] })
+    );
+  });
+
   it('shows the overview error instead of zero counts', async () => {
     mockUseDetectionOverview.mockReturnValue({
       data: undefined,
@@ -532,7 +536,11 @@ describe('DetectionPage', () => {
     renderPage('/detections/events?rangeFrom=now-5zz&rangeTo=now');
 
     expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
-    expect(mockUseDetectionOverview).toHaveBeenCalledWith({ from: 'now-24h', to: 'now' });
+    expect(mockUseDetectionOverview).toHaveBeenCalledWith({
+      from: 'now-24h',
+      to: 'now',
+      status: ['active', 'recovering'],
+    });
   });
 
   it('keeps entities and every tab filter when switching tabs, but not the page or flyout', async () => {
@@ -551,5 +559,45 @@ describe('DetectionPage', () => {
     expect(params.get('rulesSearch')).toBe('agent');
     expect(params.has('page')).toBe(false);
     expect(params.has('eventId')).toBe(false);
+  });
+
+  describe('viewport size', () => {
+    const originalInnerWidth = window.innerWidth;
+
+    afterEach(() => {
+      window.innerWidth = originalInnerWidth;
+    });
+
+    const getWorkspaceSection = () =>
+      screen.getByTestId('nightshiftDetectionOverviewFullSlot').parentElement?.parentElement;
+
+    it('clips the workspace to the viewport so its panes scroll on their own on a desktop', async () => {
+      renderPage();
+      expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+
+      expect(getWorkspaceSection()).toHaveStyle({ overflow: 'hidden' });
+    });
+
+    it('lets the page scroll as a whole instead of clipping the workspace', async () => {
+      window.innerWidth = 400;
+      renderPage();
+      expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+
+      expect(getWorkspaceSection()).not.toHaveStyle({ overflow: 'hidden' });
+    });
+
+    it('shows the compact overview on a phone, where the tab body does not scroll on its own', async () => {
+      window.innerWidth = 400;
+      renderPage();
+      expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+
+      expect(screen.getByTestId('nightshiftDetectionOverviewFullSlot')).toHaveAttribute(
+        'data-collapsed',
+        'true'
+      );
+      expect(screen.getByTestId('nightshiftDetectionOverviewCompactSlot')).not.toHaveAttribute(
+        'data-collapsed'
+      );
+    });
   });
 });

@@ -74,6 +74,8 @@ export type PublishUnitConfig = (params: PublishUnitConfigParams) => Promise<voi
  */
 export interface UnitValidationResult {
   compiled_config?: string;
+  /** Warning and info findings of a valid unit. */
+  diagnostics?: StreamsUnit.Diagnostic[];
 }
 
 /**
@@ -97,7 +99,38 @@ export interface UnitConfigHooks {
    * `credentials[]` sidecar. Kibana at-rest protection is Encrypted Saved Objects on `secrets`.
    */
   prepareCredentials?: PrepareUnitCredentials;
+  /** Checks a new or changed remote Elasticsearch destination before the unit is stored. */
+  probeRemoteDestination?: ProbeRemoteDestination;
 }
+
+export type RemoteProbeResult =
+  | { outcome: 'ok' }
+  | { outcome: 'rejected'; message: string; status?: number }
+  | {
+      outcome: 'unverified';
+      reason: StreamsUnit.RemoteDestinationUnverifiedReason;
+      status?: number;
+    };
+
+export type RemoteDestinationUnverified = StreamsUnit.RemoteDestinationUnverified;
+
+export type ProbeRemoteDestination = (params: {
+  endpoint: string;
+  apiKey: string | undefined;
+  signal?: AbortSignal;
+}) => Promise<RemoteProbeResult>;
+
+/** Creates the API key of a local Elasticsearch destination as the current user, and records it. */
+export type MintDestinationApiKey = (params: {
+  unitId: string;
+  destinationId: string;
+  patterns: string[];
+}) => Promise<{ id: string; encoded: string }>;
+
+/** Throws a 403 StatusError when the current user may not create one of these destination keys. */
+export type AssertCanMintDestinationApiKeys = (
+  keys: ReadonlyArray<{ destinationId: string; patterns: string[] }>
+) => Promise<void>;
 
 export type ComponentCatalogueFetchResult =
   | { notModified: true }

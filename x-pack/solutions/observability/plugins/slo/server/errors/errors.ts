@@ -18,6 +18,8 @@ export class SLONotFound extends SLOError {}
 export class SLOIdConflict extends SLOError {}
 export class SLOTemplateNotFound extends SLOError {}
 export class SLOOperationTimeout extends SLOError {}
+export class SLOResourcesNotInstalled extends SLOError {}
+export class SLIIndexRoundingScheduleFull extends SLOError {}
 
 export class InternalQueryError extends SLOError {}
 export class IllegalArgumentError extends SLOError {}

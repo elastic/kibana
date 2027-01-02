@@ -9,12 +9,12 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { types } from '@kbn/storage-adapter';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import { defineInvestigationAttachment } from '@kbn/agentic-investigations-plugin/server';
+import type { notificationPhaseSchema } from '../../../common';
 import { investigationNotificationDestinationSchema } from '../../../common';
 
 export const NOTIFICATION_ROUTING_ATTACHMENT_TYPE = 'nightshift.notification_routing';
-export const notificationPhaseSchema = lazySchema(() =>
-  z.enum(['started', 'completed', 'failed', 'timed_out'])
-);
+export const MISSING_NOTIFICATION_THREAD = 'No confirmed notification thread is available';
+
 const identifier = z.string().min(1).max(500);
 const messageId = z.string().min(1).max(100);
 const timestamp = z.string().min(1).max(64);
@@ -33,6 +33,7 @@ export const notificationAttemptSchema = lazySchema(() =>
       creates_root: z.boolean(),
       message_ts: messageId.optional(),
       external_conversation_id: identifier.optional(),
+      workspace: identifier.optional(),
       sent_at: timestamp.optional(),
       error: z.string().max(MAX_TEXT_LENGTH).optional(),
     })
@@ -87,7 +88,7 @@ export type NotificationPhase = z.infer<typeof notificationPhaseSchema>;
 export type NotificationAttempt = z.infer<typeof notificationAttemptSchema>;
 export type NotificationOutcome = Pick<
   NotificationAttempt,
-  'message_ts' | 'external_conversation_id' | 'sent_at' | 'error'
+  'message_ts' | 'external_conversation_id' | 'workspace' | 'sent_at' | 'error'
 > & {
   status: z.infer<typeof outcomeStatusSchema>;
   channel?: string;

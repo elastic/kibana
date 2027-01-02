@@ -23,6 +23,6 @@ module.exports = {
   ],
   moduleNameMapper: require('../../../../server/__mocks__/module_name_map'),
   setupFilesAfterEnv: [
-    '<rootDir>/x-pack/solutions/security/plugins/security_solution/public/flyout/test/setup.ts',
+    '<rootDir>/x-pack/solutions/security/plugins/security_solution/public/flyout_v2/test/setup.ts',
   ],
 };

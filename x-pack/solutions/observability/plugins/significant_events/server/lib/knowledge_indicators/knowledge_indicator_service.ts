@@ -16,6 +16,7 @@ import {
   type SignificantEventsTuningConfig,
 } from '@kbn/significant-events-schema';
 import type { SignificantEventsPluginStartDependencies } from '../../types';
+import type { DiscoveryHandoverState } from '../maintenance/discovery_handover_types';
 import { isSignificantEventsFeatureFlagEnabled } from '../feature_flags/is_significant_events_feature_flag_enabled';
 import {
   knowledgeIndicatorsDataStream,
@@ -35,7 +36,15 @@ import type { SignificantEventsAlertingContext } from '../significant_events/ale
 export class KnowledgeIndicatorService {
   constructor(
     private readonly coreSetup: CoreSetup<SignificantEventsPluginStartDependencies>,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    /** False when `xpack.significantEvents.discovery.enabled` is `false`; see `KnowledgeIndicatorClientDeps`. */
+    private readonly isRuleCreationEnabled: boolean = true,
+    /** Whether Discovery may create rules in a space; see `KnowledgeIndicatorClientDeps`. Temporary. */
+    private readonly isDiscoveryActive: (space: string) => Promise<boolean> = async () => true,
+    /** Where a space stands in the Discovery handover; see `KnowledgeIndicatorClientDeps`. Temporary. */
+    private readonly getDiscoveryHandoverState: (
+      space: string
+    ) => Promise<DiscoveryHandoverState> = async () => 'active'
   ) {}
 
   async getClient({
@@ -44,6 +53,7 @@ export class KnowledgeIndicatorService {
     space,
     context,
     withSourceWrite,
+    onWrite,
     config = DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG,
   }: {
     esClient: ElasticsearchClient;
@@ -51,6 +61,7 @@ export class KnowledgeIndicatorService {
     space: string;
     context: SignificantEventsAlertingContext;
     withSourceWrite?: KnowledgeIndicatorClientDeps['withSourceWrite'];
+    onWrite?: KnowledgeIndicatorClientDeps['onWrite'];
     config?: Pick<
       SignificantEventsTuningConfig,
       'semantic_min_score' | 'rrf_rank_constant' | 'feature_ttl_days'
@@ -75,6 +86,10 @@ export class KnowledgeIndicatorService {
         logger: this.logger.get('knowledge_indicators'),
         space,
         withSourceWrite,
+        onWrite,
+        isRuleCreationEnabled: this.isRuleCreationEnabled,
+        isDiscoveryActive: () => this.isDiscoveryActive(space),
+        getDiscoveryHandoverState: () => this.getDiscoveryHandoverState(space),
       },
       significantEventsAvailable,
       context,
@@ -90,9 +105,20 @@ export class KnowledgeIndicatorService {
     esClient: ElasticsearchClient;
     space: string;
   }): Promise<string[]> {
-    const links = await new IndicatorReader(
-      new RevisionReader(esClient, this.logger.get('knowledge_indicators'), space)
-    ).getRuleBackedQueryLinks();
+    const links = await this.getReader({ esClient, space }).getRuleBackedQueryLinks();
     return ruleIdsFromQueryLinks(links);
+  }
+
+  /** Reads the knowledge indicators of one space, without the rules or the write path of a client. */
+  getReader({
+    esClient,
+    space,
+  }: {
+    esClient: ElasticsearchClient;
+    space: string;
+  }): IndicatorReader {
+    return new IndicatorReader(
+      new RevisionReader(esClient, this.logger.get('knowledge_indicators'), space)
+    );
   }
 }

@@ -19,6 +19,8 @@ declare module 'joi' {
   }
 
   interface DurationSchema extends AnySchema {
+    maxLength(limit: number): this;
+
     min(limit: DurationValueType): this;
 
     max(limit: DurationValueType): this;
@@ -26,10 +28,18 @@ declare module 'joi' {
 
   interface MapSchema extends AnySchema {
     entries(key: AnySchema, value: AnySchema): this;
+
+    min(limit: number): this;
+
+    max(limit: number): this;
   }
 
   interface RecordSchema extends AnySchema {
     entries(key: AnySchema, value: AnySchema): this;
+
+    min(limit: number): this;
+
+    max(limit: number): this;
   }
 
   interface ErrorReport {

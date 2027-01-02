@@ -55,11 +55,6 @@ export const FinderApp = (props: {
               name: 'Lens',
             },
             {
-              type: 'map',
-              getIconForSavedObject: () => 'logoMaps',
-              name: 'Map',
-            },
-            {
               type: 'event-annotation-group',
               getIconForSavedObject: () => 'annotation',
               name: 'Annotation',

@@ -25,15 +25,19 @@ interface GetSecurityMlJobIdsOpts {
   soClient: SavedObjectsClientContract;
 }
 
-export const getSecurityMlJobIds = async ({
+/** Returns the security jobs defined in the ML modules, whether or not they are installed. */
+export const getSecurityMlModuleJobs = async ({
   ml,
   request,
   soClient,
-}: GetSecurityMlJobIdsOpts): Promise<string[]> => {
+}: GetSecurityMlJobIdsOpts): Promise<ModuleJob[]> => {
   const mlModulesProvider = ml.modulesProvider(request, soClient);
   const modules = await mlModulesProvider?.listModules?.();
 
-  return (modules ?? []).flatMap((module) =>
-    module.jobs.filter(isSecurityJob).map((job) => job.id)
-  );
+  return (modules ?? []).flatMap((module) => module.jobs.filter(isSecurityJob));
+};
+
+export const getSecurityMlJobIds = async (opts: GetSecurityMlJobIdsOpts): Promise<string[]> => {
+  const securityModuleJobs = await getSecurityMlModuleJobs(opts);
+  return securityModuleJobs.map(({ id }) => id);
 };

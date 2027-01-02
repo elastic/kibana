@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/data-views-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/visualizations-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/i18n'
   - '@kbn/field-formats-plugin'
@@ -52,7 +51,6 @@ dependsOn:
   - '@kbn/code-editor'
   - '@kbn/shared-ux-markdown'
   - '@kbn/react-kibana-context-render'
-  - '@kbn/palettes'
   - '@kbn/visualizations-common'
   - '@kbn/lens-common'
   - '@kbn/expression-xy-plugin'
@@ -61,6 +59,9 @@ dependsOn:
   - '@kbn/presentation-publishing'
   - '@kbn/kql'
   - '@kbn/chart-icons'
+  - '@kbn/visualizations-components'
+  - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

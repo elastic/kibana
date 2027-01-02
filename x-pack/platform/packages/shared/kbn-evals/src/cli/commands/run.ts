@@ -10,11 +10,13 @@ import type { Command } from '@kbn/dev-cli-runner';
 import {
   promptForProfile,
   readConcurrencyFlag,
+  readReasoningEffortFlag,
   readSpaceIdsFlag,
   resolveEvalSuite,
   resolveEvaluationConnectorId,
   resolveProfileEnvOverrides,
 } from '../run_helpers';
+import { formatProfilesSummary, PROFILE_FLAG_NAMES } from '../profiles';
 import { isTTY } from '../prompts';
 import { buildPlaywrightArgs } from './playwright_args';
 
@@ -43,12 +45,14 @@ export const runSuiteCmd: Command<void> = {
     node scripts/evals run --suite streams --dry-run
     node scripts/evals run --suite streams --space-ids marketing,sales
     node scripts/evals run --suite agent-builder --concurrency 8
+    node scripts/evals run --suite significant-events --model eis-anthropic-claude-4.6-opus --reasoning-effort high
   `,
   flags: {
     string: [
       'suite',
       'config',
       'project',
+      'reasoning-effort',
       'evaluation-connector-id',
       'repetitions',
       'concurrency',
@@ -56,8 +60,7 @@ export const runSuiteCmd: Command<void> = {
       'grep',
       'grep-invert',
       'profile',
-      'datasets-profile',
-      'export-profile',
+      ...PROFILE_FLAG_NAMES,
       'trace-es-url',
       'trace-es-api-key',
       'evaluations-kbn-url',
@@ -93,7 +96,7 @@ export const runSuiteCmd: Command<void> = {
       envOverrides.EVAL_SUITE_ID = suite.id;
     }
 
-    const { datasetsProfile, exportProfile, profileEnvOverrides, suiteScoutEnv } =
+    const { evaluationsKbnProfile, tracingProfile, profileEnvOverrides, suiteScoutEnv } =
       await resolveProfileEnvOverrides({
         repoRoot,
         log,
@@ -103,7 +106,7 @@ export const runSuiteCmd: Command<void> = {
       });
     Object.assign(envOverrides, profileEnvOverrides, suiteScoutEnv);
 
-    log.info(`Profiles: datasets=${datasetsProfile ?? 'config'} export=${exportProfile ?? 'none'}`);
+    log.info(`Profiles: ${formatProfilesSummary({ evaluationsKbnProfile, tracingProfile })}`);
 
     const repetitions = flagsReader.string('repetitions');
     if (repetitions) {
@@ -113,6 +116,11 @@ export const runSuiteCmd: Command<void> = {
     const concurrency = readConcurrencyFlag(flagsReader);
     if (concurrency) {
       envOverrides.EVAL_CONCURRENCY = concurrency;
+    }
+
+    const reasoningEffort = readReasoningEffortFlag(flagsReader);
+    if (reasoningEffort) {
+      envOverrides.EVAL_REASONING_EFFORT = reasoningEffort;
     }
 
     const spaceIds = readSpaceIdsFlag(flagsReader);

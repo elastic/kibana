@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/search-types'
+  - '@kbn/kibana-utils-common'
 tags:
   - shared-common
   - package

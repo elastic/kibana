@@ -28,10 +28,7 @@ jest.mock('./tag_assets', () => ({
 }));
 jest.mock('../../..', () => ({
   appContextService: {
-    getExperimentalFeatures: jest.fn().mockReturnValue({
-      enableAgentStatusAlerting: false,
-      enableSloTemplates: false,
-    }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
     getSavedObjects: jest.fn().mockReturnValue({
       getUnsafeInternalClient: jest.fn().mockReturnValue({
         find: jest.fn().mockResolvedValue({ total: 0, page: 1, per_page: 100, saved_objects: [] }),
@@ -69,7 +66,7 @@ const makeInstalledPkg = (
         additionalSpaces.map((s) => [s, [{ id: `${s}-dash`, type: 'dashboard' }]])
       ),
     } as unknown as Installation,
-  } as SavedObject<Installation>);
+  }) as SavedObject<Installation>;
 
 const makePackageInstallContext = () => ({
   packageInfo: { name: 'nginx', title: 'Nginx', version: '2.3.2' } as never,

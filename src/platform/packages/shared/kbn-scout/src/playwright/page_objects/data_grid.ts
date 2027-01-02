@@ -285,7 +285,7 @@ export class DataGrid {
     );
     await buttonGroup.waitFor({ state: 'visible' });
 
-    const selectedButton = buttonGroup.locator('.euiButtonGroupButton-isSelected');
+    const selectedButton = buttonGroup.getByRole('button', { pressed: true });
     await selectedButton.waitFor({ state: 'visible' });
 
     return (await selectedButton.innerText()).trim() as DataGridRowHeight;
@@ -383,8 +383,9 @@ export class DataGrid {
       return 0;
     }
 
-    const badgeText = await selectedRowsMenu.locator('.euiNotificationBadge').innerText();
-    return Number(badgeText);
+    // the badge shows the count in the configured number format, the attribute holds the raw count
+    const count = await selectedRowsMenu.getAttribute('data-selected-documents');
+    return Number(count);
   }
 
   async getNumberOfSelectedRowsOnCurrentPage(): Promise<number> {
@@ -544,8 +545,8 @@ export class DataGrid {
         const decoration = textDecoration.includes('line-through')
           ? ('removed' as const)
           : textDecoration.includes('underline')
-          ? ('added' as const)
-          : undefined;
+            ? ('added' as const)
+            : undefined;
         return { decoration, value: (el as HTMLElement).innerText.trim() };
       });
     }, colIndex - 1);
@@ -597,6 +598,11 @@ export class DataGrid {
     await this.page.testSubj.locator(`dataGridHeaderCellActionGroup-${field}`).waitFor({
       state: 'visible',
     });
+  }
+
+  async removeColumn(field: string) {
+    await this.openColumnMenuByField(field);
+    await this.page.getByRole('button', { name: 'Remove column' }).click();
   }
 
   async openDocumentDetails({ rowIndex }: { rowIndex: number }) {

@@ -10,8 +10,8 @@ import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spe
 import { DeclarativeConnectorSpecError } from './types';
 
 const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
-id: .declarative-test
-version: 1.0.0
+id: .test
+version: 1.0
 metadata:
   displayName: Test
   description: Test connector
@@ -39,10 +39,10 @@ test:
 
 describe('parseDeclarativeConnectorSpec', () => {
   it('parses the AbuseIPDB catalog contract', () => {
-    const parsed = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
+    const parsed = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
 
-    expect(parsed.id).toBe('.declarative-abuseipdb');
-    expect(parsed.version).toBe('1.1.0');
+    expect(parsed.id).toBe('.abuseipdb');
+    expect(parsed.version).toBe('1.1');
     expect(Object.keys(parsed.actions).sort()).toEqual(['checkIp', 'reportIp']);
     expect(parsed.auth.types[0]).toEqual({
       type: 'api_key_header',
@@ -56,6 +56,7 @@ describe('parseDeclarativeConnectorSpec', () => {
         },
       },
     });
+    expect(parsed.config.properties?.baseUrl.meta?.validate?.allowedHosts).toBe(true);
     expect(parsed.test.request).toEqual(
       expect.objectContaining({
         method: 'GET',
@@ -70,9 +71,46 @@ describe('parseDeclarativeConnectorSpec', () => {
   });
 
   it('throws DeclarativeConnectorSpecError for the wrong schemaVersion', () => {
-    const raw = loadFixture('abuseipdb-1.1.0.yaml').replace('schemaVersion: 1', 'schemaVersion: 2');
+    const raw = loadFixture('abuseipdb-1.1.yaml').replace('schemaVersion: 1', 'schemaVersion: 2');
 
     expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+  });
+
+  describe('version', () => {
+    const pingRequest = `      method: GET
+      url: https://example.com/ping`;
+    const withVersion = (version: string): string =>
+      minimalSpec(pingRequest).replace('version: 1.0', `version: ${version}`);
+
+    it.each([
+      ['1.1', '1.1'],
+      ['1.0', '1.0'],
+      ['1.10', '1.10'],
+      ['2.3 # comment', '2.3'],
+      ['"1.1"', '1.1'],
+      ["'1.10'", '1.10'],
+    ])('reads version %s as "%s" exactly as written', (version, expected) => {
+      expect(parseDeclarativeConnectorSpec(withVersion(version)).version).toBe(expected);
+    });
+
+    it('reads an aliased unquoted version as written', () => {
+      const raw = `${minimalSpec(`${pingRequest}
+      query:
+        v: &v 1.10`).replace('version: 1.0\n', '')}version: *v\n`;
+
+      expect(parseDeclarativeConnectorSpec(raw).version).toBe('1.10');
+    });
+
+    it.each(['1.1.0', '"1.1.0"', '1', '0.1', '01.1', '1.01', '1.x', 'v1.1', '[1.1]', '""'])(
+      'rejects version %s and names the expected format',
+      (version) => {
+        expect(() => parseDeclarativeConnectorSpec(withVersion(version))).toThrow(
+          new DeclarativeConnectorSpecError(
+            'Declarative connector definition is invalid: version: Expected a "major.minor" version such as "1.1".'
+          )
+        );
+      }
+    );
   });
 
   it('rejects unsupported feature IDs', () => {
@@ -115,6 +153,38 @@ describe('parseDeclarativeConnectorSpec', () => {
       path: /ping`);
 
     expect(() => parseDeclarativeConnectorSpec(raw)).not.toThrow();
+  });
+
+  it('parses a raw Link response header mapping', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com/users
+      response:
+        outputKey: users
+        linkHeader:
+          outputKey: link`);
+
+    expect(parseDeclarativeConnectorSpec(raw).actions.ping.request.response).toEqual({
+      outputKey: 'users',
+      linkHeader: { outputKey: 'link' },
+    });
+  });
+
+  it.each(['retry', 'pagination'])('rejects removed request option %s', (option) => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com/users
+      ${option}: {}`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+  });
+
+  it('rejects removed rateLimitHeaders response mapping', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com/users
+      response:
+        rateLimitHeaders:
+          remaining: x-rate-limit-remaining`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
   });
 
   describe('JSON schema validation', () => {
@@ -295,5 +365,105 @@ describe('parseDeclarativeConnectorSpec', () => {
       expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
       expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(message);
     });
+  });
+
+  it.each(['ears', 'oauth_authorization_code', 'relay', 'not_a_type'])(
+    'rejects unsupported auth type %s',
+    (authTypeId) => {
+      const raw = minimalSpec(`      method: GET
+      url: https://example.com`).replace('    - none', `    - ${authTypeId}`);
+
+      expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+      expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(new RegExp(authTypeId));
+    }
+  );
+
+  it.each(['basic', 'bearer', 'none'])('accepts shared auth type %s', (authTypeId) => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com`).replace('    - none', `    - ${authTypeId}`);
+    const parsed = parseDeclarativeConnectorSpec(raw);
+
+    expect(parsed.auth.types[0]).toEqual({ type: authTypeId, defaults: {} });
+  });
+
+  it('rejects auth without types', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com`).replace(
+      `auth:
+  types:
+    - none`,
+      `auth:
+  type: none`
+    );
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/auth/);
+  });
+
+  it('rejects okta because auth.prefix is not supported', () => {
+    expect(() => parseDeclarativeConnectorSpec(loadFixture('okta-1.0.yaml'))).toThrow(
+      /auth\.prefix is not supported/
+    );
+  });
+
+  it('rejects a secrets template and names the action', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com
+      headers:
+        Authorization: "Bearer {{ secrets.apiKey }}"`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/Action "ping"/);
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/secrets\.apiKey/);
+  });
+
+  it('rejects an unsafe template path segment', () => {
+    const raw = minimalSpec(`      method: GET
+      url: "https://example.com/{{ input.__proto__.x }}"`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/__proto__/);
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/Action "ping"/);
+  });
+
+  it('rejects a template root other than input or config', () => {
+    const raw = minimalSpec(`      method: GET
+      url: "https://example.com/{{ foo.bar }}"`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/foo\.bar/);
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/Action "ping"/);
+  });
+
+  it.each([
+    '{{ input.name',
+    'input.name }}',
+    '{{ input.name }',
+    '{{ secrets.api-key }}',
+    '{{{ input.name }}}',
+  ])('rejects malformed template markers in request values: %s', (value) => {
+    const raw = minimalSpec(`      method: GET
+      url: "https://example.com/${value}"`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/malformed template placeholder/);
+  });
+
+  it('rejects template markers in nested request object keys', () => {
+    const raw = minimalSpec(`      method: POST
+      url: https://example.com
+      body:
+        "{{ input.name }}": value`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(
+      /request keys cannot contain template markers/
+    );
+  });
+
+  it('rejects template markers in query keys', () => {
+    const raw = minimalSpec(`      method: GET
+      url: https://example.com
+      query:
+        "{{ secrets.apiKey }}": value`);
+
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(
+      /request keys cannot contain template markers/
+    );
   });
 });

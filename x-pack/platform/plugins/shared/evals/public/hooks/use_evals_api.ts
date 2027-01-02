@@ -74,6 +74,7 @@ export interface GetEvalsRemotesResponse {
 export interface ExperimentsListFilters {
   suiteId?: string;
   modelId?: string;
+  reasoningEffort?: string;
   branch?: string;
   /** Free-text term matched against experiment name or git branch. */
   search?: string;
@@ -481,6 +482,7 @@ export const useEvaluationExperiments = (filters: ExperimentsListFilters = {}) =
       const query: Record<string, string | number> = {};
       if (filters.suiteId) query.suite_id = filters.suiteId;
       if (filters.modelId) query.model_id = filters.modelId;
+      if (filters.reasoningEffort) query.reasoning_effort = filters.reasoningEffort;
       if (filters.branch) query.branch = filters.branch;
       if (filters.search) query.search = filters.search;
       if (filters.buildId) query.build_id = filters.buildId;
@@ -566,15 +568,21 @@ export const useEvaluationExperimentScores = (experimentId: string, executionId?
 export const useCompareExperiments = (
   type: 'experiment' | 'execution',
   baselineId: string,
-  targetId: string
+  targetId: string,
+  repetitionPolicy?: string
 ) => {
   const { services } = useKibana();
 
   return useQuery({
-    queryKey: queryKeys.experiments.compare(type, baselineId, targetId),
+    queryKey: queryKeys.experiments.compare(type, baselineId, targetId, repetitionPolicy),
     queryFn: async (): Promise<CompareExperimentsResponse> => {
       return services.http!.get<CompareExperimentsResponse>(EVALS_EXPERIMENTS_COMPARE_URL, {
-        query: { type, baseline_id: baselineId, target_id: targetId },
+        query: {
+          type,
+          baseline_id: baselineId,
+          target_id: targetId,
+          repetition_policy: repetitionPolicy,
+        },
         version: API_VERSIONS.internal.v1,
       });
     },

@@ -33,7 +33,6 @@ import type { MockedFleetStartServices, TestRenderer } from '../../../../../../m
 import { createIntegrationsTestRendererMock } from '../../../../../../mock';
 
 import { ExperimentalFeaturesService } from '../../../../services';
-import { allowedExperimentalValues } from '../../../../../../../common/experimental_features';
 
 import type { DetailViewPanelName } from '.';
 import { Detail } from '.';
@@ -120,47 +119,7 @@ describe('When on integration detail', () => {
       expect(await renderResult.findByTestId('tab-alerting')).not.toBeNull();
     });
 
-    it('should not show Alerting tab when package has no alerting type assets and inactivity alerting is off', async () => {
-      ExperimentalFeaturesService.init({
-        ...allowedExperimentalValues,
-        enableIntegrationInactivityAlerting: false,
-      });
-
-      const baseResponse = mockedApi.responseProvider.epmGetInfo('nginx');
-      const kibanaAssets = baseResponse.item.assets?.kibana as Record<string, unknown> | undefined;
-      const itemWithoutAlertingAssets = {
-        ...baseResponse.item,
-        assets: {
-          ...baseResponse.item.assets,
-          kibana: {
-            dashboard: kibanaAssets?.dashboard ?? [],
-            search: kibanaAssets?.search ?? [],
-            visualization: kibanaAssets?.visualization ?? [],
-          },
-        },
-      };
-      mockedApi.responseProvider.epmGetInfo.mockReturnValue({
-        ...baseResponse,
-        item: itemWithoutAlertingAssets as typeof baseResponse.item,
-      });
-      await render();
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-      await act(() => mockedApi.waitForApi());
-
-      expect(renderResult.queryByTestId('tab-alerting')).toBeNull();
-
-      // Reset to default
-      ExperimentalFeaturesService.init(allowedExperimentalValues);
-    });
-
-    it('should show Alerting tab for installed integration packages when inactivity alerting is enabled', async () => {
-      ExperimentalFeaturesService.init({
-        ...allowedExperimentalValues,
-        enableIntegrationInactivityAlerting: true,
-      });
-
+    it('should show Alerting tab for installed integration packages', async () => {
       const baseResponse = mockedApi.responseProvider.epmGetInfo('nginx');
       const kibanaAssets = baseResponse.item.assets?.kibana as Record<string, unknown> | undefined;
       const itemWithoutAlertingAssets = {
@@ -186,9 +145,6 @@ describe('When on integration detail', () => {
       await act(() => mockedApi.waitForApi());
 
       expect(await renderResult.findByTestId('tab-alerting')).not.toBeNull();
-
-      // Reset to default
-      ExperimentalFeaturesService.init(allowedExperimentalValues);
     });
 
     it('should show Alerting tab for pre-installed packages with alerting assets in installationInfo', async () => {
@@ -568,6 +524,60 @@ describe('When on integration detail', () => {
     );
   });
 
+  describe('and the package is listed as FIPS incompatible', () => {
+    const renderConnectors = async ({ isFipsEnabled }: { isFipsEnabled: boolean }) => {
+      const baseResponse = mockedApi.responseProvider.epmGetInfo('nginx');
+      mockedApi.responseProvider.epmGetInfo.mockReturnValue({
+        ...baseResponse,
+        item: {
+          ...baseResponse.item,
+          name: 'elastic_connectors',
+          // no fips_compatible flag, like the published package
+          policy_templates: baseResponse.item.policy_templates?.map(
+            ({ fips_compatible: _unused, ...template }) => template
+          ),
+        },
+      });
+      mockedApi.responseProvider.fleetSetup.mockReturnValue({
+        isReady: true,
+        missing_requirements: [],
+        missing_optional_features: [],
+        is_fips_enabled: isFipsEnabled,
+      });
+      await render();
+      await act(() => mockedApi.waitForApi());
+      await act(() => mockedApi.waitForApi());
+      await act(() => mockedApi.waitForApi());
+      await act(() => mockedApi.waitForApi());
+    };
+
+    it(
+      'should show the warning callout and disable the Add integration button when FIPS is enabled',
+      async () => {
+        await renderConnectors({ isFipsEnabled: true });
+
+        expect(await renderResult.findByTestId('fipsIncompatibleCallout')).toBeInTheDocument();
+        expect(
+          renderResult.getByText('This integration is not FIPS compliant')
+        ).toBeInTheDocument();
+        expect(renderResult.getByTestId('addIntegrationPolicyButton')).toBeDisabled();
+      },
+      TESTS_TIMEOUT
+    );
+
+    it(
+      'should not show the warning callout when FIPS is not enabled',
+      async () => {
+        await renderConnectors({ isFipsEnabled: false });
+
+        await renderResult.findByTestId('tab-settings');
+        expect(renderResult.queryByTestId('fipsIncompatibleCallout')).toBeNull();
+        expect(renderResult.getByTestId('addIntegrationPolicyButton')).not.toBeDisabled();
+      },
+      TESTS_TIMEOUT
+    );
+  });
+
   describe('and the Add integration button is clicked', () => {
     beforeEach(async () => {
       await render();
@@ -885,7 +895,7 @@ describe('When on integration detail', () => {
 });
 
 interface MockedApi<
-  R extends Record<string, jest.MockedFunction<any>> = Record<string, jest.MockedFunction<any>>
+  R extends Record<string, jest.MockedFunction<any>> = Record<string, jest.MockedFunction<any>>,
 > {
   /** Will return a promise that resolves when triggered APIs are complete */
   waitForApi: () => Promise<void>;

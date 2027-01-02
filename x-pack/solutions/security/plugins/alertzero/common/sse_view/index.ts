@@ -16,13 +16,20 @@
 
 export { buildSummary, type BuildSummaryOptions } from './build_summary';
 
-export { classifyBasis, type SseBasis, type ClassifyBasisIoc } from './classify_basis';
+export {
+  classifyBasis,
+  normalizeIpAddress,
+  type SseBasis,
+  type ClassifyBasisIoc,
+} from './classify_basis';
 
 export { isExecutableHuntQuery } from './is_executable_hunt_query';
 
 export {
   filterRestatedEvidence,
   SSE_CONFIRMED_HIT_BULLET_PREFIX,
+  SSE_NEEDS_REVIEW_BULLET_PREFIX,
+  SSE_SUSPECTED_HIT_BULLET_PREFIX,
   SSE_TIER1_HIT_BULLET_PREFIX,
   SSE_TIER2_HIT_BULLET_PREFIX,
 } from './evidence_restatement';

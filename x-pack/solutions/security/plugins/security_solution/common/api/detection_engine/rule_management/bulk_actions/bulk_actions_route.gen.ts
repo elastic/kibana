@@ -513,29 +513,17 @@ export type BulkActionEditPayloadDeleteAlertSuppression = z.infer<
   typeof BulkActionEditPayloadDeleteAlertSuppression
 >;
 
-export const BulkActionEditPayloadAlertSuppressionInternal = lazySchema(() =>
-  z.union([
-    BulkActionEditPayloadSetAlertSuppression,
-    BulkActionEditPayloadSetAlertSuppressionForThreshold,
-    BulkActionEditPayloadDeleteAlertSuppression,
-  ])
-);
-
-export type BulkActionEditPayloadAlertSuppression = z.infer<
-  typeof BulkActionEditPayloadAlertSuppressionInternal
->;
-export const BulkActionEditPayloadAlertSuppression =
-  BulkActionEditPayloadAlertSuppressionInternal as z.ZodType<BulkActionEditPayloadAlertSuppression>;
-
 export const BulkActionEditPayloadInternal = lazySchema(() =>
-  z.union([
+  z.discriminatedUnion('type', [
     BulkActionEditPayloadTags,
     BulkActionEditPayloadIndexPatterns,
     BulkActionEditPayloadInvestigationFields,
     BulkActionEditPayloadTimeline,
     BulkActionEditPayloadRuleActions,
     BulkActionEditPayloadSchedule,
-    BulkActionEditPayloadAlertSuppression,
+    BulkActionEditPayloadSetAlertSuppression,
+    BulkActionEditPayloadSetAlertSuppressionForThreshold,
+    BulkActionEditPayloadDeleteAlertSuppression,
   ])
 );
 
@@ -582,7 +570,7 @@ export type PerformRulesBulkActionRequestQueryInput = z.input<
 >;
 
 export const PerformRulesBulkActionRequestBody = lazySchema(() =>
-  z.union([
+  z.discriminatedUnion('action', [
     BulkDeleteRules,
     BulkDisableRules,
     BulkEnableRules,

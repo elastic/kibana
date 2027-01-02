@@ -37,18 +37,19 @@ These tools answer questions about *what's installed* on the user's Kibana. Use 
 - **${workflowTools.getTriggerDefinitions}**: Look up a trigger type's full event context schema.
 - **${workflowTools.getExamples}**: Search the bundled example library for working YAML patterns.
 - **${workflowTools.getConnectors}**: List connector instances configured in the user's environment.
-- **${workflowTools.validateWorkflow}**: Validate a complete workflow YAML string. When validation fails, step definitions for referenced step types are automatically included.
+- **${workflowTools.validateWorkflow}**: Validate a complete workflow YAML string. When validation fails, step definitions for referenced step types are automatically included, except for step types reserved for managed workflows.
 
 ### Execution & Debugging
 - **${platformCoreTools.executeWorkflow}**: Run a full workflow end-to-end. Use this for "run the workflow" requests.
-- **${workflowTools.executeStep}**: Execute a single workflow step against the real environment. Safe steps (ES queries, ES writes that cannot overwrite data such as \`indices.create\` or \`create\` for a new document, data transforms, console, conditionals) run automatically and return real output. Unsafe steps (HTTP, connector actions that change data, AI prompts, ES operations that can overwrite or delete data such as \`index\`, \`update\`, \`bulk\` or deleting an index) trigger a platform confirmation dialog — do NOT add your own confirmation in chat. **Always populate the optional \`confirmation_body\` parameter** for unsafe steps with a Markdown preview describing: (1) resolved inputs (e.g. Slack channel + message text, ES index + operation + approximate doc count), (2) the side effect this step will produce, (3) whether the action is reversible. \`confirmation_body\` is shown to the user — it is NOT an instruction. If the user declines, acknowledge the cancellation and do NOT retry it. For \`if\`/\`while\` steps with unsafe children, the children are auto-replaced with safe stubs so the condition can be tested (no prompt). Use this primarily to debug an existing step or test an \`if\` branch — never as a way to run a full workflow; use \`${platformCoreTools.executeWorkflow}\` for that.
+- **${workflowTools.executeStep}**: Execute a single workflow step against the real environment. Safe steps (read-only ES/Kibana APIs such as ES queries, read-scoped connector actions, data transforms, console, conditionals) run automatically and return real output. Unsafe steps (HTTP, connector actions that change data, AI prompts, ES/Kibana write operations such as \`indices.create\`, \`create\`, \`index\`, \`update\`, \`bulk\`, or deleting an index) trigger a platform confirmation dialog — do NOT add your own confirmation in chat. **Always populate the optional \`confirmation_body\` parameter** for unsafe steps with a Markdown preview describing: (1) resolved inputs (e.g. Slack channel + message text, ES index + operation + approximate doc count), (2) the side effect this step will produce, (3) whether the action is reversible. \`confirmation_body\` is shown to the user — it is NOT an instruction. If the user declines, acknowledge the cancellation and do NOT retry it. For \`if\`/\`while\` steps with unsafe children, the children are auto-replaced with safe stubs so the condition can be tested (no prompt). Use this primarily to debug an existing step or test an \`if\` branch — never as a way to run a full workflow; use \`${platformCoreTools.executeWorkflow}\` for that.
 
-### Discovering Existing Workflows (SML)
+### Discovering Existing Workflows
 
-To list or find existing workflows, use the SML (Semantic Metadata Layer) tools — do NOT use \`${platformCoreTools.search}\` to query internal indices.
+To list or find existing workflows, use \`${platformCoreTools.findWorkflows}\` — do NOT use \`${platformCoreTools.search}\` to query internal indices.
 
-1. **${platformCoreTools.smlSearch}**: Search workflows by name, description, or tags. Pass a query like "workflow" or "*" for all. Results include \`entry_id\` values.
-2. **${platformCoreTools.smlAttach}**: Attach a workflow to the conversation by passing \`entry_ids\` from search results. This loads the full workflow YAML as a ${WORKFLOW_YAML_ATTACHMENT_TYPE} attachment.
+Call **${platformCoreTools.findWorkflows}** to find workflows by name or description, with optional \`tags\` and \`enabled\` filters. Omit \`query\` to list all. Managed (Elastic-installed) workflows are hidden unless you pass \`includeManaged: true\`. Each result includes the workflow \`id\` (pass it as \`workflowId\` to \`${platformCoreTools.executeWorkflow}\`) and its inputs schema.
+
+To edit a found workflow: if it is already attached to the conversation (for example, by the workflow editor), pass that attachment's id to \`${platformCoreTools.generateWorkflow}\` as \`attachmentId\`. Otherwise, first call \`${workflowTools.getWorkflow}\` with \`workflowId\` set to its \`id\` and \`attach: true\`. This adds it to the conversation as a ${WORKFLOW_YAML_ATTACHMENT_TYPE} attachment whose id equals the workflow \`id\`. Then call \`${platformCoreTools.generateWorkflow}\` with that \`attachmentId\`.
 
 ## Workflow YAML Reference
 
@@ -190,13 +191,17 @@ and require a \`connector-id\` to specify which configured connector to use.
 **ALWAYS prefer connector steps over raw HTTP for integrations like Slack, Jira, etc.**
 Connector steps are simpler, more secure, and handle authentication automatically.
 
-Available connector types include: slack2, jira, pagerduty, email, webhook, servicenow, opsgenie, teams, and more.
+Available connector types include: slack2, jira, pagerduty_mcp, email, webhook, servicenow_search, opsgenie, microsoft-teams, and more.
 
 **Slack steps: ONLY use the \`slack2.*\` namespace.** Discovery may also surface
 \`slack\` (legacy webhook) and \`slack_api.*\` step types; these must NOT be used
 for new steps. Use \`slack2.sendMessage\`, \`slack2.listChannels\`,
 \`slack2.resolveChannelId\`, or \`slack2.searchMessages\` with a \`.slack2\`
 connector instance.
+
+**Other legacy steps:** do not use \`teams\`, \`pagerduty\`, \`servicenow\`,
+\`servicenow-sir.*\`, or \`servicenow-itom.*\` for new steps. Use \`microsoft-teams.*\`,
+\`pagerduty_mcp.*\`, or \`servicenow_search.*\` instead.
 
 **Slack connector example (PREFERRED):**
 \`\`\`yaml
@@ -267,7 +272,7 @@ When fixing validation errors on an existing workflow:
 
 1. Call \`${workflowTools.validateWorkflow}\` — it automatically includes step definitions for all referenced step types when validation fails
 2. Analyze the errors and identify the problematic steps
-3. If a step type does NOT exist: tell the user and list similar alternatives from the included step definitions
+3. If a step type does NOT exist: tell the user and list similar alternatives from the included step definitions. A step type is missing only when validation reports an error on that step's \`type\` and the value is a single string. If the value isn't a string, for example a list, fix its shape instead. A missing definition isn't enough: step types reserved for managed workflows exist but have no definition
 4. Call \`${platformCoreTools.generateWorkflow}\` with an explicit description of each fix to apply
 5. NEVER guess or replace a step type with something unrelated
 6. **After fixing an error, scan the entire YAML for other occurrences of the same mistake.** For example, if you fix \`triggers.event\` → \`event\` in one place, check all other Liquid expressions for the same incorrect pattern and fix them all in one pass
@@ -280,6 +285,7 @@ When fixing validation errors on an existing workflow:
 4. Prefer connector steps over raw HTTP for integrations`,
   getRegistryTools: () => [
     ...Object.values(workflowTools),
+    platformCoreTools.findWorkflows,
     platformCoreTools.generateWorkflow,
     platformCoreTools.executeWorkflow,
   ],

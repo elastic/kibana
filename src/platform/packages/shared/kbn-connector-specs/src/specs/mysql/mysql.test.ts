@@ -36,7 +36,7 @@ const makeContext = (
     config,
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 // Convenience wrapper when pool behaviour needs to be inspected in the test.
 const makeContextWithPool = (
@@ -74,9 +74,9 @@ describe('MysqlConnector', () => {
       expect(MysqlConnector.metadata.isTechnicalPreview).toBe(true);
     });
 
-    it('supports agentBuilder feature (workflows added in a follow-up)', () => {
+    it('supports the agentBuilder and workflows features', () => {
       expect(MysqlConnector.metadata.supportedFeatureIds).toContain('agentBuilder');
-      expect(MysqlConnector.metadata.supportedFeatureIds).not.toContain('workflows');
+      expect(MysqlConnector.metadata.supportedFeatureIds).toContain('workflows');
     });
   });
 
@@ -343,6 +343,26 @@ describe('MysqlConnector', () => {
       });
 
       expect(pool.query).toHaveBeenCalledWith("INSERT INTO users (name) VALUES ('alice')");
+    });
+  });
+
+  describe.each(['query', 'executeSql'])('%s statement size', (action) => {
+    const maxAllowedPacket = 64 * 1024 * 1024;
+    const isValid = (sql: string) =>
+      MysqlConnector.actions[action].input.safeParse({ sql }).success;
+
+    it('accepts a statement that fits max_allowed_packet with the COM_QUERY command byte', () => {
+      expect(isValid(`SELECT '${'a'.repeat(maxAllowedPacket - 1 - "SELECT ''".length)}'`)).toBe(
+        true
+      );
+    });
+
+    it('rejects a statement one byte over max_allowed_packet', () => {
+      expect(isValid(`SELECT '${'a'.repeat(maxAllowedPacket - "SELECT ''".length)}'`)).toBe(false);
+    });
+
+    it('measures multibyte statements in UTF-8 bytes', () => {
+      expect(isValid(`SELECT '${'é'.repeat(maxAllowedPacket / 2)}'`)).toBe(false);
     });
   });
 

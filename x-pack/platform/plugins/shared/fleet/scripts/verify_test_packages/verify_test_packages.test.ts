@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import { relative } from 'path';
+
+import { REPO_ROOT } from '@kbn/repo-info';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
@@ -35,13 +38,13 @@ describe('Test packages', () => {
   });
 
   for (const zip of getAllTestPackagesZip()) {
-    test(`${zip} should be a valid package`, async () => {
+    test(`${relative(REPO_ROOT, zip)} should be a valid package`, async () => {
       await verifyTestPackage(zip);
     });
   }
 
   for (const { topLevelDir, paths } of getAllTestPackagesPaths()) {
-    test(`${topLevelDir} should be a valid package`, async () => {
+    test(`${relative(REPO_ROOT, topLevelDir)} should be a valid package`, async () => {
       await verifyTestPackageFromPath(paths, topLevelDir);
     });
   }

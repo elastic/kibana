@@ -17,6 +17,8 @@ import {
   MINIMAP_MASK_COLOR,
   MINIMAP_WIDTH,
 } from './canvas_constants';
+import { useHighlightedFlow } from './canvas_flow_highlight';
+import type { ConnectedFlow } from './connected_flow';
 import { DESTINATION_NODE_TYPE, PROCESSING_NODE_TYPE, SOURCE_NODE_TYPE } from './types';
 import { MapFoldedIcon } from './map_folded_icon';
 
@@ -25,8 +27,11 @@ import { MapFoldedIcon } from './map_folded_icon';
  * a glance. Uses semantic EUI tokens so it adapts to light and dark themes.
  */
 const getNodeColor =
-  (euiTheme: UseEuiTheme['euiTheme']) =>
-  (node: { type?: string }): string => {
+  (euiTheme: UseEuiTheme['euiTheme'], highlightedFlow: ConnectedFlow | undefined) =>
+  (node: { id: string; type?: string }): string => {
+    if (highlightedFlow && !highlightedFlow.nodeIds.has(node.id)) {
+      return euiTheme.colors.borderBasePlain;
+    }
     switch (node.type) {
       case SOURCE_NODE_TYPE:
         return euiTheme.colors.primary;
@@ -45,6 +50,7 @@ export function CanvasMinimap() {
   // Live zoom level, so clicking the minimap recenters without changing zoom
   const zoom = useStore((state) => state.transform[2]);
   const [collapsed, setCollapsed] = useState(false);
+  const highlightedFlow = useHighlightedFlow();
 
   const expand = useCallback(() => setCollapsed(false), []);
   const collapse = useCallback(() => setCollapsed(true), []);
@@ -81,7 +87,7 @@ export function CanvasMinimap() {
              override it so the collapsed button stays a 32px square. */
           inline-size: 32px !important;
           block-size: 32px;
-          border-radius: ${euiTheme.border.radius.medium};
+          border-radius: ${euiTheme.border.radius.control};
           color: ${euiTheme.colors.textParagraph};
           &:hover {
             background-color: ${euiTheme.colors.backgroundBaseSubdued};
@@ -104,7 +110,7 @@ export function CanvasMinimap() {
         right: ${euiTheme.size.l};
         bottom: ${euiTheme.size.l};
         z-index: 5;
-        border-radius: ${euiTheme.border.radius.medium};
+        border-radius: ${euiTheme.border.radius.control};
       `}
     >
       <EuiFlexGroup justifyContent="flexEnd" gutterSize="none" responsive={false}>
@@ -125,7 +131,7 @@ export function CanvasMinimap() {
         ariaLabel={i18n.translate('xpack.streams.canvas.minimap.ariaLabel', {
           defaultMessage: 'Map minimap',
         })}
-        nodeColor={getNodeColor(euiTheme)}
+        nodeColor={getNodeColor(euiTheme, highlightedFlow)}
         nodeStrokeWidth={2}
         nodeBorderRadius={3}
         maskColor={MINIMAP_MASK_COLOR}

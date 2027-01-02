@@ -23,7 +23,6 @@
     "@kbn/inference-plugin",
     "@kbn/spaces-plugin",
     "@kbn/security-plugin",
-    "@kbn/core-saved-objects-utils-server",
     "@kbn/config-schema",
     "@kbn/zod",
     "@kbn/zod-helpers",
@@ -56,10 +55,9 @@
     "@kbn/shared-ux-router",
     "@kbn/react-query",
     "@kbn/elastic-assistant",
-    "@kbn/kibana-utils-plugin",
     "@kbn/ingest-pipelines-plugin",
+    "@kbn/ui-callout",
     "@kbn/code-editor",
-    "@kbn/monaco",
     "@kbn/scout",
     "@kbn/core-analytics-browser",
     "@kbn/inference-common",
@@ -67,5 +65,6 @@
     "@kbn/core-http-browser",
     "@kbn/ui-callout",
     "@kbn/handlebars",
+    "@kbn/kibana-utils-browser",
   ]
 }

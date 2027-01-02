@@ -7,9 +7,10 @@
 
 import { useCallback, useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
+import { getFlyoutManagerStore } from '@elastic/eui';
 import { DOC_VIEWER_FLYOUT_HISTORY_KEY } from '@kbn/unified-doc-viewer';
 import { encode } from '@kbn/rison';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { FlyoutDescriptor, FlyoutV2UrlParamValue } from './flyout_v2_url_param';
 import { decodeFlyoutV2UrlParam } from './flyout_v2_url_param';
 import { markFlyoutV2UrlWrite } from './flyout_v2_url_write_guard';
@@ -69,6 +70,45 @@ const sessionRootGenerations: Record<string, number | undefined> = {};
  */
 const closedWithRootGenerations: Record<string, Set<number>> = {};
 
+/**
+ * A session the next session:'start' open stacked on top of, in the same EUI history group.
+ */
+interface BackgroundedSession {
+  /** The chain the URL held for it when it was backgrounded. */
+  stack: FlyoutV2UrlParamValue;
+  /** Its `openGenerationStacks` entry at that time. */
+  openGenerations: number[];
+  /** Its `sessionRootGenerations` entry at that time. */
+  sessionRootGeneration: number | undefined;
+}
+
+/**
+ * Sessions backgrounded by a newer session:'start' open, per `urlParamKey`, oldest first.
+ *
+ * EUI keeps them in the history group and its Back button brings the previous one back. Back
+ * closes the current session root, whose own close fallback is `null`, so the writer writes the
+ * previous session's chain back instead (see `buildOnClose`).
+ */
+const backgroundedSessions: Record<string, BackgroundedSession[]> = {};
+
+/**
+ * Whether EUI's flyout manager still holds a session of `historyKey`'s history group.
+ *
+ * EUI's close button and Escape remove the whole history group from the manager BEFORE they call
+ * the flyout's `onClose`, while Back only removes the current session and leaves the previous one
+ * (now in the foreground). Core does not forward EUI's close reason to `onClose`, so this is how
+ * a session root's close tells Back apart from a real close.
+ */
+const isHistoryGroupOpen = (historyKey: symbol): boolean => {
+  try {
+    return getFlyoutManagerStore()
+      .getState()
+      .sessions.some((session) => session.historyKey === historyKey);
+  } catch {
+    return false;
+  }
+};
+
 // ---------------------------------------------------------------------------
 // Public interface
 // ---------------------------------------------------------------------------
@@ -115,7 +155,7 @@ export interface FlyoutUrlWriter {
  * Parameterized by `(urlParamKey, historyKey)` so the page-flyout context and the
  * Timeline-flyout context are two independent instantiations of the same mechanism.
  *
- * Creates `createKbnUrlStateStorage` (following the legacy expandable-flyout pattern) and
+ * Creates `createKbnUrlStateStorage` and
  * exposes it for use by the restore hook (T-003). Writes use `history.replace` (never `push`)
  * to avoid creating extra Back/Forward stops.
  *
@@ -130,9 +170,8 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
   const hasUsableHistory = !!history?.location && typeof history.replace === 'function';
   const isDocViewerChain = historyKey === DOC_VIEWER_FLYOUT_HISTORY_KEY;
 
-  // createKbnUrlStateStorage is the Kibana-standard URL state layer used by the legacy
-  // expandable-flyout package. We create it here (a) for consistency with that pattern,
-  // (b) so the restore hook (T-003) can share the same storage instance when reading back
+  // createKbnUrlStateStorage is the Kibana-standard URL state layer. We create it here
+  // so the restore hook (T-003) can share the same storage instance when reading back
   // on mount via `change$` / `get`. Write-side uses direct history.replace (synchronous)
   // so tests can assert the URL immediately without waiting on microtask batching.
   const urlStorage = useMemo(() => {
@@ -194,6 +233,20 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
       writeGenerations[urlParamKey] = generation;
 
       if (mode === 'start') {
+        // A 'start' open stacks on the open session of its history group, if any: remember that
+        // session's chain so Back can write it back. Otherwise nothing is left to go back to.
+        const currentStack = readCurrentStack();
+        const sessions = backgroundedSessions[urlParamKey] ?? [];
+        backgroundedSessions[urlParamKey] = sessions;
+        if (isHistoryGroupOpen(historyKey) && currentStack.length > 0) {
+          sessions.push({
+            stack: currentStack,
+            openGenerations: [...(openGenerationStacks[urlParamKey] ?? [])],
+            sessionRootGeneration: sessionRootGenerations[urlParamKey],
+          });
+        } else {
+          sessions.length = 0;
+        }
         // A 'start' open is a new top-level flyout; discard any existing chain.
         writeToUrl([descriptor], true);
         openGenerationStacks[urlParamKey] = [generation];
@@ -222,7 +275,7 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
       openGenerationStacks[urlParamKey] = [generation];
       sessionRootGenerations[urlParamKey] = undefined;
     },
-    [canWrite, urlParamKey, readSessionRoot, writeToUrl]
+    [canWrite, urlParamKey, historyKey, readCurrentStack, readSessionRoot, writeToUrl]
   );
 
   const buildOnClose = useCallback(
@@ -234,6 +287,17 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
         closedWithRootGenerations[urlParamKey] = closedWithRoot;
         if (closedWithRoot.delete(ownGeneration)) return;
 
+        // A backgrounded session closing on its own (e.g. the cascade of a real close of the
+        // group) is not on screen, so it leaves the URL alone and just stops being restorable.
+        const sessions = backgroundedSessions[urlParamKey] ?? [];
+        const backgroundedIndex = sessions.findIndex(
+          ({ openGenerations }) => openGenerations[0] === ownGeneration
+        );
+        if (backgroundedIndex !== -1) {
+          sessions.splice(backgroundedIndex, 1);
+          return;
+        }
+
         const stack = openGenerationStacks[urlParamKey] ?? [];
         if (ownGeneration === sessionRootGenerations[urlParamKey]) {
           // The session root closing ends its whole session, so its child is closed too.
@@ -242,6 +306,18 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
             .forEach((childGeneration) => closedWithRoot.add(childGeneration));
           stack.length = 0;
           sessionRootGenerations[urlParamKey] = undefined;
+
+          // Back brings the previous session of the history group back on screen: write its
+          // chain back. A real close removes the whole group, so nothing is left to restore.
+          const previous = isHistoryGroupOpen(historyKey) ? sessions.pop() : undefined;
+          if (!previous) {
+            sessions.length = 0;
+          } else {
+            openGenerationStacks[urlParamKey] = [...previous.openGenerations];
+            sessionRootGenerations[urlParamKey] = previous.sessionRootGeneration;
+            writeToUrl(previous.stack, true);
+            return;
+          }
         } else {
           const ownIndex = stack.indexOf(ownGeneration);
           if (ownIndex !== -1) {
@@ -257,7 +333,7 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
         writeToUrl(fallback ? [fallback] : null, false);
       };
     },
-    [canWrite, urlParamKey, writeToUrl]
+    [canWrite, urlParamKey, historyKey, writeToUrl]
   );
 
   const readRootDescriptor = useCallback(

@@ -198,3 +198,10 @@ export const VALUE_INPUT_PLACEHOLDER = i18n.translate(
     defaultMessage: 'Enter or select value',
   }
 );
+
+export const SUGGESTIONS_FETCH_ERROR_TITLE = i18n.translate(
+  'xpack.securitySolution.trustedDevices.form.suggestionsFetchErrorTitle',
+  {
+    defaultMessage: 'Unable to load value suggestions',
+  }
+);

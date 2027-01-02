@@ -62,7 +62,7 @@ describe('section', () => {
   it('falls back to a level 3 header when its children exceed a container', () => {
     const body = Array.from(
       { length: SLACK_LIMITS.containerChildBlocks + 1 },
-      () => ({ type: 'divider' } as const)
+      () => ({ type: 'divider' }) as const
     );
     const [first] = slack(section({ title: 'Impact', body }));
 
@@ -73,7 +73,7 @@ describe('section', () => {
     const node = section({ title: 'Impact', body: [prose] });
 
     expect(renderToStaticMarkup(surfaces.react.renderNode(node))).toContain(
-      '<section class="componentsSection-root"><h4 class="componentsSection-title">Impact</h4><div class="componentsMarkdown-root"><p>Latency doubled.</p></div></section>'
+      '<section class="componentsSection-root"><h4 class="componentsSection-title">Impact</h4><div class="componentsMarkdown-root"><p class="componentsMarkdown-paragraph">Latency doubled.</p></div></section>'
     );
     expect(surfaces.markdown.renderNode(node)).toBe('#### Impact\n\nLatency doubled.');
     expect(surfaces.text.renderNode(node)).toBe('Impact\n\nLatency doubled.');

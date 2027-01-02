@@ -6,12 +6,17 @@
  */
 
 import type { Node, Edge } from '@xyflow/react';
-import type { NodeViewModel, EdgeViewModel } from '../types';
+import type { NodeViewModel, EdgeViewModel, EntityNodeViewModel } from '../types';
 import { layoutGraph } from './layout_graph';
+import {
+  ENTITY_NODE_TOTAL_HEIGHT,
+  ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
+  ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
+} from '../constants';
 
 describe('layoutGraph', () => {
   describe('fan-out scenario (one label → multiple targets)', () => {
-    it('should position multiple target nodes at distinct Y coordinates when connected to a single label node', () => {
+    it('should position multiple target nodes at distinct Y coordinates when connected to a single event node', () => {
       // Graph structure: Actor → Label → Target1
       //                              └─→ Target2
       const nodes: Array<Node<NodeViewModel>> = [
@@ -23,19 +28,19 @@ describe('layoutGraph', () => {
             id: 'actor',
             label: 'Actor',
             color: 'primary',
-            shape: 'ellipse',
+            kind: 'entity',
             icon: 'user',
           },
         },
         {
           id: 'label',
-          type: 'label',
+          type: 'event',
           position: { x: 0, y: 0 },
           data: {
             id: 'label',
             label: 'Action',
             color: 'primary',
-            shape: 'label',
+            kind: 'event',
           },
         },
         {
@@ -46,7 +51,7 @@ describe('layoutGraph', () => {
             id: 'target1',
             label: 'Target 1',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -58,7 +63,7 @@ describe('layoutGraph', () => {
             id: 'target2',
             label: 'Target 2',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -95,7 +100,7 @@ describe('layoutGraph', () => {
       expect(target1!.position.y).not.toBe(target2!.position.y);
     });
 
-    it('should position three target nodes at distinct Y coordinates when connected to a single label node', () => {
+    it('should position three target nodes at distinct Y coordinates when connected to a single event node', () => {
       // Graph structure: Actor → Label → Target1
       //                              ├─→ Target2
       //                              └─→ Target3
@@ -108,19 +113,19 @@ describe('layoutGraph', () => {
             id: 'actor',
             label: 'Actor',
             color: 'primary',
-            shape: 'ellipse',
+            kind: 'entity',
             icon: 'user',
           },
         },
         {
           id: 'label',
-          type: 'label',
+          type: 'event',
           position: { x: 0, y: 0 },
           data: {
             id: 'label',
             label: 'Action',
             color: 'primary',
-            shape: 'label',
+            kind: 'event',
           },
         },
         {
@@ -131,7 +136,7 @@ describe('layoutGraph', () => {
             id: 'target1',
             label: 'Target 1',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -143,7 +148,7 @@ describe('layoutGraph', () => {
             id: 'target2',
             label: 'Target 2',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -155,7 +160,7 @@ describe('layoutGraph', () => {
             id: 'target3',
             label: 'Target 3',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -212,19 +217,19 @@ describe('layoutGraph', () => {
             id: 'actor',
             label: 'Actor',
             color: 'primary',
-            shape: 'ellipse',
+            kind: 'entity',
             icon: 'user',
           },
         },
         {
           id: 'label',
-          type: 'label',
+          type: 'event',
           position: { x: 0, y: 0 },
           data: {
             id: 'label',
             label: 'Action',
             color: 'primary',
-            shape: 'label',
+            kind: 'event',
           },
         },
         {
@@ -235,7 +240,7 @@ describe('layoutGraph', () => {
             id: 'target',
             label: 'Target',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -272,7 +277,7 @@ describe('layoutGraph', () => {
   describe('mixed label and relationship nodes', () => {
     it('should position label and relationship nodes at distinct coordinates', () => {
       // Graph structure: Actor → RelationshipNode → Target1
-      //                       → LabelNode         → Target2
+      //                       → EventNode         → Target2
       const nodes: Array<Node<NodeViewModel>> = [
         {
           id: 'actor',
@@ -282,7 +287,7 @@ describe('layoutGraph', () => {
             id: 'actor',
             label: 'Actor',
             color: 'primary',
-            shape: 'ellipse',
+            kind: 'entity',
             icon: 'user',
           },
         },
@@ -293,18 +298,18 @@ describe('layoutGraph', () => {
           data: {
             id: 'rel',
             label: 'Owns',
-            shape: 'relationship',
+            kind: 'relationship',
           },
         },
         {
           id: 'label',
-          type: 'label',
+          type: 'event',
           position: { x: 0, y: 0 },
           data: {
             id: 'label',
             label: 'Action',
             color: 'primary',
-            shape: 'label',
+            kind: 'event',
           },
         },
         {
@@ -315,7 +320,7 @@ describe('layoutGraph', () => {
             id: 'target1',
             label: 'Target 1',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -327,7 +332,7 @@ describe('layoutGraph', () => {
             id: 'target2',
             label: 'Target 2',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -343,17 +348,17 @@ describe('layoutGraph', () => {
       const result = layoutGraph(nodes, edges);
 
       const relNode = result.nodes.find((n) => n.id === 'rel');
-      const labelNode = result.nodes.find((n) => n.id === 'label');
+      const eventNode = result.nodes.find((n) => n.id === 'label');
       const target1 = result.nodes.find((n) => n.id === 'target1');
       const target2 = result.nodes.find((n) => n.id === 'target2');
 
       expect(relNode).toBeDefined();
-      expect(labelNode).toBeDefined();
+      expect(eventNode).toBeDefined();
       expect(target1).toBeDefined();
       expect(target2).toBeDefined();
 
-      // Relationship and label nodes should not overlap
-      expect(relNode!.position.y).not.toBe(labelNode!.position.y);
+      // Relationship and event nodes should not overlap
+      expect(relNode!.position.y).not.toBe(eventNode!.position.y);
 
       // Target nodes should have different Y coordinates
       expect(target1!.position.y).not.toBe(target2!.position.y);
@@ -370,7 +375,7 @@ describe('layoutGraph', () => {
             id: 'entity1',
             label: 'Entity 1',
             color: 'primary',
-            shape: 'ellipse',
+            kind: 'entity',
             icon: 'user',
           },
         },
@@ -381,7 +386,7 @@ describe('layoutGraph', () => {
           data: {
             id: 'rel',
             label: 'Depends on',
-            shape: 'relationship',
+            kind: 'relationship',
           },
         },
         {
@@ -392,7 +397,7 @@ describe('layoutGraph', () => {
             id: 'entity2',
             label: 'Entity 2',
             color: 'primary',
-            shape: 'hexagon',
+            kind: 'entity',
             icon: 'storage',
           },
         },
@@ -416,6 +421,261 @@ describe('layoutGraph', () => {
       // Nodes should be laid out left-to-right (increasing X)
       expect(relNode!.position.x).toBeGreaterThan(entity1!.position.x);
       expect(entity2!.position.x).toBeGreaterThan(relNode!.position.x);
+    });
+  });
+
+  describe('entity node height reservation', () => {
+    const AI_SUMMARY = { text: 'Summary' };
+    const DAGRE_DEFAULT_NODE_SEPARATION = 50;
+
+    /**
+     * actor -> label -> two targets; returns the vertical gap between the two targets.
+     * `nodeOverrides` are applied to the targets that carry a summary, `targetData` to each target.
+     */
+    const getTargetsGap = (
+      aiSummaryByTarget: Record<'target1' | 'target2', boolean>,
+      nodeOverrides: { interactive?: boolean; count?: number } = { interactive: true },
+      targetData: Partial<Record<'target1' | 'target2', Partial<EntityNodeViewModel>>> = {}
+    ): number => {
+      const entity = (id: 'target1' | 'target2'): Node<NodeViewModel> => ({
+        id,
+        type: 'entity',
+        position: { x: 0, y: 0 },
+        data: {
+          id,
+          label: id,
+          color: 'primary',
+          kind: 'entity',
+          icon: 'storage',
+          ...(aiSummaryByTarget[id]
+            ? {
+                ...nodeOverrides,
+                documentsData: [{ id, type: 'entity', entity: { aiSummary: AI_SUMMARY } }],
+              }
+            : {}),
+          ...targetData[id],
+        },
+      });
+      const nodes: Array<Node<NodeViewModel>> = [
+        {
+          id: 'label',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { id: 'label', label: 'Action', color: 'primary', kind: 'event' },
+        },
+        entity('target1'),
+        entity('target2'),
+      ];
+      const edges: Array<Edge<EdgeViewModel>> = [
+        { id: 'label-target1', source: 'label', target: 'target1' },
+        { id: 'label-target2', source: 'label', target: 'target2' },
+      ];
+
+      const { nodes: laidOut } = layoutGraph(nodes, edges);
+      const y1 = laidOut.find((n) => n.id === 'target1')!.position.y;
+      const y2 = laidOut.find((n) => n.id === 'target2')!.position.y;
+      return Math.abs(y1 - y2);
+    };
+
+    it('reserves ENTITY_NODE_TOTAL_HEIGHT for entity nodes without aiSummary', () => {
+      // Siblings are laid out one reserved height apart plus dagre's default node separation.
+      expect(getTargetsGap({ target1: false, target2: false })).toBe(
+        ENTITY_NODE_TOTAL_HEIGHT + DAGRE_DEFAULT_NODE_SEPARATION
+      );
+    });
+
+    it('reserves ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT for interactive entity nodes whose first doc has aiSummary', () => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+      const oneSummary = getTargetsGap({ target1: true, target2: false });
+      const bothSummary = getTargetsGap({ target1: true, target2: true });
+
+      const extra = ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT - ENTITY_NODE_TOTAL_HEIGHT;
+      expect(oneSummary - baseline).toBe(extra / 2);
+      expect(bothSummary - baseline).toBe(extra);
+    });
+
+    it.each([
+      ['not interactive', { interactive: false }],
+      ['interactive flag is absent', {}],
+      ['grouped', { interactive: true, count: 3 }],
+    ])('keeps the regular reservation when the node with aiSummary is %s', (_label, overrides) => {
+      // The card does not render the panel in these cases, so no extra height is reserved.
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(getTargetsGap({ target1: true, target2: true }, overrides)).toBe(baseline);
+    });
+
+    const ORIGIN_WITH_RISK: Partial<EntityNodeViewModel> = {
+      interactive: true,
+      isOrigin: true,
+      riskScore: { min: 72, max: 72 },
+    };
+
+    it('reserves ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT more for an origin node with a risk score', () => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: false, target2: false }, undefined, { target1: ORIGIN_WITH_RISK })
+      ).toBe(baseline + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT / 2);
+    });
+
+    it('reserves both the risk score section and the AI summary panel when the card shows both', () => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: true, target2: true }, undefined, {
+          target1: ORIGIN_WITH_RISK,
+          target2: ORIGIN_WITH_RISK,
+        })
+      ).toBe(
+        baseline +
+          ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT -
+          ENTITY_NODE_TOTAL_HEIGHT +
+          ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT
+      );
+    });
+
+    it.each([
+      ['not interactive', { ...ORIGIN_WITH_RISK, interactive: false }],
+      ['neither the origin nor carrying risk details', { ...ORIGIN_WITH_RISK, isOrigin: false }],
+      ['without a risk score', { ...ORIGIN_WITH_RISK, riskScore: undefined }],
+    ])('keeps the regular reservation for a node %s', (_label, data) => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: false, target2: false }, undefined, {
+          target1: data,
+          target2: data,
+        })
+      ).toBe(baseline);
+    });
+  });
+
+  describe('fan-out target that has its own outgoing chain', () => {
+    it('should not move a target with a single-child chain into its sibling target', () => {
+      // Graph structure: Actor → Event → Target1
+      //                              └─→ Target2 → Relationship → Entity
+      const entity = (id: string): Node<NodeViewModel> => ({
+        id,
+        type: 'entity',
+        position: { x: 0, y: 0 },
+        data: { id, label: id, color: 'primary', kind: 'entity', icon: 'storage' },
+      });
+      // Node and edge order as the graph API returns them (Dagre output depends on it).
+      const nodes: Array<Node<NodeViewModel>> = [
+        {
+          id: 'rel',
+          type: 'relationship',
+          position: { x: 0, y: 0 },
+          data: { id: 'rel', label: 'Communicates with', kind: 'relationship' },
+        },
+        {
+          id: 'event',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { id: 'event', label: 'Action', color: 'primary', kind: 'event' },
+        },
+        entity('actor'),
+        entity('target1'),
+        entity('target2'),
+        entity('related'),
+      ];
+      const edges: Array<Edge<EdgeViewModel>> = [
+        { id: 'target2-rel', source: 'target2', target: 'rel' },
+        { id: 'rel-related', source: 'rel', target: 'related' },
+        { id: 'event-target2', source: 'event', target: 'target2' },
+        { id: 'event-target1', source: 'event', target: 'target1' },
+        { id: 'actor-event', source: 'actor', target: 'event' },
+      ];
+
+      const { nodes: laidOut } = layoutGraph(nodes, edges);
+      const y = (id: string) => laidOut.find((n) => n.id === id)!.position.y;
+
+      // The layout reserves ENTITY_NODE_TOTAL_HEIGHT per entity card so cards never overlap;
+      // aligning target2's chain must not pull it closer to its sibling than that.
+      expect(Math.abs(y('target1') - y('target2'))).toBeGreaterThanOrEqual(
+        ENTITY_NODE_TOTAL_HEIGHT
+      );
+
+      // The chain hanging off target2 stays horizontally aligned with it.
+      expect(y('related')).toBe(y('target2'));
+    });
+
+    it('should not centre a node between its children into a node below it in the same column', () => {
+      // Graph structure (node and edge order as the graph API returns them):
+      //   Caller → callerRel ─┐
+      //   Root → owns → Host  │
+      //            ├──→ Identity ←┘ → group[dependsOn, supervises] → Delegate
+      //            │        └──→ identityRel → Vpc
+      //            └──→ Service
+      //   Root → event → Host, Identity
+      // Centring Identity between its two children used to pull it onto Service below it.
+      const entity = (id: string): Node<NodeViewModel> => ({
+        id,
+        type: 'entity',
+        position: { x: 0, y: 0 },
+        data: { id, label: id, color: 'primary', kind: 'entity', icon: 'user' },
+      });
+      const relationship = (id: string, parentId?: string): Node<NodeViewModel> => ({
+        id,
+        type: 'relationship',
+        position: { x: 0, y: 0 },
+        ...(parentId ? { parentId } : {}),
+        data: { id, label: id, kind: 'relationship', ...(parentId ? { parentId } : {}) },
+      });
+      const nodes: Array<Node<NodeViewModel>> = [
+        {
+          id: 'group',
+          type: 'connectorGroup',
+          position: { x: 0, y: 0 },
+          data: { id: 'group', kind: 'connectorGroup' },
+        },
+        relationship('callerRel'),
+        relationship('identityRel'),
+        relationship('dependsOn', 'group'),
+        relationship('owns'),
+        relationship('supervises', 'group'),
+        {
+          id: 'event',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { id: 'event', label: 'Action', color: 'primary', kind: 'event' },
+        },
+        entity('root'),
+        entity('host'),
+        entity('identity'),
+        entity('caller'),
+        entity('vpc'),
+        entity('delegate'),
+        entity('service'),
+      ];
+      const edges: Array<Edge<EdgeViewModel>> = [
+        ['group', 'dependsOn'],
+        ['group', 'supervises'],
+        ['callerRel', 'identity'],
+        ['identityRel', 'vpc'],
+        ['dependsOn', 'group'],
+        ['supervises', 'group'],
+        ['owns', 'host'],
+        ['owns', 'service'],
+        ['owns', 'identity'],
+        ['caller', 'callerRel'],
+        ['identity', 'identityRel'],
+        ['root', 'owns'],
+        ['event', 'host'],
+        ['event', 'identity'],
+        ['root', 'event'],
+        ['group', 'delegate'],
+        ['identity', 'group'],
+      ].map(([source, target]) => ({ id: `${source}-${target}`, source, target }));
+
+      const { nodes: laidOut } = layoutGraph(nodes, edges);
+      const position = (id: string) => laidOut.find((n) => n.id === id)!.position;
+
+      expect(position('identity').x).toBe(position('service').x);
+      expect(Math.abs(position('identity').y - position('service').y)).toBeGreaterThanOrEqual(
+        ENTITY_NODE_TOTAL_HEIGHT
+      );
     });
   });
 });

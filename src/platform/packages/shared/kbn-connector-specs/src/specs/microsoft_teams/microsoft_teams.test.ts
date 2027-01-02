@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionContext, AuthTypeDef } from '../../connector_spec';
+import {
+  getSupportedActionNames,
+  type ActionContext,
+  type AuthTypeDef,
+} from '../../connector_spec';
 import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
 import { MicrosoftTeams } from './microsoft_teams';
 
@@ -64,13 +68,13 @@ describe('MicrosoftTeams', () => {
   });
 
   describe('auth', () => {
-    it('should support ears, oauth_authorization_code, oauth_client_credentials, and oauth_client_credentials_private_key_jwt as visible options', () => {
+    it('should support ears, oauth_authorization_code, oauth_client_credentials, oauth_client_credentials_private_key_jwt, and webhook as visible options', () => {
       const { auth } = MicrosoftTeams;
       expect(auth).toBeDefined();
       const visibleTypes = auth?.types.filter(
         (t) => typeof t === 'string' || !(t as AuthTypeDef).isLegacy
       );
-      expect(visibleTypes).toHaveLength(4);
+      expect(visibleTypes).toHaveLength(5);
       expect(visibleTypes?.[0]).toEqual(
         expect.objectContaining({ type: 'ears', isRecommended: true })
       );
@@ -83,6 +87,7 @@ describe('MicrosoftTeams', () => {
       expect(visibleTypes?.[3]).toEqual(
         expect.objectContaining({ type: 'oauth_client_credentials_private_key_jwt' })
       );
+      expect(visibleTypes?.[4]).toEqual(expect.objectContaining({ type: 'webhook' }));
     });
 
     it('marks only ears (Quick Connect) as recommended', () => {
@@ -169,6 +174,25 @@ describe('MicrosoftTeams', () => {
           'https://graph.microsoft.com/.default'
         );
       });
+    });
+  });
+
+  describe.each([
+    ['sendChannelMessage', { teamId: 'team-1', channelId: 'channel-1' }],
+    ['sendChatMessage', { chatId: 'chat-1' }],
+    ['updateMessage', { chatId: 'chat-1', messageId: 'message-1' }],
+  ] as const)('%s content size', (action, target) => {
+    const isValid = (content: string) =>
+      MicrosoftTeams.actions[action].input.safeParse({ ...target, content }).success;
+
+    it('accepts 102,400 bytes of ASCII content', () => {
+      expect(isValid('a'.repeat(102_400))).toBe(true);
+      expect(isValid('a'.repeat(102_401))).toBe(false);
+    });
+
+    it('measures multibyte content in UTF-8 bytes', () => {
+      expect(isValid('é'.repeat(51_200))).toBe(true);
+      expect(isValid('é'.repeat(51_201))).toBe(false);
     });
   });
 
@@ -959,6 +983,57 @@ describe('MicrosoftTeams', () => {
           query: 'test',
         })
       ).rejects.toThrow('Invalid search query');
+    });
+  });
+
+  describe('sendWebhookMessage action', () => {
+    const { handler, input } = MicrosoftTeams.actions.sendWebhookMessage;
+    const webhookUrl = 'https://example.logic.azure.com/workflows/1/triggers/manual/paths/invoke';
+    const webhookContext = {
+      ...mockContext,
+      secrets: { authType: 'webhook', webhookUrl },
+    } as unknown as ActionContext;
+
+    it('is the only action for a webhook, and needs one', () => {
+      expect(getSupportedActionNames(MicrosoftTeams, 'webhook')).toEqual(['sendWebhookMessage']);
+      for (const authType of [
+        'ears',
+        'oauth_authorization_code',
+        'oauth_client_credentials',
+        'oauth_client_credentials_private_key_jwt',
+        'bearer',
+      ]) {
+        expect(getSupportedActionNames(MicrosoftTeams, authType)).toEqual(
+          Object.keys(MicrosoftTeams.actions).filter((name) => name !== 'sendWebhookMessage')
+        );
+      }
+    });
+
+    it('posts the text to the webhook URL', async () => {
+      mockClient.post.mockResolvedValue({ status: 202, data: '' });
+
+      await expect(handler(webhookContext, input.parse({ content: 'Hello' }))).resolves.toEqual({
+        ok: true,
+      });
+      expect(mockClient.post).toHaveBeenCalledWith(webhookUrl, { text: 'Hello' });
+    });
+
+    it('fails when Teams reports a rate limit in a 200 response', async () => {
+      mockClient.post.mockResolvedValue({
+        status: 200,
+        data: 'Microsoft Teams endpoint returned HTTP error 429 with ErrorCode:ApplicationThrottled',
+      });
+
+      await expect(handler(webhookContext, { content: 'Hello' })).rejects.toThrow('rate limit');
+    });
+
+    it('sends a message when the connector is tested', async () => {
+      mockClient.post.mockResolvedValue({ status: 202, data: '' });
+
+      await MicrosoftTeams.test?.handler(webhookContext);
+
+      expect(mockClient.post).toHaveBeenCalledWith(webhookUrl, { text: 'Kibana connector test' });
+      expect(mockClient.get).not.toHaveBeenCalled();
     });
   });
 

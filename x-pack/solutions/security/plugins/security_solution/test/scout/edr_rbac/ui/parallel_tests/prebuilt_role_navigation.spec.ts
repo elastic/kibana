@@ -37,11 +37,10 @@ spaceTest.describe(
       async ({ browserAuth, pageObjects }) => {
         const nav = pageObjects.endpointManagementNav;
 
-        await browserAuth.loginAsSecurityRole('detections_admin');
+        await browserAuth.loginAsDetectionsAdmin();
         await nav.gotoSecurityRoot();
 
-        await expect(nav.managementGroupToggle).toBeVisible();
-        await nav.openManagementGroup();
+        await nav.revealManagementAreas();
 
         await expect(nav.navItem(SecurityPageName.artifacts)).toBeVisible();
 
@@ -60,11 +59,10 @@ spaceTest.describe(
       async ({ browserAuth, pageObjects }) => {
         const nav = pageObjects.endpointManagementNav;
 
-        await browserAuth.loginAsSecurityRole('soc_manager');
+        await browserAuth.loginAsSocManager();
         await nav.gotoSecurityRoot();
 
-        await expect(nav.managementGroupToggle).toBeVisible();
-        await nav.openManagementGroup();
+        await nav.revealManagementAreas();
 
         for (const linkId of ENDPOINT_MANAGEMENT_LINK_IDS) {
           await expect(nav.navItem(linkId)).toBeVisible();

@@ -46,6 +46,7 @@ import { isRuleLoaded } from '@kbn/alerting-v2-episodes-ui/types/rule_state';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
 import { createEpisodeActions, type EpisodeAction } from '@kbn/alerting-v2-episodes-ui/actions';
 import { AlertEpisodeOverviewListSection } from '@kbn/alerting-v2-episodes-ui/components/details/overview_list_section';
+import { AlertEpisodeDetailsExtensionsSection } from '@kbn/alerting-v2-episodes-ui/components/details/episode_details_extensions_section';
 import { AlertEpisodeRuleOverviewPanelSection } from '@kbn/alerting-v2-episodes-ui/components/details/rule_overview_panel_section';
 import { AlertEpisodeTrendChartSection } from '@kbn/alerting-v2-episodes-ui/components/details/trend_chart_section';
 import { AlertEpisodeTimelineHeatmapsSection } from '@kbn/alerting-v2-episodes-ui/components/details/timeline_heatmaps_section';
@@ -63,10 +64,6 @@ import {
   getDiscoverHrefForAlertEventsHistory,
   getDiscoverHrefForRuleAndAlertTimestamp,
 } from '@kbn/alerting-v2-episodes-ui/utils/discover_href_for_alert';
-import {
-  filterAlertActionsByPrivilege,
-  ALERT_ACTIONS_PRIVILEGE,
-} from '@kbn/alerting-v2-episodes-ui/utils/filter_alert_actions_by_privilege';
 import { CenterJustifiedSpinner } from '../../components/center_justified_spinner';
 import { useAlertingLocators } from '../../application/locator_context';
 import type { AlertsKibanaServices } from '../../alerts_kibana_services';
@@ -107,9 +104,7 @@ export function EpisodeDetailsPage({
   const { services } = useKibana<AlertsKibanaServices>();
   const { episodesLocators, rulesLocators } = useAlertingLocators();
   const queryClient = useQueryClient();
-  const alertsCapability = useService(UserCapabilities).canWrite('alerts')
-    ? ALERT_ACTIONS_PRIVILEGE.all
-    : ALERT_ACTIONS_PRIVILEGE.read;
+  const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
   const { data, http, spaces } = services;
 
   const largeMediaQuery = useEuiMinBreakpoint('m');
@@ -190,10 +185,7 @@ export function EpisodeDetailsPage({
   useBreadcrumbs('episode_details', { ruleName: episodeBreadcrumbTitle });
 
   const actualMainPanel: EpisodeDetailsMainPanel =
-    (mainPanel === 'metadata' && !showRuleDependentUi) ||
-    (mainPanel === 'action_policy_history' && !canReadExecutionHistory)
-      ? 'overview'
-      : mainPanel;
+    mainPanel === 'action_policy_history' && !canReadExecutionHistory ? 'overview' : mainPanel;
 
   const actualSidebarPanel: EpisodeDetailsSidebarPanel =
     sidebarPanel === 'runbook' && !showRuleDependentUi ? 'episode_details' : sidebarPanel;
@@ -207,6 +199,7 @@ export function EpisodeDetailsPage({
     () => ({
       data: services.data,
       http: services.http,
+      notifications: services.notifications,
       expressions: services.expressions,
       userProfile: services.userProfile,
       spaces: services.spaces,
@@ -216,6 +209,7 @@ export function EpisodeDetailsPage({
     [
       services.data,
       services.http,
+      services.notifications,
       services.expressions,
       services.userProfile,
       services.spaces,
@@ -234,47 +228,45 @@ export function EpisodeDetailsPage({
 
   const episodeActions: EpisodeAction[] = useMemo(
     () =>
-      filterAlertActionsByPrivilege(
-        createEpisodeActions({
-          http: services.http,
-          overlays: services.overlays,
-          notifications: services.notifications,
-          rendering: services.rendering,
-          application: services.application,
-          userProfile: services.userProfile,
-          docLinks: services.docLinks,
-          expressions: services.expressions,
-          spaces: services.spaces,
-          queryClient,
-          isRuleAvailable: (selectedRuleId) =>
-            isRuleLoaded(ruleState) && ruleState.rule.id === selectedRuleId,
-          getDiscoverHref: ({ episodeIsoTimestamp: ts }) =>
-            getDiscoverHrefForRuleAndAlertTimestamp({
-              share: services.share,
-              capabilities: services.application.capabilities,
-              uiSettings: services.uiSettings,
-              ruleEsql: showRuleDependentUi ? getBreachEsqlQuery(ruleState.rule.query) : undefined,
-              alertIsoTimestamp: ts,
-            }),
-          getAlertEventsHistoryHref: ({ episodeId: selectedEpisodeId, episodeStart, spaceId }) =>
-            getDiscoverHrefForAlertEventsHistory({
-              share: services.share,
-              capabilities: services.application.capabilities,
-              uiSettings: services.uiSettings,
-              episodeId: selectedEpisodeId,
-              episodeStart,
-              spaceId,
-            }),
-          isAlertEventsHistoryAvailable: () =>
-            canOpenDiscover({
-              share: services.share,
-              capabilities: services.application.capabilities,
-              uiSettings: services.uiSettings,
-            }),
-        }),
-        alertsCapability
-      ),
-    [services, queryClient, showRuleDependentUi, ruleState, alertsCapability]
+      createEpisodeActions({
+        http: services.http,
+        overlays: services.overlays,
+        notifications: services.notifications,
+        rendering: services.rendering,
+        application: services.application,
+        userProfile: services.userProfile,
+        docLinks: services.docLinks,
+        expressions: services.expressions,
+        spaces: services.spaces,
+        queryClient,
+        canWriteNativeEpisodes: canWriteAlerts,
+        isRuleAvailable: (selectedRuleId) =>
+          isRuleLoaded(ruleState) && ruleState.rule.id === selectedRuleId,
+        getDiscoverHref: ({ episodeIsoTimestamp: ts }) =>
+          getDiscoverHrefForRuleAndAlertTimestamp({
+            share: services.share,
+            capabilities: services.application.capabilities,
+            uiSettings: services.uiSettings,
+            ruleEsql: showRuleDependentUi ? getBreachEsqlQuery(ruleState.rule.query) : undefined,
+            alertIsoTimestamp: ts,
+          }),
+        getAlertEventsHistoryHref: ({ episodeId: selectedEpisodeId, episodeStart, spaceId }) =>
+          getDiscoverHrefForAlertEventsHistory({
+            share: services.share,
+            capabilities: services.application.capabilities,
+            uiSettings: services.uiSettings,
+            episodeId: selectedEpisodeId,
+            episodeStart,
+            spaceId,
+          }),
+        isAlertEventsHistoryAvailable: () =>
+          canOpenDiscover({
+            share: services.share,
+            capabilities: services.application.capabilities,
+            uiSettings: services.uiSettings,
+          }),
+      }),
+    [services, queryClient, showRuleDependentUi, ruleState, canWriteAlerts]
   );
 
   const applicableActions = useMemo(() => {
@@ -292,11 +284,10 @@ export function EpisodeDetailsPage({
     () =>
       getEpisodeHeaderTabs({
         actualMainPanel,
-        showRuleDependentUi,
         showActionPolicyHistory: canReadExecutionHistory,
         onSelect: setMainPanel,
       }),
-    [actualMainPanel, showRuleDependentUi, canReadExecutionHistory]
+    [actualMainPanel, canReadExecutionHistory]
   );
 
   const headerBadges = useMemo(
@@ -460,7 +451,6 @@ export function EpisodeDetailsPage({
       `}
     >
       <AppHeader
-        sticky={false}
         title={episodeBreadcrumbTitle}
         back={{
           href: episodesListHref,
@@ -519,9 +509,9 @@ export function EpisodeDetailsPage({
                 <EuiPanel hasBorder={false} hasShadow={false} paddingSize="l">
                   <AlertEpisodeTimelineSection
                     episodeId={episodeId}
-                    seriesId={episode ? episode.series_id ?? null : undefined}
+                    seriesId={episode ? (episode.series_id ?? null) : undefined}
                     groupHash={groupHash}
-                    services={{ data, spaces, userProfile: services.userProfile }}
+                    services={detailsServices}
                   />
                 </EuiPanel>
               ) : actualMainPanel === 'action_policy_history' ? (
@@ -548,6 +538,12 @@ export function EpisodeDetailsPage({
               ) : (
                 <EuiPanel hasBorder={false} hasShadow={false} paddingSize="l">
                   <EuiFlexGroup direction="column" gutterSize="l" responsive={false}>
+                    {episode && showRuleDependentUi && (
+                      <AlertEpisodeDetailsExtensionsSection
+                        episode={episode}
+                        rule={ruleState.rule}
+                      />
+                    )}
                     <AlertEpisodeTrendChartSection
                       episodeId={episodeId}
                       services={detailsServices}

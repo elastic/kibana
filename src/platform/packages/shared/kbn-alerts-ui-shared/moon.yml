@@ -31,7 +31,6 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/core-http-browser'
   - '@kbn/core-notifications-browser'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/core-doc-links-browser'
   - '@kbn/charts-plugin'
   - '@kbn/data-plugin'
@@ -53,6 +52,9 @@ dependsOn:
   - '@kbn/licensing-plugin'
   - '@kbn/licensing-types'
   - '@kbn/test-jest-helpers'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/core-http-common'
+  - '@kbn/kibana-react-plugin'
 tags:
   - shared-browser
   - package

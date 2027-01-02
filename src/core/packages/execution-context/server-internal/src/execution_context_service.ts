@@ -13,7 +13,7 @@ import { isUndefined, omitBy } from 'lodash';
 import type { Subscription } from 'rxjs';
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { IExecutionContextContainer } from '@kbn/core-execution-context-server';
 import type { ExecutionContextConfigType } from './execution_context_config';
@@ -63,9 +63,10 @@ export type InternalExecutionContextSetup = IExecutionContext;
  */
 export type InternalExecutionContextStart = IExecutionContext;
 
-export class ExecutionContextService
-  implements CoreService<InternalExecutionContextSetup, InternalExecutionContextStart>
-{
+export class ExecutionContextService implements CoreService<
+  InternalExecutionContextSetup,
+  InternalExecutionContextStart
+> {
   private readonly log: Logger;
   private readonly contextStore: AsyncLocalStorage<IExecutionContextContainer>;
   private readonly requestIdStore: AsyncLocalStorage<{ requestId: string }>;
@@ -169,10 +170,13 @@ export class ExecutionContextService
 
     // meta labels are only propagated server-side for APM transaction tracing
     const metaLabels = executionContext?.meta
-      ? Object.entries(executionContext.meta).reduce((acc, [key, value]) => {
-          acc[`kibana_meta_${key}`] = value;
-          return acc;
-        }, {} as Record<string, string | number | boolean | undefined>)
+      ? Object.entries(executionContext.meta).reduce(
+          (acc, [key, value]) => {
+            acc[`kibana_meta_${key}`] = value;
+            return acc;
+          },
+          {} as Record<string, string | number | boolean | undefined>
+        )
       : {};
 
     return omitBy(

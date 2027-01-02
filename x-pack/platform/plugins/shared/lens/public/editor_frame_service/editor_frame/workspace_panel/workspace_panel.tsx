@@ -151,7 +151,7 @@ export const WorkspacePanel = React.memo(function WorkspacePanel(props: Workspac
 });
 
 // Exported for testing purposes only.
-export const InnerWorkspacePanel = React.memo(function InnerWorkspacePanel({
+const InnerWorkspacePanel = React.memo(function InnerWorkspacePanel({
   framePublicAPI,
   core,
   plugins,
@@ -650,8 +650,8 @@ export const InnerWorkspacePanel = React.memo(function InnerWorkspacePanel({
     const renderWorkspaceContents = hasSomethingToRender
       ? renderVisualization
       : !changesApplied
-      ? renderApplyChangesPrompt
-      : renderDragDropPrompt;
+        ? renderApplyChangesPrompt
+        : renderDragDropPrompt;
 
     return (
       <Droppable
@@ -719,7 +719,7 @@ const dataLoadingErrorTitle = i18n.translate('xpack.lens.editorFrame.dataFailure
   defaultMessage: `An error occurred when loading data`,
 });
 
-export const VisualizationWrapper = ({
+const VisualizationWrapper = ({
   expression,
   lensInspector,
   onEvent,
@@ -822,8 +822,8 @@ export const VisualizationWrapper = ({
           const visibleErrorMessages = errorsFromRequest.length
             ? errorsFromRequest
             : errorMessage
-            ? [errorMessage]
-            : [];
+              ? [errorMessage]
+              : [];
 
           return (
             <WorkspaceErrors

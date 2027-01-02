@@ -26,15 +26,7 @@ import { usePrebuiltRulesUpgrade } from '../../../../rule_management/hooks/use_p
 export interface UpgradePrebuiltRulesSortingOptions {
   field:
     | 'current_rule.name'
-    | 'current_rule.risk_score'
-    | 'current_rule.severity'
-    | 'current_rule.last_updated';
-  order: SortOrder;
-}
-
-export interface UpgradePrebuiltRulesSortingOptions {
-  field:
-    | 'current_rule.name'
+    | 'current_rule.enabled'
     | 'current_rule.risk_score'
     | 'current_rule.severity'
     | 'current_rule.last_updated';
@@ -158,14 +150,15 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
 
   const findRulesSortField = useMemo<FindRulesSortField>(
     () =>
-      ((
-        {
+      (
+        ({
           'current_rule.name': 'name',
+          'current_rule.enabled': 'enabled',
           'current_rule.risk_score': 'risk_score',
           'current_rule.severity': 'severity',
           'current_rule.last_updated': 'updated_at',
-        } as const
-      )[sortingOptions.field]),
+        }) as const
+      )[sortingOptions.field],
     [sortingOptions.field]
   );
 
@@ -197,6 +190,7 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
       order: sortingOptions.order,
     },
     filterOptions: {
+      enabled: filterOptions.enabled,
       tags: filterOptions.tags,
       customizationStatus: filterOptions.customization_status,
     },

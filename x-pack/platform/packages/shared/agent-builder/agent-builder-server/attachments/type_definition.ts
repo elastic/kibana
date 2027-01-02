@@ -94,6 +94,10 @@ export interface AttachmentTypeDefinition<TType extends string = string, TConten
    * Should be used to expose generic tools related to the attachment type.
    *
    * E.g. the "esql" attachment type exposes the "execute_esql" tool that way.
+   *
+   * The tools are exposed as dynamic tools while at least one attachment of the type is active:
+   * their definitions are rendered once, after the first attachment event of the type, and the
+   * agent calls them through `execute_dynamic_tool`. They are never added to its native tool list.
    */
   getTools?: () => string[];
   /**
@@ -144,12 +148,11 @@ export interface AttachmentResolveContext extends AttachmentFormatContext {
 
 /**
  * Context passed to the {@link AttachmentTypeDefinition.toSurfaceComposition} function: the
- * request and space it renders for, like {@link AttachmentFormatContext}, the agent that rendered
- * it, and the space's public Kibana URL, undefined when Kibana has none.
+ * request and space it renders for, like {@link AttachmentFormatContext}, and the agent that
+ * rendered it.
  */
 export interface AttachmentSurfaceCompositionContext extends AttachmentFormatContext {
   agentId: string;
-  kibanaUrl: string | undefined;
 }
 
 /**

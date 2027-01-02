@@ -8,6 +8,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import { omitWorkflowFormMeta } from './workflow_form_meta';
 import { getOrResolveObject } from '../../common/utils';
 import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '../builtin_workflow_input_definitions';
 
@@ -46,6 +47,7 @@ export function getWorkflowJsonSchema(zodSchema: z.ZodType): z.core.JSONSchema.J
       unrepresentable: 'any', // do not throw an error for unrepresentable types
       reused: 'ref', // using ref reduces the size of the schema 4x
       override: (ctx) => {
+        omitWorkflowFormMeta(ctx);
         filterRequiredFields(ctx);
         removeAdditionalPropertiesFromAllOfItems(ctx);
         setMarkdownDescriptionIfSyntaxDetected(ctx);
@@ -90,6 +92,45 @@ function stripNestedSchemaIds(node: unknown, isRoot = true): unknown {
   return result;
 }
 
+/**
+ * Wraps each step union alternative in an `if` on its `type` literal so yaml-language-server skips
+ * non-matching alternatives instead of fully validating each of them; nested steps (e.g.
+ * `on-failure.fallback`) otherwise make editor validation and completion take seconds.
+ * MODIFIES the jsonSchema in place.
+ */
+export function guardStepUnionAlternativesByType(jsonSchema: z.core.JSONSchema.JSONSchema): void {
+  const resolve = (node: unknown) =>
+    getOrResolveObject<z.core.JSONSchema.JSONSchema>(node, jsonSchema) ?? undefined;
+
+  const getRequiredTypeLiteral = (alternative: unknown): string | undefined => {
+    const alternativeSchema = resolve(alternative);
+    if (!alternativeSchema?.required?.includes('type')) {
+      return undefined;
+    }
+    const literal = resolve(alternativeSchema.properties?.type)?.const;
+    return typeof literal === 'string' ? literal : undefined;
+  };
+
+  const stepUnion = resolve(resolve(resolve(jsonSchema)?.properties?.steps)?.items);
+  const unionKey = stepUnion?.oneOf ? 'oneOf' : 'anyOf';
+  const alternatives = stepUnion?.[unionKey];
+  if (!stepUnion || !alternatives) {
+    return;
+  }
+
+  stepUnion[unionKey] = alternatives.map((alternative) => {
+    const typeLiteral = getRequiredTypeLiteral(alternative);
+    if (typeLiteral === undefined) {
+      return alternative;
+    }
+    return {
+      if: { properties: { type: { const: typeLiteral } }, required: ['type'] },
+      then: alternative,
+      else: false,
+    };
+  });
+}
+
 // this function MODIFIES the jsonSchema in place
 function filterRequiredFields(ctx: {
   zodSchema: z.core.$ZodTypes;
@@ -99,7 +140,13 @@ function filterRequiredFields(ctx: {
   // Adjust the 'required' array on object schemas because we validating user input not the result of safeParse.
   // we'd love to use 'io:input' but it results in memory leak currently
   if (ctx.jsonSchema.required && ctx.jsonSchema.required.length > 0) {
+    const { def } = ctx.zodSchema._zod;
+    const shape = def.type === 'object' ? def.shape : undefined;
     const newRequired = ctx.jsonSchema.required.filter((field) => {
+      // The fields of a refined object are refs that can't be resolved here, so check the Zod field first.
+      if (shape?.[field]?._zod.optin === 'defaulted') {
+        return false;
+      }
       const fieldObject = ctx.jsonSchema.properties?.[field];
       if (!fieldObject) {
         // field is not defined in the schema, weird, skipping

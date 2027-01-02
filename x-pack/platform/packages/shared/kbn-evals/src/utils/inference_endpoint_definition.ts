@@ -5,17 +5,23 @@
  * 2.0.
  */
 
-import type { InferenceEndpointRequestBody } from '@kbn/inference-common';
+import type {
+  ChatCompletionReasoningEffort,
+  InferenceEndpointRequestBody,
+} from '@kbn/inference-common';
+import { chatCompletionReasoningEfforts, isReasoningEffort } from '@kbn/inference-common';
 
 type AddEndpointConfig = InferenceEndpointRequestBody['config'];
 
 export interface InferenceEndpointDefinition
-  extends Pick<AddEndpointConfig, 'inferenceId' | 'provider' | 'taskType'>,
+  extends
+    Pick<AddEndpointConfig, 'inferenceId' | 'provider' | 'taskType'>,
     Partial<Pick<AddEndpointConfig, 'providerConfig' | 'taskTypeConfig' | 'headers'>> {
   type: 'inference_endpoint';
   id: string;
   name: string;
   secrets?: Partial<InferenceEndpointRequestBody['secrets']>;
+  reasoningEffort?: ChatCompletionReasoningEffort;
 }
 
 /**
@@ -56,6 +62,13 @@ export function loadInferenceEndpoints(): InferenceEndpointDefinition[] {
     }
     if (typeof d.name !== 'string' || d.name.length === 0) {
       throw new Error(`Inference endpoint "${id}" is missing required field "name"`);
+    }
+    if (d.reasoningEffort !== undefined && !isReasoningEffort(d.reasoningEffort)) {
+      throw new Error(
+        `Inference endpoint "${id}" has an unknown "reasoningEffort" ${JSON.stringify(
+          d.reasoningEffort
+        )}; expected one of ${chatCompletionReasoningEfforts.join(', ')}`
+      );
     }
     return { ...d, id, type: 'inference_endpoint' } as InferenceEndpointDefinition;
   });

@@ -16,6 +16,8 @@ export { AddMessageVariables } from './src/add_message_variables';
 export * from './src/common/formatters';
 export { getAlertViewInAppUrl } from './src/common/utils/get_alert_view_in_app_url';
 export type { GetAlertViewInAppUrlParams } from './src/common/utils/get_alert_view_in_app_url';
+export { toLeafScalarFieldNames } from './src/common/utils/to_leaf_scalar_field_names';
+export type { LeafScalarFieldCandidate } from './src/common/utils/to_leaf_scalar_field_names';
 export * from './src/common/hooks';
 export { AlertsSearchBar } from './src/alerts_search_bar';
 export type { AlertsSearchBarProps } from './src/alerts_search_bar/types';
@@ -29,3 +31,8 @@ export * from './src/action_variables';
 export { useFetchFlappingSettings } from './src/common/hooks/use_fetch_flapping_settings';
 
 export type { AlertRuleFromVisUIActionData } from './src/alert_rule_from_vis_ui_action/types';
+
+export { ConnectorTypeIcon } from './src/common/components/connector_type_icon';
+export type { ConnectorTypeIconProps } from './src/common/components/connector_type_icon';
+export { resolveConnectorTypeIcon } from './src/common/utils/resolve_connector_type_icon';
+export type { ResolveConnectorTypeIconParams } from './src/common/utils/resolve_connector_type_icon';

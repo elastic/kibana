@@ -4,19 +4,18 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { formatESQLColumns, mapVariableToColumn } from '@kbn/esql-utils';
 import {
-  getIndexPatternFromESQLQuery,
-  getESQLResults,
-  formatESQLColumns,
-  mapVariableToColumn,
-} from '@kbn/esql-utils';
-import { type AggregateQuery, buildEsQuery, isOfAggregateQueryType } from '@kbn/es-query';
+  type AggregateQuery,
+  buildEsQuery,
+  getTimeZoneFromSettings,
+  isOfAggregateQueryType,
+} from '@kbn/es-query';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
 import { getEsQueryConfig, UI_SETTINGS } from '@kbn/data-plugin/public';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { ESQLColumn, ESQLRow } from '@kbn/es-types';
 import { getLensAttributesFromSuggestion, mapVisToChartType } from '@kbn/visualization-utils';
-import type { DataViewSpec } from '@kbn/data-views-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import { getTime } from '@kbn/data-plugin/common';
@@ -51,22 +50,28 @@ export const buildDisplayRowsFromEsqlValues = ({
     return values;
   }
 
-  // Pre-compute which value column index each display column maps to (-1 if missing)
-  const valueIndexPerGridColumn = displayColumns.map((col) =>
-    valueColumns.findIndex((v) => v.name === col.name)
-  );
-  // For each row, pick values by index; fill null for columns with no data
-  return values.map((row) => valueIndexPerGridColumn.map((i) => (i >= 0 ? row[i] : null)));
+  // Columns with no values stay on the column list (`isNull`) and are left out of
+  // each row. Index by name so a different `columns` order still lines up.
+  const valueIndexByName = new Map<string, number>();
+  valueColumns.forEach(({ name }, index) => {
+    if (!valueIndexByName.has(name)) valueIndexByName.set(name, index);
+  });
+  const valueIndexPerGridColumn = displayColumns.flatMap(({ name }) => {
+    const index = valueIndexByName.get(name);
+    return index === undefined ? [] : [index];
+  });
+  return values.map((row) => valueIndexPerGridColumn.map((index) => row[index]));
 };
 
 const getDSLFilter = (
   queryService: DataPublicPluginStart['query'],
   uiSettings: IUiSettingsClient,
-  timeFieldName?: string
+  timeFieldName?: string,
+  ignoreGlobalFilters = false
 ) => {
   const esQueryConfigs = getEsQueryConfig(uiSettings);
-  const kqlQuery = queryService.queryString.getQuery();
-  const filters = queryService.filterManager.getFilters();
+  const kqlQuery = ignoreGlobalFilters ? undefined : queryService.queryString.getQuery();
+  const filters = ignoreGlobalFilters ? [] : queryService.filterManager.getFilters();
   const timeFilter =
     queryService.timefilter.timefilter.getTime() &&
     getTime(undefined, queryService.timefilter.timefilter.getTime(), {
@@ -83,53 +88,54 @@ const getDSLFilter = (
 
 export const getGridAttrs = async (
   query: AggregateQuery,
-  adHocDataViews: DataViewSpec[],
   data: DataPublicPluginStart,
   http: CoreStart['http'],
   uiSettings: IUiSettingsClient,
   abortController?: AbortController,
   esqlVariables: ESQLControlVariable[] = [],
-  approximation?: boolean
+  approximation?: boolean,
+  ignoreGlobalFilters = false,
+  projectRouting?: string
 ): Promise<ESQLDataGridAttrs> => {
-  const indexPattern = getIndexPatternFromESQLQuery(query.esql);
-  const dataViewSpec = adHocDataViews.find((adHoc) => {
-    return adHoc.title === indexPattern;
+  // The data view comes from the query, never from a persisted one: it is the dataset of this
+  // query, with the time field it has (see createEsqlAdHocDataView).
+  const dataView = await createEsqlAdHocDataView({
+    dataViews: data.dataViews,
+    query: query.esql,
+    skipFetchFields: true,
+    http,
+    projectRouting,
   });
 
-  // Resolve the dataset when the spec has no timeFieldName, which detects the time
-  // field via HTTP (with a promise cache to avoid redundant requests).
-  const dataView = dataViewSpec?.timeFieldName
-    ? await data.dataViews.create(dataViewSpec, true)
-    : await createEsqlAdHocDataView({
-        dataViews: data.dataViews,
-        query: query.esql,
-        id: dataViewSpec?.id,
-        skipFetchFields: true,
-        http,
-      });
-
-  const filter = getDSLFilter(data.query, uiSettings, dataView.timeFieldName);
+  const filter = getDSLFilter(data.query, uiSettings, dataView.timeFieldName, ignoreGlobalFilters);
   const timezone = uiSettings.get<'Browser' | string>(UI_SETTINGS.DATEFORMAT_TZ);
-  const results = await getESQLResults({
-    esqlQuery: query.esql,
-    search: data.search.search,
-    signal: abortController?.signal,
-    filter,
-    dropNullColumns: true,
-    timeRange: data.query.timefilter.timefilter.getAbsoluteTime(),
-    variables: esqlVariables,
-    timezone,
-    ...(approximation !== undefined ? { approximation } : {}),
-    includeColumnMetadata: true,
-  });
-
-  const { all_columns: allColumns = [], columns: valueColumns = [], values } = results.response;
+  const {
+    rawResponse: { all_columns: allColumns = [], columns: valueColumns = [], values },
+  } = await data.search.esql(
+    {
+      query: query.esql,
+      filter,
+      dropNullColumns: true,
+      columnMetadata: true,
+      timeZone: timezone ? getTimeZoneFromSettings(timezone) : undefined,
+      ...(approximation !== undefined ? { approximation } : {}),
+      kibanaQueryContext: {
+        timeRange: data.query.timefilter.timefilter.getAbsoluteTime(),
+        esqlVariables,
+      },
+      projectRouting,
+    },
+    { abortSignal: abortController?.signal }
+  );
   // Use `all_columns` property if it exists in the payload,
   // which has all columns regardless if they have data or not
   const displayColumns = allColumns.length > 0 ? allColumns : valueColumns;
 
   const rows = buildDisplayRowsFromEsqlValues({ displayColumns, valueColumns, values });
-  const columns = formatESQLColumns(displayColumns);
+  const valueColumnNames = new Set(valueColumns.map(({ name }) => name));
+  const columns = formatESQLColumns(displayColumns).map((column) =>
+    valueColumnNames.has(column.name) ? column : { ...column, isNull: true }
+  );
 
   return {
     rows,
@@ -145,25 +151,26 @@ export const getSuggestions = async (
   uiSettings: IUiSettingsClient,
   datasourceMap: DatasourceMap,
   visualizationMap: VisualizationMap,
-  adHocDataViews: DataViewSpec[],
   setErrors?: (errors: Error[]) => void,
   abortController?: AbortController,
   setDataGridAttrs?: (attrs: ESQLDataGridAttrs) => void,
   esqlVariables: ESQLControlVariable[] = [],
   shouldUpdateAttrs = true,
   preferredVisAttributes?: TypedLensSerializedState['attributes'],
-  approximation?: boolean
+  approximation?: boolean,
+  projectRouting?: string
 ) => {
   try {
     const { dataView, columns, rows } = await getGridAttrs(
       query,
-      adHocDataViews,
       data,
       http,
       uiSettings,
       abortController,
       esqlVariables,
-      approximation
+      approximation,
+      false,
+      projectRouting
     );
     const updatedWithVariablesColumns = esqlVariables.length
       ? mapVariableToColumn(query.esql, esqlVariables, columns)

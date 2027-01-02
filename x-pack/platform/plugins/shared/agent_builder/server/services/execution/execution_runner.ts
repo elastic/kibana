@@ -28,11 +28,17 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
+import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
+import type { ExecutionConversationAccess } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
-import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
+import type {
+  AssistantResponse,
+  ChatEvent,
+  ConverseInput,
+  ConversationRoundAuthor,
+} from '@kbn/agent-builder-common';
 import {
   agentBuilderDefaultAgentId,
   isRoundCompleteEvent,
@@ -55,6 +61,7 @@ import type {
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { ElasticGenAIAttributes, UserAttributes } from '@kbn/inference-tracing';
 import type { Span } from '@opentelemetry/api';
+import type { InternalRunAgentFn } from './runner/types';
 import type { ConversationService, ConversationClient } from '../conversation';
 import type { AgentsServiceStart } from '../agents';
 import {
@@ -74,17 +81,32 @@ import {
   resolveTelemetryOrigin,
   persistExecutionInterruption,
   trackExecutionInterruption,
+  mergeAdjacentChunkEvents,
   type ConversationWithOperation,
 } from './utils';
+import type { OnExecutionPersisted } from './utils/conversations';
+import { reportConversationSnapshot } from './utils/report_conversation_snapshot';
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
 import { buildExecutionTelemetryMetadata } from './utils/build_execution_telemetry_metadata';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
-import { getCurrentTraceId, loadTracingPrivacySettings, withConverseSpan } from '../../tracing';
+import {
+  getCurrentTraceId,
+  loadTracedUserProfile,
+  loadTracingPrivacySettings,
+  withConverseSpan,
+} from '../../tracing';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type { MeteringService } from '../metering';
-import type { AgentExecutionClient } from './persistence';
+import type { AgentExecutionClient, EventBatch } from './persistence';
 
-import { EVENT_BATCH_INTERVAL_MS } from './constants';
+import {
+  EVENT_BATCH_INTERVAL_MS,
+  EVENT_BATCH_MAX_EVENTS,
+  EVENT_BATCH_RETRY_INITIAL_MS,
+  EVENT_BATCH_RETRY_MAX_MS,
+  FINAL_FLUSH_MAX_ATTEMPTS,
+  FINAL_FLUSH_RETRY_DELAY_MS,
+} from './constants';
 
 /**
  * Dependencies needed to build and run an agent event stream.
@@ -95,11 +117,12 @@ export interface AgentExecutionDeps {
   inference: InferenceServerStart;
   conversationService: ConversationService;
   agentService: AgentsServiceStart;
-  runAgent: RunAgentFn;
+  runAgent: InternalRunAgentFn;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   spaces?: SpacesPluginStart;
   security: SecurityServiceStart;
+  userProfile: UserProfileServiceStart;
   elasticsearch: ElasticsearchServiceStart;
   meteringService: MeteringService;
   trackingService?: TrackingService;
@@ -109,7 +132,7 @@ export interface AgentExecutionDeps {
 
 export const setUserAttributes = (
   span: Span | undefined,
-  user: { id?: string; username?: string }
+  user: { id?: string; username?: string; email?: string; fullName?: string }
 ): void => {
   if (!span) {
     return;
@@ -119,6 +142,12 @@ export const setUserAttributes = (
   }
   if (user.username) {
     span.setAttribute(UserAttributes.UserName, user.username);
+  }
+  if (user.email) {
+    span.setAttribute(UserAttributes.UserEmail, user.email);
+  }
+  if (user.fullName) {
+    span.setAttribute(UserAttributes.UserFullName, user.fullName);
   }
 };
 /**
@@ -180,6 +209,7 @@ const handleConversationExecution = async ({
   const {
     agentId = agentBuilderDefaultAgentId,
     connectorId,
+    inferenceFeatureId,
     conversationId,
     structuredOutput,
     outputSchema,
@@ -188,6 +218,7 @@ const handleConversationExecution = async ({
     readOnly,
     origin,
     author: requestAuthor,
+    actor,
     nextInput,
     browserApiTools,
     configurationOverrides,
@@ -250,6 +281,23 @@ const handleConversationExecution = async ({
   const roundOrigin = origin ? { type: origin.type } : undefined;
   const telemetryOrigin = resolveTelemetryOrigin({ conversation, requestOrigin: origin?.type });
 
+  let snapshotReported = false;
+  const onPersisted: OnExecutionPersisted = (persisted, outcome) => {
+    // A cancelled run can be saved twice: a save cut by the abort deadline still finishes.
+    if (snapshotReported) {
+      return;
+    }
+    snapshotReported = true;
+    reportConversationSnapshot({
+      conversation: persisted,
+      agentId,
+      executionId: execution.executionId,
+      outcome,
+      analyticsService,
+      logger,
+    });
+  };
+
   // From here on the receipt-time `user_message` is stored (fresh round) or a pending round is
   // being resumed: any rejection before the stream exists would leave it dangling, so the setup
   // window is guarded and its failure recorded as an interrupted execution. Service/connector
@@ -270,14 +318,10 @@ const handleConversationExecution = async ({
       workflowExecutionId,
     });
 
-    const {
-      modelProvider,
-      selectedConnectorId,
-      reasoningLevel: resolvedReasoningLevel,
-    } = await resolveServices({
+    const { modelProvider, defaultModel } = await resolveServices({
       agentId,
       connectorId,
-      reasoningLevel,
+      inferenceFeatureId,
       telemetryMetadata: roundTelemetryMetadata,
       runAs: execution.runAs?.serviceAccountId,
       request,
@@ -292,16 +336,17 @@ const handleConversationExecution = async ({
       nextInput,
       origin,
       author,
+      actor,
       structuredOutput,
       outputSchema,
       abortSignal,
       conversation,
       // Only a bound run swaps credentials; an unbound run's request already is the owner.
       ...(execution.runAs ? { owner, runAs: execution.runAs } : {}),
-      defaultConnectorId: selectedConnectorId,
+      defaultModel,
       telemetryMetadata: roundTelemetryMetadata,
       maxContentLength,
-      reasoningLevel: resolvedReasoningLevel,
+      reasoningLevel,
       runAgent,
       browserApiTools,
       configurationOverrides,
@@ -309,6 +354,7 @@ const handleConversationExecution = async ({
       parentExecutionId: execution.parentExecutionId,
       projectRouting,
       workflowExecutionId,
+      rootExecutionId: execution.rootExecutionId,
       roundId,
       conversationAccess,
     });
@@ -317,30 +363,58 @@ const handleConversationExecution = async ({
     // OR when the conversation still carries the default placeholder title
     const needsTitle =
       storeConversation && conversationNeedsTitle(conversation) && !subagentCreation;
-    const spaceId = getCurrentSpaceId({ request, spaces: deps.spaces });
-    const [titleChatModel, { chatModel }, { name: agentName }, privacySettings] = await Promise.all(
-      [
-        needsTitle
-          ? modelProvider.selectModel({ effortLevel: 'low' }).then((model) => model.chatModel)
-          : undefined,
-        modelProvider.getDefaultModel(),
-        agentService
-          .getRegistry({ request })
-          .then((registry) =>
-            registry.get(
-              agentId,
-              execution.runAs ? { runAs: execution.runAs.serviceAccountId } : undefined
-            )
-          ),
-        loadTracingPrivacySettings({
-          uiSettingsClient: deps.uiSettings.asScopedToClient(
-            deps.savedObjects.getScopedClient(request)
-          ),
-          logger,
-          spaceId,
-        }),
-      ]
-    );
+    const spaceId = getCurrentSpaceId({ request });
+
+    // The conversation is stored by now, so its owner is known — except for a run that does
+    // not store one, whose placeholder owner is nobody and stays unreported.
+    const tracedUser =
+      author || !isPlaceholderUser(conversation.user)
+        ? {
+            id: author?.id ?? conversation.user.id,
+            username: author?.username ?? conversation.user.username,
+            // Only a service account or an external author carries one; a user's comes from their profile.
+            fullName: author?.full_name,
+          }
+        : undefined;
+
+    const loadTracingContext = async () => {
+      const privacySettings = await loadTracingPrivacySettings({
+        uiSettingsClient: deps.uiSettings.asScopedToClient(
+          deps.savedObjects.getScopedClient(request)
+        ),
+        logger,
+        spaceId,
+      });
+      // An external author's id belongs to another system: only a Kibana user has a profile.
+      const tracedUserProfile = await loadTracedUserProfile({
+        userId: origin?.author ? undefined : tracedUser?.id,
+        privacySettings,
+        userProfile: deps.userProfile,
+        logger,
+      });
+      return { privacySettings, tracedUserProfile };
+    };
+
+    const [
+      titleChatModel,
+      { chatModel },
+      { name: agentName },
+      { privacySettings, tracedUserProfile },
+    ] = await Promise.all([
+      needsTitle
+        ? modelProvider.selectModel({ effortLevel: 'low' }).then((model) => model.chatModel)
+        : undefined,
+      modelProvider.getDefaultModel(),
+      agentService
+        .getRegistry({ request })
+        .then((registry) =>
+          registry.get(
+            agentId,
+            execution.runAs ? { runAs: execution.runAs.serviceAccountId } : undefined
+          )
+        ),
+      loadTracingContext(),
+    ]);
     const connectorProvider = getConnectorProvider(chatModel.getConnector());
 
     const title$ = (
@@ -359,6 +433,7 @@ const handleConversationExecution = async ({
           nextInput,
           author,
           releaseExecutionId: execution.executionId,
+          onPersisted,
         })
       : EMPTY;
 
@@ -385,13 +460,8 @@ const handleConversationExecution = async ({
         opikHeaders,
       },
       (span) => {
-        // The conversation is stored by now, so its owner is known — except for a run that does
-        // not store one, whose placeholder owner is nobody and stays unreported.
-        if (author || !isPlaceholderUser(conversation.user)) {
-          setUserAttributes(span, {
-            id: author?.id ?? conversation.user.id,
-            username: author?.username ?? conversation.user.username,
-          });
+        if (tracedUser) {
+          setUserAttributes(span, { ...tracedUser, ...tracedUserProfile });
         }
 
         const titleAttr$ = storeConversation
@@ -422,6 +492,7 @@ const handleConversationExecution = async ({
                     interrupted,
                     completed,
                     releaseExecutionId: execution.executionId,
+                    onPersisted,
                     logger,
                   }),
               })
@@ -481,6 +552,7 @@ const handleConversationExecution = async ({
           origin: roundOrigin,
           error: normalized,
           releaseExecutionId: execution.executionId,
+          onPersisted,
           logger,
         })
       : [];
@@ -494,70 +566,168 @@ const handleConversationExecution = async ({
   }
 };
 
+/** What `collectAndWriteEvents` stored for an execution whose event stream completed. */
+export interface PersistedEventsSummary {
+  /** Number of event batches created for the execution. */
+  batchCount: number;
+  /** Response of the round the execution completed, when it completed one. */
+  response?: AssistantResponse;
+}
+
 /**
- * Subscribe to the event stream and append events to the execution document with 200ms batching.
- * Returns a promise that resolves when the observable completes and all events are flushed.
+ * Subscribe to the event stream and store its events in bounded batches, publishing the number
+ * of batches on the execution document after each flush.
+ * Returns a promise that resolves when the observable completes and all events are stored.
  */
 export const collectAndWriteEvents = ({
   events$,
   execution,
   executionClient,
   logger,
+  onBatchCreated,
 }: {
   events$: Observable<ChatEvent>;
   execution: AgentExecution;
   executionClient: AgentExecutionClient;
   logger: Logger;
-}): Promise<void> => {
-  return new Promise<void>((resolve, reject) => {
+  /**
+   * Called each time a batch is confirmed created, with the number of batches created so far. A
+   * caller needs it when the promise rejects, which leaves it without a summary.
+   */
+  onBatchCreated?: (batchCount: number) => void;
+}): Promise<PersistedEventsSummary> => {
+  const { executionId } = execution;
+  return new Promise<PersistedEventsSummary>((resolve, reject) => {
     let pendingEvents: ChatEvent[] = [];
+    // Keep the failed batch and any unattempted tail ahead of newly arriving events. A retry
+    // must use the same document because Elasticsearch may already have stored it.
+    const batchesInFlight: EventBatch[] = [];
+    let createdCount = 0;
+    let publishedCount = 0;
+    let response: AssistantResponse | undefined;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    let flushInProgress: Promise<void> | undefined;
+    let flushChain: Promise<void> = Promise.resolve();
+    // The flush waiting for the running one to end, if any.
+    let queuedFlush: Promise<void> | undefined;
+
+    const writeBatches = async () => {
+      while (batchesInFlight.length > 0) {
+        await executionClient.createEventBatch(executionId, batchesInFlight[0]);
+        batchesInFlight.shift();
+        createdCount++;
+        onBatchCreated?.(createdCount);
+      }
+    };
 
     const flush = async () => {
-      if (pendingEvents.length === 0) {
-        return;
+      await writeBatches();
+      // Snapshot once so a steady stream cannot postpone publication. Compact adjacent text
+      // chunks before splitting: each stored event counts towards the nested object limit.
+      if (pendingEvents.length > 0) {
+        const events = mergeAdjacentChunkEvents(pendingEvents);
+        pendingEvents = [];
+        const timestamp = new Date().toISOString();
+        for (let offset = 0; offset < events.length; offset += EVENT_BATCH_MAX_EVENTS) {
+          batchesInFlight.push({
+            sequence: createdCount + batchesInFlight.length,
+            timestamp,
+            events: events.slice(offset, offset + EVENT_BATCH_MAX_EVENTS),
+          });
+        }
+        await writeBatches();
       }
-      const batch = pendingEvents;
-      pendingEvents = [];
-      await executionClient.appendEvents(execution.executionId, batch);
+      // Readers only read the batches the execution document counts.
+      if (publishedCount < createdCount) {
+        const batchCount = createdCount;
+        try {
+          await executionClient.publishBatchCount(executionId, batchCount);
+          publishedCount = batchCount;
+        } catch (err) {
+          // The batches exist: the next publication, or the terminal status write, covers them.
+          logger.warn(
+            `Failed to publish batch count ${batchCount} for execution ${executionId}: ${err.message}`
+          );
+        }
+      }
+    };
+
+    // Flushes run one after another, so the batches of an execution are created in sequence, one
+    // write at a time. Events emitted meanwhile go in the next batch. A failed flush is reported to
+    // its caller and does not stop the later ones, which retry the batch it left in flight.
+    // At most one flush waits behind the running one: it takes everything pending when it starts,
+    // and queueing more would only repeat a failing write once per flush interval.
+    const enqueueFlush = (): Promise<void> => {
+      if (queuedFlush) {
+        return queuedFlush;
+      }
+      const next = flushChain.then(() => {
+        queuedFlush = undefined;
+        return flush();
+      });
+      queuedFlush = next;
+      flushChain = next.catch(() => undefined);
+      return next;
     };
 
     let lastFlushAt = 0;
+    let retryDelay = EVENT_BATCH_RETRY_INITIAL_MS;
+    let ended = false;
 
-    // Leading edge: the first event after an idle period is written on the next tick, while
-    // flushes still start at most once per batch interval.
-    const scheduleFlush = () => {
-      if (flushTimer === undefined) {
-        const delay = Math.max(0, lastFlushAt + EVENT_BATCH_INTERVAL_MS - Date.now());
-        flushTimer = setTimeout(() => {
-          flushTimer = undefined;
-          lastFlushAt = Date.now();
-          flushInProgress = flush().catch((err) => {
-            logger.error(
-              `Failed to flush events for execution ${execution.executionId}: ${err.message}`
-            );
-          });
-        }, delay);
+    // One timer covers both incoming events and retries while the stream is idle.
+    const scheduleFlush = (
+      delay = Math.max(0, lastFlushAt + EVENT_BATCH_INTERVAL_MS - Date.now())
+    ) => {
+      if (ended || flushTimer !== undefined || queuedFlush) {
+        return;
       }
+      flushTimer = setTimeout(async () => {
+        flushTimer = undefined;
+        lastFlushAt = Date.now();
+        try {
+          await enqueueFlush();
+        } catch (err) {
+          logger.error(`Failed to flush events for execution ${executionId}: ${err.message}`);
+        }
+        if (batchesInFlight.length > 0 || publishedCount < createdCount) {
+          scheduleFlush(retryDelay);
+          retryDelay = Math.min(retryDelay * 2, EVENT_BATCH_RETRY_MAX_MS);
+        } else {
+          retryDelay = EVENT_BATCH_RETRY_INITIAL_MS;
+        }
+      }, delay);
     };
 
     const cleanup = () => {
+      ended = true;
       if (flushTimer !== undefined) {
         clearTimeout(flushTimer);
         flushTimer = undefined;
       }
     };
 
-    const finalFlush = async () => {
-      if (flushInProgress) {
-        await flushInProgress;
+    // Queued behind every flush already started, so it resolves once all the events have landed.
+    // A failed flush leaves its batch to the next one, and the last flush has none: it makes its
+    // own attempts. A retried batch is the same document under the same ID, so a write that did
+    // land, with only its acknowledgement lost, is not stored twice.
+    const finalFlush = async (): Promise<void> => {
+      for (let attempt = 1; attempt < FINAL_FLUSH_MAX_ATTEMPTS; attempt++) {
+        try {
+          return await enqueueFlush();
+        } catch (err) {
+          logger.warn(
+            `Failed to flush the last events of execution ${executionId}, retrying (attempt ${attempt} of ${FINAL_FLUSH_MAX_ATTEMPTS}): ${err.message}`
+          );
+          await new Promise((resume) => setTimeout(resume, FINAL_FLUSH_RETRY_DELAY_MS));
+        }
       }
-      await flush();
+      return enqueueFlush();
     };
 
     events$.subscribe({
       next: (event) => {
+        if (isRoundCompleteEvent(event)) {
+          ({ response } = event.data.round);
+        }
         pendingEvents.push(event);
         scheduleFlush();
       },
@@ -568,14 +738,14 @@ export const collectAndWriteEvents = ({
         finalFlush()
           .catch((flushErr) => {
             logger.error(
-              `Failed to flush events for execution ${execution.executionId} after error: ${flushErr.message}`
+              `Failed to flush events for execution ${executionId} after error: ${flushErr.message}`
             );
           })
           .finally(() => reject(err));
       },
       complete: () => {
         cleanup();
-        finalFlush().then(resolve, reject);
+        finalFlush().then(() => resolve({ batchCount: createdCount, response }), reject);
       },
     });
   });
@@ -600,6 +770,7 @@ const buildPersistenceEvents = ({
   nextInput,
   author,
   releaseExecutionId,
+  onPersisted,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
@@ -608,6 +779,7 @@ const buildPersistenceEvents = ({
   nextInput: ConverseInput;
   author?: ConversationRoundAuthor;
   releaseExecutionId: string;
+  onPersisted: OnExecutionPersisted;
 }): Observable<ChatEvent> => {
   const roundCompletedEvents$ = agentEvents$.pipe(filter(isRoundCompleteEvent));
 
@@ -629,6 +801,7 @@ const buildPersistenceEvents = ({
           ),
           title$: endTitle$,
           releaseExecutionId,
+          onPersisted,
         })
       )
     );
@@ -645,6 +818,7 @@ const buildPersistenceEvents = ({
     author,
     title$: conversationNeedsTitle(conversation) ? title$ : undefined,
     releaseExecutionId,
+    onPersisted,
   });
 };
 
@@ -668,6 +842,8 @@ const handleStandaloneExecution = async ({
   const agentId = execution.agentId;
   const { logger, runAgent } = deps;
   const {
+    connectorId,
+    inferenceFeatureId,
     telemetryMetadata,
     maxContentLength,
     reasoningLevel,
@@ -687,10 +863,10 @@ const handleStandaloneExecution = async ({
     workflowExecutionId,
   });
 
-  const { selectedConnectorId, reasoningLevel: resolvedReasoningLevel } = await resolveServices({
+  const { defaultModel } = await resolveServices({
     agentId,
-    connectorId: execution.agentParams.connectorId,
-    reasoningLevel,
+    connectorId,
+    inferenceFeatureId,
     telemetryMetadata: roundTelemetryMetadata,
     runAs: execution.runAs?.serviceAccountId,
     request,
@@ -708,15 +884,16 @@ const handleStandaloneExecution = async ({
     ...(execution.runAs ? { owner: execution.owner, runAs: execution.runAs } : {}),
     abortSignal,
     conversation: undefined,
-    defaultConnectorId: selectedConnectorId,
+    defaultModel,
     telemetryMetadata: roundTelemetryMetadata,
     maxContentLength,
-    reasoningLevel: resolvedReasoningLevel,
+    reasoningLevel,
     runAgent,
     projectRouting,
     executionMode: AgentExecutionMode.standalone,
     interactivity,
     workflowExecutionId,
+    rootExecutionId: execution.rootExecutionId,
     parentExecutionId: execution.parentExecutionId,
   });
 

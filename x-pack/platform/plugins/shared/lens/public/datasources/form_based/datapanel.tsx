@@ -170,7 +170,7 @@ export function FormBasedDataPanel({
   );
 }
 
-export const InnerFormBasedDataPanel = function InnerFormBasedDataPanel({
+const InnerFormBasedDataPanel = function InnerFormBasedDataPanel({
   currentIndexPatternId,
   query,
   dateRange,
@@ -440,4 +440,4 @@ function getNewFieldsBySpec(spec: FieldSpec[], dataView: DataView | null) {
   }, []);
 }
 
-export const MemoizedDataPanel = memo(InnerFormBasedDataPanel);
+const MemoizedDataPanel = memo(InnerFormBasedDataPanel);

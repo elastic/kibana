@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_connector';
 import { useKibana } from '../../../hooks/use_kibana';
-import { ManageConnectorsLink, SandboxConnectorsTable } from './sandbox_connectors';
+import { ManageConnectorsMenu, SandboxConnectorsTable } from './sandbox_connectors';
 
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('@kbn/alerts-ui-shared/src/common/apis/fetch_connector', () => ({
@@ -168,9 +168,32 @@ describe('SandboxConnectorsTable', () => {
     expect(getEditConnectorFlyout).toHaveBeenCalledWith(
       expect.objectContaining({ connector: expect.objectContaining({ id: 'github' }) })
     );
+    expect(getEditConnectorFlyout).toHaveBeenCalledWith(
+      expect.not.objectContaining({ hiddenSections: expect.anything() })
+    );
   });
 
-  it('removes a connector from the agent and confirms with a toast', async () => {
+  it.each(['.elasticsearch', '.github'])(
+    'hides actions in the edit flyout for %s connectors',
+    async (actionTypeId) => {
+      const { getEditConnectorFlyout } = setup({
+        connectors: [{ ...connector('c1'), connector_type_id: actionTypeId }],
+      });
+      mockFetchConnector.mockResolvedValueOnce({ id: 'c1', actionTypeId, name: 'Connector c1' });
+
+      fireEvent.click(await screen.findByTestId('nightshiftConnectorName-c1'));
+
+      expect(await screen.findByTestId('editConnectorFlyoutStub')).toBeInTheDocument();
+      expect(getEditConnectorFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          connector: expect.objectContaining({ id: 'c1', actionTypeId }),
+          hiddenSections: ['actions'],
+        })
+      );
+    }
+  );
+
+  it('removes a connector from the agent without a success toast', async () => {
     const { agents, addSuccess } = setup({
       connectors: [connector('github'), connector('telemetry', true)],
     });
@@ -179,11 +202,9 @@ describe('SandboxConnectorsTable', () => {
 
     await expectRemoved(agents, 'github');
     await waitFor(() =>
-      expect(addSuccess).toHaveBeenCalledWith({ title: 'Connector github removed' })
-    );
-    await waitFor(() =>
       expect(screen.queryByTestId('nightshiftConnectorRemove-github')).not.toBeInTheDocument()
     );
+    expect(addSuccess).not.toHaveBeenCalled();
   });
 
   it('locks disable when the user cannot edit the agent', async () => {
@@ -237,7 +258,7 @@ describe('SandboxConnectorsTable', () => {
     setup({ connectors: [connector('github')], agentError: notFoundError() });
 
     expect(await screen.findByTestId('nightshiftSandboxConnectorsNotEnabled')).toHaveTextContent(
-      'Elastic Nightshift is not enabled in this space yet.'
+      'Elastic nightshift is not enabled in this space yet.'
     );
     expect(screen.getByTestId('nightshiftSandboxConnectorsEnableLink')).toHaveAttribute(
       'href',
@@ -258,19 +279,20 @@ describe('SandboxConnectorsTable', () => {
   });
 });
 
-describe('ManageConnectorsLink', () => {
-  it('links to the connectors management page', () => {
-    setup({ connectors: [], ui: <ManageConnectorsLink /> });
+describe('ManageConnectorsMenu', () => {
+  it('links to the connectors management page', async () => {
+    setup({ connectors: [], ui: <ManageConnectorsMenu /> });
 
-    expect(screen.getByTestId('nightshiftManageConnectorsLink')).toHaveAttribute(
+    fireEvent.click(screen.getByTestId('nightshiftConnectorsMenuButton'));
+    expect(await screen.findByTestId('nightshiftManageConnectorsLink')).toHaveAttribute(
       'href',
       '/app/management/insightsAndAlerting/triggersActionsConnectors'
     );
   });
 
   it('is hidden when the user cannot see connectors', () => {
-    setup({ connectors: [], capabilities: { show: false }, ui: <ManageConnectorsLink /> });
+    setup({ connectors: [], capabilities: { show: false }, ui: <ManageConnectorsMenu /> });
 
-    expect(screen.queryByTestId('nightshiftManageConnectorsLink')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftConnectorsMenuButton')).not.toBeInTheDocument();
   });
 });

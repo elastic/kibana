@@ -9,6 +9,7 @@ import { expect } from '@kbn/scout-security/ui';
 import { spaceTest } from '.';
 import { ARTIFACT_LIST_PAGE_TAGS } from './artifact_list_suite';
 import type { ArtifactTabCase } from './artifact_tabs_test_data';
+import { mockEmptyArtifactList } from './empty_artifact_list_mock';
 
 const ITEM_NAME = 'Endpoint exception name';
 const FIRST_FIELD = 'agent.version';
@@ -28,8 +29,17 @@ const CARD_CONDITIONS = [
 /**
  * OR on the endpoint exceptions form saves one artifact per condition group.
  * Request counts for that split live in `use_artifact_update_or_create.test.ts`.
- * These tests stay in the endpoint exceptions spec: they mutate the same
- * agnostic list as the policy-tab suite.
+ *
+ * The suite never calls `deleteList`: the agnostic endpoint exceptions list is
+ * shared with other spec files. Each test gives its items a unique name, so
+ * the split artifacts (which keep the name) are the only cards it asserts on
+ * and the only items `endpointArtifactItems` deletes. The create test reaches
+ * the empty state with `mockEmptyArtifactList`.
+ *
+ * The items are global: without the per-policy opt-in, endpoint exceptions
+ * cannot be assigned to a policy. The item-scoped policy-tab suite breaks
+ * while a global item is on the list, so this suite must run in the same spec
+ * file as that suite, after it, never on a parallel worker.
  *
  * Tags are `ARTIFACT_LIST_PAGE_TAGS`, not the local-only default. This suite
  * does not call the per-policy opt-in route, which is why the list-page
@@ -37,53 +47,54 @@ const CARD_CONDITIONS = [
  * copy these tags into a suite that opts in.
  */
 export const describeEndpointExceptionOrOperator = (artifact: ArtifactTabCase): void => {
-  const { pagePrefix, listId, listType, urlPath, osTypes } = artifact;
+  const { pagePrefix, listId, urlPath, osTypes } = artifact;
   const condition = `${pagePrefix}-card-criteriaConditions-condition`;
 
   spaceTest.describe('Endpoint exception OR operator', { tag: ARTIFACT_LIST_PAGE_TAGS }, () => {
-    spaceTest.beforeAll(async ({ apiServices }) => {
-      await apiServices.endpointArtifacts.deleteList(listId);
-    });
-
     spaceTest.beforeEach(async ({ browserAuth }) => {
       await browserAuth.loginAsEndpointPolicyManager();
     });
 
-    spaceTest.afterEach(async ({ apiServices }) => {
-      await apiServices.endpointArtifacts.deleteList(listId);
-    });
+    spaceTest(
+      'creates one endpoint exception per OR group',
+      async ({ page, pageObjects, endpointArtifactItems }) => {
+        spaceTest.setTimeout(OR_FLOW_TIMEOUT_MS);
+        const { artifactListPage, policyArtifactsPage } = pageObjects;
+        // Every split artifact gets this name; cleanup finds them all by it.
+        const name = endpointArtifactItems.uniqueName(listId, ITEM_NAME);
 
-    spaceTest('creates one endpoint exception per OR group', async ({ pageObjects }) => {
-      spaceTest.setTimeout(OR_FLOW_TIMEOUT_MS);
+        const stopEmptyListMock = await mockEmptyArtifactList(page, listId);
+        await artifactListPage.goto(urlPath);
+        await artifactListPage.waitForEmpty(pagePrefix);
+        await artifactListPage.openCreateFromEmpty(pagePrefix);
+        await policyArtifactsPage.fillCreateForm('endpointExceptions', name);
+        await policyArtifactsPage.addEndpointExceptionOrConditions(OR_CONDITIONS);
+        // From here on the page sees the real list, items from other spec
+        // files included, so the assertions target this test's cards by name.
+        await stopEmptyListMock();
+        await artifactListPage.submitFlyout(pagePrefix);
+        await artifactListPage.flyout(pagePrefix).waitFor({ state: 'hidden' });
+        await pageObjects.toasts.dismissAll();
 
-      await pageObjects.artifactListPage.goto(urlPath);
-      await pageObjects.artifactListPage.waitForEmpty(pagePrefix);
-      await pageObjects.artifactListPage.openCreateFromEmpty(pagePrefix);
-      await pageObjects.policyArtifactsPage.fillCreateForm('endpointExceptions');
-      await pageObjects.policyArtifactsPage.addEndpointExceptionOrConditions(OR_CONDITIONS);
-      await pageObjects.artifactListPage.submitFlyout(pagePrefix);
-      await pageObjects.artifactListPage.flyout(pagePrefix).waitFor({ state: 'hidden' });
-      await pageObjects.toasts.dismissAll();
-
-      await expect(
-        pageObjects.artifactListPage.cardTitle(pagePrefix).filter({ hasText: ITEM_NAME })
-      ).toHaveCount(CARD_CONDITIONS.length);
-      for (const cardText of CARD_CONDITIONS) {
-        await expect(
-          pageObjects.artifactListPage.criteria(condition).filter({ hasText: cardText })
-        ).toHaveText(cardText);
+        const cards = artifactListPage.cardByName(pagePrefix, name);
+        await expect(cards).toHaveCount(CARD_CONDITIONS.length);
+        for (const cardText of CARD_CONDITIONS) {
+          await expect(cards.getByTestId(condition).filter({ hasText: cardText })).toHaveText(
+            cardText
+          );
+        }
       }
-    });
+    );
 
     spaceTest(
       'splits an edited endpoint exception into one artifact per OR group',
-      async ({ pageObjects, apiServices }) => {
+      async ({ pageObjects, endpointArtifactItems }) => {
         spaceTest.setTimeout(OR_FLOW_TIMEOUT_MS);
+        const { artifactListPage, policyArtifactsPage } = pageObjects;
 
-        await apiServices.endpointArtifacts.createList({ listId, type: listType });
-        await apiServices.endpointArtifacts.createItem({
-          name: ITEM_NAME,
+        const name = await endpointArtifactItems.create({
           listId,
+          name: ITEM_NAME,
           osTypes: [...osTypes],
           policyId: 'all',
           entries: [
@@ -95,24 +106,25 @@ export const describeEndpointExceptionOrOperator = (artifact: ArtifactTabCase): 
             },
           ],
         });
+        // The split adds items under the same name; track it so cleanup finds them.
+        endpointArtifactItems.trackName(listId, name);
 
-        await pageObjects.artifactListPage.goto(urlPath);
-        await pageObjects.artifactListPage.waitForList(pagePrefix);
-        await expect(pageObjects.artifactListPage.card(pagePrefix)).toHaveCount(1);
+        await artifactListPage.goto(urlPath);
+        await artifactListPage.waitForList(pagePrefix);
+        const cards = artifactListPage.cardByName(pagePrefix, name);
+        await expect(cards).toHaveCount(1);
 
-        await pageObjects.artifactListPage.openEdit(pagePrefix);
-        await pageObjects.policyArtifactsPage.addEndpointExceptionOrConditions(OR_CONDITIONS);
-        await pageObjects.artifactListPage.submitFlyout(pagePrefix);
-        await pageObjects.artifactListPage.flyout(pagePrefix).waitFor({ state: 'hidden' });
+        await artifactListPage.openEditByName(pagePrefix, name);
+        await policyArtifactsPage.addEndpointExceptionOrConditions(OR_CONDITIONS);
+        await artifactListPage.submitFlyout(pagePrefix);
+        await artifactListPage.flyout(pagePrefix).waitFor({ state: 'hidden' });
         await pageObjects.toasts.dismissAll();
 
-        await expect(
-          pageObjects.artifactListPage.cardTitle(pagePrefix).filter({ hasText: ITEM_NAME })
-        ).toHaveCount(CARD_CONDITIONS.length);
+        await expect(cards).toHaveCount(CARD_CONDITIONS.length);
         for (const cardText of CARD_CONDITIONS) {
-          await expect(
-            pageObjects.artifactListPage.criteria(condition).filter({ hasText: cardText })
-          ).toHaveText(cardText);
+          await expect(cards.getByTestId(condition).filter({ hasText: cardText })).toHaveText(
+            cardText
+          );
         }
       }
     );

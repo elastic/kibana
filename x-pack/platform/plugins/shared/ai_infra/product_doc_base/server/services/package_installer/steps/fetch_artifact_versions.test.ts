@@ -8,7 +8,11 @@
 import * as fs from 'fs';
 import { ProxyAgent } from 'undici';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
-import { fetchArtifactVersions, fetchSecurityLabsVersions } from './fetch_artifact_versions';
+import {
+  fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
+  fetchSecurityLabsVersions,
+} from './fetch_artifact_versions';
 import type { ProductName } from '@kbn/product-doc-common';
 import {
   DocumentationProduct,
@@ -91,18 +95,19 @@ describe('fetchArtifactVersions', () => {
 
   const mockFileResponse = (responseText: string) => {
     const mockData = Buffer.from(responseText);
-    (fs.readFile as unknown as jest.Mock).mockImplementation((path, callback) => {
+    (fs.readFile as unknown as jest.Mock).mockImplementation((path, options, callback) => {
       callback(null, mockData);
     });
   };
 
   it('calls fetch with the right parameters', async () => {
     mockResponse(createResponse({ artifactNames: [] }));
+    const { signal } = new AbortController();
 
-    await fetchArtifactVersions({ artifactRepositoryUrl, inferenceId });
+    await fetchArtifactVersions({ artifactRepositoryUrl, inferenceId, signal });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(`${artifactRepositoryUrl}?max-keys=1000`, {});
+    expect(fetchMock).toHaveBeenCalledWith(`${artifactRepositoryUrl}?max-keys=1000`, { signal });
   });
 
   it('passes a proxy dispatcher to fetch when a proxy URL is configured', async () => {
@@ -117,6 +122,7 @@ describe('fetchArtifactVersions', () => {
   });
 
   it('parses the local file', async () => {
+    const { signal } = new AbortController();
     const artifactNames = [
       getArtifactName({ productName: 'kibana', productVersion: '8.16' }),
       getArtifactName({ productName: 'elasticsearch', productVersion: '8.16' }),
@@ -126,10 +132,12 @@ describe('fetchArtifactVersions', () => {
     const result = await fetchArtifactVersions({
       artifactRepositoryUrl: localArtifactRepositoryUrl,
       inferenceId,
+      signal,
     });
 
     expect(fs.readFile as unknown as jest.Mock).toHaveBeenCalledWith(
       '/local/local_artifacts/index.xml',
+      { signal },
       expect.any(Function)
     );
 
@@ -155,6 +163,7 @@ describe('fetchArtifactVersions', () => {
 
     expect(fs.readFile as unknown as jest.Mock).toHaveBeenCalledWith(
       'C:/path/local_artifacts/index.xml',
+      { signal: undefined },
       expect.any(Function)
     );
 
@@ -443,5 +452,76 @@ describe('fetchSecurityLabsVersions', () => {
         inferenceId: defaultInferenceEndpoints.ELSER,
       })
     ).resolves.toEqual([]);
+  });
+
+  it('lists a version once when it is published both encrypted and as plaintext', async () => {
+    mockResponse(
+      createResponse({
+        artifactNames: [
+          getSecurityLabsArtifactName({ version: OLDER_ELSER_VERSION }),
+          getSecurityLabsArtifactName({ version: ELSER_VERSION }),
+          getSecurityLabsArtifactName({ version: ELSER_VERSION, encrypted: true }),
+        ],
+      })
+    );
+
+    await expect(
+      fetchSecurityLabsVersions({
+        artifactRepositoryUrl,
+        inferenceId: defaultInferenceEndpoints.ELSER,
+      })
+    ).resolves.toEqual([OLDER_ELSER_VERSION, ELSER_VERSION]);
+  });
+});
+
+describe('fetchSecurityLabsArtifacts', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    jest.clearAllMocks();
+  });
+
+  const mockResponse = (responseText: string) => {
+    const response = {
+      text: () => Promise.resolve(responseText),
+    };
+    fetchMock.mockResolvedValue(response as unknown as Response);
+  };
+
+  const VERSION = '2026.07.15-231202';
+  const NEWER_VERSION = '2026.11.20-165833';
+
+  it('flags encrypted artifacts for the requested inference ID', async () => {
+    mockResponse(
+      createResponse({
+        artifactNames: [
+          getSecurityLabsArtifactName({ version: VERSION }),
+          getSecurityLabsArtifactName({ version: NEWER_VERSION }),
+          getSecurityLabsArtifactName({ version: NEWER_VERSION, encrypted: true }),
+          getSecurityLabsArtifactName({
+            version: NEWER_VERSION,
+            inferenceId: defaultInferenceEndpoints.JINAv5,
+            encrypted: true,
+          }),
+        ],
+      })
+    );
+
+    await expect(
+      fetchSecurityLabsArtifacts({
+        artifactRepositoryUrl,
+        inferenceId: defaultInferenceEndpoints.ELSER,
+      })
+    ).resolves.toEqual([
+      { version: VERSION, encrypted: false },
+      { version: NEWER_VERSION, encrypted: false },
+      { version: NEWER_VERSION, encrypted: true },
+    ]);
+
+    await expect(
+      fetchSecurityLabsArtifacts({
+        artifactRepositoryUrl,
+        inferenceId: defaultInferenceEndpoints.JINAv5,
+      })
+    ).resolves.toEqual([{ version: NEWER_VERSION, encrypted: true }]);
   });
 });

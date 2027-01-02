@@ -59,6 +59,7 @@ export const createWorkflowStepConversationClientMock = (
     removeAccessControlEntries: jest.Mock;
     patchMetadata: jest.Mock;
     create: jest.Mock;
+    createThread: jest.Mock;
     exists: jest.Mock;
     addCustomEvents: jest.Mock;
   }> = {}
@@ -73,6 +74,7 @@ export const createWorkflowStepConversationClientMock = (
     overrides.removeAccessControlEntries ?? jest.fn().mockResolvedValue({});
   const patchMetadata = overrides.patchMetadata ?? jest.fn();
   const create = overrides.create ?? jest.fn();
+  const createThread = overrides.createThread ?? jest.fn();
   const exists = overrides.exists ?? jest.fn().mockResolvedValue(false);
   const addCustomEvents = overrides.addCustomEvents ?? jest.fn().mockResolvedValue([]);
   const getConversationClient = jest.fn().mockResolvedValue({
@@ -84,6 +86,7 @@ export const createWorkflowStepConversationClientMock = (
     removeAccessControlEntries,
     patchMetadata,
     create,
+    createThread,
     exists,
     addCustomEvents,
   } as unknown as ConversationClient);
@@ -97,6 +100,7 @@ export const createWorkflowStepConversationClientMock = (
     removeAccessControlEntries,
     patchMetadata,
     create,
+    createThread,
     exists,
     addCustomEvents,
     getConversationClient,

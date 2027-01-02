@@ -23,7 +23,7 @@
     "@kbn/license-api-guard-plugin",
     "@kbn/licensing-plugin",
     "@kbn/features-plugin",
-    "@kbn/core-doc-links-browser-mocks",
+    "@kbn/core-doc-links-browser",
     "@kbn/core-execution-context-browser-mocks",
     "@kbn/test-jest-helpers",
     "@kbn/i18n",

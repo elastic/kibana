@@ -37,8 +37,11 @@ describe('OpenSearch (AWS OpenSearch Service) connector', () => {
       );
     });
 
-    it('only declares agentBuilder support (new connector, pre Production-NonCanary)', () => {
-      expect(OpensearchAwsOpensearchService.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('declares workflows and agentBuilder support', () => {
+      expect(OpensearchAwsOpensearchService.metadata.supportedFeatureIds).toEqual([
+        'workflows',
+        'agentBuilder',
+      ]);
     });
   });
 

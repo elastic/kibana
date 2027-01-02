@@ -22,8 +22,9 @@ import {
  * a non-empty `connectorId`, so this must be set before any run.
  *
  * `connectorId` is pinned to the current Playwright project's connector so the workflow's
- * classification step (agent or prompt, per `usePrompt`) uses the same model the suite is evaluating. Auto-close is disabled so
- * the eval never mutates alert status (we only read the classification verdict).
+ * classification step (agent or prompt, per `usePrompt`) uses the same model the suite is
+ * evaluating. Auto-close is disabled by default so the eval never mutates alert status (we only
+ * read the classification verdict).
  */
 export const configureAlertAnalysisWorkflow = async ({
   fetch,
@@ -32,6 +33,9 @@ export const configureAlertAnalysisWorkflow = async ({
   agentId,
   usePrompt,
   tagPrefix = EVAL_TAG_PREFIX,
+  autoCloseEnabled = false,
+  autoCloseConfidenceScoreMinThreshold = 0.9,
+  autoCloseConfidenceScoreMaxThreshold = 1,
 }: {
   fetch: HttpHandler;
   log: ToolingLog;
@@ -40,9 +44,13 @@ export const configureAlertAnalysisWorkflow = async ({
   /** Classify with a single prompt instead of the agent. */
   usePrompt: boolean;
   tagPrefix?: string;
+  /** Close false positives inside the confidence range. Off by default so evals never mutate status. */
+  autoCloseEnabled?: boolean;
+  autoCloseConfidenceScoreMinThreshold?: number;
+  autoCloseConfidenceScoreMaxThreshold?: number;
 }): Promise<void> => {
   log.info(
-    `Configuring alert-analysis workflow settings (connectorId=${connectorId}, agentId=${agentId}, usePrompt=${usePrompt})`
+    `Configuring alert-analysis workflow settings (connectorId=${connectorId}, agentId=${agentId}, usePrompt=${usePrompt}, tagPrefix=${tagPrefix}, autoCloseEnabled=${autoCloseEnabled})`
   );
 
   await fetch(ALERT_ANALYSIS_WORKFLOW_SETTINGS_ROUTE, {
@@ -55,9 +63,9 @@ export const configureAlertAnalysisWorkflow = async ({
       agentId,
       createConversation: false,
       usePrompt,
-      autoCloseEnabled: false,
-      autoCloseConfidenceScoreMinThreshold: 0.9,
-      autoCloseConfidenceScoreMaxThreshold: 1,
+      autoCloseEnabled,
+      autoCloseConfidenceScoreMinThreshold,
+      autoCloseConfidenceScoreMaxThreshold,
       tagPrefix,
     }),
   });

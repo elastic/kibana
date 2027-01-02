@@ -176,6 +176,8 @@ export interface PanelBodySectionInfoProps {
   children?: React.ReactNode;
   /** Markdown content rendered with EuiMarkdownFormat. */
   markdown?: string;
+  /** `id` of the markdown block, e.g. to reference it from `aria-describedby`. */
+  markdownDescriptionId?: string;
   /** Label for an optional external link shown below the markdown. Requires `linkHref`. */
   linkLabel?: string;
   /** href for the optional external link. Requires `linkLabel`. */
@@ -189,6 +191,7 @@ export const PanelBodySectionInfo = ({
   heading,
   children,
   markdown,
+  markdownDescriptionId,
   linkLabel,
   linkHref,
   textSize = 's',
@@ -207,6 +210,7 @@ export const PanelBodySectionInfo = ({
       {children}
       {markdown && (
         <EuiMarkdownFormat
+          id={markdownDescriptionId}
           color="text"
           textSize={textSize}
           css={css`
@@ -273,6 +277,8 @@ interface PanelNavItemProps {
   buttonProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'>;
   /** Duh */
   icon?: IconType;
+  /** Short status shown before the arrow, e.g. the current value of the linked panel. */
+  suffix?: ReactNode;
 }
 
 /** A navigation item within the panel body that links to another panel. */
@@ -280,6 +286,7 @@ export const PanelNavItem = ({
   onClick,
   buttonProps,
   icon,
+  suffix,
   className,
   'data-test-subj': dataTestSubj,
   children,
@@ -294,7 +301,10 @@ export const PanelNavItem = ({
           {icon && <EuiIcon type={icon} size="m" aria-hidden="true" />}
           {children}
         </span>
-        <EuiIcon type="chevronSingleRight" size="m" color="subdued" aria-hidden="true" />
+        <span css={styles.end}>
+          {suffix}
+          <EuiIcon type="chevronSingleRight" size="m" color="subdued" aria-hidden="true" />
+        </span>
       </button>
     </li>
   );

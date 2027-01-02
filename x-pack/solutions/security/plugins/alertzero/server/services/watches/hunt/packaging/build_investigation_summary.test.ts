@@ -67,6 +67,60 @@ describe('buildInvestigationSummary', () => {
     );
   });
 
+  it('names gaps when a confirmed hit still retired without a full search', () => {
+    const unsearched = dedupeCoverageGaps([
+      { reason: 'index_not_searched', detail: 'logs-hidden-*' },
+    ]);
+    const summary = buildInvestigationSummary({ state: state(), decided, unsearched });
+    expect(summary).toContain(
+      '1 gap left part of the report unsearched; the report is retired without a full search'
+    );
+    expect(summary).toContain('Not searched: logs-hidden-* (index not searched)');
+  });
+
+  it('says a match was not tied to the report when a confirmed hit left only that behind', () => {
+    const unsearched = dedupeCoverageGaps([
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+    ]);
+    const summary = buildInvestigationSummary({ state: state(), decided, unsearched });
+    expect(summary).toContain('1 match could not be tied to the report; the report is retired.');
+    expect(summary).toContain('Not tied to the report: T1543.002');
+    expect(summary).not.toContain('unsearched');
+    expect(summary).not.toContain('Not searched');
+  });
+
+  it('lists a match apart from a search that did not run when a confirmed hit left both', () => {
+    const unsearched = dedupeCoverageGaps([
+      { reason: 'index_not_searched', detail: 'logs-hidden-*' },
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+    ]);
+    const summary = buildInvestigationSummary({ state: state(), decided, unsearched });
+    expect(summary).toContain(
+      '1 gap left part of the report unsearched and 1 match could not be tied to the report; the report is retired without a full search.'
+    );
+    expect(summary).toContain('Not searched: logs-hidden-* (index not searched)');
+    expect(summary).toContain('Not tied to the report: T1543.002');
+    expect(summary).not.toContain('matched events not tied to the report');
+  });
+
+  it('cuts a long gap list at an item boundary and counts the rest', () => {
+    const unsearched = dedupeCoverageGaps(
+      Array.from({ length: 60 }, (_value, index) => ({
+        reason: 'generation_budget',
+        detail: 'never searched',
+        technique_id: `T${1000 + index}.001`,
+      }))
+    );
+    const line = buildInvestigationSummary({ state: state(), decided, unsearched })
+      .split('\n')
+      .find((entry) => entry.startsWith('Not searched: '));
+
+    expect(line).toMatch(
+      /^Not searched: T1000\.001 \(generation budget exhausted\), .* \(\+\d+ more\)$/
+    );
+    expect((line ?? '').length).toBeLessThanOrEqual('Not searched: '.length + 800);
+  });
+
   it('names the corroborated technique with its name', () => {
     expect(buildInvestigationSummary({ state: state(), decided })).toContain(
       'Techniques corroborated: Cloud Accounts (T1078.004)'
@@ -302,6 +356,28 @@ describe('buildCleanInvestigationSummary', () => {
         },
       })
     ).toContain('T1110.003 (inconclusive)');
+  });
+
+  it('keeps the row count of a behavior whose match was not tied to the report', () => {
+    expect(
+      buildCleanInvestigationSummary({
+        inputs: {
+          behaviors: [
+            {
+              technique_id: 'T1543.002',
+              confidence: 0.9,
+              validated_esql: 'FROM logs-* | LIMIT 5',
+              execution: {
+                executed: true,
+                row_count: 12,
+                hit: false,
+                inconclusive_reason: 'unlinked_to_report',
+              },
+            },
+          ],
+        },
+      })
+    ).toContain('T1543.002 (12 rows, not tied to the report)');
   });
 
   it('states a clean outcome', () => {

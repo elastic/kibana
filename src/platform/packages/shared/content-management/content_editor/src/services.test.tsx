@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
 import type { ContentEditorKibanaDependencies, TagSelectorProps } from './services';
 import { ContentEditorKibanaProvider, useServices } from './services';
 
@@ -39,21 +39,17 @@ const createCoreMock = (): ContentEditorKibanaDependencies['core'] =>
     rendering: {
       addContext: (element: React.ReactNode) => <>{element}</>,
     },
-  } as unknown as ContentEditorKibanaDependencies['core']);
+  }) as unknown as ContentEditorKibanaDependencies['core'];
 
 // `ContentEditorKibanaProvider` self-provides `QueryClientProvider` and
 // `UserProfilesKibanaProvider`, so no consumer-side wrapping is required.
 const createWrapper =
   (savedObjectsTagging: ContentEditorKibanaDependencies['savedObjectsTagging']) =>
-  ({ children }: { children: React.ReactNode }) =>
-    (
-      <ContentEditorKibanaProvider
-        core={createCoreMock()}
-        savedObjectsTagging={savedObjectsTagging}
-      >
-        {children}
-      </ContentEditorKibanaProvider>
-    );
+  ({ children }: { children: React.ReactNode }) => (
+    <ContentEditorKibanaProvider core={createCoreMock()} savedObjectsTagging={savedObjectsTagging}>
+      {children}
+    </ContentEditorKibanaProvider>
+  );
 
 const TagListConsumer = ({ tagIds }: { tagIds: string[] }) => {
   const { TagList } = useServices();
@@ -66,6 +62,13 @@ const TagListConsumer = ({ tagIds }: { tagIds: string[] }) => {
 };
 
 describe('ContentEditorKibanaProvider', () => {
+  test('omits tag fields when the tagging service is unavailable', () => {
+    const { result } = renderHook(useServices, { wrapper: createWrapper(undefined) });
+
+    expect(result.current.TagList).toBeUndefined();
+    expect(result.current.TagSelector).toBeUndefined();
+  });
+
   test('adapts tag IDs to saved object references for the plugin TagList', () => {
     const PluginTagList = jest.fn<React.ReactElement | null, [PluginTagListProps]>(() => null);
     const SavedObjectSaveModalTagSelector = jest.fn<React.ReactElement | null, [TagSelectorProps]>(

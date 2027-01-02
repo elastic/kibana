@@ -25,6 +25,7 @@ import { createCorrectnessAnalysisEvaluator } from './evaluators/correctness';
 import { createGroundednessAnalysisEvaluator } from './evaluators/groundedness';
 import {
   createCachedTokensEvaluator,
+  createEstimatedCostEvaluator,
   createInputTokensEvaluator,
   createLatencyEvaluator,
   createOutputTokensEvaluator,
@@ -39,6 +40,9 @@ import { reportExperimentLinks, resolveEvalsUiKibanaUrl } from './utils/report_e
 import { DEFAULT_EXPERIMENT_CONCURRENCY, getConcurrencyFromEnv } from './utils/concurrency';
 import { buildIngestRequest, toScoreModel } from './utils/build_ingest_request';
 import { buildModelFromConnector } from './utils/build_model_from_connector';
+import { getConnectorReasoningEffort, isInferenceEndpointDefinition } from './utils/eval_connector';
+import { withConnectorReasoningEffort } from './utils/with_connector_reasoning_effort';
+import { assertRunReasoningEffortApplies } from './utils/reasoning_effort';
 import type {
   DefaultEvaluators,
   EvaluationDataset,
@@ -133,6 +137,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           'The `connectorParam` option must be set per-project in the Playwright config.'
         );
       }
+      assertRunReasoningEffortApplies(connectorParam);
       await createConnectorFixture({ predefinedConnector: connectorParam, fetch, log, use });
     },
     {
@@ -154,8 +159,14 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           use,
         });
       } else {
-        // If the evaluation connector is the same as the main connector, reuse it
-        await use(connector);
+        // Same connector as the task: reuse the bound one, but at the judge definition's own
+        // effort. A run-level effort applies to the task model only, whichever judge is used.
+        const judgeReasoningEffort = getConnectorReasoningEffort(evaluationConnectorParam);
+        await use(
+          isInferenceEndpointDefinition(connector)
+            ? { ...connector, reasoningEffort: judgeReasoningEffort }
+            : connector
+        );
       }
     },
     {
@@ -163,7 +174,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
     },
   ],
   inferenceClient: [
-    async ({ log, fetch, connector }, use) => {
+    async ({ log, fetch, connector, evaluationConnector }, use) => {
       log.info('Loading inference client');
 
       const inferenceClient = createRestClient({
@@ -173,9 +184,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         },
       });
       const wrappedInferenceClient = wrapInferenceClientWithEisConnectorTelemetry(inferenceClient);
+      const connectors = [evaluationConnector, connector];
       log.serviceLoaded?.('inferenceClient');
 
-      await use(wrappedInferenceClient);
+      await use(withConnectorReasoningEffort(wrappedInferenceClient, connector, connectors));
     },
     { scope: 'worker' },
   ],
@@ -186,6 +198,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         fetch,
         log,
         connectorId: connector.id,
+        reasoningLevel: getConnectorReasoningEffort(connector),
       });
 
       log.serviceLoaded?.('agentBuilderClient');
@@ -197,7 +210,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
 
   reportDisplayOptions: [
     async ({ evaluators }, use) => {
-      const { inputTokens, outputTokens, cachedTokens, toolCalls, latency } =
+      const { inputTokens, outputTokens, cachedTokens, estimatedCost, toolCalls, latency } =
         evaluators.traceBasedEvaluators;
 
       await use({
@@ -213,6 +226,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           [
             cachedTokens.name,
             { decimalPlaces: 1, statsToInclude: ['mean', 'median', 'stdDev', 'min', 'max'] },
+          ],
+          [
+            estimatedCost.name,
+            { decimalPlaces: 4, statsToInclude: ['mean', 'median', 'stdDev', 'min', 'max'] },
           ],
           [toolCalls.name, { decimalPlaces: 1, statsToInclude: ['mean', 'median', 'min', 'max'] }],
           [
@@ -306,12 +323,39 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         baseExecutionId: process.env.TEST_RUN_ID,
         suiteId,
         modelId: model.id,
+        reasoningEffort: model.reasoningEffort,
       });
 
       workerExecutionId.current = executionId;
 
       const gitMetadata = getGitMetadata();
       const hostName = osHostname();
+
+      // Ingest failures only warn (an eval run is still useful with a score missing), but
+      // a baseline pin is not: the count is published to Buildkite metadata so the pin
+      // step can refuse to bless a partially exported run.
+      let scoreIngestFailures = 0;
+      // Each score write skips the index refresh wait (5s per request). Refreshing once each
+      // experiment ends makes its scores searchable by the time `runExperiment` resolves.
+      // A Kibana without the refresh route still waits on every write, so it needs no refresh.
+      let refreshSupported = true;
+      const refreshScores = async (): Promise<void> => {
+        if (!refreshSupported) {
+          return;
+        }
+        try {
+          refreshSupported = await evalsClient.refreshScores();
+          if (!refreshSupported) {
+            log.info(
+              'The evaluations Kibana has no score refresh route, so each score write waits for a refresh instead'
+            );
+          }
+        } catch (error) {
+          log.warning(
+            `Refreshing scores failed, so scores written in the last few seconds may be missing from the summary: ${error}`
+          );
+        }
+      };
 
       const executorClient = new KibanaEvalsClient({
         log,
@@ -330,6 +374,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             examples: dataset.examples.map(toDatasetRouteExample),
           }),
         getDatasetByName: (datasetName: string) => evalsClient.getDatasetByName(datasetName),
+        onExperimentComplete: refreshScores,
         onExperimentStart: async ({ experimentId }) => {
           workerExperimentId.current = experimentId;
         },
@@ -349,10 +394,13 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               log,
             });
             const results = await Promise.all(
-              ingestRequests.map((ingestRequest) => evalsClient.ingestScores(ingestRequest))
+              ingestRequests.map((ingestRequest) =>
+                evalsClient.ingestScores(ingestRequest, { waitForRefresh: false })
+              )
             );
             for (const result of results) {
               if (result.failed.length > 0) {
+                scoreIngestFailures += result.failed.length;
                 log.warning(
                   `Score ingest partially failed for example ${event.exampleId}: ${result.failed
                     .map((f) => f.reason)
@@ -361,12 +409,16 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               }
             }
           } catch (error) {
+            scoreIngestFailures += 1;
             log.warning(`Score ingest failed for example ${event.exampleId}: ${error}`);
           }
         },
       });
 
       await use(executorClient);
+      // Experiments refresh as they end. This catches anything written after that, such as
+      // by jobs still running when an experiment failed.
+      await refreshScores();
 
       const datasetRunResults = await executorClient.getDatasetRunResults();
       if (datasetRunResults.length > 0 && executionId) {
@@ -412,6 +464,24 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               ['meta-data', 'set', `kbn-evals:execution-id:${suiteId}:${connectorId}`, executionId],
               { stdio: 'ignore' }
             );
+            // Any worker reporting a failure marks the execution unpinnable: the flag's
+            // presence is the signal, so concurrent workers overwriting it is harmless.
+            // Keyed by job so a clean retry of the step starts unmarked (Buildkite
+            // metadata is build-scoped and a key can never be unset).
+            if (scoreIngestFailures > 0) {
+              execFileSync(
+                'buildkite-agent',
+                [
+                  'meta-data',
+                  'set',
+                  `kbn-evals:score-ingest-failures:${suiteId}:${connectorId}:${
+                    process.env.BUILDKITE_JOB_ID ?? ''
+                  }`,
+                  String(scoreIngestFailures),
+                ],
+                { stdio: 'ignore' }
+              );
+            }
           }
           execFileSync(
             'buildkite-agent',
@@ -422,16 +492,31 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           // Not running inside Buildkite; skip silently.
         }
       }
+
+      // On a baseline-pinning run the exported scores ARE the deliverable: a hole in them
+      // must fail the step itself rather than ride on the metadata marker, whose write or
+      // read could fail and let the pin proceed on an incomplete execution.
+      if (scoreIngestFailures > 0 && process.env.EVAL_PIN_BASELINE === '1') {
+        throw new Error(
+          `${scoreIngestFailures} score(s) failed to export on a baseline-pinning run ` +
+            `(EVAL_PIN_BASELINE=1); failing the run so an incomplete execution cannot be ` +
+            `pinned as the baseline.`
+        );
+      }
     },
     {
       scope: 'worker',
     },
   ],
   evaluators: [
-    async ({ log, inferenceClient, evaluationConnector, traceEsClient }, use) => {
-      const evaluatorInferenceClient = inferenceClient.bindTo({
-        connectorId: evaluationConnector.id,
-      });
+    async ({ log, fetch, evaluationConnector, traceEsClient }, use) => {
+      const evaluatorInferenceClient = withConnectorReasoningEffort(
+        wrapInferenceClientWithEisConnectorTelemetry(
+          createRestClient({ fetch, bindTo: { connectorId: evaluationConnector.id } })
+        ),
+        evaluationConnector,
+        [evaluationConnector]
+      );
 
       // These judges run in-process against `evaluationConnector`, so unlike the
       // `_evaluate`-backed ones they know their model up front.
@@ -477,6 +562,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             log,
           }),
           cachedTokens: createCachedTokensEvaluator({
+            traceEsClient,
+            log,
+          }),
+          estimatedCost: createEstimatedCostEvaluator({
             traceEsClient,
             log,
           }),

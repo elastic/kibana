@@ -10,9 +10,9 @@
 import type { SearchSessionInfoProvider } from '@kbn/data-plugin/public';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import type { Query } from '@kbn/es-query';
-import { replaceUrlHashQuery } from '@kbn/kibana-utils-plugin/common';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import { createQueryParamObservable, getQueryParams } from '@kbn/kibana-utils-plugin/public';
+import { replaceUrlHashQuery } from '@kbn/kibana-utils-common';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createQueryParamObservable, getQueryParams } from '@kbn/kibana-utils-browser';
 import type { History } from 'history';
 import { map } from 'rxjs';
 import { SEARCH_SESSION_ID } from '../../../common/page_bundle_constants';

@@ -14,3 +14,10 @@ export interface RetryOptions {
 export interface IRetryService {
   retry<T>(callback: () => Promise<T>, options: RetryOptions): Promise<T>;
 }
+
+/** Full jitter backoff parameters and the number of retries after the first attempt. */
+export interface RetryPolicy {
+  readonly baseDelayMs: number;
+  readonly maxBackoffTimeMs: number;
+  readonly maxRetries: number;
+}

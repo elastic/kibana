@@ -484,7 +484,7 @@ describe('EscalationsPage', () => {
     expect(screen.getByText('Failed to load escalations')).toBeInTheDocument();
   });
 
-  it('navigates to Agent Builder when a row card is clicked', () => {
+  it('opens the Agent Builder sidebar when a row card is clicked', () => {
     mockBothQueues([openEscalation], []);
     renderPage();
 
@@ -591,7 +591,7 @@ describe('EscalationsPage', () => {
               data: {
                 results: rows,
                 pagination: {
-                  total: !entity && status === 'open' ? openTotal ?? rows.length : rows.length,
+                  total: !entity && status === 'open' ? (openTotal ?? rows.length) : rows.length,
                   page: 1,
                   per_page: 50,
                 },

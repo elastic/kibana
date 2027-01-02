@@ -31,6 +31,7 @@ export const DOC_HIDE_TIME_COLUMN_SETTING = 'doc_table:hideTimeColumn';
 export const FIELDS_LIMIT_SETTING = 'fields:popularLimit';
 export const HIDE_ANNOUNCEMENTS = 'hideAnnouncements';
 export const IS_ESQL_DEFAULT_FEATURE_FLAG_KEY = 'discover.isEsqlDefault';
+export const KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY = 'discover.kbnDataGridEnabled';
 export const MAX_DOC_FIELDS_DISPLAYED = 'discover:maxDocFieldsDisplayed';
 export const MODIFY_COLUMNS_ON_SWITCH = 'discover:modifyColumnsOnSwitch';
 export const ROW_HEIGHT_OPTION = 'discover:rowHeightOption';
@@ -39,6 +40,7 @@ export const SAMPLE_SIZE_SETTING = 'discover:sampleSize';
 //
 // Do not change constant value - part of public REST APIs
 //
+export const CHANGE_POINT_GRID_EMBEDDABLE_TYPE = 'change_point_grid';
 export const SEARCH_EMBEDDABLE_TYPE = 'discover_session';
 export const SEARCH_ON_PAGE_LOAD_SETTING = 'discover:searchOnPageLoad';
 export const SHOW_FIELD_STATISTICS = 'discover:showFieldStatistics';

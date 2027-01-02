@@ -42,8 +42,10 @@ export type {
   FeatureFlagsStart,
 } from '@kbn/core-feature-flags-browser';
 export type {
-  UiSettingsState,
+  UiSettingsRuntimeState,
+  UiSettingsMetadataState,
   IUiSettingsClient,
+  IUiSettingsMetadataClient,
   PublicUiSettingsParams,
 } from '@kbn/core-ui-settings-browser';
 export type { Capabilities } from '@kbn/core-capabilities-common';
@@ -90,7 +92,7 @@ export type { PluginOpaqueId } from '@kbn/core-base-common';
 
 export type { PackageInfo, EnvironmentMode } from '@kbn/config';
 export type { DomainDeprecationDetails } from '@kbn/core-deprecations-common';
-export type { CoreContext } from '@kbn/core-base-browser-internal';
+export type { CoreContext } from '@kbn/core-base-browser/internal';
 export {
   DEFAULT_APP_CATEGORIES,
   APP_WRAPPER_CLASS,

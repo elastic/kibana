@@ -171,6 +171,7 @@ describe('getServerListener', () => {
         expect(createHttp2SecureServerMock).toHaveBeenCalledWith({
           stub: true,
           allowHTTP1: true,
+          keepAliveTimeout: config.keepaliveTimeout,
         });
       });
 

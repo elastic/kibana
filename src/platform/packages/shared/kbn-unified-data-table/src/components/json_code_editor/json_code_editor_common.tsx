@@ -90,10 +90,6 @@ export const JsonCodeEditorCommon = ({
   );
 };
 
-export const JSONCodeEditorCommonMemoized = React.memo((props: JsonCodeEditorCommonProps) => {
-  return <JsonCodeEditorCommon {...props} />;
-});
-
 const styles = {
   jsonEditor: css({
     width: '100%',

@@ -26,6 +26,10 @@ interface RunElasticsearchOptions {
   onEarlyExit?: (msg: string) => void;
   logsDir?: string;
   name?: string;
+  /** Keeps the data in this directory, which survives the removal of the install on shutdown. */
+  dataPath?: string;
+  /** Stops Elasticsearch with a normal shutdown before the install is removed. */
+  gracefulShutdown?: boolean;
 }
 
 type EsConfig = ReturnType<typeof getEsConfig>;
@@ -76,8 +80,11 @@ function getEsConfig({
 export async function runElasticsearch(
   options: RunElasticsearchOptions
 ): Promise<() => Promise<void>> {
-  const { log, logsDir, name } = options;
-  const config = getEsConfig(options);
+  const { log, logsDir, name, dataPath, gracefulShutdown } = options;
+  const esConfig = getEsConfig(options);
+  const config = dataPath
+    ? { ...esConfig, esArgs: [...esConfig.esArgs, `path.data=${dataPath}`] }
+    : esConfig;
 
   const node = await startEsNode({
     log,
@@ -107,6 +114,9 @@ export async function runElasticsearch(
   }
 
   return async () => {
+    if (gracefulShutdown) {
+      await node.stop();
+    }
     await cleanupElasticsearch(node, config.serverless, logsDir, log);
   };
 }
@@ -208,6 +218,7 @@ function getESServerlessOptions(
     uiam: config.get('esServerlessOptions.uiam', false),
     uiamOAuth: config.get('esServerlessOptions.uiamOAuth', false),
     uiamEphemeralTokenExpiration: config.get('esServerlessOptions.uiamEphemeralTokenExpiration'),
+    uiamAccessTokenExpiration: config.get('esServerlessOptions.uiamAccessTokenExpiration'),
     kibanaUrl: Url.format({
       protocol: config.get('servers.kibana.protocol'),
       hostname: config.get('servers.kibana.hostname'),

@@ -14,6 +14,8 @@ export {
   MAX_DURATION_LENGTH,
   parseDuration,
 } from './duration/duration';
+export { applyBackoffJitter } from './backoff_jitter/backoff_jitter';
+export { computeRetryDelayMs, type RetryDelayConfig } from './retry_delay/retry_delay';
 export { extractTemplateVariables } from './extract_template_variables/extract_template_variables';
 export {
   findInputsInGraph,
@@ -38,6 +40,7 @@ export {
   createWorkflowLiquidEngine,
 } from './create_workflow_liquid_engine/create_workflow_liquid_engine';
 export { pickObjectFields } from './pick_object_fields/pick_object_fields';
+export { getPathFromAncestors } from './yaml';
 export {
   pickManagedWorkflowFields,
   toManagedWorkflowTelemetryFields,
@@ -45,6 +48,12 @@ export {
   type ManagedWorkflowFieldsSource,
   type ManagedWorkflowTelemetryFields,
 } from './pick_managed_workflow_fields/pick_managed_workflow_fields';
+export {
+  parseTemplateOriginFields,
+  pickTemplateOriginFields,
+  type TemplateOriginFields,
+  type TemplateOriginFieldsSource,
+} from './pick_template_origin_fields/pick_template_origin_fields';
 export {
   isValidWorkflowDocumentVersion,
   pickWorkflowDocumentVersion,
@@ -54,3 +63,13 @@ export {
   type ToWorkflowExecutionEngineModelOptions,
   type WorkflowExecutionEngineModelSource,
 } from './to_workflow_execution_engine_model/to_workflow_execution_engine_model';
+export {
+  DYNAMIC_VALUE_REGEX,
+  isDynamicValue,
+  isIssueOnTemplateValue,
+  isTemplateValue,
+  LIQUID_TAG_VALUE_REGEX,
+  isLiquidTagValue,
+  VARIABLE_VALUE_REGEX,
+  isVariableValue,
+} from './template_value/template_value';

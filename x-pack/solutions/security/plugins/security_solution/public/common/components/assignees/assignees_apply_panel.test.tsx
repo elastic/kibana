@@ -85,4 +85,21 @@ describe('<AssigneesApplyPanel />', () => {
       remove: [],
     });
   });
+
+  it('should remove an assignee whose profile cannot be loaded once the selection changes', async () => {
+    const mockedOnApply = jest.fn();
+
+    const { getByText, getByTestId } = renderAssigneesApplyPanel({
+      assignedUserIds: ['user-id-1', 'deleted-user-id'],
+      onApply: mockedOnApply,
+    });
+
+    await userEvent.click(getByText(mockUserProfiles[1].user.full_name));
+    await userEvent.click(getByTestId(ASSIGNEES_APPLY_BUTTON_TEST_ID));
+
+    expect(mockedOnApply).toHaveBeenCalledWith({
+      add: ['user-id-2'],
+      remove: ['deleted-user-id'],
+    });
+  });
 });

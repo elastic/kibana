@@ -7,31 +7,44 @@
 import type { ReactNode } from 'react';
 import React, { useCallback, useMemo, useState } from 'react';
 
-import type { EuiBasicTableColumn, EuiConfirmModalProps } from '@elastic/eui';
+import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBasicTable,
+  EuiButton,
+  EuiButtonEmpty,
   EuiButtonIcon,
-  EuiCodeBlock,
-  EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiIconTip,
   EuiLink,
+  EuiModal,
+  EuiModalBody,
+  EuiModalFooter,
+  EuiModalHeader,
+  EuiModalHeaderTitle,
   EuiScreenReaderOnly,
   EuiSpacer,
   EuiText,
   EuiToolTip,
+  useEuiMaxBreakpoint,
+  useEuiMinBreakpoint,
   useEuiTheme,
 } from '@elastic/eui';
-import { esql } from '@elastic/esql';
 
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import { getFailureTooltip, getFailureTooltipText } from '@kbn/lens-common';
+import {
+  CONVERTED_ANNOTATION_QUERY_LIMIT,
+  getFailureTooltip,
+  getFailureTooltipText,
+} from '@kbn/lens-common';
 import { layerTypes } from '../../..';
 
-import type { ConvertibleLayer, LayerType } from './esql_conversion_types';
+import type { ConvertibleLayer, QueryChoiceByLayerId, LayerType } from './esql_conversion_types';
+import { QueryBlock, QueryHeading } from './query_block';
+import { DEFAULT_QUERY_CHOICE, hasQueryChoice, QueryChoice } from './query_choice';
 
 const typeLabels: Record<LayerType, (count: number) => string> = {
   data: (count: number) =>
@@ -53,13 +66,33 @@ const typeLabels: Record<LayerType, (count: number) => string> = {
 
 export const ConvertToEsqlModal: React.FunctionComponent<{
   layers: ConvertibleLayer[];
-  onCancel: EuiConfirmModalProps['onCancel'];
+  onCancel: () => void;
   /**
    * Callback invoked when user confirms the conversion.
    */
-  onConfirm: () => void;
+  onConfirm: (queryChoiceByLayerId: QueryChoiceByLayerId) => void;
 }> = ({ layers, onCancel, onConfirm }) => {
   const { euiTheme } = useEuiTheme();
+  const minBreakpointM = useEuiMinBreakpoint('m');
+  const maxBreakpointM = useEuiMaxBreakpoint('m');
+
+  // TODO: Add link to docs
+  const esqlLink = (
+    <EuiLink href="" target="_blank" external={false}>
+      <FormattedMessage
+        id="xpack.lens.config.queryModeDescription.esqlLinkText"
+        defaultMessage="ES|QL"
+      />
+    </EuiLink>
+  );
+
+  const singleLayer = layers.length === 1 ? layers[0] : undefined;
+
+  const [queryChoiceByLayerId, setQueryChoiceByLayerId] = useState<QueryChoiceByLayerId>(() =>
+    Object.fromEntries(
+      layers.filter(hasQueryChoice).map(({ id }) => [id, DEFAULT_QUERY_CHOICE] as const)
+    )
+  );
 
   const [itemIdToExpandedRowMap, setItemIdToExpandedRowMap] = useState<Record<string, ReactNode>>(
     {}
@@ -74,9 +107,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
       } else {
         itemIdToExpandedRowMapValues[layer.id] = (
           <EuiFlexItem>
-            <EuiCodeBlock isCopyable language="esql" paddingSize="s">
-              {esql(layer.query).print('wrapping')}
-            </EuiCodeBlock>
+            <QueryBlock query={layer.query} />
           </EuiFlexItem>
         );
       }
@@ -140,7 +171,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
           defaultMessage: 'Result',
         }),
         render: (layer: ConvertibleLayer) => {
-          if (layer.type !== layerTypes.DATA) {
+          if (layer.type !== layerTypes.DATA && !layer.isConvertibleToEsql) {
             return i18n.translate('xpack.lens.config.layerWillRemainUnchangedLabel', {
               defaultMessage: 'Will remain unchanged',
             });
@@ -169,7 +200,8 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
           </EuiScreenReaderOnly>
         ),
         render: (layer: ConvertibleLayer) => {
-          if (!layer.isConvertibleToEsql) {
+          // only data layers carry a single query preview
+          if (!layer.isConvertibleToEsql || layer.type !== layerTypes.DATA) {
             return null;
           }
 
@@ -214,81 +246,136 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
   // layers. The table summarizes the outcome instead of offering selections that cannot be
   // honored: every data layer must convert, while annotation and reference-line layers remain
   // in their existing datasource.
+  // An annotation layer is only convertible when it has query annotations to convert.
+  const hasConvertedQueryAnnotations = layers.some(
+    (layer) => layer.type === layerTypes.ANNOTATIONS && layer.isConvertibleToEsql
+  );
   const isConfirmButtonEnabled =
     dataLayers.length > 0 && dataLayers.every((layer) => layer.isConvertibleToEsql);
 
   return (
-    <EuiConfirmModal
+    <EuiModal
       aria-label={i18n.translate('xpack.lens.config.switchToQueryModeAriaLabel', {
         defaultMessage: 'Convert visualization to ES|QL',
       })}
-      title={i18n.translate('xpack.lens.config.switchToQueryModeTitle', {
-        defaultMessage: 'Convert visualization to ES|QL',
-      })}
-      onCancel={onCancel}
-      cancelButtonText={i18n.translate('xpack.lens.config.cancelButtonTextButtonLabel', {
-        defaultMessage: 'Cancel',
-      })}
-      onConfirm={onConfirm}
-      confirmButtonText={i18n.translate('xpack.lens.config.switchToQueryModeButtonLabel', {
-        defaultMessage: 'Convert to ES|QL',
-      })}
-      confirmButtonDisabled={!isConfirmButtonEnabled}
+      onClose={onCancel}
+      css={{
+        [minBreakpointM]: { minInlineSize: euiTheme.breakpoint.m },
+        [maxBreakpointM]: { insetBlockStart: 'auto' },
+      }}
       data-test-subj="lnsConvertToEsqlModal"
     >
-      <p>
-        {i18n.translate('xpack.lens.config.queryModeDescription', {
-          defaultMessage:
-            'All data layers in this visualization will be converted to ES|QL. Annotation and reference line layers will remain unchanged.',
-        })}{' '}
-        {/* TODO: Add link to docs */}
-        <EuiLink href="" target="_blank" external={false}>
-          {i18n.translate('xpack.lens.config.readMoreLinkText', {
-            defaultMessage: 'Read more.',
+      <EuiModalHeader>
+        <EuiModalHeaderTitle>
+          {i18n.translate('xpack.lens.config.switchToQueryModeTitle', {
+            defaultMessage: 'Convert visualization to ES|QL',
           })}
-        </EuiLink>
-      </p>
+        </EuiModalHeaderTitle>
+      </EuiModalHeader>
+      <EuiModalBody>
+        <EuiText>
+          <p>
+            {layers.length === 1 ? (
+              <FormattedMessage
+                id="xpack.lens.config.queryModeSingleLayerDescription.singleLayerDetail"
+                defaultMessage="This visualization will be converted to use an ES|QL query. Learn more about {esqlLink}."
+                values={{ esqlLink }}
+              />
+            ) : (
+              <FormattedMessage
+                id="xpack.lens.config.queryModeMultiLayerDescription.multiLayerDetail"
+                defaultMessage="All data layers and query-based annotations in this visualization will be converted to use ES|QL queries. Static annotations and reference lines will remain unchanged. Learn more about {esqlLink}."
+                values={{ esqlLink }}
+              />
+            )}
+          </p>
+        </EuiText>
+        <EuiSpacer size="l" />
 
-      <KbnWarningCallout
-        size="s"
-        title={i18n.translate('xpack.lens.config.queryModeWarningDescription', {
-          defaultMessage: `Once you save the chart after converting to ES|QL, you can't switch back.`,
-        })}
-      />
+        {hasConvertedQueryAnnotations ? (
+          <>
+            <EuiSpacer size="s" />
+            <KbnWarningCallout
+              size="s"
+              data-test-subj="lnsConvertToEsqlAnnotationLimitWarning"
+              title={i18n.translate('xpack.lens.config.queryAnnotationLimitWarningTitle', {
+                defaultMessage:
+                  'Converted annotation queries return at most the {limit} most recent events. Charts with more matching events can show fewer annotations than before.',
+                values: { limit: CONVERTED_ANNOTATION_QUERY_LIMIT },
+              })}
+            />
+          </>
+        ) : null}
 
-      <EuiSpacer size="l" />
+        {layers.length > 1 || hasConvertedQueryAnnotations ? <EuiSpacer size="l" /> : null}
 
-      {layers.length > 1 ? (
-        <EuiBasicTable
-          tableCaption={i18n.translate('xpack.lens.config.layersTableCaption', {
-            defaultMessage: 'Layer conversion summary',
-          })}
-          responsiveBreakpoint={false}
-          items={layers}
-          itemId="id"
-          columns={columns}
-          itemIdToExpandedRowMap={itemIdToExpandedRowMap}
-        />
-      ) : layers.length === 1 && layers[0].isConvertibleToEsql ? (
-        <EuiFlexGroup direction="column" gutterSize="s">
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" component="div">
-              <p>
-                <strong>
-                  {i18n.translate('xpack.lens.config.queryPreviewDescription', {
-                    defaultMessage: 'Query preview',
-                  })}
-                </strong>
-              </p>
-            </EuiText>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiCodeBlock isCopyable language="esql" paddingSize="s">
-              {esql(layers[0].query).print('wrapping')}
-            </EuiCodeBlock>
-          </EuiFlexItem>
+        {layers.length > 1 ? (
+          <EuiBasicTable
+            tableCaption={i18n.translate('xpack.lens.config.layersTableCaption', {
+              defaultMessage: 'Layer conversion summary',
+            })}
+            responsiveBreakpoint={false}
+            items={layers}
+            itemId="id"
+            columns={columns}
+            itemIdToExpandedRowMap={itemIdToExpandedRowMap}
+          />
+        ) : singleLayer && hasQueryChoice(singleLayer) ? (
+          <QueryChoice
+            layer={singleLayer}
+            selectedChoice={queryChoiceByLayerId[singleLayer.id] ?? DEFAULT_QUERY_CHOICE}
+            onChange={(choice) =>
+              setQueryChoiceByLayerId((current) => ({ ...current, [singleLayer.id]: choice }))
+            }
+          />
+        ) : singleLayer?.isConvertibleToEsql ? (
+          <EuiFlexGroup direction="column" gutterSize="s">
+            <EuiFlexItem grow={false}>
+              <QueryHeading>
+                {i18n.translate('xpack.lens.config.queryPreviewDescription', {
+                  defaultMessage: 'Query preview',
+                })}
+              </QueryHeading>
+            </EuiFlexItem>
+            <EuiFlexItem>
+              <QueryBlock query={singleLayer.query} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ) : null}
+      </EuiModalBody>
+      <EuiModalFooter css={{ [maxBreakpointM]: { flexWrap: 'wrap' } }}>
+        <EuiFlexGroup
+          alignItems="center"
+          gutterSize="s"
+          responsive={false}
+          // EUI gives footer children equal widths on small screens: the note gets its own row.
+          css={{ marginInlineEnd: 'auto', [maxBreakpointM]: { flexBasis: '100%' } }}
+        >
+          <EuiIcon type="warning" color={euiTheme.colors.textWarning} aria-hidden />
+          <EuiText size="s" color="subdued">
+            <FormattedMessage
+              id="xpack.lens.config.queryModeWarningFooter"
+              defaultMessage="Once you save this visualization, <strong>it can't be converted back.</strong>"
+              values={{ strong: (chunks) => <strong>{chunks}</strong> }}
+            />
+          </EuiText>
         </EuiFlexGroup>
-      ) : null}
-    </EuiConfirmModal>
+        <EuiButtonEmpty onClick={onCancel} data-test-subj="confirmModalCancelButton">
+          {i18n.translate('xpack.lens.config.cancelButtonTextButtonLabel', {
+            defaultMessage: 'Cancel',
+          })}
+        </EuiButtonEmpty>
+        <EuiButton
+          fill
+          onClick={() => onConfirm(queryChoiceByLayerId)}
+          isDisabled={!isConfirmButtonEnabled}
+          data-test-subj="confirmModalConfirmButton"
+        >
+          {i18n.translate('xpack.lens.config.switchToQueryModeButtonLabel', {
+            defaultMessage: 'Convert to ES|QL',
+          })}
+        </EuiButton>
+      </EuiModalFooter>
+    </EuiModal>
   );
 };

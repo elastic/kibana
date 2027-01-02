@@ -9,7 +9,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { schema, type Type } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import { KIBANA_PROJECTS, type KibanaProject } from '@kbn/projects-solutions-groups';
 
 // Config validation for how to run Kibana in Serverless mode.
@@ -23,7 +23,7 @@ import { KIBANA_PROJECTS, type KibanaProject } from '@kbn/projects-solutions-gro
 const serverlessConfigSchema = schema.maybe(
   schema.oneOf(
     KIBANA_PROJECTS.map((projectName) => schema.literal(projectName)) as [
-      Type<KibanaProject> // This cast is needed because it's different to Type<T>[] :sight:
+      Type<KibanaProject>, // This cast is needed because it's different to Type<T>[] :sight:
     ]
   )
 );

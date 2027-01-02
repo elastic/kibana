@@ -59,6 +59,14 @@ import type {
   ReviewRuleUpgradeResponse,
 } from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
 import type {
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from './detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -300,8 +308,6 @@ import type {
   UpdateEntitySourceRequestBodyInput,
   UpdateEntitySourceResponse,
 } from './entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from './entity_analytics/monitoring/privileged_access_detection/install.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from './entity_analytics/monitoring/privileged_access_detection/status.gen';
 import type { PrivMonPrivilegesResponse } from './entity_analytics/monitoring/privileges.gen';
 import type {
   SearchPrivilegesIndicesRequestQueryInput,
@@ -330,21 +336,7 @@ import type {
   ConfigureRiskEngineSavedObjectRequestBodyInput,
   ConfigureRiskEngineSavedObjectResponse,
 } from './entity_analytics/risk_engine/engine_configure_saved_object_route.gen';
-import type { DisableRiskEngineResponse } from './entity_analytics/risk_engine/engine_disable_route.gen';
-import type { EnableRiskEngineResponse } from './entity_analytics/risk_engine/engine_enable_route.gen';
-import type { InitRiskEngineResponse } from './entity_analytics/risk_engine/engine_init_route.gen';
-import type {
-  ScheduleRiskEngineNowRequestBodyInput,
-  ScheduleRiskEngineNowResponse,
-} from './entity_analytics/risk_engine/engine_schedule_now_route.gen';
 import type { ReadRiskEngineSettingsResponse } from './entity_analytics/risk_engine/engine_settings_route.gen';
-import type { GetRiskEngineStatusResponse } from './entity_analytics/risk_engine/engine_status_route.gen';
-import type {
-  DeprecatedTriggerRiskScoreCalculationRequestBodyInput,
-  DeprecatedTriggerRiskScoreCalculationResponse,
-  TriggerRiskScoreCalculationRequestBodyInput,
-  TriggerRiskScoreCalculationResponse,
-} from './entity_analytics/risk_engine/entity_calculation_route.gen';
 import type { RiskEngineGetPrivilegesResponse } from './entity_analytics/risk_engine/get_risk_engine_privileges.gen';
 import type {
   PreviewRiskScoreRequestBodyInput,
@@ -414,6 +406,10 @@ import type {
   InitializeSecuritySolutionRequestBodyInput,
   InitializeSecuritySolutionResponse,
 } from './initialization/initialization.gen';
+import type {
+  BulkCreateAlertNotesRequestBodyInput,
+  BulkCreateAlertNotesResponse,
+} from './timeline/bulk_create_alert_notes/bulk_create_alert_notes_route.gen';
 import type {
   CleanDraftTimelinesRequestBodyInput,
   CleanDraftTimelinesResponse,
@@ -568,10 +564,10 @@ import type {
   UpsertRuleMigrationResourcesResponse,
 } from '../siem_migrations/model/api/rules/rule_migration.gen';
 import type {
+  CreateTinesWorkflowMigrationWorkflowsRequestParamsInput,
+  CreateTinesWorkflowMigrationWorkflowsRequestBodyInput,
   CreateWorkflowMigrationRequestBodyInput,
   CreateWorkflowMigrationResponse,
-  CreateWorkflowMigrationWorkflowsRequestParamsInput,
-  CreateWorkflowMigrationWorkflowsRequestBodyInput,
   DeleteWorkflowMigrationRequestParamsInput,
   GetAllWorkflowMigrationStatsResponse,
   GetWorkflowMigrationRequestParamsInput,
@@ -672,6 +668,31 @@ is added to its existing source labels instead.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Creates one independent note on each alert. Send either `notes`, or `query` with `note`, not both.
+Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
+An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
+A `query` adds `note` to every alert it matches. A `query` that matches more than 2000 alerts is rejected and creates no notes.
+Listed alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+An alert that already has 100 notes that are not attached to a timeline gets no note and is reported in `errors` with status code 403.
+A failure on one alert does not fail the request.
+
+Requires the **Timeline and Notes** write privilege (`notes_write`).
+
+    */
+  async bulkCreateAlertNotes(props: BulkCreateAlertNotesProps) {
+    this.log.info(`${new Date().toISOString()} Calling API BulkCreateAlertNotes`);
+    return this.kbnClient
+      .request<BulkCreateAlertNotesResponse>({
+        path: '/api/note/alerts/_bulk_create',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * **Deprecated in 9.4.0.** Use the Entity Store APIs to bulk assign asset criticality.
 
 Bulk upsert up to 1000 asset criticality records.
@@ -728,7 +749,7 @@ If asset criticality records already exist for the specified entities, those rec
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Cleaning up the the Risk Engine by removing the indices, mapping and transforms
+   * Stops risk scoring for the space. Removes the risk score data stream, the lookup index and its template, the risk engine configuration, and the risk score maintainer task, and clears risk fields stored on entity documents.
    */
   async cleanUpRiskEngine() {
     this.log.info(`${new Date().toISOString()} Calling API CleanUpRiskEngine`);
@@ -995,13 +1016,13 @@ Additionally, you can set up notifications for when rules create alerts. The not
 > info
 > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
 For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
 * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-* [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+* [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
 
     */
   async createRule(props: CreateRuleProps) {
@@ -1085,6 +1106,26 @@ For detailed information on Kibana actions and alerting, and additional API call
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Parses Tines story exports and stores each story as an original workflow with vendor tines and format json. Embedded send_to_stories are stored as their own workflows. Use this for a raw Tines story export. An empty list stores nothing. A body that is not a Tines story is rejected and stores nothing. A missing migration id returns 404.
+
+    */
+  async createTinesWorkflowMigrationWorkflows(props: CreateTinesWorkflowMigrationWorkflowsProps) {
+    this.log.info(`${new Date().toISOString()} Calling API CreateTinesWorkflowMigrationWorkflows`);
+    return this.kbnClient
+      .request({
+        path: replaceParams(
+          '/internal/siem_migrations/workflows/{migration_id}/tines/workflows',
+          props.params
+        ),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Create or update the protection updates note for a package policy.
    */
   async createUpdateProtectionUpdatesNote(props: CreateUpdateProtectionUpdatesNoteProps) {
@@ -1147,25 +1188,6 @@ For detailed information on Kibana actions and alerting, and additional API call
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'PUT',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Adds original Tines story exports to an already existing workflow migration
-   */
-  async createWorkflowMigrationWorkflows(props: CreateWorkflowMigrationWorkflowsProps) {
-    this.log.info(`${new Date().toISOString()} Calling API CreateWorkflowMigrationWorkflows`);
-    return this.kbnClient
-      .request({
-        path: replaceParams(
-          '/internal/siem_migrations/workflows/{migration_id}/workflows',
-          props.params
-        ),
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        },
-        method: 'POST',
         body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
@@ -1234,6 +1256,26 @@ Delete an entity source configuration.
     return this.kbnClient
       .request({
         path: replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'DELETE',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async deleteGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API DeleteGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<DeleteGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
@@ -1384,22 +1426,6 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Calculates and persists Risk Scores for an entity, returning the calculated risk score.
-   */
-  async deprecatedTriggerRiskScoreCalculation(props: DeprecatedTriggerRiskScoreCalculationProps) {
-    this.log.info(`${new Date().toISOString()} Calling API DeprecatedTriggerRiskScoreCalculation`);
-    return this.kbnClient
-      .request<DeprecatedTriggerRiskScoreCalculationResponse>({
-        path: '/api/risk_scores/calculation/entity',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        },
-        method: 'POST',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * **Deprecated in 9.4.0.** Disables the Privilege Monitoring Engine, stopping all monitoring activity without removing data.
    */
   async disableMonitoringEngine() {
@@ -1409,30 +1435,6 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
         path: '/api/entity_analytics/monitoring/engine/disable',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  async disableRiskEngine() {
-    this.log.info(`${new Date().toISOString()} Calling API DisableRiskEngine`);
-    return this.kbnClient
-      .request<DisableRiskEngineResponse>({
-        path: '/internal/risk_score/engine/disable',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        },
-        method: 'POST',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  async enableRiskEngine() {
-    this.log.info(`${new Date().toISOString()} Calling API EnableRiskEngine`);
-    return this.kbnClient
-      .request<EnableRiskEngineResponse>({
-        path: '/internal/risk_score/engine/enable',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
       })
@@ -2087,6 +2089,29 @@ Get an entity source configuration by ID.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async getGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API GetGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<GetGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * Returns Security Timeline notes as saved objects.
 
 **Query modes (mutually exclusive branches on the server):**
@@ -2132,23 +2157,6 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  async getPrivilegedAccessDetectionPackageStatus() {
-    this.log.info(
-      `${new Date().toISOString()} Calling API GetPrivilegedAccessDetectionPackageStatus`
-    );
-    return this.kbnClient
-      .request<GetPrivilegedAccessDetectionPackageStatusResponse>({
-        path: '/api/entity_analytics/privileged_user_monitoring/pad/status',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * Get the protection updates note for a package policy.
    */
   async getProtectionUpdatesNote(props: GetProtectionUpdatesNoteProps) {
@@ -2161,21 +2169,6 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
         ),
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Returns the status of both the legacy transform-based risk engine, as well as the new risk engine
-   */
-  async getRiskEngineStatus() {
-    this.log.info(`${new Date().toISOString()} Calling API GetRiskEngineStatus`);
-    return this.kbnClient
-      .request<GetRiskEngineStatusResponse>({
-        path: '/internal/risk_score/engine/status',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'GET',
       })
@@ -2570,7 +2563,7 @@ response reports a result for each one.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async initMonitoringEngine() {
     this.log.info(`${new Date().toISOString()} Calling API InitMonitoringEngine`);
@@ -2579,21 +2572,6 @@ response reports a result for each one.
         path: '/api/entity_analytics/monitoring/engine/init',
         headers: {
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Initializes the Risk Engine by creating the necessary indices and mappings, removing old transforms, and starting the new risk engine
-   */
-  async initRiskEngine() {
-    this.log.info(`${new Date().toISOString()} Calling API InitRiskEngine`);
-    return this.kbnClient
-      .request<InitRiskEngineResponse>({
-        path: '/internal/risk_score/engine/init',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
       })
@@ -2673,23 +2651,6 @@ providing you with the most current and effective threat detection capabilities.
         },
         method: 'POST',
         body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  async installPrivilegedAccessDetectionPackage() {
-    this.log.info(
-      `${new Date().toISOString()} Calling API InstallPrivilegedAccessDetectionPackage`
-    );
-    return this.kbnClient
-      .request<InstallPrivilegedAccessDetectionPackageResponse>({
-        path: '/api/entity_analytics/privileged_user_monitoring/pad/install',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -2783,6 +2744,45 @@ Returns a list of all privileged users currently being monitored. Supports optio
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
         method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written back to their Security
+Solution values on every request; sending them, or any other property, including the
+read-only fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async patchGapAutoFillScheduler(props: PatchGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API PatchGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<PatchGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PATCH',
+        body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3289,7 +3289,7 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Run a script on a host. Currently supported only for some agent types.
+   * Run a script on a host.
    */
   async runScriptAction(props: RunScriptActionProps) {
     this.log.info(`${new Date().toISOString()} Calling API RunScriptAction`);
@@ -3305,7 +3305,7 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async scheduleMonitoringEngine() {
     this.log.info(`${new Date().toISOString()} Calling API ScheduleMonitoringEngine`);
@@ -3316,22 +3316,6 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
         method: 'POST',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Schedule the risk scoring engine to run as soon as possible. You can use this to recalculate entity risk scores after updating their asset criticality.
-   */
-  async scheduleRiskEngineNow(props: ScheduleRiskEngineNowProps) {
-    this.log.info(`${new Date().toISOString()} Calling API ScheduleRiskEngineNow`);
-    return this.kbnClient
-      .request<ScheduleRiskEngineNowResponse>({
-        path: '/api/risk_score/engine/schedule_now',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-        body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3423,6 +3407,8 @@ Search Indices for Privileges Monitoring import.
     * Assign users to detection alerts, and unassign them from alerts.
 > info
 > You cannot add and remove the same assignee in the same request.
+
+Select the alerts with `ids` or with a `query`. Send exactly one of the two.
 
     */
   async setAlertAssignees(props: SetAlertAssigneesProps) {
@@ -3714,22 +3700,6 @@ Optionally cascade the change to related detection alerts via `kibana.alert.atta
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Calculates and persists Risk Scores for an entity, returning the calculated risk score.
-   */
-  async triggerRiskScoreCalculation(props: TriggerRiskScoreCalculationProps) {
-    this.log.info(`${new Date().toISOString()} Calling API TriggerRiskScoreCalculation`);
-    return this.kbnClient
-      .request<TriggerRiskScoreCalculationResponse>({
-        path: '/internal/risk_score/calculation/entity',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        },
-        method: 'POST',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
     * Unassigns the provided entities from the specified watchlist.
 This only removes the "manual" assignment. If the entity is also
 assigned via other sources (for example, index or integration), it will
@@ -3881,7 +3851,7 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
+   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist. Optionally also sets its rule-based data sources in the same request
    */
   async updateWatchlist(props: UpdateWatchlistProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlist`);
@@ -3896,6 +3866,9 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource(props: UpdateWatchlistEntitySourceProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlistEntitySource`);
     return this.kbnClient
@@ -4029,6 +4002,47 @@ Each row will match up to 10,000 entities.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written to their Security Solution
+values on every request; sending them, or any other property, including the read-only
+fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async upsertGapAutoFillScheduler(props: UpsertGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API UpsertGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<UpsertGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PUT',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Creates or updates resources for an existing SIEM rules migration
    */
   async upsertRuleMigrationResources(props: UpsertRuleMigrationResourcesProps) {
@@ -4055,6 +4069,9 @@ export interface AlertsMigrationCleanupProps {
 export interface AssignWatchlistEntitiesProps {
   params: AssignWatchlistEntitiesRequestParamsInput;
   body: AssignWatchlistEntitiesRequestBodyInput;
+}
+export interface BulkCreateAlertNotesProps {
+  body: BulkCreateAlertNotesRequestBodyInput;
 }
 export interface BulkUpsertAssetCriticalityRecordsProps {
   body: BulkUpsertAssetCriticalityRecordsRequestBodyInput;
@@ -4114,6 +4131,10 @@ export interface CreateSentinelRuleMigrationRulesProps {
 export interface CreateTimelinesProps {
   body: CreateTimelinesRequestBodyInput;
 }
+export interface CreateTinesWorkflowMigrationWorkflowsProps {
+  params: CreateTinesWorkflowMigrationWorkflowsRequestParamsInput;
+  body: CreateTinesWorkflowMigrationWorkflowsRequestBodyInput;
+}
 export interface CreateUpdateProtectionUpdatesNoteProps {
   params: CreateUpdateProtectionUpdatesNoteRequestParamsInput;
   body: CreateUpdateProtectionUpdatesNoteRequestBodyInput;
@@ -4127,10 +4148,6 @@ export interface CreateWatchlistEntitySourceProps {
 }
 export interface CreateWorkflowMigrationProps {
   body: CreateWorkflowMigrationRequestBodyInput;
-}
-export interface CreateWorkflowMigrationWorkflowsProps {
-  params: CreateWorkflowMigrationWorkflowsRequestParamsInput;
-  body: CreateWorkflowMigrationWorkflowsRequestBodyInput;
 }
 export interface DeleteAssetCriticalityRecordProps {
   query: DeleteAssetCriticalityRecordRequestQueryInput;
@@ -4164,9 +4181,6 @@ export interface DeleteWatchlistEntitySourceProps {
 }
 export interface DeleteWorkflowMigrationProps {
   params: DeleteWorkflowMigrationRequestParamsInput;
-}
-export interface DeprecatedTriggerRiskScoreCalculationProps {
-  body: DeprecatedTriggerRiskScoreCalculationRequestBodyInput;
 }
 export interface EndpointExecuteActionProps {
   body: EndpointExecuteActionRequestBodyInput;
@@ -4365,6 +4379,9 @@ export interface ListWatchlistEntitySourcesProps {
   query: ListWatchlistEntitySourcesRequestQueryInput;
   params: ListWatchlistEntitySourcesRequestParamsInput;
 }
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
+}
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;
 }
@@ -4427,9 +4444,6 @@ export interface RulePreviewProps {
 }
 export interface RunScriptActionProps {
   body: RunScriptActionRequestBodyInput;
-}
-export interface ScheduleRiskEngineNowProps {
-  body: ScheduleRiskEngineNowRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;
@@ -4500,9 +4514,6 @@ export interface SuggestUserProfilesProps {
 export interface SyncWatchlistProps {
   params: SyncWatchlistRequestParamsInput;
 }
-export interface TriggerRiskScoreCalculationProps {
-  body: TriggerRiskScoreCalculationRequestBodyInput;
-}
 export interface UnassignWatchlistEntitiesProps {
   params: UnassignWatchlistEntitiesRequestParamsInput;
   body: UnassignWatchlistEntitiesRequestBodyInput;
@@ -4563,6 +4574,9 @@ export interface UploadWatchlistCsvProps {
 export interface UpsertDashboardMigrationResourcesProps {
   params: UpsertDashboardMigrationResourcesRequestParamsInput;
   body: UpsertDashboardMigrationResourcesRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }
 export interface UpsertRuleMigrationResourcesProps {
   params: UpsertRuleMigrationResourcesRequestParamsInput;

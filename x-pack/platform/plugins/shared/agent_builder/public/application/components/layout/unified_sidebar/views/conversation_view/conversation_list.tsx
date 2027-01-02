@@ -32,7 +32,7 @@ import { DraggableConversationItem } from './draggable_conversation_item';
 
 const newConversationLabel = i18n.translate(
   'xpack.agentBuilder.sidebar.conversation.newConversation',
-  { defaultMessage: 'New conversation' }
+  { defaultMessage: 'New chat' }
 );
 
 interface ConversationListProps {
@@ -140,7 +140,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
             index={index}
             isActive={currentConversationId === conversation.id}
             routeConversationId={currentConversationId}
-            onItemClick={onItemClick ? () => onItemClick(conversation.id) : undefined}
+            onItemClick={onItemClick}
           />
         ))}
       </EuiDroppable>

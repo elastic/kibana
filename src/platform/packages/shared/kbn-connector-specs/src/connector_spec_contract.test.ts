@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import * as authTypeSpecs from './all_auth_types';
-import * as connectorsSpecs from './all_specs';
 import { LICENSE_TYPE } from '@kbn/licensing-types';
+import { authTypeSpecs } from '../server';
+import * as connectorsSpecs from './all_specs';
 import type { AuthTypeDef, ConnectorSpec, NormalizedAuthType } from './connector_spec';
 import { ConnectorIconsMap } from './connector_icons_map';
 import { getSchemaForAuthType } from './lib';
@@ -69,10 +69,50 @@ describe('connector spec contracts', () => {
       }
 
       const registeredAuthType = registeredAuthTypes.find(({ id }) => id === authType.type);
+      if (authType.supportsSandbox && typeof registeredAuthType?.getAuthHeaders !== 'function') {
+        violations.push(
+          `${authType.type} must provide getAuthHeaders to support sandbox credentials`
+        );
+      }
       for (const defaultField of Object.keys(authType.defaults)) {
         const inSchema = registeredAuthType && defaultField in registeredAuthType.schema.shape;
         if (!inSchema) {
           violations.push(`${authType.type}.${defaultField} is not defined by the auth type`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it.each(allSpecs)('%s has valid action authentication constraints', (_exportName, spec) => {
+    const authTypeIds = new Set((spec.auth?.types ?? []).map(getAuthTypeId));
+    const violations: string[] = [];
+
+    for (const [actionName, action] of Object.entries(spec.actions)) {
+      if (action.supportedAuthTypes === undefined) {
+        continue;
+      }
+
+      if (action.supportedAuthTypes.length === 0) {
+        violations.push(`${actionName} must support at least one auth type`);
+      }
+      if (new Set(action.supportedAuthTypes).size !== action.supportedAuthTypes.length) {
+        violations.push(`${actionName} supported auth types must be unique`);
+      }
+      for (const authTypeId of action.supportedAuthTypes) {
+        if (!authTypeIds.has(authTypeId)) {
+          violations.push(`${actionName} references unknown auth type ${authTypeId}`);
+        }
+      }
+      for (const [authTypeId, message] of Object.entries(
+        action.unsupportedAuthTypeMessages ?? {}
+      )) {
+        if (!authTypeIds.has(authTypeId)) {
+          violations.push(`${actionName} has a message for unknown auth type ${authTypeId}`);
+        }
+        if (message.trim().length === 0) {
+          violations.push(`${actionName} has an empty message for auth type ${authTypeId}`);
         }
       }
     }

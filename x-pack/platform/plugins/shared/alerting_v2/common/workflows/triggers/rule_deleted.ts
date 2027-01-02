@@ -26,7 +26,7 @@ export const ruleDeletedTriggerCommonDefinition: CommonTriggerDefinition<
   documentation: {
     details: i18n.translate('xpack.alertingV2.workflowTriggers.ruleDeleted.documentation.details', {
       defaultMessage:
-        'Emitted after rule deletion. The payload includes event.rule with ruleId, spaceId, and tags. Bulk deletes emit one event per successfully deleted rule.',
+        'Emitted after rule deletion. The payload includes event.rule with ruleId, spaceId, version, and tags. Bulk deletes emit one event per successfully deleted rule.',
     }),
     examples: [
       i18n.translate('xpack.alertingV2.workflowTriggers.ruleDeleted.documentation.example', {

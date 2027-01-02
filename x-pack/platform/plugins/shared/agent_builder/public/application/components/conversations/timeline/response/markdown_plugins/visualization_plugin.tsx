@@ -8,7 +8,6 @@ import React from 'react';
 import { EuiCode, EuiText } from '@elastic/eui';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { ConversationRoundStep } from '@kbn/agent-builder-common';
 import {
   type EsqlResults,
@@ -45,14 +44,12 @@ export const visualizationTagParser = createTagParser({
 export function createVisualizationRenderer({
   application,
   http,
-  uiSettings,
   startDependencies,
   stepsFromCurrentTurn,
   stepsFromPreviousTurns,
 }: {
   application: ApplicationStart;
   http: HttpStart;
-  uiSettings: IUiSettingsClient;
   startDependencies: AgentBuilderStartDependencies;
   stepsFromCurrentTurn: ConversationRoundStep[];
   stepsFromPreviousTurns: ConversationRoundStep[];
@@ -66,8 +63,7 @@ export function createVisualizationRenderer({
     embeddable: startDependencies.embeddable,
     customContent: {
       http,
-      uiSettings,
-      search: startDependencies.data.search.search,
+      search: startDependencies.data.search,
     },
   };
 

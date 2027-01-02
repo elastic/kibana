@@ -45,6 +45,7 @@ import {
   markBidirectionalConnections,
 } from './get_service_map_nodes';
 import { DEFAULT_EDGE_STYLE } from './constants';
+import { markIdleServices } from './mark_idle_services';
 
 function toServiceNodeData(node: ServiceConnectionNode): ServiceNodeData {
   return {
@@ -102,6 +103,7 @@ function toReactFlowEdge(edge: ConnectionEdge): ServiceMapEdge {
       sourceLabel: edge.sourceLabel,
       targetLabel: edge.targetLabel,
       resources: edge.resources,
+      reverse: edge.reverse,
     },
   };
 }
@@ -159,9 +161,10 @@ export function transformToReactFlow(
   const grouped = groupResourceNodes(reactFlowNodes, reactFlowEdges);
 
   return {
-    nodes: grouped.nodes,
+    nodes: markIdleServices(grouped.nodes),
     edges: grouped.edges,
     nodesCount: grouped.nodesCount,
     tracesCount,
+    ...(data.serviceGrouping ? { serviceGrouping: data.serviceGrouping } : {}),
   };
 }

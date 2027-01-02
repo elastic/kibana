@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import Boom from '@hapi/boom';
+import pMap from 'p-map';
 import { esql } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { ElasticsearchClient } from '@kbn/core/server';
@@ -41,8 +43,6 @@ import {
   ALERT_STATUS,
   ALERT_URL,
   ALERT_UUID,
-  OBSERVABILITY_RULE_TYPE_IDS,
-  STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
 import {
@@ -52,12 +52,8 @@ import {
   type InvestigationAlertSnapshot,
   type AlertSnapshot,
   type V2AlertSnapshot,
+  INVESTIGABLE_RULE_TYPE_IDS,
 } from '../../common';
-
-const INVESTIGABLE_RULE_TYPE_IDS = [
-  ...OBSERVABILITY_RULE_TYPE_IDS,
-  ...STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
-];
 
 export const parseAlertSnapshot = (alert: Record<string, unknown>): AlertSnapshot | undefined => {
   const value = alert[ALERT_EVALUATION_VALUES] ?? alert[ALERT_EVALUATION_VALUE];
@@ -97,25 +93,35 @@ export interface EpisodeLookup {
   spaceId: string;
 }
 
-const UNKNOWN = 'unknown';
+/** Placeholder a classic snapshot records for an alert field the alert document lacks. */
+export const UNKNOWN_ALERT_FIELD = 'unknown';
 
 const buildClassicSnapshot = (alert: Record<string, unknown>): AlertSnapshot =>
   parseAlertSnapshot(alert) ??
   alertSnapshotSchema.parse({
     id: alert[ALERT_UUID],
-    rule_id: alert[ALERT_RULE_UUID] ?? UNKNOWN,
-    rule_name: alert[ALERT_RULE_NAME] ?? UNKNOWN,
-    rule_type_id: alert[ALERT_RULE_TYPE_ID] ?? UNKNOWN,
-    rule_category: alert[ALERT_RULE_CATEGORY] ?? UNKNOWN,
-    status: alert[ALERT_STATUS] ?? UNKNOWN,
+    rule_id: alert[ALERT_RULE_UUID] ?? UNKNOWN_ALERT_FIELD,
+    rule_name: alert[ALERT_RULE_NAME] ?? UNKNOWN_ALERT_FIELD,
+    rule_type_id: alert[ALERT_RULE_TYPE_ID] ?? UNKNOWN_ALERT_FIELD,
+    rule_category: alert[ALERT_RULE_CATEGORY] ?? UNKNOWN_ALERT_FIELD,
+    status: alert[ALERT_STATUS] ?? UNKNOWN_ALERT_FIELD,
     start: alert[ALERT_START] ?? alert[TIMESTAMP],
   });
 
+export const ALERT_ENRICHMENT_CONCURRENCY = 5;
+
+export type EnrichAlertSnapshot = (
+  snapshot: AlertSnapshot,
+  alert: Record<string, unknown>
+) => Promise<AlertSnapshot>;
+
 const fetchClassicSnapshots = async (
   alertsClient: AlertsClient,
-  alertIds: string[]
+  alertIds: string[],
+  enrich?: EnrichAlertSnapshot
 ): Promise<Map<string, AlertSnapshot>> => {
-  const indices = (await alertsClient.getAuthorizedAlertsIndices(INVESTIGABLE_RULE_TYPE_IDS)) ?? [];
+  const indices =
+    (await alertsClient.getAuthorizedAlertsIndices([...INVESTIGABLE_RULE_TYPE_IDS])) ?? [];
   if (!indices.length) {
     return new Map();
   }
@@ -127,11 +133,19 @@ const fetchClassicSnapshots = async (
     query: { terms: { [ALERT_UUID]: alertIds } },
     size: alertIds.length,
   });
-  return new Map(
-    hits.flatMap(({ _source: alert }) =>
-      alert ? [[String(alert[ALERT_UUID]), buildClassicSnapshot({ ...alert })]] : []
-    )
+  const sources = hits.flatMap(({ _source: alert }) => (alert ? [{ ...alert }] : []));
+  const entries = await pMap(
+    sources,
+    async (source) => {
+      const snapshot = buildClassicSnapshot(source);
+      return [
+        String(source[ALERT_UUID]),
+        enrich ? await enrich(snapshot, source) : snapshot,
+      ] as const;
+    },
+    { concurrency: ALERT_ENRICHMENT_CONCURRENCY }
   );
+  return new Map(entries);
 };
 
 const fetchRuleNames = async (
@@ -280,13 +294,15 @@ const fetchV2Snapshots = async (
 export const fetchInvestigationAlertSnapshots = async ({
   alertsClient,
   alertIds,
+  enrich,
   ...lookup
 }: EpisodeLookup & {
   alertsClient: AlertsClient;
   alertIds: string[];
+  enrich?: EnrichAlertSnapshot;
 }): Promise<InvestigationAlertSnapshot[]> => {
   const ids = [...new Set(alertIds)];
-  const classic = await fetchClassicSnapshots(alertsClient, ids);
+  const classic = await fetchClassicSnapshots(alertsClient, ids, enrich);
   const unresolved = ids.filter((id) => !classic.has(id));
   const universal = unresolved.length
     ? await fetchV2Snapshots(lookup, unresolved)
@@ -294,7 +310,12 @@ export const fetchInvestigationAlertSnapshots = async ({
 
   const missing = unresolved.filter((id) => !universal.has(id));
   if (missing.length) {
-    throw Boom.notFound(`Alert with id ${missing.join(', ')} not found`);
+    throw Boom.notFound(
+      i18n.translate('xpack.nightshiftInvestigations.alerts.notFound', {
+        defaultMessage: 'Alert with id {ids} not found',
+        values: { ids: missing.join(', ') },
+      })
+    );
   }
   const resolved = new Map<string, InvestigationAlertSnapshot>([...classic, ...universal]);
   return ids.flatMap((id) => resolved.get(id) ?? []);

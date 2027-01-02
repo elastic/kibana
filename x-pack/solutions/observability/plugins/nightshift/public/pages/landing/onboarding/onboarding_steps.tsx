@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import { getEbtProps } from '@kbn/ebt-click';
 import { css } from '@emotion/react';
 import React from 'react';
-import { EuiIcon, EuiLink, EuiPanel, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiIcon, EuiLink, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 
 export type OnboardingStepId = 'enable' | 'addData' | 'connectSources' | 'investigate' | 'automate';
 
@@ -16,10 +18,11 @@ export type OnboardingStepStatus = 'complete' | 'current' | 'disabled';
 
 export interface OnboardingStepState {
   status: OnboardingStepStatus;
+  /** Shows the check although the step is not behind the current one, e.g. its goal is already met. */
+  isComplete?: boolean;
   /** Makes the step title a link to that step. */
   onClick?: () => void;
-  /** Short line under the step title. */
-  hint?: string;
+  isDisabled?: boolean;
 }
 
 const STEP_TITLES: Record<OnboardingStepId, string> = {
@@ -33,7 +36,7 @@ const STEP_TITLES: Record<OnboardingStepId, string> = {
     defaultMessage: 'Connect other sources',
   }),
   investigate: i18n.translate('xpack.nightshift.onboarding.steps.investigate', {
-    defaultMessage: 'Try first investigation',
+    defaultMessage: 'Run your first investigation',
   }),
   automate: i18n.translate('xpack.nightshift.onboarding.steps.automate', {
     defaultMessage: 'Create first automation',
@@ -48,8 +51,8 @@ export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
   'automate',
 ];
 
-/** The "Get started" card: a vertical stepper, then the current step's action. */
-export function OnboardingStepsCard({
+/** The "Get started" stepper and the current step's action. */
+export function OnboardingSteps({
   steps,
   action,
 }: {
@@ -60,15 +63,9 @@ export function OnboardingStepsCard({
   const indicatorSize = euiTheme.size.xl;
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="nightshiftOnboardingSteps">
-      <EuiTitle size="xxs">
-        <h2
-          css={css`
-            font-size: 15px;
-            line-height: 20px;
-            font-weight: ${euiTheme.font.weight.bold};
-          `}
-        >
+    <div data-test-subj="nightshiftOnboardingSteps">
+      <EuiTitle size="xs">
+        <h2>
           {i18n.translate('xpack.nightshift.onboarding.getStartedTitle', {
             defaultMessage: 'Get started',
           })}
@@ -82,8 +79,8 @@ export function OnboardingStepsCard({
         `}
       >
         {ONBOARDING_STEP_IDS.map((stepId, index) => {
-          const { status, onClick, hint } = steps[stepId];
-          const isComplete = status === 'complete';
+          const { status, isComplete: isGoalMet, onClick, isDisabled } = steps[stepId];
+          const isComplete = status === 'complete' || isGoalMet === true;
           const isCurrent = status === 'current';
           const isLast = index === ONBOARDING_STEP_IDS.length - 1;
           const title = STEP_TITLES[stepId];
@@ -116,16 +113,20 @@ export function OnboardingStepsCard({
                     height: ${indicatorSize};
                     justify-content: center;
                     width: ${indicatorSize};
-                    background: ${isComplete
-                      ? euiTheme.colors.backgroundLightSuccess
-                      : isCurrent
-                      ? euiTheme.colors.backgroundLightPrimary
-                      : euiTheme.colors.backgroundBaseDisabled};
-                    color: ${isComplete
-                      ? euiTheme.colors.textSuccess
-                      : isCurrent
-                      ? euiTheme.colors.textPrimary
-                      : euiTheme.colors.textSubdued};
+                    background: ${
+                      isComplete
+                        ? euiTheme.colors.backgroundLightSuccess
+                        : isCurrent
+                          ? euiTheme.colors.backgroundLightPrimary
+                          : euiTheme.colors.backgroundBaseDisabled
+                    };
+                    color: ${
+                      isComplete
+                        ? euiTheme.colors.textSuccess
+                        : isCurrent
+                          ? euiTheme.colors.textPrimary
+                          : euiTheme.colors.textSubdued
+                    };
                   `}
                 >
                   {isComplete ? <EuiIcon type="check" size="m" aria-hidden={true} /> : index + 1}
@@ -148,25 +149,29 @@ export function OnboardingStepsCard({
                   padding-bottom: ${isLast ? 0 : euiTheme.size.m};
                   display: flex;
                   flex-direction: column;
-                  justify-content: ${hint ? 'flex-start' : 'center'};
-                  padding-top: ${hint ? euiTheme.size.xs : 0};
+                  justify-content: center;
                 `}
               >
                 <EuiText
                   size="s"
                   color={isCurrent || isComplete ? 'default' : 'subdued'}
                   css={css`
-                    font-weight: ${isCurrent
-                      ? euiTheme.font.weight.semiBold
-                      : euiTheme.font.weight.regular};
-                    ${hint ? '' : `line-height: ${indicatorSize};`}
+                    font-weight: ${
+                      isCurrent ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular
+                    };
                   `}
                 >
                   {onClick ? (
                     <EuiLink
                       color="text"
                       onClick={onClick}
+                      disabled={isDisabled}
                       data-test-subj={`nightshiftOnboardingStepLink-${stepId}`}
+                      {...getEbtProps({
+                        action: NIGHTSHIFT_EBT_ACTIONS.VIEW_ONBOARDING_STEP,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_STEPS,
+                        detail: stepId,
+                      })}
                     >
                       {title}
                     </EuiLink>
@@ -174,11 +179,6 @@ export function OnboardingStepsCard({
                     title
                   )}
                 </EuiText>
-                {hint && (
-                  <EuiText size="xs" color="subdued">
-                    {hint}
-                  </EuiText>
-                )}
               </div>
             </li>
           );
@@ -193,6 +193,6 @@ export function OnboardingStepsCard({
           {action}
         </div>
       )}
-    </EuiPanel>
+    </div>
   );
 }

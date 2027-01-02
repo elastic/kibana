@@ -24,7 +24,7 @@ export interface AlertEpisodeMetadataTableProps {
   dataTimestamp?: string;
   dateFormat?: string;
   calloutMarginSize?: Exclude<EuiPaddingSize, 'none'>;
-  controlsPaddingSize?: Exclude<EuiPaddingSize, 'none'>;
+  paddingSize?: Exclude<EuiPaddingSize, 'none'>;
 }
 
 export const AlertEpisodeMetadataTable = ({
@@ -35,7 +35,7 @@ export const AlertEpisodeMetadataTable = ({
   dataTimestamp,
   dateFormat,
   calloutMarginSize,
-  controlsPaddingSize,
+  paddingSize,
 }: AlertEpisodeMetadataTableProps) => {
   const { euiTheme } = useEuiTheme();
 
@@ -76,16 +76,14 @@ export const AlertEpisodeMetadataTable = ({
             block-size: 100%;
             min-block-size: 0;
 
-            ${controlsPaddingSize
-              ? css`
-                  > :has(input[type='search']),
-                  > :has([role='switch']) {
+            ${
+              paddingSize
+                ? css`
                     box-sizing: border-box;
-                    max-inline-size: 100%;
-                    padding-inline: ${euiTheme.size[controlsPaddingSize]};
-                  }
-                `
-              : undefined}
+                    padding: ${euiTheme.size[paddingSize]};
+                  `
+                : undefined
+            }
           }
         `}
       >

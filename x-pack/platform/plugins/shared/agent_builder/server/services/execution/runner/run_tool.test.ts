@@ -11,6 +11,7 @@ import type {
   AgentBuilderToolEvent,
   ToolHandlerFn,
   HooksServiceStart,
+  AfterToolCallHookContext,
 } from '@kbn/agent-builder-server';
 import type { ScopedRunnerRunInternalToolParams } from '@kbn/agent-builder-server/runner';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
@@ -21,11 +22,19 @@ import type { CreateScopedRunnerDepsMock, MockedTool, ToolRegistryMock } from '.
 import {
   createScopedRunnerDepsMock,
   createMockedTool,
+  createMockedExecutableTool,
   createToolRegistryMock,
 } from '../../../test_utils';
 import type { AnalyticsService } from '../../../telemetry';
+import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import {
+  initInferenceTracerProvider,
+  shutdownInferenceTracerProvider,
+} from '@kbn/inference-tracing';
+import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { RunnerManager } from './runner';
-import { forkContextForAgentRun } from './utils';
+import { createSkillLoadLog, forkContextForAgentRun, forkContextForToolRun } from './utils';
 import { runTool, runInternalTool } from './run_tool';
 import {
   ToolResultType,
@@ -35,6 +44,8 @@ import {
   HookLifecycle,
   AgentExecutionMode,
   ConversationOriginType,
+  ToolOrigin,
+  ToolType,
 } from '@kbn/agent-builder-common';
 
 jest.mock('@kbn/agent-builder-server/tools/utils', () => ({
@@ -178,7 +189,7 @@ describe('runTool', () => {
       toolParams: { foo: 'bar' },
     };
 
-    // Handler returns a result whose serialized size far exceeds the 2 MB storage limit.
+    // Handler returns a result whose serialized size far exceeds the storage limit.
     toolHandler.mockReturnValue({
       results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(3 * 1024 * 1024) } }],
     });
@@ -207,24 +218,95 @@ describe('runTool', () => {
     );
   });
 
-  it('does not cap oversized results for MCP-initiated calls', async () => {
-    const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
+  it.each([
+    { origin: 'made through MCP', source: 'mcp' as const },
+    { origin: 'made through the API', source: 'user' as const },
+    { origin: 'whose results are not stored', source: 'agent' as const, storeResults: false },
+    { origin: 'made by another tool', source: 'agent' as const, nested: true },
+  ])(
+    'does not cap or keep the results of calls $origin',
+    async ({ source, storeResults, nested }) => {
+      const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
+      toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
+      const parentManager = nested
+        ? runnerManager.createChild(
+            forkContextForToolRun({
+              parentContext: runnerManager.context,
+              toolId: 'outer-tool',
+              source: 'agent',
+            })
+          )
+        : runnerManager;
+
+      const result = await runInternalTool({
+        toolExecutionParams: {
+          tool,
+          toolParams: { foo: 'bar' },
+          source,
+          storeResults,
+        },
+        parentManager,
+      });
+
+      expect(result.results![0].data).toEqual(bigData);
+      expect(runnerDeps.resultStore.add).not.toHaveBeenCalled();
+    }
+  );
+
+  it('caps oversized results for calls of an agent run by a tool', async () => {
     toolHandler.mockReturnValue({
-      results: [{ type: ToolResultType.other, data: bigData }],
+      results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(3 * 1024 * 1024) } }],
+    });
+    const toolContext = forkContextForToolRun({
+      parentContext: runnerManager.context,
+      toolId: 'run-subagent',
+      source: 'agent',
     });
 
     const result = await runInternalTool({
-      toolExecutionParams: {
-        tool,
-        toolParams: { foo: 'bar' },
-        source: 'mcp',
-      } as ScopedRunnerRunInternalToolParams,
-      parentManager: runnerManager,
+      toolExecutionParams: { tool, toolParams: { foo: 'bar' }, source: 'agent' },
+      parentManager: runnerManager.createChild(
+        forkContextForAgentRun({ parentContext: toolContext, agentId: 'subagent' })
+      ),
     });
 
-    // MCP is exempt: the original oversized result passes through unchanged.
-    expect(result.results).toHaveLength(1);
-    expect(result.results![0].data).toEqual(bigData);
+    expect((result.results![0].data as { content: string }).content).toContain(
+      'Tool result truncated'
+    );
+  });
+
+  describe('tracing', () => {
+    let spanExporter: InMemorySpanExporter;
+
+    beforeEach(() => {
+      spanExporter = new InMemorySpanExporter();
+      initInferenceTracerProvider({
+        processors: [new SimpleSpanProcessor({ exporter: spanExporter })],
+        resource: resourceFromAttributes({}),
+      });
+    });
+
+    afterEach(async () => {
+      await shutdownInferenceTracerProvider();
+    });
+
+    it.each(['mcp', 'agent'] as const)(
+      'records a call from %s as the source on the execute_tool span',
+      async (source) => {
+        await runInternalTool({
+          toolExecutionParams: {
+            tool,
+            toolParams: { foo: 'bar' },
+            source,
+          } as ScopedRunnerRunInternalToolParams,
+          parentManager: runnerManager,
+        });
+
+        const [span] = spanExporter.getFinishedSpans();
+        expect(span.name).toBe(`execute_tool ${tool.id}`);
+        expect(span.attributes[TOOL_CALL_SOURCE_ATTR]).toBe(source);
+      }
+    );
   });
 
   it('exposes a context with the expected shape to the tool handler', async () => {
@@ -258,6 +340,38 @@ describe('runTool', () => {
     );
   });
 
+  it('exposes the tools of the run to the tool handler through its tool scope', async () => {
+    const subTool = createMockedExecutableTool({
+      id: 'sub-tool',
+      execute: async () => ({ results: [] }),
+    });
+    runnerDeps.toolManager.getExecutable.mockImplementation((toolId) =>
+      toolId === subTool.id ? subTool : undefined
+    );
+    runnerDeps.toolManager.getToolMeta.mockReturnValue({
+      origin: ToolOrigin.registry,
+      type: ToolType.builtin,
+    });
+    toolHandler.mockImplementation(async (_params, { toolScope }) => {
+      const { results = [] } = await toolScope.execute({
+        toolId: 'sub-tool',
+        toolParams: { q: 'x' },
+      });
+      return { results };
+    });
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: runnerManager,
+    });
+
+    expect(subTool.execute).toHaveBeenCalledWith({
+      toolParams: { q: 'x' },
+      source: 'agent',
+      storeResults: false,
+    });
+  });
+
   it('records attachment changes made by the tool handler under its tool call id', async () => {
     const attachmentStateManager = createAttachmentStateManager([], {
       getTypeDefinition: () =>
@@ -265,7 +379,7 @@ describe('runTool', () => {
           id: 'text',
           validate: (input: unknown) => ({ valid: true, data: input }),
           format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
-        } as unknown as AttachmentTypeDefinition),
+        }) as unknown as AttachmentTypeDefinition,
     });
     const manager = new RunnerManager({ ...runnerDeps, attachmentStateManager });
 
@@ -863,6 +977,61 @@ describe('runInternalTool - telemetry', () => {
     expect(analyticsService.reportToolCallError).not.toHaveBeenCalled();
   });
 
+  it('reports the size of the results the tool returned', async () => {
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'agent',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultTruncated).toBe(false);
+    expect(report.resultBytes).toBeGreaterThan(0);
+    expect(report.resultBytes).toBeLessThan(1024);
+  });
+
+  it('reports the original size and types of results cut by the storage limit', async () => {
+    const originalLength = 3 * 1024 * 1024;
+    toolHandler.mockReturnValue({
+      results: [{ type: ToolResultType.text, data: { content: 'x'.repeat(originalLength) } }],
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'agent',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultTruncated).toBe(true);
+    expect(report.resultBytes).toBeGreaterThan(originalLength);
+    expect(report.resultTypes).toEqual([ToolResultType.text]);
+  });
+
+  it.each(['mcp', 'user'] as const)('reports no size for %s calls', async (source) => {
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source,
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultBytes).toBeUndefined();
+    expect(report.resultTruncated).toBeUndefined();
+  });
+
   it('reports an error event when all results are of type error', async () => {
     toolHandler.mockReturnValue({
       results: [
@@ -1222,5 +1391,71 @@ describe('runInternalTool - sub-agent HITL blocking', () => {
         type: AgentPromptType.confirmation,
       })
     );
+  });
+});
+
+describe('runInternalTool - skill loads', () => {
+  let runnerDeps: CreateScopedRunnerDepsMock;
+  let tool: MockedTool;
+  let toolHandler: jest.MockedFunction<ToolHandlerFn>;
+
+  beforeEach(() => {
+    runnerDeps = createScopedRunnerDepsMock();
+
+    (getToolResultId as jest.Mock).mockReturnValue('some-result-id');
+
+    toolHandler = jest.fn().mockReturnValue({ results: [] });
+
+    tool = createMockedTool({});
+    tool.getSchema.mockReturnValue(z.object({ foo: z.string() }));
+    tool.getHandler.mockReturnValue(toolHandler);
+  });
+
+  it('records a skill the tool handler loads under its tool call id', async () => {
+    const skillLoads = createSkillLoadLog();
+    const manager = new RunnerManager({ ...runnerDeps, skillLoads });
+
+    toolHandler.mockImplementation(async (_params, context) => {
+      context.skillLoads.record('skill-1');
+      return { results: [] };
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(skillLoads.drain()).toEqual([{ skill_id: 'skill-1', tool_call_id: 'call-42' }]);
+  });
+
+  it('records a skill an afterToolCall hook loads under the id of the tool call it ran after', async () => {
+    const skillLoads = createSkillLoadLog();
+    const manager = new RunnerManager({ ...runnerDeps, skillLoads });
+
+    (runnerDeps.hooks.run as jest.MockedFunction<HooksServiceStart['run']>).mockImplementation(
+      async (lifecycle, context) => {
+        if (lifecycle === HookLifecycle.afterToolCall) {
+          (context as AfterToolCallHookContext).toolHandlerContext.skillLoads.record('skill-1');
+        }
+        return context;
+      }
+    );
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(skillLoads.drain()).toEqual([{ skill_id: 'skill-1', tool_call_id: 'call-42' }]);
   });
 });

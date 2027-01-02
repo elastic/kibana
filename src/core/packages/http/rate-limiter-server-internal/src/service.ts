@@ -20,7 +20,7 @@ import {
   Subject,
   takeUntil,
 } from 'rxjs';
-import type { CoreService } from '@kbn/core-base-server-internal';
+import type { CoreService } from '@kbn/core-base-server/internal';
 import type { OnPreAuthHandler } from '@kbn/core-http-server';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { EluMetrics } from '@kbn/core-metrics-server';
@@ -50,9 +50,10 @@ export interface InternalRateLimiterSetup {
 export type InternalRateLimiterStart = void;
 
 /** @internal */
-export class HttpRateLimiterService
-  implements CoreService<InternalRateLimiterSetup, InternalRateLimiterStart>
-{
+export class HttpRateLimiterService implements CoreService<
+  InternalRateLimiterSetup,
+  InternalRateLimiterStart
+> {
   private status$ = new BehaviorSubject<ServiceStatus | undefined>(undefined);
   private state$ = new BehaviorSubject<State | undefined>(undefined);
   private ready$ = new Subject<boolean>();

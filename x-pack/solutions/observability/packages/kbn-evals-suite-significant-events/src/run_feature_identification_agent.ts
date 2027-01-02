@@ -5,30 +5,27 @@
  * 2.0.
  */
 
-import type { HttpHandler } from '@kbn/core/public';
-import type { ToolingLog } from '@kbn/tooling-log';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import type { BaseFeature, IgnoredFeature } from '@kbn/significant-events-schema';
 import {
   EMPTY_TOKENS,
   buildFeatureIdentificationUserMessage,
   parseFinalizedFeatures,
+  serializeInferenceDocuments,
   type RawFinalizeFeaturesParams,
   type InferenceDocument,
   type ExcludedFeatureSummary,
   type PreviouslyIdentifiedFeature,
 } from '@kbn/nightshift-ai';
-import { createAgentBuilderClient, type ConverseStep } from '@kbn/evals';
+import type { AgentBuilderClient, ConverseStep } from '@kbn/evals';
 import {
   FEATURE_IDENTIFICATION_AGENT_ID,
   FINALIZE_FEATURES_TOOL_ID,
 } from '@kbn/significant-events-plugin/common';
 
 export interface RunFeatureIdentificationAgentParams {
-  fetch: HttpHandler;
-  log: ToolingLog;
+  agentBuilderClient: AgentBuilderClient;
   streamName: string;
-  connectorId: string;
   sampleDocuments: InferenceDocument[];
   previouslyIdentifiedFeatures?: PreviouslyIdentifiedFeature[];
   excludedFeatures?: ExcludedFeatureSummary[];
@@ -70,23 +67,20 @@ export const getSuccessfulFinalizeFeaturesParams = (
 };
 
 export async function runFeatureIdentificationAgent({
-  fetch,
-  log,
+  agentBuilderClient,
   streamName,
-  connectorId,
   sampleDocuments,
   previouslyIdentifiedFeatures,
   excludedFeatures,
   knownFeatureIds,
 }: RunFeatureIdentificationAgentParams): Promise<RunFeatureIdentificationAgentResult> {
-  const agentBuilderClient = createAgentBuilderClient({ fetch, log, connectorId });
   const conversation = await agentBuilderClient.createConversation({
     agentId: FEATURE_IDENTIFICATION_AGENT_ID,
     title: `Feature identification: ${streamName}`,
   });
   const userMessage = buildFeatureIdentificationUserMessage({
     sourceId: streamName,
-    sampleDocuments: JSON.stringify(sampleDocuments),
+    sampleDocuments: serializeInferenceDocuments(sampleDocuments),
     previouslyIdentifiedFeatures: previouslyIdentifiedFeatures?.length
       ? JSON.stringify(previouslyIdentifiedFeatures)
       : undefined,

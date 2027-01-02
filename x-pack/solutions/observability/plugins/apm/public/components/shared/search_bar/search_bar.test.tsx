@@ -7,7 +7,7 @@
 
 import { getByTestId, fireEvent, getByText, act, waitFor } from '@testing-library/react';
 import type { MemoryHistory } from 'history';
-import { PerformanceContextProvider } from '@kbn/ebt-tools';
+import { PerformanceContextProvider } from '@kbn/ebt-tools/react';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { createKibanaReactContext } from '@kbn/kibana-react-plugin/public';
@@ -70,9 +70,11 @@ function setup({
   });
 
   // mock transaction types
-  jest
-    .spyOn(useApmDataViewHook, 'useAdHocApmDataView')
-    .mockReturnValue({ dataView: undefined, apmIndices: undefined });
+  jest.spyOn(useApmDataViewHook, 'useAdHocApmDataView').mockReturnValue({
+    dataView: undefined,
+    apmIndices: undefined,
+    status: useFetcherHook.FETCH_STATUS.LOADING,
+  });
 
   jest.spyOn(useFetcherHook, 'useFetcher').mockReturnValue({} as any);
 

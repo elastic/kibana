@@ -13,6 +13,8 @@ import {
   AGENT_BUILDER_EVENT_TYPES,
   agentBuilderServerEbtEvents,
   type AttachmentTimelineEvent,
+  type ConversationParentLink,
+  ConversationParentRelation,
   type ConversationRound,
   ConversationRoundStepType,
   TimelineEventType,
@@ -26,6 +28,7 @@ import type {
   ReportAgentUpdatedParams,
   ReportCompactionTriggeredParams,
   ReportConversationFieldsChangedParams,
+  ReportConversationSnapshotParams,
   ReportPluginImportedParams,
   ReportExecutionCompleteParams,
   ReportRoundCompleteParams,
@@ -34,6 +37,7 @@ import type {
   ReportSkillDeletedParams,
   ReportSkillInvokedParams,
   ReportSkillUpdatedParams,
+  ReportThreadCreatedParams,
   ReportToolCallErrorParams,
   ReportToolCallSuccessParams,
   ReportToolCreatedParams,
@@ -41,8 +45,10 @@ import type {
   SkillInvocationOrigin,
   SkillSolutionArea,
   TelemetryConversationOrigin,
+  ThreadEntryPoint,
 } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type { ModelProvider } from '@kbn/inference-common';
+import type { ConversationSnapshot } from '../services/execution/utils/report_conversation_snapshot';
 import type { ExecutionTelemetry } from '../services/execution/utils/report_round_telemetry';
 import { normalizeErrorType, sanitizeForCounterName } from './error_utils';
 import {
@@ -84,6 +90,24 @@ const inputAttachmentTypes = (
   return types.length > 0 ? types : undefined;
 };
 
+/** Splits rounds by where they ran. Only a thread reports its parent: a sub-agent conversation counts as `parent`. */
+const conversationKindFields = (
+  parentConversation?: ConversationParentLink
+): Pick<ReportRoundCompleteParams, 'conversation_kind' | 'parent_conversation_id'> =>
+  parentConversation?.relation === ConversationParentRelation.thread
+    ? { conversation_kind: 'thread', parent_conversation_id: parentConversation.id }
+    : { conversation_kind: 'parent' };
+
+/** A thread that was stored and recorded on its parent. */
+export interface ThreadCreatedParams {
+  threadId: string;
+  parentConversationId: string;
+  agentId: string;
+  entryPoint: ThreadEntryPoint;
+  /** How many of the parent's rounds the thread copied. */
+  cutRoundNumber: number;
+}
+
 /**
  * Server-side analytics wrapper for Agent Builder telemetry.
  *
@@ -91,7 +115,10 @@ const inputAttachmentTypes = (
  * `AGENT_BUILDER_EVENT_TYPES` so call sites can be kept small, typed, and safe.
  */
 export class AnalyticsService {
-  constructor(private readonly analytics: AnalyticsServiceSetup, private readonly logger: Logger) {}
+  constructor(
+    private readonly analytics: AnalyticsServiceSetup,
+    private readonly logger: Logger
+  ) {}
 
   /**
    * Register Agent Builder server event types with core analytics.
@@ -330,9 +357,12 @@ export class AnalyticsService {
     conversationAttachments,
     inputAttachmentEvents,
     workflowExecutionId,
+    parentConversation,
   }: {
     agentId: string;
     conversationId?: string;
+    /** The conversation's link to its parent, when it has one. */
+    parentConversation?: ConversationParentLink;
     executionId?: string;
     modelProvider: ModelProvider;
     round: ConversationRound;
@@ -370,6 +400,7 @@ export class AnalyticsService {
           agent_id: normalizedAgentId ?? 'unknown',
           attachments,
           conversation_id: conversationId,
+          ...conversationKindFields(parentConversation),
           execution_id: executionId,
           origin: round.origin?.type,
           input_tokens: round.model_usage.input_tokens,
@@ -412,9 +443,12 @@ export class AnalyticsService {
     telemetry,
     conversationAttachments,
     inputAttachmentEvents,
+    parentConversation,
   }: {
     agentId: string;
     conversationId?: string;
+    /** The conversation's link to its parent, when it has one. */
+    parentConversation?: ConversationParentLink;
     executionId?: string;
     modelProvider: ModelProvider;
     telemetry: ExecutionTelemetry;
@@ -441,6 +475,7 @@ export class AnalyticsService {
           agent_id: normalizeAgentIdForTelemetry(agentId) ?? 'unknown',
           attachments,
           conversation_id: conversationId,
+          ...conversationKindFields(parentConversation),
           execution_id: executionId,
           round_id: telemetry.roundId,
           round_number: telemetry.roundCount,
@@ -488,6 +523,31 @@ export class AnalyticsService {
     }
   }
 
+  /** Reports a thread once it is stored and recorded on its parent. Never throws. */
+  reportThreadCreated({
+    threadId,
+    parentConversationId,
+    agentId,
+    entryPoint,
+    cutRoundNumber,
+  }: ThreadCreatedParams): void {
+    try {
+      this.analytics.reportEvent<ReportThreadCreatedParams>(
+        AGENT_BUILDER_EVENT_TYPES.ThreadCreated,
+        {
+          thread_id: threadId,
+          parent_conversation_id: parentConversationId,
+          agent_id: normalizeAgentIdForTelemetry(agentId) ?? 'unknown',
+          entry_point: entryPoint,
+          cut_round_number: cutRoundNumber,
+        }
+      );
+    } catch (error) {
+      // Do not fail the request if telemetry fails
+      this.logger.debug('Failed to report ThreadCreated telemetry event', { error });
+    }
+  }
+
   reportRoundError({
     agentId,
     conversationId,
@@ -529,6 +589,46 @@ export class AnalyticsService {
     }
   }
 
+  reportConversationSnapshot({
+    agentId,
+    conversationId,
+    parentConversation,
+    executionId,
+    outcome,
+    roundCount,
+    eventCount,
+    attachmentVersionCount,
+    toolResults,
+    size,
+  }: ConversationSnapshot): void {
+    try {
+      this.analytics.reportEvent<ReportConversationSnapshotParams>(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
+        {
+          agent_id: normalizeAgentIdForTelemetry(agentId) ?? 'unknown',
+          conversation_id: conversationId,
+          ...conversationKindFields(parentConversation),
+          execution_id: executionId,
+          outcome,
+          round_count: roundCount,
+          event_count: eventCount,
+          attachment_version_count: attachmentVersionCount,
+          tool_call_count: toolResults.callCount,
+          truncated_tool_result_count: toolResults.truncatedCount,
+          tool_results_bytes: toolResults.totalBytes,
+          max_tool_result_bytes: toolResults.maxBytes,
+          rounds_bytes: size.rounds,
+          events_bytes: size.events,
+          attachments_bytes: size.attachments,
+          state_bytes: size.state,
+          total_bytes: size.total,
+        }
+      );
+    } catch (error) {
+      this.logger.debug('Failed to report ConversationSnapshot telemetry event', { error });
+    }
+  }
+
   reportToolCallSuccess({
     agentId,
     conversationId,
@@ -539,6 +639,8 @@ export class AnalyticsService {
     toolCallId,
     source,
     resultTypes,
+    resultBytes,
+    resultTruncated,
     duration,
   }: {
     agentId?: string;
@@ -550,6 +652,9 @@ export class AnalyticsService {
     toolCallId: string;
     source: string;
     resultTypes: string[];
+    /** Size of the results before the storage limit, when it was measured. */
+    resultBytes?: number;
+    resultTruncated?: boolean;
     duration: number;
   }): void {
     try {
@@ -564,6 +669,8 @@ export class AnalyticsService {
           tool_call_id: toolCallId,
           source,
           result_types: resultTypes,
+          result_bytes: resultBytes,
+          result_truncated: resultTruncated,
           duration_ms: duration,
         }
       );

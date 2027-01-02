@@ -36,6 +36,7 @@ export const queryKeys = {
     list: (filters?: {
       suiteId?: string;
       modelId?: string;
+      reasoningEffort?: string;
       branch?: string;
       buildId?: string;
       page?: number;
@@ -79,8 +80,8 @@ export const queryKeys = {
         exampleId,
         repetitionIndex,
       ] as const,
-    compare: (type: string, baselineId: string, targetId: string) =>
-      ['evals', 'experiments', 'compare', type, baselineId, targetId] as const,
+    compare: (type: string, baselineId: string, targetId: string, repetitionPolicy?: string) =>
+      ['evals', 'experiments', 'compare', type, baselineId, targetId, repetitionPolicy] as const,
   },
   examples: {
     all: ['evals', 'examples'] as const,

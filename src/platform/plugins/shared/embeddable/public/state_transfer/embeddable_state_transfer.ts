@@ -8,7 +8,7 @@
  */
 
 import { cloneDeep } from 'lodash';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { ApplicationStart, PublicAppInfo } from '@kbn/core/public';
 import { map, Subject } from 'rxjs';
 import type { EmbeddableEditorState, EmbeddablePackageState } from './types';

@@ -7,6 +7,13 @@
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { ActionButton, HeaderBadge } from '@kbn/agent-builder-browser/attachments';
+import {
+  findingMatchStatus,
+  findingMatchValidation,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+  type HuntUnlinkedMatchValidation,
+} from '@kbn/alertzero-common';
 import { i18n } from '@kbn/i18n';
 import type { AttachmentNavigationDeps } from '../navigation';
 import { buildAlertsLookupEsql, buildEventsLookupEsql } from '../navigation';
@@ -96,6 +103,71 @@ export const basisHeaderBadge = (basis: SseBasis): HeaderBadge => ({
   color: 'hollow',
 });
 
+export const NEEDS_REVIEW_LABEL = i18n.translate(
+  'xpack.alertzero.agentBuilder.attachments.sse.needsReview',
+  { defaultMessage: 'Needs review' }
+);
+
+const SUSPECTED_HIT_LABEL = i18n.translate(
+  'xpack.alertzero.agentBuilder.attachments.sse.suspectedHit',
+  { defaultMessage: 'Suspected hit' }
+);
+
+const SUSPECTED_HIT_NOTE = i18n.translate(
+  'xpack.alertzero.agentBuilder.attachments.sse.suspectedHitNote',
+  {
+    defaultMessage:
+      'A model read at least one row as attack activity. Nothing ties the rows to this report, so a person still has to confirm it.',
+  }
+);
+
+/** An attack read settles as a Suspected hit, so it never needs a "Needs review" note. */
+type NeedsReviewReasonCode = Exclude<HuntUnlinkedMatchValidation['reason_code'], 'attack'>;
+
+/** Why a match is still "Needs review" after a model's read. */
+const NEEDS_REVIEW_NOTES: Record<NeedsReviewReasonCode, string> = {
+  not_validated: i18n.translate(
+    'xpack.alertzero.agentBuilder.attachments.sse.needsReviewNotValidated',
+    {
+      defaultMessage:
+        'No model checked these rows in the time the hunt allows. A person still has to look at them.',
+    }
+  ),
+  check_failed: i18n.translate(
+    'xpack.alertzero.agentBuilder.attachments.sse.needsReviewCheckFailed',
+    {
+      defaultMessage: 'The model check on these rows failed. A person still has to look at them.',
+    }
+  ),
+  row_limit: i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.needsReviewRowLimit', {
+    defaultMessage:
+      'The query matched more rows than a model can read in full, so no model verdict applies. A person still has to look at them.',
+  }),
+  read_as_routine: i18n.translate(
+    'xpack.alertzero.agentBuilder.attachments.sse.needsReviewReadAsRoutine',
+    {
+      defaultMessage:
+        'A model read these rows as routine activity. A person still has to look at them.',
+    }
+  ),
+  inconclusive: i18n.translate(
+    'xpack.alertzero.agentBuilder.attachments.sse.needsReviewInconclusive',
+    {
+      defaultMessage:
+        'A model could not tell whether these rows are an attack. A person still has to look at them.',
+    }
+  ),
+};
+
+const needsReviewNoteOf = ({
+  reason_code: reasonCode,
+}: HuntUnlinkedMatchValidation): string | undefined =>
+  reasonCode === 'attack' ? undefined : NEEDS_REVIEW_NOTES[reasonCode];
+
+/** Whether a behavior's query matched rows that nothing ties to the report. */
+export const isMatchRow = ({ execution }: HuntResultBehavior): boolean =>
+  isUnlinkedExecution(execution);
+
 /** Entity-line chips ordered host → user → service. */
 const ENTITY_FIELD_ORDER = ['host.name', 'user.name', 'service.name'] as const;
 
@@ -107,10 +179,19 @@ const entityFieldRank = (field: string): number => {
 export interface SseEntityLine {
   /** Entities ordered host.name, user.name, then service.name for chip rendering. */
   entities: SseEntityRef[];
-  /** max(unique host names in entities, tier1.counts.affected_hosts). */
+  /** max(unique host names in entities, tier1.counts.affected_hosts), entities alone when it needs review. */
   hostCount: number;
-  /** max(unique user names in entities, tier1.counts.affected_users). */
+  /** max(unique user names in entities, tier1.counts.affected_users), entities alone when it needs review. */
   userCount: number;
+}
+
+/** What the card says about a finding whose Behavior Hunt rows nothing ties to the report. */
+export interface SseUnconfirmedView {
+  status: 'suspected' | 'needs_review';
+  /** One sentence on what a model made of the rows, absent when no model looked at them. */
+  note?: string;
+  /** The model's own words, on a Suspected hit only. */
+  reason?: string;
 }
 
 /**
@@ -126,7 +207,26 @@ export interface SseViewModel {
   /** Display string for the Hypothesis section. */
   hypothesisDisplay: string;
   entityLine: SseEntityLine;
+  /** Set when the hunt confirmed nothing and a Behavior Hunt query matched rows nothing ties to the report. */
+  unconfirmed?: SseUnconfirmedView;
 }
+
+const toUnconfirmedView = (huntResult: HuntResult): SseUnconfirmedView | undefined => {
+  const status = findingMatchStatus(huntResult);
+  if (!isUnconfirmedStatus(status)) {
+    return undefined;
+  }
+  const validation = findingMatchValidation(huntResult);
+  if (status === 'suspected') {
+    return {
+      status,
+      note: SUSPECTED_HIT_NOTE,
+      ...(validation?.reason ? { reason: validation.reason } : {}),
+    };
+  }
+  const note = validation ? needsReviewNoteOf(validation) : undefined;
+  return { status: 'needs_review', ...(note ? { note } : {}) };
+};
 
 const uniqueNamesForField = (entities: readonly SseEntityRef[], field: string): number =>
   new Set(entities.filter((entity) => entity.field === field).map((entity) => entity.value)).size;
@@ -190,16 +290,26 @@ const classifyBasisFromDetections = (
  * Builds the hit-centric view model after parse. New payloads keep their stored
  * `summary` / `basis` / `detections`; old ones derive them via the shared helpers
  * so the card renders the same shape either way.
+ *
+ * A stored `detections` array is authoritative even when empty: a technique-scoped
+ * entry confirmed by an attributed alert alone has nothing that matched, and the
+ * mapper writes `[]` to say so. Only an absent array (a payload written before the
+ * field existed) is derived, because `hunt_result.tier1.per_ioc` is report-wide and
+ * deriving from it would show IOCs that another technique matched under this one.
+ * For that reason a technique-scoped payload without the field derives from its cited
+ * `events[]` alone, which the mapper already scoped to the technique, and not from
+ * `per_ioc`, the same way the mapper derives a technique-scoped entry.
  */
 export const toSseViewModel = (parsed: SignificantSecurityEventAttachmentData): SseViewModel => {
   const events = parsed.events ?? [];
   const huntResult = parsed.hunt_result;
+  const techniqueId = parsed.corroborated_technique_id;
+  const derivationSource =
+    huntResult && techniqueId
+      ? { ...huntResult, tier1: { ...huntResult.tier1, per_ioc: undefined } }
+      : huntResult;
   const rawDetections =
-    parsed.detections && parsed.detections.length > 0
-      ? parsed.detections
-      : deriveDetections(huntResult, events, {
-          techniqueId: parsed.corroborated_technique_id,
-        });
+    parsed.detections ?? deriveDetections(derivationSource, events, { techniqueId });
   // Stored `per_ioc.field` can name the first searched slot rather than the field that
   // actually hit; reconcile against cited events so What matched + Discover pivots agree.
   const detections = reconcileIocDetectionFields(rawDetections, events);
@@ -211,19 +321,37 @@ export const toSseViewModel = (parsed: SignificantSecurityEventAttachmentData): 
 
   const eventGroups = groupEventsByDetection(events, detections, huntResult);
 
+  const unconfirmed = huntResult ? toUnconfirmedView(huntResult) : undefined;
+
   return {
     summary: summary || parsed.title,
     ...(basis ? { basis } : {}),
     detections,
     eventGroups,
     hypothesisDisplay: parsed.hypothesis_tested,
-    entityLine: buildEntityLine(parsed.entities, huntResult?.tier1.counts),
+    entityLine: buildEntityLine(
+      parsed.entities,
+      unconfirmed ? undefined : huntResult?.tier1.counts
+    ),
+    ...(unconfirmed ? { unconfirmed } : {}),
   };
+};
+
+/** The status badge of an unconfirmed finding. */
+export const unconfirmedLabel = ({ status }: SseUnconfirmedView): string =>
+  status === 'suspected' ? SUSPECTED_HIT_LABEL : NEEDS_REVIEW_LABEL;
+
+const headerBadgeFor = ({ basis, unconfirmed }: SseViewModel): HeaderBadge | undefined => {
+  if (basis) {
+    return basisHeaderBadge(basis);
+  }
+  return unconfirmed ? { label: unconfirmedLabel(unconfirmed), color: 'warning' } : undefined;
 };
 
 /**
  * Chrome title / subtitle / basis badge for an SSE attachment. Severity, status,
- * and confidence stay in the card body; the chrome header only carries basis.
+ * and confidence stay in the card body; the chrome header carries basis, or
+ * "Suspected hit" or "Needs review" on a finding that has none.
  */
 export const buildSignificantSecurityEventHeadline = (
   parsed: SignificantSecurityEventAttachmentData | undefined,
@@ -236,10 +364,12 @@ export const buildSignificantSecurityEventHeadline = (
     ? joinSubtitle(FROM_REPORT_LABEL(parsed.report_id), parsed.capability)
     : joinSubtitle(data?.source_watch, data?.capability);
 
+  const basisBadge = viewModel ? headerBadgeFor(viewModel) : undefined;
+
   return {
     title,
     ...(subtitle ? { subtitle } : {}),
-    ...(viewModel?.basis ? { basisBadge: basisHeaderBadge(viewModel.basis) } : {}),
+    ...(basisBadge ? { basisBadge } : {}),
   };
 };
 

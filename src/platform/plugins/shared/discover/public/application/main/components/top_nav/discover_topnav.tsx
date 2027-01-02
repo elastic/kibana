@@ -9,6 +9,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { ControlGroupRenderer, type ControlGroupRendererApi } from '@kbn/control-group-renderer';
+import { useQueryProfileHeat } from '@kbn/data-plugin/public';
 import { DataViewType, type DataView, type DataViewSpec } from '@kbn/data-views-plugin/public';
 import {
   DiscoverFlyouts,
@@ -17,13 +18,7 @@ import {
 } from '@kbn/discover-utils';
 import type { ESQLEditorRestorableState, QuickSearchVisorRestorableState } from '@kbn/esql-editor';
 import { useESQLQueryStats } from '@kbn/esql/public';
-import {
-  type Query,
-  type TimeRange,
-  type AggregateQuery,
-  isEmptyEsqlQuery,
-  isOfAggregateQueryType,
-} from '@kbn/es-query';
+import { type Query, type TimeRange, type AggregateQuery, isEmptyEsqlQuery } from '@kbn/es-query';
 import type { DataViewPickerProps, UnifiedSearchDraft } from '@kbn/unified-search-plugin/public';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -50,6 +45,8 @@ import {
 import { DiscoverTopNavMenu } from './discover_topnav_menu';
 import { DiscoverSessionSaveModalContainer } from './save_discover_session';
 import { useDiscoverTopNav } from './use_discover_topnav';
+import { getLiveQuery } from '../../utils/get_live_query';
+import { useClearQueryProfileHeatOnFetch } from '../../hooks/use_clear_query_profile_heat';
 import { useESQLVariables } from './use_esql_variables';
 import type { UpdateESQLQueryFn } from '../../../../context_awareness/types';
 import { FetchStatus } from '../../../types';
@@ -87,7 +84,9 @@ export const DiscoverTopNav = ({
   const query = useAppStateSelector((state) => state.query);
   const esqlApproximation = useAppStateSelector((state) => state.esqlApproximation ?? false);
   const esqlVariables = useCurrentTabSelector((tab) => tab.esqlVariables);
-  const { timeRangeAbsolute } = useCurrentTabSelector((tab) => tab.dataRequestParams);
+  const { timeRangeAbsolute, replayCacheLastFetched } = useCurrentTabSelector(
+    (tab) => tab.dataRequestParams
+  );
   const refreshInterval = useCurrentTabSelector((state) => state.globalState.refreshInterval);
   const timeRangeRelative = useCurrentTabSelector((state) => state.globalState.timeRange);
   const filters = useCurrentTabSelector(selectTabCombinedFilters);
@@ -206,6 +205,8 @@ export const DiscoverTopNav = ({
     [dispatch, updateAppState]
   );
 
+  // Where the query spent its time, when the user asked the query profile to show it on the editor.
+  const queryProfileHeat = useQueryProfileHeat(currentTabId);
   const dataStateContainer = useCurrentTabDataStateContainer();
   const esqlQueryStats = useESQLQueryStats(
     isEsqlMode,
@@ -328,11 +329,10 @@ export const DiscoverTopNav = ({
     [dispatch, setVisorUiState]
   );
   const mainDataState = useDataState(dataStateContainer.data$.main$);
+  useClearQueryProfileHeatOnFetch(currentTabId, mainDataState.fetchStatus);
   const isUninitializedEsqlTab =
     isEsqlMode && mainDataState.fetchStatus === FetchStatus.UNINITIALIZED;
-  // Unsubmitted ES|QL lives in the search draft; app state stays empty until Search.
-  const draftQuery = searchDraftUiState?.query;
-  const liveEsqlQuery = isOfAggregateQueryType(draftQuery) ? draftQuery : query;
+  const liveEsqlQuery = getLiveQuery(searchDraftUiState, query);
   const [isLiveEsqlEmpty, setIsLiveEsqlEmpty] = useState(() => isEmptyEsqlQuery(liveEsqlQuery));
 
   useEffect(() => {
@@ -394,6 +394,7 @@ export const DiscoverTopNav = ({
           services.data.search.isBackgroundSearchEnabled &&
           !!services.capabilities.discover_v2.storeSearchSession
         }
+        cachedResultsLoadedAt={replayCacheLastFetched}
         appName="discover"
         indexPatterns={[dataView]}
         onQuerySubmit={onQuerySubmit}
@@ -468,6 +469,7 @@ export const DiscoverTopNav = ({
             : undefined
         }
         esqlQueryStats={esqlQueryStats}
+        esqlCommandHeat={isEsqlMode ? queryProfileHeat : undefined}
         onOpenQueryInNewTab={onOpenQueryInNewTab}
         esqlApproximation={
           isEsqlMode

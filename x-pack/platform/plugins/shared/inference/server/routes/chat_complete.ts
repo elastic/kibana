@@ -55,6 +55,7 @@ export function registerChatCompleteRoute({
       retryConfiguration,
       temperature,
       metadata,
+      reasoning,
     } = request.body;
 
     return client.chatComplete({
@@ -71,6 +72,7 @@ export function registerChatCompleteRoute({
       retryConfiguration,
       temperature,
       metadata,
+      reasoning,
     });
   }
 
@@ -95,7 +97,7 @@ export function registerChatCompleteRoute({
         });
       } catch (e) {
         return response.custom({
-          statusCode: isInferenceError(e) ? e.meta?.status ?? 500 : 500,
+          statusCode: isInferenceError(e) ? (e.meta?.status ?? 500) : 500,
           bypassErrorFormat: true,
           body: {
             type: InferenceTaskEventType.error,

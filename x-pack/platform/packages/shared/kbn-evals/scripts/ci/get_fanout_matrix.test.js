@@ -155,6 +155,55 @@ describe('buildFanoutMatrix - weekly per-spec filter loop', () => {
   });
 });
 
+describe('buildFanoutMatrix - reasoning effort variants', () => {
+  const withVariants = {
+    ...CONNECTORS,
+    'eis-a-effort-low': { ...CONNECTORS['eis-a'], reasoningEffort: 'low' },
+    'eis-a-effort-high': { ...CONNECTORS['eis-a'], reasoningEffort: 'high' },
+  };
+
+  it('emits one step per requested variant and none for the base when only levels are asked', () => {
+    const rows = buildFanoutMatrix({
+      connectors: withVariants,
+      suiteInfo: {},
+      requestedModelGroups: ['eis/a@low', 'eis/a@high'],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows.map((row) => row.connectorId)).toEqual(['eis-a-effort-low', 'eis-a-effort-high']);
+  });
+
+  it('keeps a bare group on the base definition even when its variants are provisioned', () => {
+    const rows = buildFanoutMatrix({
+      connectors: withVariants,
+      suiteInfo: {},
+      requestedModelGroups: ['eis/a'],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows.map((row) => row.connectorId)).toEqual(['eis-a']);
+  });
+
+  it('resolves weekly per-spec models named with a level to their variants', () => {
+    const rows = buildFanoutMatrix({
+      connectors: withVariants,
+      suiteInfo: {
+        specModelGroups: [{ files: [DISCOVERY], models: ['eis/a@high'] }],
+        weeklyEisModelGroups: ['eis/a@high', 'eis/b'],
+      },
+      requestedModelGroups: ['eis/a@high', 'eis/b'],
+      perSpec: true,
+      grepOverride: false,
+    });
+
+    expect(rows).toEqual([
+      { connectorId: 'eis-a-effort-high', shardId: '', specFiles: [DISCOVERY] },
+    ]);
+  });
+});
+
 describe('buildFanoutMatrix - fail-fast', () => {
   it('throws when a listed spec model matches no connector', () => {
     expect(() =>
@@ -212,6 +261,57 @@ describe('buildFanoutMatrix - override / no-config parity', () => {
       { connectorId: 'eis-b', shardId: 's1', specFiles: [DISCOVERY, QUERY_GEN] },
       { connectorId: 'eis-c', shardId: 's1', specFiles: [DISCOVERY, QUERY_GEN] },
     ]);
+  });
+
+  it('falls back to the suite defaultModelGroups when EVAL_MODEL_GROUPS is empty', () => {
+    const rows = buildFanoutMatrix({
+      connectors: CONNECTORS,
+      suiteInfo: { defaultModelGroups: ['eis/a', 'eis/c'] },
+      requestedModelGroups: [],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows).toEqual([
+      { connectorId: 'eis-a', shardId: '', specFiles: [] },
+      { connectorId: 'eis-c', shardId: '', specFiles: [] },
+    ]);
+  });
+
+  it('keeps an explicit EVAL_MODEL_GROUPS as the request, without widening it to the defaults', () => {
+    const rows = buildFanoutMatrix({
+      connectors: CONNECTORS,
+      suiteInfo: { defaultModelGroups: ['eis/a', 'eis/c'] },
+      requestedModelGroups: ['eis/b'],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows).toEqual([{ connectorId: 'eis-b', shardId: '', specFiles: [] }]);
+  });
+
+  it('runs every connector when EVAL_MODEL_GROUPS is empty and the suite has no defaults', () => {
+    const rows = buildFanoutMatrix({
+      connectors: CONNECTORS,
+      suiteInfo: {},
+      requestedModelGroups: [],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows.map(({ connectorId }) => connectorId)).toEqual(['eis-a', 'eis-b', 'eis-c']);
+  });
+
+  it('throws naming the defaults when none of them has a connector', () => {
+    expect(() =>
+      buildFanoutMatrix({
+        connectors: CONNECTORS,
+        suiteInfo: { defaultModelGroups: ['eis/not-provisioned'] },
+        requestedModelGroups: [],
+        perSpec: false,
+        grepOverride: false,
+      })
+    ).toThrow(/EVAL_MODEL_GROUPS="eis\/not-provisioned"/);
   });
 
   it('uses the plain connector x shard fanout for a sharded suite with no model overrides', () => {
@@ -281,6 +381,63 @@ describe('buildFanoutMatrix - override / no-config parity', () => {
       { connectorId: 'eis-b', shardId: 's1', specFiles: [DISCOVERY] },
       { connectorId: 'eis-a', shardId: 's2', specFiles: [QUERY_GEN], judge: 'eis-c' },
     ]);
+  });
+
+  it("carries a shard's concurrency group onto each of its steps, PR and weekly", () => {
+    const suiteInfo = {
+      shards: [
+        { id: 's1', specFiles: [DISCOVERY], concurrencyGroup: 'heavy' },
+        { id: 's2', specFiles: [QUERY_GEN] },
+      ],
+      specModelGroups: [{ files: [DISCOVERY], models: ['eis/a'] }],
+      weeklyEisModelGroups: ['eis/a'],
+    };
+    const build = (perSpec) =>
+      buildFanoutMatrix({
+        connectors: CONNECTORS,
+        suiteInfo,
+        requestedModelGroups: ['eis/a'],
+        perSpec,
+        grepOverride: false,
+      });
+
+    const expected = [
+      { connectorId: 'eis-a', shardId: 's1', specFiles: [DISCOVERY], concurrencyGroup: 'heavy' },
+      { connectorId: 'eis-a', shardId: 's2', specFiles: [QUERY_GEN] },
+    ];
+    expect(build(false)).toEqual(expected);
+    expect(build(true)).toEqual(expected);
+    expect(
+      formatFanoutMatrix(expected)
+        .split('\n')
+        .map((line) => JSON.parse(line))
+    ).toEqual(expected);
+  });
+
+  it("puts a step that isn't one shard in the suite's tightest concurrency group", () => {
+    const suiteInfo = {
+      shards: [{ id: 's1', specFiles: [DISCOVERY], concurrencyGroup: 'heavy' }],
+      concurrencyGroups: { light: 6, heavy: 2 },
+    };
+
+    expect(
+      buildFanoutMatrix({
+        connectors: CONNECTORS,
+        suiteInfo,
+        requestedModelGroups: ['eis/a'],
+        perSpec: false,
+        grepOverride: true,
+      })
+    ).toEqual([{ connectorId: 'eis-a', shardId: '', specFiles: [], concurrencyGroup: 'heavy' }]);
+    expect(
+      buildFanoutMatrix({
+        connectors: CONNECTORS,
+        suiteInfo: {},
+        requestedModelGroups: ['eis/a'],
+        perSpec: false,
+        grepOverride: true,
+      })
+    ).toEqual([{ connectorId: 'eis-a', shardId: '', specFiles: [] }]);
   });
 
   it('selects every provisioned connector for an "all" request', () => {

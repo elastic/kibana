@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { ViewMode } from '@kbn/presentation-publishing';
 import { set } from '@kbn/safer-lodash-set';
 import type { SpacesApi } from '@kbn/spaces-plugin/public';

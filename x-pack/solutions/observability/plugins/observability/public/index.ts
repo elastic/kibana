@@ -48,6 +48,7 @@ export { ObservabilityAlertSearchBar } from './components/alert_search_bar/get_a
 export { DatePicker } from './pages/overview/components/date_picker';
 export { NightshiftNavigationIcon } from '@kbn/observability-shared-plugin/public';
 export { getAlertsNavPanel, shouldIncludeStackManagementRules } from './nav/get_alerts_nav_panel';
+export { getNightshiftNavPanel } from './nav/get_nightshift_nav_panel';
 export { AlertingNavPromo } from './nav/alerting_nav_tour';
 
 export type {
@@ -132,3 +133,15 @@ export type {
   ObservabilityAlertsTableContext,
   ObservabilityAlertsTableProps,
 } from './components/alerts_table/types';
+
+export { createObservabilityEpisodeActions } from './episode_actions/create_observability_episode_actions';
+export { OBSERVABILITY_DISCOVER_LINK_RESOLVERS } from './discover_link_resolvers';
+export type {
+  ObservabilityEpisodeActionsCases,
+  ObservabilityEpisodeActionsDeps,
+} from './episode_actions/create_observability_episode_actions';
+export {
+  getAlertIdFromEpisode,
+  INVESTIGATE_EPISODE_ACTION_ID,
+} from './episode_actions/investigate_episode_action';
+export { VIEW_V1_ALERT_IN_APP_ACTION_ID } from './episode_actions/view_in_app';

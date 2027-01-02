@@ -12,6 +12,7 @@ import {
   huntEvidenceFieldsSchema,
   huntResultSchema,
   isoDatetimeSchema,
+  parseUnlinkedMatch,
 } from '@kbn/alertzero-common';
 import { ATTACHMENT_ENTITY_FIELDS } from './attachment_entity';
 import { alertZeroAttachmentDataSchema } from './attachment_data_schema';
@@ -53,6 +54,9 @@ const detectionSchema = lazySchema(() =>
       users: z.array(z.string().min(1).max(512)).max(50).optional(),
       host_count: z.number().int().min(0).optional(),
       user_count: z.number().int().min(0).optional(),
+      /** True when `host_count` / `user_count` is a lower bound: the producer capped the names it kept. */
+      hosts_truncated: z.boolean().optional(),
+      users_truncated: z.boolean().optional(),
       total: z.number().int().min(0),
       first_seen: isoDatetimeSchema.optional(),
       last_seen: isoDatetimeSchema.optional(),
@@ -253,6 +257,8 @@ export const significantSecurityEventAttachmentDataSchema = lazySchema(() =>
      * to mention this technique".
      */
     corroborated_technique_id: z.string().min(1).max(32).optional(),
+    /** Set only on a "Needs review" entry, never beside `corroborated_technique_id`. */
+    unconfirmed_technique_id: z.string().min(1).max(32).optional(),
     security_knowledge_indicators: z.array(securityKnowledgeIndicatorSchema).max(50),
     entities: z.array(entityRefSchema).max(50),
     alerts: z.array(alertRefSchema).max(50).optional(),
@@ -282,18 +288,29 @@ export type SignificantSecurityEventAttachmentData = z.infer<
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Pre-rename keys for the same two values; see the behavior schema for the current names. */
+/**
+ * Pre-rename keys for the same two values. An `unlinked_match` that does not parse is dropped,
+ * not the finding. An `inconclusive_reason` this build does not name stays on the execution:
+ * `huntResultSchema` accepts any bounded string there so a later reason does not skip the card.
+ */
 const migrateBehavior = (value: unknown): unknown => {
   if (!isRecord(value)) {
     return value;
   }
-  const { rule_name: ruleName, proposed_esql_rule: proposedEsqlRule, ...rest } = value;
+  const {
+    rule_name: ruleName,
+    proposed_esql_rule: proposedEsqlRule,
+    unlinked_match: unlinkedMatch,
+    ...rest
+  } = value;
+  const parsedMatch = parseUnlinkedMatch(unlinkedMatch);
   return {
     ...rest,
     ...(rest.title === undefined && ruleName !== undefined ? { title: ruleName } : {}),
     ...(rest.validated_esql === undefined && proposedEsqlRule !== undefined
       ? { validated_esql: proposedEsqlRule }
       : {}),
+    ...(parsedMatch ? { unlinked_match: parsedMatch } : {}),
   };
 };
 
@@ -301,9 +318,8 @@ const migrateArray = (value: unknown, migrate: (entry: unknown) => unknown): unk
   Array.isArray(value) ? value.map(migrate) : value;
 
 /**
- * Brings a persisted payload onto the current key names before validation. Only the shapes
- * that were renamed or gained a required field are touched; everything else passes through, so
- * an attachment this build genuinely cannot read still fails rather than being quietly patched.
+ * Brings a persisted payload onto the current key names before validation. Only renamed shapes
+ * and a behavior's `unlinked_match` are touched, so an unreadable attachment still fails.
  */
 const migratePersistedAttachment = (value: unknown): unknown => {
   if (!isRecord(value) || !isRecord(value.hunt_result)) {

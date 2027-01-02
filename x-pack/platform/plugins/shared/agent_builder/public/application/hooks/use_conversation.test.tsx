@@ -79,7 +79,7 @@ const createFetchedConversation = (accessControl?: ConversationAccessControl) =>
     id: conversationId,
     rounds: [{ id: 'round-1', status: ConversationRoundStatus.completed }],
     ...(accessControl ? { access_control: accessControl } : {}),
-  } as Conversation);
+  }) as Conversation;
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -107,6 +107,8 @@ describe('useConversation polling', () => {
       mutateResumeRound: jest.fn(),
       cancelStream: jest.fn(),
       mutateAttach: jest.fn(),
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       detachAllStreams: jest.fn(),
     });
     mockUseStreamRecord.mockReturnValue({});
@@ -160,6 +162,46 @@ describe('useConversation polling', () => {
     queryClient.clear();
   });
 
+  it('polls while a background sub-agent is pending on a recently written conversation', async () => {
+    mockGet.mockResolvedValue({
+      ...createFetchedConversation(privateAcl),
+      updated_at: new Date().toISOString(),
+      state: {
+        background_executions: { 'child-1': { execution_id: 'child-1', status: 'running' } },
+      },
+    });
+    const { queryClient, Wrapper } = createWrapper();
+
+    renderHook(() => useConversation(), { wrapper: Wrapper });
+
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    await advance(5_000);
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+
+    queryClient.clear();
+  });
+
+  it('stops polling for background work once the conversation has gone unwritten for longer than a run can last', async () => {
+    mockGet.mockResolvedValue({
+      ...createFetchedConversation(privateAcl),
+      updated_at: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+      state: {
+        background_executions: { 'child-1': { execution_id: 'child-1', status: 'running' } },
+      },
+    });
+    const { queryClient, Wrapper } = createWrapper();
+
+    renderHook(() => useConversation(), { wrapper: Wrapper });
+
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    await advance(10_000);
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    queryClient.clear();
+  });
+
   it('polls a public conversation on every interval', async () => {
     mockGet.mockResolvedValue(createFetchedConversation(publicAcl));
     const { queryClient, Wrapper } = createWrapper();
@@ -200,13 +242,15 @@ describe('useConversation polling', () => {
 
   const setStreaming = () => {
     mockUseStreamingContext.mockReturnValue({
-      activeStreams: new Map([[conversationId, { type: 'send' }]]),
+      activeStreams: new Map([[conversationId, { type: 'send', streamId: 'stream-1' }]]),
       byConversationId: {},
       conversationStreamService: stubConversationStreamService,
       mutateSendMessage: jest.fn(),
       mutateResumeRound: jest.fn(),
       cancelStream: jest.fn(),
       mutateAttach: jest.fn(),
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       detachAllStreams: jest.fn(),
     });
   };
@@ -283,13 +327,17 @@ describe('useConversationReadOnly', () => {
 
   const setStreaming = (isStreaming: boolean) =>
     mockUseStreamingContext.mockReturnValue({
-      activeStreams: isStreaming ? new Map([[conversationId, { type: 'send' }]]) : new Map(),
+      activeStreams: isStreaming
+        ? new Map([[conversationId, { type: 'send', streamId: 'stream-1' }]])
+        : new Map(),
       byConversationId: {},
       conversationStreamService: stubConversationStreamService,
       mutateSendMessage: jest.fn(),
       mutateResumeRound: jest.fn(),
       cancelStream: jest.fn(),
       mutateAttach: jest.fn(),
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       detachAllStreams: jest.fn(),
     });
 

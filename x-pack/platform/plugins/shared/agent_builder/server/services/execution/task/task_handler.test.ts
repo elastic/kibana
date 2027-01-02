@@ -18,16 +18,18 @@ import {
 import { AgentExecutionMode } from '@kbn/agent-builder-common/agents';
 import { createTaskHandler } from './task_handler';
 import type { CallbackDeliveryService } from '../callback/callback_delivery_service';
-import { deliverCallbackEvents } from '../callback/deliver_callback_events';
+import { deliverCallbackEvents, deliverFailureCallback } from '../callback/deliver_callback_events';
 import { collectAndWriteEvents, handleAgentExecution } from '../execution_runner';
 import { serializeExecutionError } from '../utils/serialize_execution_error';
 import { createAgentExecutionClient } from '../persistence';
 import { createConversationClientMock } from '../../../test_utils/conversations';
+import { reportToParent, wakeParent } from '../utils/wake_parent';
 
 jest.mock('../execution_runner');
 jest.mock('../utils/serialize_execution_error');
 jest.mock('../persistence');
 jest.mock('../callback/deliver_callback_events');
+jest.mock('../utils/wake_parent');
 
 const handleAgentExecutionMock = handleAgentExecution as jest.MockedFunction<
   typeof handleAgentExecution
@@ -44,6 +46,11 @@ const createAgentExecutionClientMock = createAgentExecutionClient as jest.Mocked
 const deliverCallbackEventsMock = deliverCallbackEvents as jest.MockedFunction<
   typeof deliverCallbackEvents
 >;
+const deliverFailureCallbackMock = deliverFailureCallback as jest.MockedFunction<
+  typeof deliverFailureCallback
+>;
+const wakeParentMock = wakeParent as jest.MockedFunction<typeof wakeParent>;
+const reportToParentMock = reportToParent as jest.MockedFunction<typeof reportToParent>;
 
 describe('TaskHandler event streaming and finalization', () => {
   const events: ChatEvent[] = [
@@ -84,8 +91,6 @@ describe('TaskHandler event streaming and finalization', () => {
     status: ExecutionStatus.scheduled,
     agentId: 'agent-1',
     spaceId: 'default',
-    eventCount: 0,
-    events: [],
     executionMode: AgentExecutionMode.conversation,
     agentParams: {
       conversationId: 'conversation-1',
@@ -114,6 +119,7 @@ describe('TaskHandler event streaming and finalization', () => {
     logger = loggingSystemMock.createLogger();
     callbackDeliveryService = {} as unknown as jest.Mocked<CallbackDeliveryService>;
     deliverCallbackEventsMock.mockResolvedValue(undefined);
+    deliverFailureCallbackMock.mockResolvedValue(undefined);
     executionClient = {
       get: jest.fn().mockResolvedValue(execution),
       updateStatus: jest.fn().mockResolvedValue(undefined),
@@ -124,6 +130,7 @@ describe('TaskHandler event streaming and finalization', () => {
     handleAgentExecutionMock.mockResolvedValue(of(...events));
     collectAndWriteEventsMock.mockImplementation(async ({ events$ }) => {
       await firstValueFrom(events$.pipe(toArray()));
+      return { batchCount: 0 };
     });
     serializeExecutionErrorMock.mockImplementation((error: unknown) => ({
       code: 'internal_error' as never,
@@ -138,6 +145,8 @@ describe('TaskHandler event streaming and finalization', () => {
       callbackDeliveryService,
       surfacesService,
       conversationService,
+      taskManager: {},
+      getExecutionService: () => ({}),
     } as never);
 
   const fakeRequest = httpServerMock.createKibanaRequest();
@@ -174,6 +183,23 @@ describe('TaskHandler event streaming and finalization', () => {
     };
   };
 
+  it('reports to the parent once the run settled, whether it completed or failed', async () => {
+    await run();
+
+    expect(reportToParentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ execution, request: fakeRequest })
+    );
+    expect(reportToParentMock.mock.invocationCallOrder[0]).toBeGreaterThan(
+      executionClient.updateStatus.mock.invocationCallOrder.at(-1)!
+    );
+
+    reportToParentMock.mockClear();
+    collectAndWriteEventsMock.mockRejectedValue(new Error('persist failed'));
+    await run();
+
+    expect(reportToParentMock).toHaveBeenCalledTimes(1);
+  });
+
   it('records a task_manager abort reason when Task Manager cancels the task', async () => {
     await createHandler().cancel({ executionId: 'execution-1' });
 
@@ -193,6 +219,7 @@ describe('TaskHandler event streaming and finalization', () => {
       events$: expect.anything(),
       request: fakeRequest,
       callbackDeliveryService,
+      conversationService,
       surfacesService,
       logger: expect.anything(),
     });
@@ -258,6 +285,78 @@ describe('TaskHandler event streaming and finalization', () => {
       ExecutionStatus.failed,
       { error: { code: 'internal_error', message: 'setup failed' } }
     );
+  });
+
+  it('marks the execution as stored in batches when the run starts', async () => {
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenCalledWith(
+      'execution-1',
+      ExecutionStatus.running,
+      { batchCount: 0 }
+    );
+  });
+
+  it('records the response and the batch count with the completed status', async () => {
+    collectAndWriteEventsMock.mockImplementation(async ({ events$ }) => {
+      await firstValueFrom(events$.pipe(toArray()));
+      return { batchCount: 1, response: { message: 'done' } };
+    });
+
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
+      'execution-1',
+      ExecutionStatus.completed,
+      { response: { message: 'done' }, batchCount: 1 }
+    );
+  });
+
+  it('records the batches created before a failure with the failed status', async () => {
+    collectAndWriteEventsMock.mockImplementation(async ({ onBatchCreated }) => {
+      onBatchCreated?.(1);
+      onBatchCreated?.(2);
+      throw new Error('agent failed');
+    });
+
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
+      'execution-1',
+      ExecutionStatus.failed,
+      { error: { code: 'internal_error', message: 'agent failed' }, batchCount: 2 }
+    );
+  });
+
+  it('records a failure when the execution cannot be marked as running', async () => {
+    executionClient.updateStatus.mockRejectedValueOnce(new Error('mapping'));
+
+    await run();
+
+    expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
+      'execution-1',
+      ExecutionStatus.failed,
+      { error: { code: 'internal_error', message: 'mapping' } }
+    );
+    expect(handleAgentExecutionMock).not.toHaveBeenCalled();
+    expect(reportToParentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ execution, request: fakeRequest })
+    );
+  });
+
+  it('delivers the failure callback of an execution that cannot be marked as running', async () => {
+    const failure = new Error('mapping');
+    executionClient.updateStatus.mockRejectedValueOnce(failure);
+
+    await run();
+
+    expect(deliverFailureCallbackMock).toHaveBeenCalledTimes(1);
+    expect(deliverFailureCallbackMock).toHaveBeenCalledWith(
+      expect.objectContaining({ execution, error: failure, callbackDeliveryService })
+    );
+    const [failedStatusOrder] = executionClient.updateStatus.mock.invocationCallOrder.slice(-1);
+    const [callbackOrder] = deliverFailureCallbackMock.mock.invocationCallOrder;
+    expect(failedStatusOrder).toBeLessThan(callbackOrder);
   });
 
   it('marks the execution failed when persistence rejects', async () => {
@@ -365,6 +464,43 @@ describe('TaskHandler event streaming and finalization', () => {
       );
     });
 
+    it('reports the aborted execution to its parent, so a pending entry does not wait for the next message', async () => {
+      await runAborted();
+
+      expect(reportToParentMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          execution: expect.objectContaining({ status: ExecutionStatus.aborted }),
+          request: fakeRequest,
+        })
+      );
+    });
+
+    it('delivers the aborted failure callback, keeping the recorded abort reason', async () => {
+      const abortReason = { source: 'api' as const };
+
+      await runAborted({ abortReason });
+
+      expect(deliverFailureCallbackMock).toHaveBeenCalledTimes(1);
+      expect(deliverFailureCallbackMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          execution: expect.objectContaining({ executionId: 'execution-1' }),
+          error: expect.objectContaining({
+            code: 'requestAborted',
+            meta: { abort_reason: abortReason },
+          }),
+        })
+      );
+      expect(handleAgentExecutionMock).not.toHaveBeenCalled();
+    });
+
+    it('releases the conversation before delivering the callback', async () => {
+      await runAborted();
+
+      const [releaseOrder] = conversationClient.update.mock.invocationCallOrder;
+      const [callbackOrder] = deliverFailureCallbackMock.mock.invocationCallOrder;
+      expect(releaseOrder).toBeLessThan(callbackOrder);
+    });
+
     it('releases nothing when the execution stores no conversation', async () => {
       await runAborted({
         agentParams: { ...execution.agentParams, storeConversation: false },
@@ -402,8 +538,6 @@ describe('TaskHandler running as a bound service account', () => {
     status: ExecutionStatus.scheduled,
     agentId: 'agent-1',
     spaceId: 'default',
-    eventCount: 0,
-    events: [],
     executionMode: AgentExecutionMode.conversation,
     runAs: { type: 'service_account', serviceAccountId: 'sa-1' },
     agentParams: { conversationId: 'conversation-1', nextInput: { message: 'hello' } },
@@ -427,6 +561,7 @@ describe('TaskHandler running as a bound service account', () => {
     handleAgentExecutionMock.mockResolvedValue(of());
     collectAndWriteEventsMock.mockImplementation(async ({ events$ }) => {
       await firstValueFrom(events$.pipe(toArray()));
+      return { batchCount: 0 };
     });
     serializeExecutionErrorMock.mockImplementation((error: unknown) => ({
       code: 'internal_error' as never,
@@ -494,7 +629,8 @@ describe('TaskHandler running as a bound service account', () => {
     );
     expect(executionClient.updateStatus).toHaveBeenLastCalledWith(
       'execution-1',
-      ExecutionStatus.completed
+      ExecutionStatus.completed,
+      { response: undefined, batchCount: 0 }
     );
   });
 
@@ -534,5 +670,56 @@ describe('TaskHandler running as a bound service account', () => {
       ExecutionStatus.failed,
       { error: expect.objectContaining({ message: expect.stringContaining('sa-1') }) }
     );
+  });
+});
+
+describe('TaskHandler retrying a wake of a busy parent', () => {
+  const fakeRequest = httpServerMock.createKibanaRequest();
+  const executeAgent = jest.fn();
+  const conversationService = { getScopedClient: jest.fn() };
+  const uiSettings = { asScopedToClient: jest.fn() };
+  const savedObjects = { getScopedClient: jest.fn() };
+  const { signal } = new AbortController();
+
+  const wake = () =>
+    createTaskHandler({
+      logger: loggingSystemMock.createLogger(),
+      elasticsearch: { client: { asInternalUser: {} } },
+      conversationService,
+      uiSettings,
+      savedObjects,
+      getExecutionService: () => ({ executeAgent }),
+    } as never).wakeParent({ childExecutionId: 'child-1', fakeRequest, signal });
+
+  beforeEach(() => {
+    wakeParentMock.mockReset();
+  });
+
+  it('wakes the parent with the task credential and signal', async () => {
+    wakeParentMock.mockResolvedValue('woken');
+
+    await expect(wake()).resolves.toEqual({ done: true });
+    expect(wakeParentMock).toHaveBeenCalledWith({
+      request: fakeRequest,
+      childExecutionId: 'child-1',
+      executionClient: expect.anything(),
+      conversationService,
+      executionService: { executeAgent },
+      uiSettings,
+      savedObjects,
+      signal,
+    });
+  });
+
+  it('is done when the parent already reported the result', async () => {
+    wakeParentMock.mockResolvedValue('skipped');
+
+    await expect(wake()).resolves.toEqual({ done: true });
+  });
+
+  it('asks to be run again while the parent is busy', async () => {
+    wakeParentMock.mockResolvedValue('busy');
+
+    await expect(wake()).resolves.toEqual({ done: false });
   });
 });

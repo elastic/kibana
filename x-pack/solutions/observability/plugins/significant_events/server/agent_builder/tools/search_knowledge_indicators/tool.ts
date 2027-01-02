@@ -11,8 +11,6 @@ import {
   MAX_FEATURE_ARRAY_ITEMS,
   MAX_ID_LENGTH,
   MAX_TEXT_LENGTH,
-  QUERY_TYPE_MATCH,
-  QUERY_TYPE_STATS,
 } from '@kbn/significant-events-schema';
 import { platformSignificantEventsTools, ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
@@ -24,7 +22,9 @@ import type { SignificantEventsServer } from '../../../types';
 import type { GetScopedClients } from '../../../routes/types';
 import { assertCanReadSignificantEvents } from '../../../routes/utils/assert_can_manage_significant_events';
 import { assertSignificantEventsAccess } from '../../../routes/utils/assert_significant_events_access';
+import type { EbtTelemetryClient } from '../../../lib/telemetry/ebt';
 import { createSignificantEventsAvailability } from '../significant_events_availability';
+import { reportToolFailure } from '../tool_failure';
 import {
   KNOWLEDGE_INDICATOR_FEATURE_TYPES,
   MAX_COMPACT_META_ARRAY_SAMPLE,
@@ -77,12 +77,6 @@ const searchKnowledgeIndicatorsSchema = lazySchema(() =>
       .describe(
         'Seed the topology search with these IDs. Features whose feature.id matches are always returned. When `feature_types` includes `"dependency"` and `"entity"`, dependency features matching these IDs by source or target endpoint are also returned, along with entity features connected through those dependency edges. Expansion uses the service topology of the searched sources; `topology_expansion.truncated` reports whether related features may be missing. Use only when `kind: ["feature"]` is specified.'
       ),
-    query_types: z
-      .array(z.enum([QUERY_TYPE_MATCH, QUERY_TYPE_STATS]))
-      .optional()
-      .describe(
-        'Return only query KIs whose query.type matches one of these values. Use only when `kind: ["query"]` is specified.'
-      ),
     query_ids: z
       .array(z.string().max(MAX_ID_LENGTH))
       .optional()
@@ -126,16 +120,18 @@ export function createSearchKnowledgeIndicatorsTool({
   getScopedClients,
   server,
   logger,
+  telemetry,
 }: {
   getScopedClients: GetScopedClients;
   server: SignificantEventsServer;
   logger: Logger;
+  telemetry: EbtTelemetryClient;
 }): StaticToolRegistration<typeof searchKnowledgeIndicatorsSchema> {
   const toolDefinition: BuiltinToolDefinition<typeof searchKnowledgeIndicatorsSchema> = {
     id: SIGNIFICANT_EVENTS_KNOWLEDGE_INDICATORS_SEARCH_TOOL_ID,
     type: ToolType.builtin,
     description: dedent`
-      Search Knowledge Indicators (KIs) for Nightshift sources.
+      Search Knowledge Indicators (KIs) for nightshift sources.
 
       KIs include:
       - Feature-based indicators
@@ -221,12 +217,15 @@ export function createSearchKnowledgeIndicatorsTool({
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown error';
-        logger.error(`Error running ki_search: ${message}`);
-        if (error instanceof Error) {
-          logger.debug(error.stack ?? error.message);
-        } else {
-          logger.debug(String(error));
-        }
+        reportToolFailure({
+          error,
+          toolId: SIGNIFICANT_EVENTS_KNOWLEDGE_INDICATORS_SEARCH_TOOL_ID,
+          errorLogMessage: `Error running ki_search: ${message}`,
+          logger,
+          telemetry,
+          request,
+          runContext: context.runContext,
+        });
 
         return {
           results: [

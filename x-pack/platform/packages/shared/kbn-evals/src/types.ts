@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import type { BoundInferenceClient, Model } from '@kbn/inference-common';
+import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { HttpHandler } from '@kbn/core/public';
 import type { DatasetMaturity, Direction, Model as ScoreModel } from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
 import type { EvalConnector } from './utils/eval_connector';
+import type { EvalModel } from './utils/build_model_from_connector';
 import type { EvaluationCriterion } from './evaluators/criteria';
 import { type EvaluationReporter } from './utils/reporting/evaluation_reporter';
 import type {
@@ -18,7 +19,10 @@ import type {
 } from './utils/reporting/report_table';
 import type { EvalsClient, EvaluatorStats } from './utils/evals_client';
 import type { EvaluatorApiClient } from './utils/evaluator_api_client';
-import type { AgentBuilderClient } from './utils/agent_builder_client';
+import type {
+  AgentBuilderClient,
+  AgentBuilderExecutionsClient,
+} from './utils/agent_builder_client';
 
 export interface EvaluationDataset<TExample extends Example = Example> {
   name: string;
@@ -30,8 +34,10 @@ export interface EvaluationDataset<TExample extends Example = Example> {
   id?: undefined;
 }
 
-export interface EvaluationDatasetWithId<TExample extends Example = Example>
-  extends Omit<EvaluationDataset<TExample>, 'id'> {
+export interface EvaluationDatasetWithId<TExample extends Example = Example> extends Omit<
+  EvaluationDataset<TExample>,
+  'id'
+> {
   id: string;
 }
 
@@ -40,7 +46,7 @@ export type TaskOutput = unknown;
 export interface Example<
   TInput extends Record<string, unknown> = Record<string, unknown>,
   TExpected = any,
-  TMetadata extends Record<string, unknown> | null = Record<string, unknown> | null
+  TMetadata extends Record<string, unknown> | null = Record<string, unknown> | null,
 > {
   /**
    * Stable identifier for this example, typically a content hash.
@@ -100,7 +106,7 @@ export type EvaluatorKind = 'LLM' | 'CODE';
 
 export interface Evaluator<
   TExample extends Example = Example,
-  TTaskOutput extends TaskOutput = TaskOutput
+  TTaskOutput extends TaskOutput = TaskOutput,
 > {
   name: string;
   kind: EvaluatorKind;
@@ -130,6 +136,7 @@ export interface DefaultEvaluators {
     latency: Evaluator;
     toolCalls: Evaluator;
     cachedTokens: Evaluator;
+    estimatedCost: Evaluator;
   };
 }
 
@@ -145,7 +152,7 @@ export type ExperimentTask<TExample extends Example, TTaskOutput extends TaskOut
 export interface EvalsExecutorClient {
   runExperiment<
     TEvaluationDataset extends EvaluationDataset,
-    TTaskOutput extends TaskOutput = TaskOutput
+    TTaskOutput extends TaskOutput = TaskOutput,
   >(
     options: {
       /**
@@ -162,6 +169,11 @@ export interface EvalsExecutorClient {
       task: ExperimentTask<TEvaluationDataset['examples'][number], TTaskOutput>;
       concurrency?: number;
       trustUpstreamDataset?: boolean;
+      /**
+       * Runs only the examples this returns true for. The whole dataset is still stored, and each
+       * run keeps the example's index in it, so runs that split one dataset score into it together.
+       */
+      selectExample?: (example: TEvaluationDataset['examples'][number], index: number) => boolean;
     },
     evaluators: Array<Evaluator<TEvaluationDataset['examples'][number], TTaskOutput>>
   ): Promise<DatasetRunResult[]>;
@@ -217,6 +229,17 @@ export interface ExperimentStartEvent {
 export type OnExperimentStart = (event: ExperimentStartEvent) => Promise<void>;
 
 /**
+ * Emitted by the executor client when an experiment ends, before `runExperiment` resolves or
+ * rejects. On success every evaluation has been reported by then; when a job fails, jobs still
+ * running may report after it.
+ */
+export interface ExperimentCompleteEvent {
+  experimentId: string;
+}
+
+export type OnExperimentComplete = (event: ExperimentCompleteEvent) => Promise<void>;
+
+/**
  * Emitted by the executor client after each evaluator completes for a single
  * example+repetition. Consumers (e.g. the Playwright fixture) can use this to
  * incrementally export score documents to Elasticsearch so that results survive
@@ -249,8 +272,8 @@ export interface ReportDisplayOptions {
 }
 export interface EvaluationReport {
   stats: EvaluatorStats[];
-  model: Model;
-  evaluatorModel: Model;
+  model: EvalModel;
+  evaluatorModel: EvalModel;
   repetitions: number;
   experimentId: string;
 }
@@ -265,7 +288,7 @@ export interface WorkerExecutionIdRef {
 
 export interface EvaluationSpecificWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  agentBuilderClient: AgentBuilderClient;
+  agentBuilderClient: AgentBuilderClient & AgentBuilderExecutionsClient;
   evalsClient: EvalsClient;
   evaluatorClient: EvaluatorApiClient;
   /**
@@ -296,7 +319,7 @@ export interface EvaluationSpecificWorkerFixtures {
 
 export interface EvaluationWorkerFixtures extends ScoutWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  agentBuilderClient: AgentBuilderClient;
+  agentBuilderClient: AgentBuilderClient & AgentBuilderExecutionsClient;
   /**
    * Executor client used to run experiments.
    */

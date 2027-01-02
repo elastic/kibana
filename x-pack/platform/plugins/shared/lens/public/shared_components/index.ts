@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-export type { ToolbarPopoverProps } from './toolbar_popover';
-export { ToolbarPopover } from './toolbar_popover';
-export { LegendSettingsPopover, LegendSettings } from './legend/legend_settings';
+export { LegendSettings } from './legend/legend_settings';
 export { PalettePicker } from './palette_picker';
 export { ChangeIndexPattern, fieldContainsData } from './dataview_picker';
 export { RangeInputField } from './range_input_field';

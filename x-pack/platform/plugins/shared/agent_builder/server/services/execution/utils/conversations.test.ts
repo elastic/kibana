@@ -24,6 +24,7 @@ import {
   CONVERSATION_SCHEMA_VERSION,
   ConversationAccessControlMode,
   ConversationOriginType,
+  ConversationParentRelation,
   ConversationRoundStatus,
   ConversationRoundStepType,
   EventActorType,
@@ -322,6 +323,7 @@ describe('conversations utils', () => {
     const activeExecution: AcquireActiveExecution = {
       action: 'acquire',
       executionId: 'exec-1',
+      timelineExecutionId: 'round-1::execution',
     };
 
     it('passes the active execution to create on CREATE', async () => {
@@ -335,6 +337,41 @@ describe('conversations utils', () => {
       expect(conversationClient.appendEvents).not.toHaveBeenCalled();
     });
 
+    it('creates a persistent sub-agent conversation as the parent user', async () => {
+      const conversationClient = createConversationClientMock();
+      const parentUser = { id: 'parent-user-id', username: 'parent-user' };
+      const conversation = withOperation(
+        createEmptyConversation({
+          id: 'conv-1',
+          user: parentUser,
+          parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+        }),
+        'CREATE'
+      );
+
+      await runReceipt({ conversation, conversationClient });
+
+      const [createArgs] = conversationClient.create.mock.calls[0];
+      expect(createArgs.user).toEqual(parentUser);
+    });
+
+    it('does not create a conversation linked to a parent as a thread as the parent user', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(
+        createEmptyConversation({
+          id: 'conv-1',
+          user: { id: 'parent-user-id', username: 'parent-user' },
+          parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        }),
+        'CREATE'
+      );
+
+      await runReceipt({ conversation, conversationClient });
+
+      const [createArgs] = conversationClient.create.mock.calls[0];
+      expect(createArgs).not.toHaveProperty('user');
+    });
+
     it('passes the active execution to the append on UPDATE', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
@@ -343,6 +380,25 @@ describe('conversations utils', () => {
 
       const [appendArgs] = conversationClient.appendEvents.mock.calls[0];
       expect(appendArgs.activeExecution).toBe(activeExecution);
+    });
+
+    it('stores an agent actor as an agent message, not a user message', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
+      const actor = { type: EventActorType.agent, id: 'child-agent' };
+      conversationClient.appendEvents.mockResolvedValue(conversation);
+
+      await persistUserMessage({
+        conversation,
+        conversationClient,
+        eventId: 'round-1::user_message',
+        receivedAt: new Date('2024-01-01T00:00:00.000Z'),
+        input: { message: 'done' },
+        actor,
+      });
+
+      const [appendArgs] = conversationClient.appendEvents.mock.calls[0];
+      expect(appendArgs.events[0]).toMatchObject({ type: TimelineEventType.agentMessage, actor });
     });
 
     it('persistUserMessage passes the active execution to the append fallback when create finds an existing conversation', async () => {
@@ -558,6 +614,33 @@ describe('conversations utils', () => {
       );
     };
 
+    it.each([
+      { status: ConversationRoundStatus.completed, outcome: 'responded' },
+      { status: ConversationRoundStatus.awaitingPrompt, outcome: 'prompt_requested' },
+    ])('hands the stored conversation to onPersisted as $outcome', async ({ status, outcome }) => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
+      const stored = createEmptyConversation({ id: 'conv-1', title: 'as stored' });
+      conversationClient.replaceRoundEvents.mockResolvedValue(stored);
+      const onPersisted = jest.fn();
+
+      await lastValueFrom(
+        appendRoundTerminated$({
+          conversation,
+          conversationClient,
+          roundCompletedEvents$: of({
+            type: ChatEventType.roundComplete,
+            data: { round: createRound({ id: 'round-1', status }), resumed: false },
+          } as RoundCompleteEvent),
+          releaseExecutionId: 'exec-1',
+          onPersisted,
+        }).pipe(toArray())
+      );
+
+      expect(onPersisted).toHaveBeenCalledTimes(1);
+      expect(onPersisted).toHaveBeenCalledWith(stored, outcome);
+    });
+
     it('passes releaseExecutionId to the round rewrite', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
@@ -578,7 +661,7 @@ describe('conversations utils', () => {
       expect(args.activeExecution).toEqual({ action: 'release', executionId: 'exec-1' });
     });
 
-    it('writes attachment_events where they happened among the projected round events', async () => {
+    it('writes notice_events where they happened among the projected round events', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
       const round = createRound({
@@ -605,7 +688,7 @@ describe('conversations utils', () => {
         conversationClient,
         roundCompleteEvent: {
           type: ChatEventType.roundComplete,
-          data: { round, resumed: false, attachment_events: [input, produced] },
+          data: { round, resumed: false, notice_events: [input, produced] },
         },
       });
 
@@ -952,6 +1035,35 @@ describe('conversations utils', () => {
         }).pipe(toArray())
       );
 
+    it('hands the stored conversation to onPersisted', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = pausedConversation();
+      const stored = createEmptyConversation({ id: conversation.id, title: 'as stored' });
+      conversationClient.appendEvents.mockResolvedValue(stored);
+      const onPersisted = jest.fn();
+
+      await lastValueFrom(
+        appendResumeExecution$({
+          conversation,
+          conversationClient,
+          roundCompletedEvents$: of({
+            type: ChatEventType.roundComplete,
+            data: {
+              round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
+              resumed: true,
+              resume_execution: { follow_up_round: followUpRound() },
+            },
+          } as RoundCompleteEvent),
+          input: { prompts: { 'tools.my_tool.confirmation': { allow: true } } },
+          releaseExecutionId: 'exec-1',
+          onPersisted,
+        }).pipe(toArray())
+      );
+
+      expect(onPersisted).toHaveBeenCalledTimes(1);
+      expect(onPersisted).toHaveBeenCalledWith(stored, 'responded');
+    });
+
     it('passes releaseExecutionId to the resume append', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = pausedConversation();
@@ -970,7 +1082,7 @@ describe('conversations utils', () => {
       expect(args.activeExecution).toEqual({ action: 'release', executionId: 'exec-1' });
     });
 
-    it('writes attachment_events re-stamped with the resume execution id, inputs after the prompt_response', async () => {
+    it('writes notice_events re-stamped with the resume execution id, inputs after the prompt_response', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = pausedConversation();
       conversationClient.appendEvents.mockResolvedValue(conversation);
@@ -987,7 +1099,7 @@ describe('conversations utils', () => {
           round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
           resumed: true,
           resume_execution: { follow_up_round: followUpRound() },
-          attachment_events: [input, leftover],
+          notice_events: [input, leftover],
         },
       });
 
@@ -1327,6 +1439,49 @@ describe('conversations utils', () => {
       expect(written.map((e) => e.type)).toEqual([TimelineEventType.executionFailed]);
     });
 
+    it.each([
+      { outcome: 'failed', error: new Error('boom') },
+      { outcome: 'aborted', error: createRequestAbortedError('stop') },
+    ])(
+      'hands the stored conversation to onPersisted as $outcome when the interruption is written',
+      async ({ outcome, error }) => {
+        const conversationClient = createConversationClientMock();
+        echoWrite(conversationClient);
+        const onPersisted = jest.fn();
+
+        await persistExecutionInterruption({
+          ...baseParams(conversationClient),
+          error,
+          interrupted: interruptedData(),
+          onPersisted,
+        });
+
+        const stored = await conversationClient.replaceRoundEvents.mock.results[0].value;
+        expect(onPersisted).toHaveBeenCalledTimes(1);
+        expect(onPersisted).toHaveBeenCalledWith(stored, outcome);
+      }
+    );
+
+    it('does not call onPersisted when the interruption write is skipped', async () => {
+      const conversationClient = createConversationClientMock();
+      // another terminal already won: the stored events hold none of this write's
+      conversationClient.replaceRoundEvents.mockResolvedValue({
+        ...createEmptyConversation({ id: 'c1' }),
+        schema_version: CONVERSATION_SCHEMA_VERSION,
+        events: [],
+      });
+      const onPersisted = jest.fn();
+
+      await persistExecutionInterruption({
+        ...baseParams(conversationClient),
+        error: new Error('boom'),
+        interrupted: interruptedData(),
+        onPersisted,
+      });
+
+      expect(onPersisted).not.toHaveBeenCalled();
+    });
+
     it('passes releaseExecutionId to the fresh-round rewrite', async () => {
       const conversationClient = createConversationClientMock();
       echoWrite(conversationClient);
@@ -1429,7 +1584,7 @@ describe('conversations utils', () => {
         error: new Error('boom'),
         interrupted: interruptedData({
           attachments,
-          attachment_events: [chatInput, produced],
+          notice_events: [chatInput, produced],
           workspace_id: 'ws-1',
         }),
       });
@@ -1636,7 +1791,7 @@ describe('conversations utils', () => {
         error: new Error('boom'),
         interrupted: interruptedData({
           attachments,
-          attachment_events: [
+          notice_events: [
             { ...attachmentAddedEvent('att-evt-1'), trigger_event_id: 'r1::prompt_response::1' },
           ],
           workspace_id: 'ws-1',

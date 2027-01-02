@@ -9,8 +9,13 @@
 
 import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import type { Command, FlagsReader } from '@kbn/dev-cli-runner';
-import { SCOUT_PLAYWRIGHT_CONFIGS_PATH, targetAttributes, testTags } from '@kbn/scout-info';
-import type { ScoutTargetAttribute, ScoutTestTagIssueKind } from '@kbn/scout-info';
+import {
+  SCOUT_PLAYWRIGHT_CONFIGS_PATH,
+  targetAttributes,
+  testSubsets,
+  testTags,
+} from '@kbn/scout-info';
+import type { ScoutTargetAttribute, ScoutTestSubset, ScoutTestTagIssueKind } from '@kbn/scout-info';
 import { testableModules } from '@kbn/scout-reporting/src/registry';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { saveFlattenedConfigGroups, saveModuleDiscoveryInfo } from '../tests_discovery/file_utils';
@@ -19,6 +24,7 @@ import {
   markModulesAffectedStatusFromSet,
 } from '../tests_discovery/affected_modules';
 import { readScoutTestingScope } from '../tests_discovery/testing_scope';
+import { UPGRADE_CONFIG_PATH_PATTERN } from '../upgrade/constants';
 import {
   filterModulesByScoutCiConfig,
   getScoutCiExcludedConfigs,
@@ -28,7 +34,9 @@ import {
   getServerRunFlagsFromTags,
   getTestTagsForTarget,
   isScoutTestFile,
+  resolveSubset,
   resolveTargetAttributes,
+  selectTestsForSubset,
   selectTestsForTargetAttributes,
 } from '../tests_discovery/tag_utils';
 import {
@@ -46,20 +54,22 @@ import { TARGET_TYPES } from '../tests_discovery/types';
 export type { FlattenedConfigGroup, ModuleDiscoveryInfo } from '../tests_discovery/types';
 
 // Builds module discovery info from testable modules.
-// Limited-out tests are dropped first so they can neither make a config look runnable nor
-// contribute their target tags.
+// Limited-out tests, and tests outside the requested subset, are dropped first so they can
+// neither make a config look runnable nor contribute their target tags. A config left with
+// no test keeps no target tag either, so `filterModulesByTargetTags` drops it outright.
 
 const buildModuleDiscoveryInfo = (
-  runTargetAttributes: readonly ScoutTargetAttribute[]
+  runTargetAttributes: readonly ScoutTargetAttribute[],
+  runSubset: ScoutTestSubset | undefined
 ): ModuleDiscoveryInfo[] => {
   return testableModules.allIncludingConfigs.map((module) => ({
     name: module.name,
     group: module.group,
     type: module.type,
     configs: module.configs.map((config) => {
-      const eligibleTests = selectTestsForTargetAttributes(
-        config.manifest.tests,
-        runTargetAttributes
+      const eligibleTests = selectTestsForSubset(
+        selectTestsForTargetAttributes(config.manifest.tests, runTargetAttributes),
+        runSubset
       );
       const runnableTest = eligibleTests.find((test) => isScoutTestFile(test));
 
@@ -84,6 +94,7 @@ const buildModuleDiscoveryInfo = (
 // generic unsupported-tag rule is left to the fixture.
 const MANIFEST_TAG_ISSUE_KINDS: ReadonlySet<ScoutTestTagIssueKind> = new Set([
   'invalid-limit-tag',
+  'invalid-subset-tag',
   'missing-selection-tag',
   'conflicting-limit-tags',
 ]);
@@ -152,6 +163,18 @@ const filterModulesByCustomServerPaths = (
     }))
     .filter((module) => module.configs.length > 0);
 };
+
+// Upgrade scenarios need a real upgrade between their two spec files, which only the upgrade runner
+// does. No lane that starts one stack can run them, whatever its flags say.
+const filterOutUpgradeConfigs = (modules: ModuleDiscoveryInfo[]): ModuleDiscoveryInfo[] =>
+  modules
+    .map((module) => ({
+      ...module,
+      configs: module.configs.filter(
+        (config) => !UPGRADE_CONFIG_PATH_PATTERN.test(`/${config.path}`)
+      ),
+    }))
+    .filter((module) => module.configs.length > 0);
 
 const filterModulesByExcludedConfigPaths = (
   modules: ModuleDiscoveryInfo[],
@@ -296,8 +319,8 @@ const handleNonFlattenedOutput = (
     const runScope = bypassCiFilter
       ? 'requested configs'
       : isSelective
-      ? 'selective'
-      : 'full suite';
+        ? 'selective'
+        : 'full suite';
     log.info(
       `Scout configs saved for CI (${runScope}): ${savedPluginCount} plugin(s) and ${savedPackageCount} package(s) written to '${SCOUT_PLAYWRIGHT_CONFIGS_PATH}'`
     );
@@ -332,11 +355,25 @@ export const runDiscoverPlaywrightConfigs = (flagsReader: FlagsReader, log: Tool
     throw createFlagError(String(e));
   }
 
+  let runSubset: ScoutTestSubset | undefined;
+  try {
+    runSubset = resolveSubset(flagsReader.string('subset'));
+  } catch (e) {
+    throw createFlagError(String(e));
+  }
+
   log.info(
     runTargetAttributes.length > 0
       ? `Test target attributes: ${runTargetAttributes.join(', ')}`
       : 'No test target attributes declared for this run'
   );
+
+  if (runSubset) {
+    log.info(
+      `Discovery limited to the '${runSubset}' subset: only configs holding a test tagged ` +
+        `'${testSubsets.playwrightTag(runSubset)}' are reported`
+    );
+  }
 
   // Read the resolved scope produced upstream by `scout resolve-testing-scope`.
   // The CLI is intentionally a pure consumer: it never re-derives the scope
@@ -351,7 +388,7 @@ export const runDiscoverPlaywrightConfigs = (flagsReader: FlagsReader, log: Tool
   }
 
   // Build initial module discovery info.
-  const modulesWithTests = buildModuleDiscoveryInfo(runTargetAttributes);
+  const modulesWithTests = buildModuleDiscoveryInfo(runTargetAttributes, runSubset);
 
   if (hasRequestedConfigs) {
     assertRequestedConfigsExist(modulesWithTests, requestedConfigPaths);
@@ -404,7 +441,10 @@ export const runDiscoverPlaywrightConfigs = (flagsReader: FlagsReader, log: Tool
   // the caller named these paths on purpose, so honor them regardless of CI defaults.
   const filteredModules = hasRequestedConfigs
     ? filteredModulesByTags
-    : filterModulesByCustomServerPaths(filteredModulesByTags, includeCustomServers);
+    : filterModulesByCustomServerPaths(
+        filterOutUpgradeConfigs(filteredModulesByTags),
+        includeCustomServers
+      );
   const filteredModulesWithExcludedConfigs =
     process.env.CI && !hasRequestedConfigs
       ? filterModulesByExcludedConfigPaths(filteredModules, getScoutCiExcludedConfigs())
@@ -462,6 +502,12 @@ export const runDiscoverPlaywrightConfigs = (flagsReader: FlagsReader, log: Tool
  *   SCOUT_TARGET_ATTRIBUTES; they are never auto-detected. Tests carrying a
  *   `@limit/<selection-method>-<target-attr>` tag that the declared attributes don't
  *   satisfy are excluded, and configs left without a runnable test drop out entirely.
+ *
+ * Test subsets:
+ * - --subset <name> keeps only the tests tagged `@subset/<name>`, on top of everything
+ *   above, so a caller can discover just the slice of the suite a given pipeline runs.
+ *   Configs left without a runnable test drop out entirely. Omitting the flag changes
+ *   nothing.
  */
 export const discoverPlaywrightConfigsCmd: Command<void> = {
   name: 'discover-playwright-configs',
@@ -495,6 +541,8 @@ export const discoverPlaywrightConfigsCmd: Command<void> = {
                               Valid attributes: ${targetAttributes.all.join(', ')}.
                               Drops tests whose '@limit/<selection-method>-<target-attr>' tags
                               aren't satisfied, and configs left without a runnable test.
+    --subset <name>           Only report configs holding a test tagged for this named subset.
+                              Valid subsets: ${testSubsets.all.join(', ')}.
     --include-custom-servers  Include configs under 'test/scout_*' paths for custom server setups
     --validate                Validate that all discovered modules are registered in Scout CI config
     --save                    Validate and save enabled modules to '${SCOUT_PLAYWRIGHT_CONFIGS_PATH}'
@@ -524,9 +572,12 @@ export const discoverPlaywrightConfigsCmd: Command<void> = {
 
     # Discover configs for a FIPS-enabled Kibana
     node scripts/scout discover-playwright-configs --target local --targetAttribute fips --save
+
+    # Discover only the configs taking part in the staging gate
+    node scripts/scout discover-playwright-configs --target ech --subset stagingGate --save
   `,
   flags: {
-    string: ['target', 'testing-scope', 'configs', 'targetAttribute'],
+    string: ['target', 'testing-scope', 'configs', 'targetAttribute', 'subset'],
     boolean: ['save', 'validate', 'flatten', 'include-custom-servers'],
     default: {
       target: 'all',

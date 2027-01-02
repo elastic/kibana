@@ -29,7 +29,7 @@ const getDefaultValues = (sourceType: SourceType): SourceCreationFormData => ({
 export interface SourceCreationForm {
   methods: UseFormReturn<SourceCreationFormData>;
   formData: SourceCreationFormData;
-  /** Errors of touched fields, or all of them once submitted. */
+  /** Errors of touched fields and of the name once edited, or all of them once submitted. */
   formErrors: SourceCreationFormErrors;
   canSubmit: boolean;
   /** Switches the type and resets the signals to its defaults. */
@@ -39,9 +39,11 @@ export interface SourceCreationForm {
 /** Form state for creating a source; validated against the current unit. */
 export const useSourceCreationForm = ({
   unitDefinition,
+  mapUnitDefinition,
   availableSourceTypes,
 }: {
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
   availableSourceTypes: readonly SourceType[];
 }): SourceCreationForm => {
   const methods = useForm<SourceCreationFormData>({
@@ -49,7 +51,7 @@ export const useSourceCreationForm = ({
   });
   const { setValue } = methods;
   const formData = methods.watch();
-  const { touchedFields, isSubmitted } = useFormState({ control: methods.control });
+  const { touchedFields, dirtyFields, isSubmitted } = useFormState({ control: methods.control });
 
   const selectSourceType = (sourceType: SourceType) => {
     setValue('sourceType', sourceType, { shouldDirty: true });
@@ -70,8 +72,10 @@ export const useSourceCreationForm = ({
     methods,
     formData,
     formErrors: getVisibleFormErrors({
-      errors: getSourceCreationFormErrors({ formData, unitDefinition }),
+      errors: getSourceCreationFormErrors({ formData, unitDefinition, mapUnitDefinition }),
       touchedFields,
+      dirtyFields,
+      revealWhenDirty: ['sourceName'],
       isSubmitted,
     }),
     canSubmit: canSubmitSourceForm({ formData, unitDefinition, availableSourceTypes }),

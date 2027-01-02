@@ -24,5 +24,6 @@ export const useRefreshCaseViewPage = () => {
     queryClient.invalidateQueries(casesQueriesKeys.caseView());
     queryClient.invalidateQueries(casesQueriesKeys.tags());
     queryClient.invalidateQueries(casesQueriesKeys.categories());
+    queryClient.invalidateQueries(casesQueriesKeys.savedObjectInAppUrlsAll());
   }, [queryClient]);
 };

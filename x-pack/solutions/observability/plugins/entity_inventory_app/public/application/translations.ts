@@ -17,6 +17,14 @@ export const TIME_RANGE_CLAMPED_TOAST_TITLE = i18n.translate(
   }
 );
 
+export const TIME_RANGE_NOT_ALLOWED_TOAST_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.searchBar.timeRangeNotAllowedToast',
+  {
+    defaultMessage: 'The time range was not applied. It must be within the last {maxDays} days.',
+    values: { maxDays: ENTITY_INVENTORY_MAX_TIME_RANGE_DAYS },
+  }
+);
+
 export const INVALID_QUERY_TOAST_TITLE = i18n.translate(
   'xpack.entityInventoryApp.searchBar.invalidQueryToastTitle',
   { defaultMessage: 'Invalid query' }
@@ -42,7 +50,20 @@ export const SEARCH_BAR_PLACEHOLDERS: Readonly<Record<EntityInventoryEntityCateg
   }),
 };
 
-export const ENTITY_LIST_PLACEHOLDER = i18n.translate(
-  'xpack.entityInventoryApp.pageShell.entityListPlaceholder',
-  { defaultMessage: 'Entity list coming soon' }
+export const MISSING_ALERTS_TOAST_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.missingAlertsToastTitle',
+  { defaultMessage: 'Some alerts may not be showing' }
+);
+
+export const MISSING_ALERTS_TOAST_TEXT = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.missingAlertsToastText',
+  {
+    defaultMessage:
+      'The alert counts could not be fully loaded, so some alerts may be missing. Refresh to try again.',
+  }
+);
+
+export const SPARKLINES_LOAD_ERROR_TOAST_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.sparklinesLoadErrorToastTitle',
+  { defaultMessage: 'Unable to load the metric trends' }
 );

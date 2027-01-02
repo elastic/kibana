@@ -20,6 +20,7 @@ import {
   HuntIncompleteReason,
   HostOrigin,
   HuntForThreatHit,
+  HuntUnlinkedMatch,
   HuntIncompleteness,
 } from '../components/hunt.gen';
 
@@ -46,6 +47,26 @@ export const HuntBehaviorArticleContext = lazySchema(() =>
     matched_indices: z.array(z.string().max(512)).max(50).optional(),
     affected_hosts: z.array(z.string().max(512)).max(50).optional(),
     affected_users: z.array(z.string().max(512)).max(50).optional(),
+    /**
+     * The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not. IOC Hunt lists up to twice its `max_assets`.
+     */
+    indicator_hosts: z
+      .array(z.string().max(512))
+      .max(400)
+      .optional()
+      .describe(
+        'The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not. IOC Hunt lists up to twice its `max_assets`.'
+      ),
+    /**
+     * The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host. IOC Hunt lists up to twice its `max_assets`.
+     */
+    indicator_users: z
+      .array(z.string().max(512))
+      .max(400)
+      .optional()
+      .describe(
+        'The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host. IOC Hunt lists up to twice its `max_assets`.'
+      ),
     sample_events: z.array(z.string().max(2048)).max(50).optional(),
     time_range: z
       .object({
@@ -126,17 +147,32 @@ export const HuntBehaviorResponse = lazySchema(() =>
               .boolean()
               .describe('True when dry-run passed and an execute call was attempted.'),
             /**
-             * Rows remaining after the required-index filter.
+             * Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.
              */
             row_count: z
               .number()
               .int()
               .min(0)
-              .describe('Rows remaining after the required-index filter.'),
+              .describe(
+                'Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.'
+              ),
             /**
-             * True when at least one required-index row was returned.
+             * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.
              */
-            hit: z.boolean().describe('True when at least one required-index row was returned.'),
+            hit: z
+              .boolean()
+              .describe(
+                'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.'
+              ),
+            /**
+             * True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.
+             */
+            row_limit_reached: z
+              .boolean()
+              .optional()
+              .describe(
+                'True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.'
+              ),
             /**
              * Why this behavior's result is not a reliable statement about the environment. Absent means it is: with `executed: true` the query ran and its rows were classified, and with `executed: false` execution was never requested. Present means `hit: false` records that nothing was learned, not that nothing is there.
              */
@@ -193,6 +229,7 @@ export const HuntBehaviorResponse = lazySchema(() =>
           .describe(
             'Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Empty when METADATA `_id`/`_index` were not projected (e.g. aggregating pipelines). Same shape as IOC Hunt `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.'
           ),
+        unlinked_match: HuntUnlinkedMatch.optional(),
       })
     ),
     indexed_behaviors: z.array(
@@ -206,13 +243,13 @@ export const HuntBehaviorResponse = lazySchema(() =>
       })
     ),
     /**
-     * Every technique Behavior Hunt was asked about but could not corroborate, each with why: an id absent from the ATT&CK catalog, a quote that is not in the report, a query that could not be generated, published or executed, or a technique the per-run generation budget never reached. Absent or empty means nothing went wrong that Behavior Hunt could name — not that the environment was searched: a proposed behavior whose query was never executed queried nothing, and that is reported per behavior in `execution`, not here. A caller reading a run with no hits as a statement about the environment has to check both: no entries here, and `execution.executed` true on at least one behavior.
+     * Every technique Behavior Hunt was asked about but could not corroborate, each with why: an id absent from the ATT&CK catalog, a quote that is not in the report, a query that could not be generated, published or executed, or a technique the per-run generation budget never reached. A default data view name the scope dropped comes first, as `index_not_searched`: no generated query may read it. Absent or empty means nothing went wrong that Behavior Hunt could name — not that the environment was searched: a proposed behavior whose query was never executed queried nothing, and that is reported per behavior in `execution`, not here. A caller reading a run with no hits as a statement about the environment has to check both: no entries here, and `execution.executed` true on at least one behavior.
      */
     incomplete: z
       .array(HuntIncompleteness)
       .optional()
       .describe(
-        'Every technique Behavior Hunt was asked about but could not corroborate, each with why: an id absent from the ATT&CK catalog, a quote that is not in the report, a query that could not be generated, published or executed, or a technique the per-run generation budget never reached. Absent or empty means nothing went wrong that Behavior Hunt could name — not that the environment was searched: a proposed behavior whose query was never executed queried nothing, and that is reported per behavior in `execution`, not here. A caller reading a run with no hits as a statement about the environment has to check both: no entries here, and `execution.executed` true on at least one behavior.'
+        'Every technique Behavior Hunt was asked about but could not corroborate, each with why: an id absent from the ATT&CK catalog, a quote that is not in the report, a query that could not be generated, published or executed, or a technique the per-run generation budget never reached. A default data view name the scope dropped comes first, as `index_not_searched`: no generated query may read it. Absent or empty means nothing went wrong that Behavior Hunt could name — not that the environment was searched: a proposed behavior whose query was never executed queried nothing, and that is reported per behavior in `execution`, not here. A caller reading a run with no hits as a statement about the environment has to check both: no entries here, and `execution.executed` true on at least one behavior.'
       ),
     message: z.string().optional(),
     next_step: z.string(),

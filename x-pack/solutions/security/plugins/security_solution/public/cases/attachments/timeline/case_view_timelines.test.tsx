@@ -16,8 +16,10 @@ import { useGetTimelinesByIds } from './use_get_timelines_by_ids';
 import { useEditTimelineBatchActions } from '../../../timelines/components/open_timeline/edit_timeline_batch_actions';
 import { TimelinesTable } from '../../../timelines/components/open_timeline/timelines_table';
 import { TestProviders } from '../../../common/mock';
+import { useUserPrivileges } from '../../../common/components/user_privileges';
 
 jest.mock('./use_get_timelines_by_ids');
+jest.mock('../../../common/components/user_privileges');
 jest.mock('../../../timelines/components/open_timeline/helpers', () => ({
   ...jest.requireActual('../../../timelines/components/open_timeline/helpers'),
   useQueryTimelineById: () => jest.fn(),
@@ -43,17 +45,19 @@ const mockedUseGetTimelinesByIds = useGetTimelinesByIds as jest.MockedFunction<
 >;
 const mockedTimelinesTable = TimelinesTable as unknown as jest.Mock;
 const mockedUseEditTimelineBatchActions = useEditTimelineBatchActions as jest.Mock;
+const mockedUseUserPrivileges = useUserPrivileges as jest.Mock;
 
 const buildCaseData = (comments: Array<{ type: string; attachmentId?: string | string[] }>) =>
   ({
     id: 'case-1',
     title: 'Case 1',
     comments,
-  } as never);
+  }) as never;
 
 describe('CaseViewTimelines', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedUseUserPrivileges.mockReturnValue({ timelinePrivileges: { read: true } });
     mockedUseGetTimelinesByIds.mockReturnValue({
       timelines: [],
       totalCount: 0,
@@ -70,7 +74,7 @@ describe('CaseViewTimelines', () => {
     );
 
     expect(screen.getByTestId('case-view-timelines-empty')).toBeInTheDocument();
-    expect(mockedUseGetTimelinesByIds).toHaveBeenCalledWith(expect.objectContaining({ ids: [] }));
+    expect(mockedUseGetTimelinesByIds).not.toHaveBeenCalled();
   });
 
   it('passes savedObjectIds from timeline attachments to the hook (dedupe happens server-side)', () => {
@@ -119,6 +123,38 @@ describe('CaseViewTimelines', () => {
 
     expect(screen.getByTestId('case-view-timelines')).toBeInTheDocument();
     expect(screen.getByTestId('timelines-table')).toBeInTheDocument();
+  });
+
+  it('shows a permission message and fetches nothing without Timeline read privileges', () => {
+    mockedUseUserPrivileges.mockReturnValue({ timelinePrivileges: { read: false } });
+
+    render(
+      <TestProviders>
+        <CaseViewTimelines
+          caseData={buildCaseData([
+            { type: SECURITY_TIMELINE_ATTACHMENT_TYPE, attachmentId: 'timeline-1' },
+          ])}
+        />
+      </TestProviders>
+    );
+
+    expect(screen.getByTestId('case-view-timelines-no-privileges')).toBeInTheDocument();
+    expect(screen.queryByTestId('timelines-table')).not.toBeInTheDocument();
+    expect(mockedUseGetTimelinesByIds).not.toHaveBeenCalled();
+  });
+
+  it('renders the table as a timelines table, not a templates table', () => {
+    render(
+      <TestProviders>
+        <CaseViewTimelines
+          caseData={buildCaseData([
+            { type: SECURITY_TIMELINE_ATTACHMENT_TYPE, attachmentId: 'timeline-1' },
+          ])}
+        />
+      </TestProviders>
+    );
+
+    expect(mockedTimelinesTable.mock.calls.at(-1)[0].timelineType).toBe('default');
   });
 
   it('does not forward the tab search term to the hook (attachments are filtered client-side)', () => {

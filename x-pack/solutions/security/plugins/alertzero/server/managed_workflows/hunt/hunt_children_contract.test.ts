@@ -14,6 +14,7 @@ import {
   ALERTZERO_HUNT_FIND_OR_CREATE_INVESTIGATION_WORKFLOW_ID,
   ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID,
   ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW_ID,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID,
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
@@ -22,11 +23,16 @@ import {
   FIND_OR_CREATE_INVESTIGATION_URL,
   HUNT_COORDINATOR_URL,
   HUNT_INDEX_SCOPE_URL,
+  HuntIncompleteness,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
   SYSTEM_SECURITY_HUNT_PROPOSAL_GATE_ID,
+  TECHNOLOGY_GATE_URL,
   WRITE_HUNT_EVIDENCE_URL,
+  WriteHuntEvidenceRequestBody,
+  WriteHuntEvidenceResponse,
 } from '@kbn/alertzero-common';
-import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/hunt_technique_limit';
+import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/workers/continuous_threat_hunt/hunt_technique_limit';
+import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
 
 interface NestedStep {
   name: string;
@@ -134,15 +140,26 @@ describe('system-security-hunt-execute', () => {
     const TERMINAL_CHECK =
       "${{ steps.read_hunt_result.output.data.state != 'completed' and steps.read_hunt_result.output.data.state != 'failed' }}";
 
-    it('loops for at most 60 reads, backstopped by a 12 minute timeout, and never fails the child when it gives up', () => {
+    it('loops for at most 108 reads, backstopped by a 30 minute timeout, and never fails the child when it gives up', () => {
       const poll = stepNamed(workflow, 'poll_hunt_coordinator');
 
       expect(poll.type).toBe('while');
       expect(poll.if).toBe('${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}');
       expect(poll.condition).toBe(TERMINAL_CHECK);
-      expect(poll['max-iterations']).toEqual({ limit: 60, 'on-limit': 'continue' });
-      expect(poll.timeout).toBe('12m');
+      expect(poll['max-iterations']).toEqual({ limit: 108, 'on-limit': 'continue' });
+      expect(poll.timeout).toBe('30m');
       expect(poll['on-failure']).toEqual({ continue: true });
+    });
+
+    it('names the poll it ran in the reason it gives when it stops waiting', () => {
+      const { result_reason: reason } = stepNamed(workflow, 'resolve_result_status').with as Record<
+        string,
+        string
+      >;
+      const limit = stepNamed(workflow, 'poll_hunt_coordinator')['max-iterations']?.limit;
+      const { duration } = stepNamed(workflow, 'poll_delay').with as { duration: string };
+
+      expect(reason).toContain(`${limit} reads, ${duration} apart`);
     });
 
     it('reads by the id the route returned, never one it rebuilt, and keeps polling through a broken read', () => {
@@ -197,6 +214,7 @@ describe('system-security-hunt-execute', () => {
       expect(withFallback.map((step) => step.name)).toEqual([
         'run_hunt_coordinator',
         'add_sse_attachment',
+        'add_unconfirmed_sse_attachment',
       ]);
       for (const step of withFallback) {
         for (const fallback of step['on-failure']?.fallback ?? []) {
@@ -235,6 +253,12 @@ describe('system-security-hunt-execute', () => {
     expect(update.with?.conversation_id).toBe(add.with?.conversation_id);
   });
 
+  // `render_inline` is the only thing that shows this card in the thread; the agent does not render it.
+  it('shows the SSE card inline on both the add and the update', () => {
+    expect(stepNamed(workflow, 'add_sse_attachment').with?.render_inline).toBe(true);
+    expect(stepNamed(workflow, 'update_sse_attachment').with?.render_inline).toBe(true);
+  });
+
   // `fallback` alone does not rescue the step: the engine's `ExitTryBlockNodeImpl` re-throws
   // the stored add error after the fallback path completes, so without `continue` the rerun
   // still fails at `attach_sse` even though the update landed (fallback_step/README.md,
@@ -270,6 +294,79 @@ describe('system-security-hunt-execute', () => {
     expect(body.retryableReasons).toBe(
       '${{ steps.read_hunt_result.output.data.result.retryable_reasons }}'
     );
+  });
+
+  describe('a hunt that did not finish', () => {
+    // When it runs is evaluated in kbn-workflows' hunt_worker_workflows test.
+    it('records the attempt through the evidence route, and continues if that fails', () => {
+      const step = stepNamed(workflow, 'write_evidence_gave_up');
+
+      expect(step.type).toBe('kibana.request');
+      expect(step.with?.path).toBe(`/s/{{ workflow.spaceId }}${WRITE_HUNT_EVIDENCE_URL}`);
+      expect(step['on-failure']).toEqual({ continue: true });
+    });
+
+    it('sends a body the route accepts, marked as a give-up with no result', () => {
+      const body = stepNamed(workflow, 'write_evidence_gave_up').with?.body;
+
+      expect(WriteHuntEvidenceRequestBody.parse(body)).toEqual({
+        reportId: '{{ inputs.reportId }}',
+        runId: '{{ inputs.runId }}',
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable',
+        totalHits: 0,
+        gaveUp: true,
+      });
+    });
+
+    it('runs before the status is resolved and the result attachment is deleted', () => {
+      const names = workflow.steps.map((step) => step.name);
+
+      expect(names.indexOf('write_evidence_gave_up')).toBeGreaterThan(
+        names.indexOf('poll_hunt_coordinator')
+      );
+      expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
+        names.indexOf('resolve_result_status')
+      );
+      expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
+        names.indexOf('delete_hunt_result')
+      );
+    });
+
+    it('reads only response fields the evidence route returns', () => {
+      const resolved = JSON.stringify(stepNamed(workflow, 'resolve_result_status').with);
+      const fields = new Set(
+        [...resolved.matchAll(/steps\.write_evidence(?:_gave_up)?\.output\.(\w+)/g)].map(
+          ([, field]) => field
+        )
+      );
+
+      expect([...fields].sort()).toEqual(['keptHit', 'recorded', 'settledByCap']);
+      for (const field of fields) {
+        expect(WriteHuntEvidenceResponse.parse({ acknowledged: true, [field]: true })).toEqual({
+          acknowledged: true,
+          [field]: true,
+        });
+      }
+    });
+
+    it('hands packaging a gap reason it knows, so the outcome reads as unknown', () => {
+      const step = stepNamed(workflow, 'resolve_unfinished_gap');
+      const { gaps } = step.with as { gaps: unknown[] };
+
+      expect(step.if).toBe(stepNamed(workflow, 'write_evidence_gave_up').if);
+      expect(gaps.map((gap) => HuntIncompleteness.parse(gap).reason)).toEqual(['hunt_unfinished']);
+    });
+
+    it('names the retry bound the route enforces', () => {
+      const { result_reason: reason } = stepNamed(workflow, 'resolve_result_status').with as Record<
+        string,
+        string
+      >;
+
+      expect(reason).toContain(`after ${MAX_HUNT_RETRY_ATTEMPTS} attempts in a row`);
+      expect(reason).toContain(`${MAX_HUNT_RETRY_ATTEMPTS} attempts in a row ended`);
+    });
   });
 
   it('writes the coordinator narrative as the hunt results message', () => {
@@ -313,6 +410,32 @@ describe(ALERTZERO_HUNT_FIND_OR_CREATE_INVESTIGATION_WORKFLOW_ID, () => {
     expect(inputs.message).toEqual(expect.stringContaining('report.title'));
     expect(inputs.message).toEqual(expect.stringContaining('report.techniques'));
     expect(inputs.message).toEqual(expect.stringContaining('output.created == true'));
+  });
+});
+
+describe(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID, () => {
+  it('is untagged, calls the gate route with the version it registers, and sends a body it accepts', () => {
+    const workflow = parseChild(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID);
+    const request = stepNamed(workflow, 'check_technology');
+    const { headers, body, path } = request.with as {
+      headers: Record<string, string>;
+      body: Record<string, string>;
+      path: string;
+    };
+
+    expect(workflow.tags ?? []).toEqual([]);
+    expect(path).toBe(`/s/{{ workflow.spaceId }}${TECHNOLOGY_GATE_URL}`);
+    expect(headers['elastic-api-version']).toBe(API_VERSIONS.internal.v1);
+    expect(Object.keys(body).sort()).toEqual(['report_id', 'tier2_when', 'trigger']);
+  });
+
+  it('exposes the outcome, technology, reason and what was checked, for the execution history', () => {
+    expect(outputNames(parseChild(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID)).sort()).toEqual([
+      'checked',
+      'outcome',
+      'technology',
+      'why',
+    ]);
   });
 });
 
@@ -448,13 +571,14 @@ describe('Hunt Watch public exports (kbn-alertzero-common)', () => {
   // No `kibana.request` step in any of the five hunt YAMLs calls a route path that
   // isn't one of the exported constants above -- a stale or hand-typed path string
   // would otherwise only 404 at runtime, on the first sweep that reaches that step.
-  describe('every kibana.request step across the five hunt YAMLs', () => {
+  describe('every kibana.request step across the six hunt YAMLs', () => {
     const KNOWN_ROUTE_PATHS = new Set<string>([
       HUNT_INDEX_SCOPE_URL,
       CANDIDATES_URL,
       HUNT_COORDINATOR_URL,
       FIND_OR_CREATE_INVESTIGATION_URL,
       WRITE_HUNT_EVIDENCE_URL,
+      TECHNOLOGY_GATE_URL,
       // main's own public package, not alertzero's -- Hunt Watch calls it but does not
       // own it, so it is not one of this package's exports.
       '/internal/proposals',
@@ -492,6 +616,7 @@ describe('Hunt Watch public exports (kbn-alertzero-common)', () => {
       parseChild(ALERTZERO_HUNT_WORKFLOW_ID),
       parseChild(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID),
       parseChild(ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW_ID),
+      parseChild(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID),
     ]
       .flatMap((workflow) => requestSteps(workflow))
       .map((step) => step.with?.path)

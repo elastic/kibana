@@ -7,12 +7,12 @@
 
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
-import { VEGA_VIS_TYPE } from '@kbn/agent-builder-visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { lensPanelContentSchema, readsDataVegaEditsCannotKeep, vegaPanelContentSchema } from '.';
 
 const baseRequest = {
-  source: 'request' as const,
+  type: 'vis' as const,
   query: 'show total requests',
 };
 
@@ -25,15 +25,13 @@ describe('visualization panel content schemas', () => {
   });
 
   it('allows Vega content without a chartType hint', () => {
-    expect(vegaPanelContentSchema.safeParse({ ...baseRequest, renderer: 'vega' }).success).toBe(
-      true
-    );
+    expect(vegaPanelContentSchema.safeParse({ ...baseRequest, type: 'vega' }).success).toBe(true);
   });
 
   it('does not accept applyChartRules on Vega content', () => {
     const result = vegaPanelContentSchema.safeParse({
       ...baseRequest,
-      renderer: 'vega',
+      type: 'vega',
       applyChartRules: true,
     });
 
@@ -49,7 +47,7 @@ describe('readsDataVegaEditsCannotKeep', () => {
   const grid = { x: 0, y: 0, w: 24, h: 15 };
   const vegaPanel = (spec: object | string): AttachmentPanel => ({
     id: 'vega-1',
-    type: VEGA_VIS_TYPE,
+    type: VEGA_EMBEDDABLE_TYPE,
     config: { spec },
     grid,
   });

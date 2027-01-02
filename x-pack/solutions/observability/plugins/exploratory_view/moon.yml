@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/home-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/licensing-plugin'
   - '@kbn/cases-plugin'
@@ -61,6 +60,7 @@ dependsOn:
   - '@kbn/scout-oblt'
   - '@kbn/app-header'
   - '@kbn/event-annotation-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

@@ -25,14 +25,10 @@ export interface ResourceDefinition {
   lifecycle: IndicesDataStreamLifecycleWithRollover;
   /**
    * Applies `lifecycle` to the existing data stream on every startup, for lifecycles that change
-   * through config rather than a version bump. A failure blocks initialization.
+   * through config rather than a version bump. Skipped when a newer `version` installed the index
+   * template, so a code change to the lifecycle needs a `version` bump. A failure blocks
+   * initialization.
    */
   manageLifecycle?: boolean;
   finalPipeline: IngestPipelineDefinition;
-  /**
-   * Deletes the existing data stream on startup when it was created from an index template at or
-   * below `version`, for mapping changes that cannot be applied in place. Its documents are lost.
-   * Must stay below the resource `version`; `DatastreamInitializer` rejects the definition otherwise.
-   */
-  forceReset?: { version: number };
 }

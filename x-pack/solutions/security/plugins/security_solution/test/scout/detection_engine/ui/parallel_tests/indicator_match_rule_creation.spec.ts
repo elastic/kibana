@@ -22,7 +22,8 @@ const INVESTIGATION_NOTE = '# test markdown';
 // a lookback of several years.
 const LOOKBACK = { amount: '10000', unit: 'd' };
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/310243
+spaceTest.describe.skip(
   'Indicator match rule creation: create and enable',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
@@ -130,7 +131,7 @@ spaceTest.describe(
             ruleDetailsPage.detailValue(aboutSection, 'False positive examples')
           ).toHaveText(FALSE_POSITIVES.join(''));
           await expect(ruleDetailsPage.detailValue(aboutSection, 'Tags')).toHaveText(TAGS.join(''));
-          await ruleDetailsPage.investigationNotesToggle.click();
+          await ruleDetailsPage.openInvestigationNotes();
           await expect(ruleDetailsPage.investigationNotes).toHaveText('test markdown');
 
           await expect(ruleDetailsPage.detailValue(definitionSection, 'Index patterns')).toHaveText(

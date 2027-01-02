@@ -1,0 +1,73 @@
+{
+  "sha1": "1c45cb7a9c1610923ca2bcb8f64c06d9495bc702",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "86d02b7f9a868de-4390cf6a564ddde",
+      "title": "Entity Store entity metadata telemetry reports how many relationship ids the entities of a type hold",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout_ebt_helpers/api/tests/entity_metadata_telemetry.spec.ts",
+        "line": 159,
+        "column": 13
+      }
+    },
+    {
+      "id": "86d02b7f9a868de-1715e7ffd0a9eb0",
+      "title": "Entity Store entity metadata telemetry reports zeros for a relationship type that no entity holds",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout_ebt_helpers/api/tests/entity_metadata_telemetry.spec.ts",
+        "line": 187,
+        "column": 18
+      }
+    },
+    {
+      "id": "86d02b7f9a868de-af1110c6bdf3941",
+      "title": "Entity Store entity metadata telemetry counts a list only for the entity type that holds it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout_ebt_helpers/api/tests/entity_metadata_telemetry.spec.ts",
+        "line": 196,
+        "column": 61
+      }
+    },
+    {
+      "id": "86d02b7f9a868de-241fe2755fe4ec6",
+      "title": "Entity Store entity metadata telemetry reports how many entities were first seen in the last 7 days",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout_ebt_helpers/api/tests/entity_metadata_telemetry.spec.ts",
+        "line": 207,
+        "column": 50
+      }
+    },
+    {
+      "id": "86d02b7f9a868de-7da06f64df5c9a5",
+      "title": "Entity Store entity metadata telemetry sends counts only, with no entity id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout_ebt_helpers/api/tests/entity_metadata_telemetry.spec.ts",
+        "line": 209,
+        "column": 7
+      }
+    }
+  ]
+}
