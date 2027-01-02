@@ -91,3 +91,13 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: create_itop_ticket
+    type: itop.createTicket
+    connector-id: __ITOP_CONNECTOR_ID__
+    with:
+      class: Incident
+      organizationId: "3"
+      title: "Suspicious login on host-1"
+      description: "See the alert in Kibana"
+      urgency: 2
