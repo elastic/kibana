@@ -38,6 +38,7 @@ describe('requestEarsRefreshToken', () => {
       tokenEndpoint: 'v1/my-provider/oauth/token',
       refreshEndpoint: 'v1/my-provider/oauth/refresh',
       revokeEndpoint: 'v1/my-provider/oauth/revoke',
+      revokeBatchEndpoint: 'v1/my-provider/oauth/revoke-batch',
     });
     mockResolveEarsUrl.mockReturnValue(REFRESH_URL);
     mockRequest.mockResolvedValue({

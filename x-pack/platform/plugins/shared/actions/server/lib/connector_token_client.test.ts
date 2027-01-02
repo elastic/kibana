@@ -9,18 +9,18 @@ import sinon from 'sinon';
 import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { ConnectorTokenClient } from './connector_token_client';
-import { revokeEarsCredentials } from './ears/revoke_ears_credentials';
+import { revokeEarsCredentialsBatch } from './ears/revoke_ears_credentials';
 import type { Logger } from '@kbn/core/server';
 import type { ConnectorToken } from '../types';
 import * as allRetry from './retry_if_conflicts';
 import { actionsConfigMock } from '../actions_config.mock';
 
 jest.mock('./ears/revoke_ears_credentials', () => ({
-  revokeEarsCredentials: jest.fn(),
+  revokeEarsCredentialsBatch: jest.fn(),
 }));
 
-const mockRevokeEarsCredentials = revokeEarsCredentials as jest.MockedFunction<
-  typeof revokeEarsCredentials
+const mockRevokeEarsCredentialsBatch = revokeEarsCredentialsBatch as jest.MockedFunction<
+  typeof revokeEarsCredentialsBatch
 >;
 
 const rootLogger = loggingSystemMock.create().get() as jest.Mocked<Logger>;
@@ -53,7 +53,9 @@ beforeEach(() => {
   clock.reset();
   jest.resetAllMocks();
   jest.restoreAllMocks();
-  mockRevokeEarsCredentials.mockResolvedValue({ earsRequestIds: [], errors: [] });
+  mockRevokeEarsCredentialsBatch.mockImplementation(async ({ credentialsList }) =>
+    credentialsList.map(() => ({ earsRequestIds: [], errors: [] }))
+  );
   connectorTokenClient = new ConnectorTokenClient({
     unsecuredSavedObjectsClient,
     encryptedSavedObjectsClient,
@@ -629,9 +631,9 @@ describe('delete()', () => {
         { type: 'user_connector_token', id: 'user-token-1' },
       ]);
       expect(unsecuredSavedObjectsClient.delete).not.toHaveBeenCalled();
-      expect(mockRevokeEarsCredentials).toHaveBeenCalledWith({
+      expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledWith({
         provider: 'google',
-        credentials: { accessToken: 'Bearer access-1' },
+        credentialsList: [{ accessToken: 'Bearer access-1' }],
         configurationUtilities,
         logger,
       });
@@ -663,7 +665,7 @@ describe('delete()', () => {
         skipRevocation: true,
       });
 
-      expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+      expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
       expect(unsecuredSavedObjectsClient.bulkDelete).toHaveBeenCalledWith([
         { type: 'user_connector_token', id: 'user-token-1' },
       ]);
@@ -684,7 +686,7 @@ describe('delete()', () => {
         'user-token-1'
       );
       expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
-      expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+      expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
     });
 
     test('profileUid takes priority over authMode shared', async () => {
