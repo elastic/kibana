@@ -15,6 +15,8 @@ export interface ComponentsRenderContext extends StyledRenderContext {
    * `http.basePath.prepend`; `undefined` when it can't.
    */
   resolveKibanaPath?: (path: string) => string | undefined;
+  /** Where the render runs, as the charts pack reads it: absent means `node` when there is no `document`. */
+  environment?: 'node' | 'browser';
 }
 
 export interface ComponentsPackTypes extends DefaultPackTypes {
