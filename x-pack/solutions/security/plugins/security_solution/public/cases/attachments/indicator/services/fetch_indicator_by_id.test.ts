@@ -53,6 +53,24 @@ describe('FetchIndicatorByIdService', () => {
           }
         `);
       });
+
+      it('should scope the search to the indicator index when one is passed', async () => {
+        const fetchIndicatorById = createFetchIndicatorById({
+          searchService: mockedSearchService,
+        });
+
+        await fetchIndicatorById({
+          indicatorId: 'testId',
+          indicatorIndex: 'logs-ti_abusech.malware',
+        });
+
+        expect(mockedSearchService.search).toHaveBeenCalledWith(
+          expect.objectContaining({
+            params: expect.objectContaining({ index: 'logs-ti_abusech.malware' }),
+          }),
+          expect.anything()
+        );
+      });
     });
 
     describe('when query fails', () => {
