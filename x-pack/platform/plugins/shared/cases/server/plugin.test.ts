@@ -45,6 +45,7 @@ function getConfig(overrides: Partial<ConfigType> = {}): ConfigType {
   return {
     enabled: true,
     assigneeIdentity: { enabled: true },
+    privateCases: { enabled: false },
     markdownPlugins: { lens: true },
     files: { maxSize: 1, allowedMimeTypes: ALLOWED_MIME_TYPES },
     stack: { enabled: true },
@@ -349,6 +350,9 @@ describe('Cases Plugin', () => {
             },
             "markdownPlugins": Object {
               "lens": true,
+            },
+            "privateCases": Object {
+              "enabled": false,
             },
             "runWorkflows": Object {
               "enabled": true,

@@ -174,6 +174,14 @@ export const ConfigSchema = schema.object({
   runWorkflows: schema.object({
     enabled: schema.boolean({ defaultValue: true }),
   }),
+  /**
+   * Technical preview. Gates setting `private` on a case. With the flag off, requests that carry
+   * `private` are rejected and nothing else about the API changes. Enforcement of stored private
+   * cases (assignee rules) does not depend on this flag.
+   */
+  privateCases: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+  }),
   enabled: schema.boolean({ defaultValue: true }),
 });
 

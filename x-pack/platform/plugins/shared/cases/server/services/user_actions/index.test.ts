@@ -472,6 +472,57 @@ describe('CaseUserActionService', () => {
           });
         });
 
+        describe('private', () => {
+          it('creates an update private user action', async () => {
+            await service.creator.createUserAction({
+              userAction: {
+                ...commonArgs,
+                payload: { private: true },
+                type: UserActionTypes.private,
+              },
+            });
+
+            expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+              'cases-user-actions',
+              {
+                action: UserActionActions.update,
+                created_at: '2022-01-09T22:00:00.000Z',
+                created_by: {
+                  email: 'elastic@elastic.co',
+                  full_name: 'Elastic User',
+                  username: 'elastic',
+                },
+                type: 'private',
+                owner: 'securitySolution',
+                payload: { private: true },
+              },
+              { references: [{ id: '123', name: 'associated-cases', type: 'cases' }] }
+            );
+          });
+
+          it('logs an update private user action', async () => {
+            await service.creator.createUserAction({
+              userAction: {
+                ...commonArgs,
+                payload: { private: false },
+                type: UserActionTypes.private,
+              },
+            });
+
+            expect(mockAuditLogger.log).toHaveBeenCalledTimes(1);
+            expect(mockAuditLogger.log.mock.calls[0][0]).toEqual(
+              expect.objectContaining({
+                event: expect.objectContaining({
+                  action: 'case_user_action_update_case_private',
+                  outcome: 'success',
+                }),
+                message:
+                  'User updated the privacy of case id: 123 - user action id: created_user_action_id',
+              })
+            );
+          });
+        });
+
         describe('push', () => {
           it('creates a push user action', async () => {
             await service.creator.createUserAction({
@@ -686,6 +737,62 @@ describe('CaseUserActionService', () => {
             user: commonArgs.user,
           })
         ).toEqual(getBuiltUserActions({ isMock: false }));
+      });
+
+      it('creates a private user action and an assignees user action when a case is made private', async () => {
+        const [baseCase] = patchCasesRequest.cases;
+        const userActions = await service.creator.buildUserActions({
+          updatedCases: {
+            ...patchCasesRequest,
+            cases: [
+              {
+                ...baseCase,
+                originalCase: {
+                  ...baseCase.originalCase,
+                  attributes: { ...baseCase.originalCase.attributes, assignees: [{ uid: 'a' }] },
+                },
+                updatedAttributes: {
+                  private: true,
+                  assignees: [{ uid: 'a' }, { uid: 'actor' }],
+                },
+              },
+            ],
+          },
+          user: commonArgs.user,
+        });
+
+        const built = Object.values(userActions)
+          .flat()
+          .map(({ parameters }) => ({
+            type: parameters.attributes.type,
+            action: parameters.attributes.action,
+            payload: parameters.attributes.payload,
+          }));
+
+        expect(built).toHaveLength(2);
+        expect(built).toEqual(
+          expect.arrayContaining([
+            { type: 'assignees', action: 'add', payload: { assignees: [{ uid: 'actor' }] } },
+            { type: 'private', action: 'update', payload: { private: true } },
+          ])
+        );
+      });
+
+      it('creates a private user action when a case is made public', async () => {
+        const [baseCase] = patchCasesRequest.cases;
+        const userActions = await service.creator.buildUserActions({
+          updatedCases: {
+            ...patchCasesRequest,
+            cases: [{ ...baseCase, updatedAttributes: { private: false } }],
+          },
+          user: commonArgs.user,
+        });
+
+        expect(
+          Object.values(userActions)
+            .flat()
+            .map(({ parameters }) => parameters.attributes.payload)
+        ).toEqual([{ private: false }]);
       });
 
       it('creates the correct user actions when an assignee is added', async () => {
@@ -1958,7 +2065,7 @@ describe('CaseUserActionService', () => {
             unsecuredSavedObjectsClient.find.mockResolvedValue(findMockReturn);
 
             await expect(service.getAll('1')).rejects.toThrowErrorMatchingInlineSnapshot(
-              `"type: Invalid input: expected \\"create_case\\", payload: Invalid input: expected object, received undefined, type: Invalid input: expected \\"connector\\", payload: Invalid input: expected object, received undefined, type: Invalid input: expected \\"pushed\\", and 32 more"`
+              `"type: Invalid input: expected \\"create_case\\", payload: Invalid input: expected object, received undefined, type: Invalid input: expected \\"connector\\", payload: Invalid input: expected object, received undefined, type: Invalid input: expected \\"pushed\\", and 34 more"`
             );
           });
 

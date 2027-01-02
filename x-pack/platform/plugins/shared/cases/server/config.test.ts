@@ -134,6 +134,9 @@ describe('config validation', () => {
           "markdownPlugins": Object {
             "lens": true,
           },
+          "privateCases": Object {
+            "enabled": false,
+          },
           "runWorkflows": Object {
             "enabled": true,
           },

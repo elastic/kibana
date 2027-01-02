@@ -2536,4 +2536,19 @@ describe('bulkCreate', () => {
       expect(request.settings.extractObservables).toBe(true);
     });
   });
+
+  describe('private cases', () => {
+    it('rejects private for any case in the request and writes nothing', async () => {
+      const clientArgs = createCasesClientMockArgs();
+
+      await expect(
+        bulkCreate(
+          { cases: [...getCases(), ...getCases({ private: true })] },
+          clientArgs,
+          casesClientMock
+        )
+      ).rejects.toThrow('The "private" field is not supported when creating cases in bulk.');
+      expect(clientArgs.services.caseService.bulkCreateCases).not.toHaveBeenCalled();
+    });
+  });
 });

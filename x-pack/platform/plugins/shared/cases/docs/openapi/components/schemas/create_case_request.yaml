@@ -25,6 +25,8 @@ properties:
     $ref: 'case_description.yaml'
   owner:
     $ref: 'owner.yaml'
+  private:
+    $ref: 'case_private.yaml'
   settings:
     $ref: 'settings.yaml'
   severity:

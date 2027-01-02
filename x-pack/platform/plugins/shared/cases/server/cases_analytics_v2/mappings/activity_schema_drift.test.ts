@@ -152,6 +152,7 @@ const PER_TYPE_FIXTURES: {
   ),
   status: makeUserActionSO('status', { status: 'in-progress' }, { action: 'update' }),
   severity: makeUserActionSO('severity', { severity: 'high' }, { action: 'update' }),
+  private: makeUserActionSO('private', { private: true }, { action: 'update' }),
   tags: makeUserActionSO('tags', { tags: ['p1', 'p2'] }, { action: 'add' }),
   assignees: makeUserActionSO(
     'assignees',

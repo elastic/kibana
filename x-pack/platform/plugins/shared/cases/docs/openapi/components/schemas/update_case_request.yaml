@@ -77,6 +77,8 @@ properties:
           description: The identifier for the case.
           type: string
           maxLength: 30000
+        private:
+          $ref: 'case_private.yaml'
         settings:
           $ref: 'settings.yaml'
         severity:

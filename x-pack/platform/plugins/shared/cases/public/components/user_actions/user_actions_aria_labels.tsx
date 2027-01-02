@@ -20,6 +20,7 @@ export const getUserActionAriaLabel = (type: keyof typeof UserActionTypes) => {
     status: i18n.STATUS,
     settings: i18n.SETTING,
     severity: i18n.SEVERITY,
+    private: i18n.PRIVATE,
     create_case: i18n.CASE_INITIATED,
     delete_case: i18n.CASE_DELETED,
     category: i18n.CATEGORY,

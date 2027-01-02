@@ -129,6 +129,8 @@ properties:
       $ref: 'case_observable.yaml'
   owner:
     $ref: 'owner.yaml'
+  private:
+    $ref: 'case_private.yaml'
   settings:
     $ref: 'settings.yaml'
   severity:

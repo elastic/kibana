@@ -84,6 +84,10 @@ export const SEVERITY = i18n.translate('xpack.cases.caseView.userActions.severit
   defaultMessage: 'Severity',
 });
 
+export const PRIVATE = i18n.translate('xpack.cases.caseView.userActions.private', {
+  defaultMessage: 'Privacy',
+});
+
 export const TITLE = i18n.translate('xpack.cases.caseView.userActions..title', {
   defaultMessage: 'Title',
 });

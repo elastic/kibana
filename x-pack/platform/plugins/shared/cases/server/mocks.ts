@@ -784,6 +784,7 @@ export const mockCasesContract = (): CasesServerStart => ({
   config: {
     enabled: true,
     assigneeIdentity: { enabled: true },
+    privateCases: { enabled: false },
     stack: {
       enabled: true,
     },

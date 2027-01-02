@@ -18,6 +18,7 @@ import { createTitleUserActionBuilder } from './title';
 import { createCaseUserActionBuilder } from './create_case';
 import type { UserActionBuilderMap } from './types';
 import { createCategoryUserActionBuilder } from './category';
+import { createPrivateUserActionBuilder } from './private';
 import { createCustomFieldsUserActionBuilder } from './custom_fields/custom_fields';
 import { createObservablesUserActionBuilder } from './observables';
 import { createExtendedFieldsUserActionBuilder } from './extended_fields';
@@ -32,6 +33,7 @@ export const builderMap: UserActionBuilderMap = {
   title: createTitleUserActionBuilder,
   status: createStatusUserActionBuilder,
   severity: createSeverityUserActionBuilder,
+  private: createPrivateUserActionBuilder,
   pushed: createPushedUserActionBuilder,
   comment: createCommentUserActionBuilder,
   description: createDescriptionUserActionBuilder,
