@@ -48,6 +48,8 @@ interface AssignToUsersProps {
    * pass `text` so the control matches the neighboring chat / overflow icons.
    */
   buttonIconColor?: 'primary' | 'text';
+  /** Avatars shown before the `+N` badge. */
+  maxVisibleAvatars?: number;
 }
 
 /**
@@ -75,6 +77,7 @@ export const AssignToUsers = memo<AssignToUsersProps>(
     onChange,
     buttonIconSize = 'xs',
     buttonIconColor,
+    maxVisibleAvatars,
   }) => {
     const [isPopoverOpen, setIsPopoverOpen] = useState(false);
 
@@ -89,7 +92,7 @@ export const AssignToUsers = memo<AssignToUsersProps>(
     );
 
     if (!canManage) {
-      return <AssigneeAvatarStack profiles={selected} />;
+      return <AssigneeAvatarStack profiles={selected} maxVisible={maxVisibleAvatars} />;
     }
 
     const button = (
@@ -108,9 +111,11 @@ export const AssignToUsers = memo<AssignToUsersProps>(
 
     return (
       <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <AssigneeAvatarStack profiles={selected} />
-        </EuiFlexItem>
+        {selected.length > 0 && (
+          <EuiFlexItem grow={false}>
+            <AssigneeAvatarStack profiles={selected} maxVisible={maxVisibleAvatars} />
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <UserProfilesPopover
             isOpen={isPopoverOpen}

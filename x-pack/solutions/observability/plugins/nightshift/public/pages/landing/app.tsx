@@ -60,7 +60,7 @@ import { NightshiftModelBanners } from './model_banners';
 import { DetectionSetupBanner } from './detection_setup_banner';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
-import { useInvestigationsTimeRange } from './use_investigations_time_range';
+import { useInvestigationsTimeRange } from '../../components/entities/investigation/use_investigations_time_range';
 
 function isSeverity(value: string | undefined): value is Severity {
   return SEVERITY_OPTIONS.some((severity) => severity === value);

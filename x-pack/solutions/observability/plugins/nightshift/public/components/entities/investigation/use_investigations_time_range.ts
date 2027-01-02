@@ -8,10 +8,7 @@
 import dateMath from '@kbn/datemath';
 import { useCallback, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
-import {
-  RANGE_FROM_QUERY_PARAM,
-  RANGE_TO_QUERY_PARAM,
-} from '../detection/use_detection_time_range';
+import { RANGE_FROM_QUERY_PARAM, RANGE_TO_QUERY_PARAM } from '../../../common/url_params';
 
 /** The homepage lists investigations modified in the last 48 hours unless told otherwise, same as Automations. */
 export const DEFAULT_INVESTIGATIONS_TIME_RANGE = { from: 'now-48h', to: 'now' } as const;
