@@ -19,6 +19,8 @@ import { BULK_CREATE_ALERT_NOTES_LIMIT } from '../../../../common/constants';
 import { MAX_NOTE_TEXT_LENGTH } from '../../../../common/workflows/step_types/common/constants';
 import { MarkdownEditor } from '../../../common/components/markdown_editor';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
+import { useKibana } from '../../../common/lib/kibana';
+import { NotesEventTypes } from '../../../common/lib/telemetry';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { bulkCreateAlertNotes } from '../../../notes/api/api';
 import { toBulkCloseRuntimeMappings } from '../../../common/components/toolbar/bulk_actions/runtime_mappings_for_bulk_close';
@@ -121,6 +123,7 @@ export const useBulkAddNotePanel = ({
     notesPrivileges: { crud: canWriteNotes },
   } = useUserPrivileges();
   const { addSuccess, addWarning, addError } = useAppToasts();
+  const { telemetry } = useKibana().services;
 
   const bulkRuntimeMappings = useMemo(
     () => toBulkCloseRuntimeMappings(runtimeMappings),
@@ -132,8 +135,20 @@ export const useBulkAddNotePanel = ({
       const request: BulkCreateAlertNotesRequestBody = isAllSelected
         ? { query: tableQuery, runtime_mappings: bulkRuntimeMappings, note }
         : { notes: [{ alert_ids: alertIds, note }] };
+      const selectionMode = isAllSelected ? 'selectAll' : 'ids';
       try {
         const { created, errors } = await bulkCreateAlertNotes(request);
+        telemetry.reportEvent(NotesEventTypes.BulkAddNoteSubmitted, {
+          selectionMode,
+          selectedCount: isAllSelected ? created.length + errors.length : alertIds.length,
+          createdCount: created.length,
+        });
+        if (errors.length > 0) {
+          telemetry.reportEvent(NotesEventTypes.BulkAddNoteFailed, {
+            selectionMode,
+            failureCount: errors.length,
+          });
+        }
         if (errors.length === 0) {
           addSuccess(i18n.BULK_ADD_NOTE_SUCCESS(created.length));
           return;
@@ -152,10 +167,14 @@ export const useBulkAddNotePanel = ({
           ),
         });
       } catch (error) {
+        telemetry.reportEvent(
+          NotesEventTypes.BulkAddNoteFailed,
+          isAllSelected ? { selectionMode } : { selectionMode, failureCount: alertIds.length }
+        );
         addError(error, { title: i18n.BULK_ADD_NOTE_FAILURE });
       }
     },
-    [addError, addSuccess, addWarning, bulkRuntimeMappings, tableQuery]
+    [addError, addSuccess, addWarning, bulkRuntimeMappings, tableQuery, telemetry]
   );
 
   const renderContent = useCallback(
