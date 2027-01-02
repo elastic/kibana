@@ -923,7 +923,7 @@ async function handleTransformInstall({
             ...transform.content,
           },
           // add '{ headers: { es-secondary-authorization: 'ApiKey {encodedApiKey}' } }'
-          { ignore: [409], ...(secondaryAuth ? { ...secondaryAuth } : {}) }
+          secondaryAuth ? { ...secondaryAuth } : {}
         ),
       // Re-PUTting a just-deleted transform id conflicts until ES reaps its state-and-stats doc.
       { logger, additionalRetryMessages: ['version_conflict_engine_exception'] }
@@ -937,9 +937,7 @@ async function handleTransformInstall({
       err?.body?.error?.reason?.includes('unauthorized for API key');
 
     const isAlreadyExistError =
-      isResponseError &&
-      (err?.body?.error?.type === 'resource_already_exists_exception' ||
-        err?.body?.error?.caused_by?.type?.includes('version_conflict_engine_exception'));
+      isResponseError && err?.body?.error?.type === 'resource_already_exists_exception';
 
     // swallow the error if the transform already exists or if API key has insufficient permissions
     if (!isUnauthorizedAPIKey && !isAlreadyExistError) {
