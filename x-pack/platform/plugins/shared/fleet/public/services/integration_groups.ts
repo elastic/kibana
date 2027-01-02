@@ -149,3 +149,59 @@ export const groupIntegrations = <T extends { name: string; group?: string }>(
 
   return { groups, ungrouped: items.filter((item) => !groupedItems.has(item)) };
 };
+
+export type IntegrationSchema = 'ecs' | 'otel';
+
+/**
+ * The schema of a package. Packages don't declare one yet (ingest-dev#10256), so until they do this
+ * reads the `_otel` naming convention of OTel packages in a group, such as `nginx_otel`.
+ */
+export const getPackageSchema = (pkg: { name: string; group?: string }): IntegrationSchema =>
+  pkg.name.endsWith('_otel') ? 'otel' : 'ecs';
+
+/** An installed integration: one technology plus its schema, made of one or more packages. */
+export interface InstalledIntegrationMatch<T> {
+  /** `<group or package name>:<schema>`, unique per integration. */
+  id: string;
+  /** The allowlisted manifest group, when the packages belong to one. */
+  groupId?: string;
+  group?: IntegrationGroup;
+  schema: IntegrationSchema;
+  /** Member packages, in input order. */
+  packages: T[];
+  /** The package whose title and icon represent the integration. */
+  representative: T;
+}
+
+/**
+ * Splits installed packages into integrations, the rows of the management page: packages sharing an
+ * allowlisted manifest `group` and a schema form one integration, and every other package is its own.
+ * Uses the same allowlist as `groupIntegrations`, but a group of one package is still an integration,
+ * and schemas are never mixed.
+ */
+export const groupInstalledIntegrations = <T extends { name: string; group?: string }>(
+  items: readonly T[]
+): Array<InstalledIntegrationMatch<T>> => {
+  const byId = new Map<string, InstalledIntegrationMatch<T>>();
+  for (const item of items) {
+    const schema = getPackageSchema(item);
+    const groupId = item.group && INTEGRATION_GROUPS[item.group] ? item.group : undefined;
+    const id = `${groupId ?? item.name}:${schema}`;
+    const existing = byId.get(id);
+    if (existing) {
+      existing.packages.push(item);
+      // The package named after the group represents it, like `nginx` for Nginx (ECS).
+      if (item.name === groupId) existing.representative = item;
+      continue;
+    }
+    byId.set(id, {
+      id,
+      groupId,
+      group: groupId ? INTEGRATION_GROUPS[groupId] : undefined,
+      schema,
+      packages: [item],
+      representative: item,
+    });
+  }
+  return [...byId.values()];
+};

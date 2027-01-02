@@ -10,7 +10,10 @@ import { useLocation } from 'react-router-dom';
 import { Routes, Route } from '@kbn/shared-ux-router';
 import { EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 
-import { installationStatuses } from '../../../../../../../common/constants';
+import {
+  ENABLE_INTEGRATIONS_MANAGEMENT_FLAG,
+  installationStatuses,
+} from '../../../../../../../common/constants';
 
 import {
   INTEGRATIONS_ROUTING_PATHS,
@@ -20,6 +23,7 @@ import {
 import { DefaultLayout } from '../../../../layouts';
 import { isPackageUpdatable } from '../../../../services';
 import { InstalledIntegrationsPage } from '../installed_integrations';
+import { IntegrationsManagementPage } from '../integrations_management';
 import { BrowseIntegrationsPage } from '../browse_integrations';
 import {
   useAuthz,
@@ -62,7 +66,11 @@ export const categoryExists = (category: string, categories: CategoryFacet[]) =>
 export const EPMHomePage: React.FC = () => {
   const { euiTheme } = useEuiTheme();
   const config = useConfig();
-  const { application } = useStartServices();
+  const { application, featureFlags } = useStartServices();
+  const isManagementEnabled = featureFlags.useBooleanValue(
+    ENABLE_INTEGRATIONS_MANAGEMENT_FLAG,
+    false
+  );
   if (config.integrationsHomeOverride) {
     application.navigateToUrl(config.integrationsHomeOverride);
   }
@@ -128,9 +136,15 @@ export const EPMHomePage: React.FC = () => {
     <Routes>
       <Route path={INTEGRATIONS_ROUTING_PATHS.integrations_installed}>
         <DefaultLayout section="manage" notificationsBySection={notificationsBySection}>
-          <InstalledIntegrationsPage
-            prereleaseIntegrationsEnabled={prereleaseIntegrationsEnabled}
-          />
+          {isManagementEnabled ? (
+            <IntegrationsManagementPage
+              prereleaseIntegrationsEnabled={prereleaseIntegrationsEnabled}
+            />
+          ) : (
+            <InstalledIntegrationsPage
+              prereleaseIntegrationsEnabled={prereleaseIntegrationsEnabled}
+            />
+          )}
         </DefaultLayout>
       </Route>
       <Route path={INTEGRATIONS_ROUTING_PATHS.integrations_all}>

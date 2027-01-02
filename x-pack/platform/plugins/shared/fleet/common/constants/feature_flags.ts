@@ -34,3 +34,13 @@ export const ENABLE_SENTINEL_POLICY_VERSION_FLAG = 'fleet.enableSentinelPolicyVe
  * Remove this flag when the new catalogue becomes the default and the old browse page is removed.
  */
 export const ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG = 'fleet.enablePortableAddIntegrations';
+
+/**
+ * LaunchDarkly flag that gates the first integrations management page: integration rows grouped
+ * by group and schema, with their collection configs under each. Fallback is false: today's
+ * Installed integrations page stays the default.
+ *
+ * Remove this flag, with today's Installed integrations page, when the management page becomes
+ * the default.
+ */
+export const ENABLE_INTEGRATIONS_MANAGEMENT_FLAG = 'fleet.enableIntegrationsManagement';
