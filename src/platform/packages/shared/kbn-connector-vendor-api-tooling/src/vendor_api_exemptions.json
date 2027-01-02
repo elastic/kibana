@@ -75,11 +75,6 @@
     "apiType": "self_hosted",
     "reason": "Self-hosted Jenkins at a user-configured base URL. Its remote access API (/job/{name}/api/json, /build, /buildWithParameters, /queue/item/{id}/api/json, ...) is documented only in prose (jenkins.io/doc/book/using/remote-access-api). Jenkins publishes no OpenAPI, and the surface depends on installed plugins."
   },
-  ".microsoft_defender_endpoint2": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Microsoft publishes no OpenAPI/Swagger for the Defender for Endpoint API (https://learn.microsoft.com/en-us/defender-endpoint/api/apis-intro); the HTML reference pages are the only source. The Microsoft Graph OpenAPI does not describe this API."
-  },
   ".microsoft_sql_server": {
     "category": "permanent",
     "apiType": "database",

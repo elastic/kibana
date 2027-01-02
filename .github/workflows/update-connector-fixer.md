@@ -258,6 +258,7 @@ network:
     - helpcenter.threatq.com
     - i.1password.com
     - iam.googleapis.com
+    - learn.microsoft.com
     - monitoring.googleapis.com
     - openapi.gitbook.com
     - otx.alienvault.com

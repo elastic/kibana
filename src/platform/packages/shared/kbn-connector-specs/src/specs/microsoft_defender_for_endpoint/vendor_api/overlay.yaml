@@ -1,0 +1,32 @@
+overlay: 1.0.0
+info:
+  title: Microsoft Defender for Endpoint API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/api/vulnerabilities'].get.parameters
+    description: >-
+      The page of Get all vulnerabilities lists $filter, $top and $skip as the OData operators it
+      supports, but not $orderby. Without it the API returns rows in a different order on each call,
+      so $skip pages overlap; the connector sorts by id, and Defender answered it in the connector's
+      live tests, the same as a direct call (elastic/kibana#306420).
+    update:
+      - name: $orderby
+        in: query
+        schema: { type: string }
+  - target: $.paths['/api/Software/{id}/vulnerabilities'].get.parameters
+    description: >-
+      The page of List vulnerabilities by software documents no query parameters, but one response
+      for a large software (Windows has thousands of CVEs) exceeds what an action can return, so the
+      connector pages it with $top and $skip, sorted by id as for /api/vulnerabilities. Defender
+      answered every page in the connector's live tests, the same as a direct call
+      (elastic/kibana#306420).
+    update:
+      - name: $top
+        in: query
+        schema: { type: integer, minimum: 0 }
+      - name: $skip
+        in: query
+        schema: { type: integer, minimum: 0 }
+      - name: $orderby
+        in: query
+        schema: { type: string }
