@@ -1003,6 +1003,12 @@ node scripts/scout run-upgrade-tests \
 
 The command starts the released Elasticsearch and Kibana, runs every `prepare.spec.ts`, stops both, starts the current version on the same Elasticsearch data and runs every `verify.spec.ts`. It downloads the released Kibana once, or uses the one given with `--baseKibanaInstallDir`. Pass `--kibanaInstallDir` to upgrade to a built distribution and not to Kibana from source.
 
+Around the upgrade the runner checks the stack and keeps its logs:
+
+- After prepare it checks that Elasticsearch is not red and that Kibana is available. An unhealthy stack is not upgraded.
+- After the upgrade it waits until the Kibana status API reports available. That means the saved object migrations are done and no core service or plugin, for example task manager, is degraded. When the new version does not start or does not get healthy, the run ends with `upgrade failed`, names what is unhealthy and runs no verify.
+- The Elasticsearch and Kibana output of both stacks goes to `.scout/upgrade/logs/old_version` and `.scout/upgrade/logs/new_version` on every run, also on a green one. The runner prints what it finds in the logs of the new version: fatal lines, saved object migration errors and Elasticsearch errors.
+
 Things to know when you write a scenario:
 
 - Prepare and verify are separate processes. Module variables do not survive, so use `upgrade.saveRecord()` and `upgrade.loadRecord()`.

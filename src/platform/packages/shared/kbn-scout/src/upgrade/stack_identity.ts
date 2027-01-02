@@ -8,6 +8,7 @@
  */
 
 import type { ScoutTestConfig } from '../types';
+import { fetchJson, joinUrl } from './stack_http';
 
 export interface StackIdentity {
   kibanaVersion: string;
@@ -24,35 +25,40 @@ interface EsInfoResponse {
   version: { number: string };
 }
 
-const getJson = async <T>(
-  url: string,
-  { username, password }: ScoutTestConfig['auth']
-): Promise<T> => {
-  const response = await fetch(url, {
-    headers: {
-      authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`GET ${url} failed with status ${response.status}`);
+const getJson = async <T>(url: string, auth: ScoutTestConfig['auth']): Promise<T> => {
+  const { httpStatus, body } = await fetchJson<T>(url, auth);
+  if (httpStatus < 200 || httpStatus >= 300) {
+    throw new Error(`GET ${url} failed with status ${httpStatus}`);
   }
-  return response.json();
+  return body;
 };
 
-const joinUrl = (base: string, path: string): string => `${base.replace(/\/+$/, '')}${path}`;
+export interface ReadStackIdentityOptions {
+  /** The Kibana version when a status response already gave it. Kibana is then not asked again. */
+  kibanaVersion?: string;
+}
+
+const readKibanaVersion = async ({ hosts, auth }: ScoutTestConfig): Promise<string> => {
+  const { version } = await getJson<KibanaStatusResponse>(
+    joinUrl(hosts.kibana, '/api/status'),
+    auth
+  );
+  return version.number;
+};
 
 /** Reads from the running stack which versions it runs and which Elasticsearch cluster it is. */
-export const readStackIdentity = async ({
-  hosts,
-  auth,
-}: ScoutTestConfig): Promise<StackIdentity> => {
-  const [status, info] = await Promise.all([
-    getJson<KibanaStatusResponse>(joinUrl(hosts.kibana, '/api/status'), auth),
+export const readStackIdentity = async (
+  testConfig: ScoutTestConfig,
+  { kibanaVersion: knownKibanaVersion }: ReadStackIdentityOptions = {}
+): Promise<StackIdentity> => {
+  const { hosts, auth } = testConfig;
+  const [kibanaVersion, info] = await Promise.all([
+    knownKibanaVersion ?? readKibanaVersion(testConfig),
     getJson<EsInfoResponse>(joinUrl(hosts.elasticsearch, '/'), auth),
   ]);
 
   return {
-    kibanaVersion: status.version.number,
+    kibanaVersion,
     esVersion: info.version.number,
     esClusterUuid: info.cluster_uuid,
   };

@@ -38,8 +38,14 @@ export interface UpgradeTestResult {
 export type UpgradeScenarioOutcome =
   | 'passed'
   | 'prepare failed'
+  | 'upgrade failed'
   | 'verify failed'
   | 'verify did not run';
+
+export interface SummarizeUpgradeRunOptions {
+  /** True when the new version did not start or did not get healthy, so no verify ran. */
+  upgradeFailed?: boolean;
+}
 
 export interface UpgradeScenarioSummary {
   scenario: string;
@@ -150,20 +156,24 @@ export const isUpgradeScenarioPrepared = (runDir: string, scenario: string): boo
 
 const getOutcome = (
   prepare: UpgradeTestResult[],
-  verify: UpgradeTestResult[]
+  verify: UpgradeTestResult[],
+  upgradeFailed: boolean
 ): UpgradeScenarioOutcome => {
   if (prepare.length === 0 || prepare.some(({ status }) => status !== 'passed')) {
     return 'prepare failed';
   }
   const verifyThatRan = verify.filter(({ status }) => status !== 'skipped');
   if (verifyThatRan.length === 0) {
-    return 'verify did not run';
+    return upgradeFailed ? 'upgrade failed' : 'verify did not run';
   }
   return verifyThatRan.every(({ status }) => status === 'passed') ? 'passed' : 'verify failed';
 };
 
 /** One line per scenario that produced any result. A prepared scenario without a verify result is not a pass. */
-export const summarizeUpgradeRun = (runDir: string): UpgradeScenarioSummary[] => {
+export const summarizeUpgradeRun = (
+  runDir: string,
+  { upgradeFailed = false }: SummarizeUpgradeRunOptions = {}
+): UpgradeScenarioSummary[] => {
   const prepare = readUpgradeTestResults(runDir, 'prepare');
   const verify = readUpgradeTestResults(runDir, 'verify');
   const dirs = new Map<string, string>();
@@ -178,7 +188,8 @@ export const summarizeUpgradeRun = (runDir: string): UpgradeScenarioSummary[] =>
       dir,
       outcome: getOutcome(
         prepare.filter((result) => result.scenario === scenario),
-        verify.filter((result) => result.scenario === scenario)
+        verify.filter((result) => result.scenario === scenario),
+        upgradeFailed
       ),
     }));
 };
