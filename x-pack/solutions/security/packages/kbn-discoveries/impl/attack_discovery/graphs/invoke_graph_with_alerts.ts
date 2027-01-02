@@ -30,6 +30,7 @@ import {
   takeAttackDiscoveryTemplateAlerts,
 } from './template_completion';
 import { aliasAlertIds, restoreAlertIds } from './alert_id_aliases';
+import { applyPromptVariant, readAdTimingVariant } from './ad_timing_variant'; // LOCAL TIMING PATCH, never commit
 import { getLlmType } from '../../lib/helpers/get_llm_type';
 import { setGraphCounterAttributes } from '../../lib/langchain/tracing/with_graph_node_span';
 import { throwIfErrorCountsExceeded } from './throw_if_error_counts_exceeded';
@@ -189,7 +190,20 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
 
   // Present the alerts to the model under short aliases and map them back after the graph, so a
   // copy slip in a long alert id cannot make the hallucination filter drop a correct discovery.
+  // LOCAL TIMING PATCH (never commit): `longIds` turns the aliasing off, to compare against it; the prompt variants
+  // reword the reasoning and limit lines.
+  const adTimingVariant = readAdTimingVariant();
+  const useAliases = adTimingVariant.longIds !== true;
   const { alerts: aliasedAlerts, aliasToId, prefix: aliasPrefix } = aliasAlertIds(alertsForGraph);
+  const docsForGraph = useAliases ? aliasedAlerts : alertsForGraph;
+  const variantPrompts = applyPromptVariant(prompts, adTimingVariant);
+  const promptsForGraph = variantPrompts.prompts;
+  logger.debug(
+    () =>
+      `[ad-timing] variant=${JSON.stringify(adTimingVariant)} applied=${JSON.stringify(
+        variantPrompts.applied
+      )} notApplied=${JSON.stringify(variantPrompts.notApplied)} aliases=${useAliases ? aliasToId.size : 0}`
+  );
 
   const graph = getDefaultAttackDiscoveryGraph({
     alertsIndexPattern,
@@ -202,7 +216,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
     onNewReplacements: (newReplacements) => {
       Object.assign(replacements, newReplacements);
     },
-    prompts,
+    prompts: promptsForGraph,
     replacements,
     size: sizeForGraph,
     start,
@@ -218,7 +232,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
 
   const promptWithAdditionalContext =
     additionalContext != null && additionalContext.length > 0
-      ? `${prompts.default}\n\nAdditional context:\n${additionalContext}`
+      ? `${promptsForGraph.default}\n\nAdditional context:\n${additionalContext}`
       : undefined;
 
   return withFullRetryLimitError(() =>
@@ -228,7 +242,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
       async (span) => {
         const graphResult: AttackDiscoveryGraphState = await graph.invoke(
           {
-            anonymizedDocuments: aliasedAlerts,
+            anonymizedDocuments: docsForGraph,
             ...(promptWithAdditionalContext != null ? { prompt: promptWithAdditionalContext } : {}),
             replacements,
           },
@@ -268,11 +282,13 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
           maxHallucinationFailures,
         });
 
-        const { discoveries, stats } = restoreAlertIds({
-          aliasToId,
-          discoveries: graphResult.insights,
-          prefix: aliasPrefix,
-        });
+        const { discoveries, stats } = useAliases
+          ? restoreAlertIds({
+              aliasToId,
+              discoveries: graphResult.insights,
+              prefix: aliasPrefix,
+            })
+          : { discoveries: graphResult.insights, stats: { normalized: 0, unknown: 0 } };
 
         if (stats.unknown > 0 || stats.normalized > 0) {
           logger.debug(
