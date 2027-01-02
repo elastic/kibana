@@ -40,6 +40,7 @@ const getInspectorRequestAdapters = (
   const requestAdapters = [
     inspectorAdapters.requests,
     inspectorAdapters.lensRequests,
+    inspectorAdapters.comparisonRequests,
     cascadedDocumentsFetcher.getRequestAdapter(),
   ].filter((adapter) => !!adapter);
 

@@ -78,13 +78,13 @@ export function CascadeRowHeaderPrimitive<G extends GroupNode, L extends LeafNod
   );
 
   const headerMetaSlots = useMemo(
-    () => rowHeaderMetaSlots?.({ rowData, rowDepth, nodePath }),
-    [rowHeaderMetaSlots, rowData, rowDepth, nodePath]
+    () => rowHeaderMetaSlots?.({ rowData, rowDepth, nodePath, isMobile }),
+    [isMobile, rowHeaderMetaSlots, rowData, rowDepth, nodePath]
   );
 
   const headerActions = useMemo(
-    () => rowHeaderActions?.({ rowData, nodePath }),
-    [rowHeaderActions, rowData, nodePath]
+    () => rowHeaderActions?.({ rowData, nodePath, isMobile }),
+    [isMobile, rowHeaderActions, rowData, nodePath]
   );
 
   const fetchGroupNodeData = useCallback(() => {

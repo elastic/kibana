@@ -165,6 +165,45 @@ describe('LensVisService suggestions', () => {
     expect(getRepresentativeQuery(lensVis.visContext?.attributes)).toStrictEqual(histogramQuery);
   });
 
+  test.each([
+    ['', 'FROM mock'],
+    [
+      ' | WHERE response.keyword == "404" | KEEP message, @timestamp',
+      'FROM mock | WHERE response.keyword == "404"',
+    ],
+    [
+      ' | WHERE message LIKE "*packet drop rate*"',
+      'FROM mock | WHERE message LIKE "*packet drop rate*"',
+    ],
+    [' | WHERE message LIKE "*| drop table*"', 'FROM mock | WHERE message LIKE "*| drop table*"'],
+    [
+      ' | WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart | SAMPLE .1',
+      'FROM mock | WHERE @timestamp <= ?_tend AND @timestamp > ?_tstart',
+    ],
+    [' | WHERE code == 404 | LIMIT 10', 'FROM mock'],
+    [' | RENAME @timestamp AS original_time | WHERE code == 404', 'FROM mock'],
+    [' | WHERE code == 404 | EVAL @timestamp = NOW()', 'FROM mock'],
+  ])(
+    'builds the CATEGORIZE histogram from the safe source for FROM mock%s',
+    async (commands, expected) => {
+      const { visContext } = await getLensVisMock({
+        filters: [],
+        query: { esql: `FROM mock${commands} | STATS count = COUNT(*) BY CATEGORIZE(message)` },
+        dataView: dataViewMock,
+        timeInterval: 'auto',
+        breakdownField: undefined,
+        columns: [],
+        allSuggestions: [],
+      });
+
+      expect(getRepresentativeQuery(visContext?.attributes)).toEqual({
+        esql: `${expected}
+| STATS results = COUNT(*) BY timestamp = BUCKET(@timestamp, 5 minute)
+| LIMIT 10000`,
+      });
+    }
+  );
+
   test('should return histogramSuggestion even if the ESQL query contains a DROP @timestamp statement', async () => {
     const lensVis = await getLensVisMock({
       filters: [],
@@ -461,73 +500,88 @@ describe('LensVisService suggestions', () => {
     expect(getRepresentativeQuery(lensVis.visContext?.attributes)).toStrictEqual(histogramQuery);
   });
 
-  test('should keep a customized ES|QL histogram when only a compatible query clause changes', async () => {
-    const onLensSuggestionsApiCall = jest.fn();
-    const externalVisContext = {
-      suggestionType: UnifiedHistogramSuggestionType.histogramForESQL,
-      requestData: {
-        dataViewId: 'esql-old',
-        timeField: '@timestamp',
-        timeInterval: undefined,
-        breakdownField: undefined,
-      },
-      attributes: {
-        title: 'Line',
-        visualizationType: 'lnsXY',
-        state: {
-          visualization: { preferredSeriesType: 'line' },
-          datasourceStates: {
-            textBased: {
-              layers: {
-                layer1: {
-                  index: 'esql-old',
-                  timeField: '@timestamp',
-                  query: {
-                    esql: 'from the-data-view | limit 10 | STATS results = COUNT(*) BY timestamp = BUCKET(@timestamp, 30 minute)',
+  test.each([
+    ['from the-data-view | limit 100', 'from the-data-view | limit 100'],
+    [
+      'FROM the-data-view | WHERE code == ?status | STATS c = COUNT(*) BY CATEGORIZE(message)',
+      'FROM the-data-view | WHERE code == ?status',
+    ],
+  ])(
+    'keeps customized histogram preferences with the updated query for %s',
+    async (esql, expected) => {
+      const onLensSuggestionsApiCall = jest.fn();
+      const externalVisContext = {
+        suggestionType: UnifiedHistogramSuggestionType.histogramForESQL,
+        requestData: {
+          dataViewId: 'esql-old',
+          timeField: '@timestamp',
+          timeInterval: undefined,
+          breakdownField: undefined,
+        },
+        attributes: {
+          title: 'Line',
+          visualizationType: 'lnsXY',
+          state: {
+            visualization: { preferredSeriesType: 'line' },
+            datasourceStates: {
+              textBased: {
+                layers: {
+                  layer1: {
+                    index: 'esql-old',
+                    timeField: '@timestamp',
+                    query: {
+                      esql: 'from the-data-view | limit 10 | STATS results = COUNT(*) BY timestamp = BUCKET(@timestamp, 30 minute)',
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-    } as unknown as UnifiedHistogramVisContext;
+      } as unknown as UnifiedHistogramVisContext;
 
-    await getLensVisMock({
-      filters: [],
-      query: { esql: 'from the-data-view | limit 100' },
-      dataView: dataViewMock,
-      timeInterval: 'auto',
-      timeRange: {
-        from: '2023-09-03T08:00:00.000Z',
-        to: '2023-09-04T08:56:28.274Z',
-      },
-      breakdownField: undefined,
-      columns: [],
-      allSuggestions: [],
-      isTransformationalESQL: false,
-      externalVisContext,
-      onLensSuggestionsApiCall,
-    });
+      const { visContext } = await getLensVisMock({
+        filters: [],
+        query: { esql },
+        dataView: dataViewMock,
+        timeInterval: 'auto',
+        timeRange: {
+          from: '2023-09-03T08:00:00.000Z',
+          to: '2023-09-04T08:56:28.274Z',
+        },
+        breakdownField: undefined,
+        columns: [],
+        allSuggestions: [],
+        isTransformationalESQL: false,
+        externalVisContext,
+        onLensSuggestionsApiCall,
+      });
 
-    expect(onLensSuggestionsApiCall).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        title: 'Line',
-        state: expect.objectContaining({
-          datasourceStates: expect.objectContaining({
-            textBased: expect.objectContaining({
-              layers: {
-                layer1: expect.objectContaining({
-                  index: dataViewMock.id,
-                }),
-              },
+      const updatedQuery = getRepresentativeQuery(visContext?.attributes);
+      expect(updatedQuery).toEqual({
+        esql: expect.stringContaining(`${expected}\n| STATS results`),
+      });
+      expect(onLensSuggestionsApiCall).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          title: 'Line',
+          state: expect.objectContaining({
+            visualization: expect.objectContaining({ preferredSeriesType: 'line' }),
+            datasourceStates: expect.objectContaining({
+              textBased: expect.objectContaining({
+                layers: {
+                  layer1: expect.objectContaining({
+                    index: dataViewMock.id,
+                    query: updatedQuery,
+                  }),
+                },
+              }),
             }),
           }),
-        }),
-      })
-    );
-  });
+        })
+      );
+    }
+  );
 
   test('should drop a customized ES|QL histogram when the index pattern changes', async () => {
     const onLensSuggestionsApiCall = jest.fn();

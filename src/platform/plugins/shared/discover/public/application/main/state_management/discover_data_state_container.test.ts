@@ -698,6 +698,7 @@ describe('test getDataStateContainer', () => {
       const unsubscribe = dataState.subscribe();
       resetSpy.mockClear();
 
+      dataState.inspectorAdapters.comparisonRequests.start('Pattern comparison').ok({});
       dataState.refetch$.next(undefined);
 
       await waitFor(() => {
@@ -705,6 +706,7 @@ describe('test getDataStateContainer', () => {
       });
 
       expect(resetSpy).toHaveBeenCalled();
+      expect(dataState.inspectorAdapters.comparisonRequests.getRequests()).toHaveLength(0);
       unsubscribe();
     });
 
@@ -722,6 +724,7 @@ describe('test getDataStateContainer', () => {
       const unsubscribe = dataState.subscribe();
       resetSpy.mockClear();
 
+      dataState.inspectorAdapters.comparisonRequests.start('Pattern comparison').ok({});
       dataState.refetch$.next('reset');
 
       await waitFor(() => {
@@ -729,6 +732,7 @@ describe('test getDataStateContainer', () => {
       });
 
       expect(resetSpy).toHaveBeenCalled();
+      expect(dataState.inspectorAdapters.comparisonRequests.getRequests()).toHaveLength(0);
       unsubscribe();
     });
 
@@ -749,12 +753,14 @@ describe('test getDataStateContainer', () => {
       resetSpy.mockClear();
 
       // Trigger fetch_more - the inspector reset happens in tap() before the fetch starts
+      dataState.inspectorAdapters.comparisonRequests.start('Pattern comparison').ok({});
       dataState.refetch$.next('fetch_more');
 
       // Wait a tick for the tap() operator to execute
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       expect(resetSpy).not.toHaveBeenCalled();
+      expect(dataState.inspectorAdapters.comparisonRequests.getRequests()).toHaveLength(1);
       unsubscribe();
     });
   });

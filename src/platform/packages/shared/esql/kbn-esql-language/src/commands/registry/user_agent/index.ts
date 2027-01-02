@@ -27,6 +27,7 @@ export const userAgentCommand = {
   methods: userAgentCommandMethods,
   metadata: {
     docPreserving: true,
+    keepsSourceRows: true,
     preview: true,
     description: i18n.translate('esqlLanguage.esql.definitions.userAgentDoc', {
       defaultMessage:

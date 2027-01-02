@@ -30,6 +30,7 @@ export interface ChartSectionTemplateProps {
     rightSide?: IconButtonGroupProps['buttons'];
     additionalControls?: {
       prependRight?: React.ReactNode;
+      shrinkPrependRight?: boolean;
     };
   };
   toolbarWrapAt?: 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl';
@@ -43,6 +44,9 @@ export const ChartSectionTemplate = ({
   toolbarWrapAt,
 }: React.PropsWithChildren<ChartSectionTemplateProps>) => {
   const { toggleActions, leftSide, rightSide = [] } = toolbar ?? {};
+  const shrinkControlsCss = toolbar?.additionalControls?.shrinkPrependRight
+    ? minWidthZeroCss
+    : undefined;
   const { euiTheme } = useEuiTheme();
 
   const toolbarContainerCss = useMemo(
@@ -138,7 +142,7 @@ export const ChartSectionTemplate = ({
           )}
 
           {(rightSide.length > 0 || toolbar?.additionalControls?.prependRight) && (
-            <EuiFlexItem grow={false} data-toolbar-section="right">
+            <EuiFlexItem grow={false} data-toolbar-section="right" css={shrinkControlsCss}>
               <EuiFlexGroup
                 direction="row"
                 gutterSize="none"
@@ -146,7 +150,9 @@ export const ChartSectionTemplate = ({
                 alignItems="center"
               >
                 {toolbar?.additionalControls?.prependRight && (
-                  <EuiFlexItem grow={false}>{toolbar.additionalControls.prependRight}</EuiFlexItem>
+                  <EuiFlexItem grow={false} css={shrinkControlsCss}>
+                    {toolbar.additionalControls.prependRight}
+                  </EuiFlexItem>
                 )}
                 {rightSide.length > 0 && (
                   <EuiFlexItem grow={false}>

@@ -632,6 +632,10 @@ function handleStatsByColumnLeafOperation({
   };
 }
 
+/** The field `MATCH` searches for a CATEGORIZE value. A `.keyword` multi-field uses its text parent. */
+export const getCategorizeMatchFieldName = (fieldName: string): string =>
+  fieldName.replace(/\.keyword\b/i, '');
+
 /**
  * Handles the stats command for a leaf operation that contains a categorize function by modifying the query and adding necessary commands.
  */
@@ -700,9 +704,9 @@ function handleStatsByCategorizeLeafOperation({
   const matchValue = nodePathMap[removeBackticks(categorizeCommandNode.field)];
 
   const categorizeMatchExpression = Builder.expression.func.call('match', [
-    // this search doesn't work well on the keyword field when used with the match function, so we remove the keyword suffix to get the actual field name
+    // MATCH searches for the whole value on a keyword field, so a `.keyword` multi-field uses its text parent.
     Builder.identifier({
-      name: categorizedFieldName.replace(/\.keyword\b/i, ''),
+      name: getCategorizeMatchFieldName(categorizedFieldName),
     }),
     Builder.expression.literal.string(extractCategorizeTokens(matchValue).join(' ')),
     Builder.expression.map({

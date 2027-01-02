@@ -111,6 +111,7 @@ export interface CascadeRowActionProps {
   headerRowActions: Array<
     Pick<EuiButtonIconProps, 'iconType' | 'aria-label' | 'data-test-subj'> & {
       onClick: (e: React.MouseEvent<Element>) => void;
+      tooltipContent?: React.ReactNode;
     } & (
         | {
             label?: React.ReactNode;
@@ -163,6 +164,8 @@ export interface CascadeRowHeaderPrimitiveProps<G extends GroupNode, L extends L
     rowDepth: number;
     rowData: G;
     nodePath: string[];
+    /** The same viewport value the cascade uses for its own row actions. */
+    isMobile: boolean;
   }) => React.ReactNode[];
   /**
    * The row header actions slot for the cascade row.
@@ -170,6 +173,8 @@ export interface CascadeRowHeaderPrimitiveProps<G extends GroupNode, L extends L
   rowHeaderActions?: (params: {
     rowData: G;
     nodePath: string[];
+    /** The same viewport value the cascade uses for its own row actions. */
+    isMobile: boolean;
   }) => CascadeRowActionProps['headerRowActions'];
   /**
    * The size of the row component, can be 's' (small), 'm' (medium), or 'l' (large).

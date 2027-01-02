@@ -13,7 +13,11 @@ import type { EmbeddableComponentProps, TypedLensByValueInput } from '@kbn/lens-
 import { useCallback, useEffect, useState } from 'react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { useStableCallback } from '@kbn/react-hooks';
-import type { UnifiedHistogramFetch$, UnifiedHistogramFetch$Arguments } from '../../../types';
+import type {
+  UnifiedHistogramFetch$,
+  UnifiedHistogramFetch$Arguments,
+  UnifiedHistogramFetchParams,
+} from '../../../types';
 
 export type LensProps = Pick<
   EmbeddableComponentProps,
@@ -29,6 +33,12 @@ export type LensProps = Pick<
   | 'onLoad'
   | 'lastReloadRequestTime'
 >;
+
+export interface LensPropsContext {
+  fetchParams: UnifiedHistogramFetchParams;
+  requestData: string;
+  lensProps: LensProps;
+}
 
 export const useLensProps = ({
   fetch$,
@@ -47,6 +57,7 @@ export const useLensProps = ({
       const { attributes, requestData } = visContext;
 
       return {
+        fetchParams,
         requestData: JSON.stringify(requestData),
         lensProps: getLensProps({
           searchSessionId: fetchParams.searchSessionId,
@@ -63,7 +74,7 @@ export const useLensProps = ({
   );
 
   // Initialize with undefined to avoid rendering Lens until a fetch has been triggered
-  const [lensPropsContext, setLensPropsContext] = useState<ReturnType<typeof buildLensProps>>();
+  const [lensPropsContext, setLensPropsContext] = useState<LensPropsContext>();
   const updateLensPropsContext = useStableCallback(
     (fetch$Arguments: UnifiedHistogramFetch$Arguments) =>
       setLensPropsContext(buildLensProps(fetch$Arguments))

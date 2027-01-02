@@ -111,6 +111,7 @@ function DiscoverDocumentsComponent({
   dataView,
   onAddFilter,
   onFieldEdited,
+  isHistogramComparisonAvailable = false,
 }: {
   renderViewModeToggle: RenderViewModeToggle;
   /** Panels toggle to keep available when the error is shown in place of the documents */
@@ -118,6 +119,7 @@ function DiscoverDocumentsComponent({
   dataView: DataView;
   onAddFilter?: DocViewFilterFn;
   onFieldEdited?: (options: { editedDataView: DataView }) => void;
+  isHistogramComparisonAvailable?: boolean;
 }) {
   const [isDataGridFullScreen, setIsDataGridFullScreen] = useState(false);
   const styles = useMemoCss(componentStyles);
@@ -443,22 +445,7 @@ function DiscoverDocumentsComponent({
     requestParams.searchSessionId,
     requestParams.timeRangeAbsolute,
   ]);
-  const cellRendererParams: CellRenderersExtensionParams = useMemo(
-    () => ({
-      dataView,
-      density: cellRendererDensity,
-      rowHeight: cellRendererRowHeight,
-      searchContext,
-      // Spinner while the grid is fetching; warning icon if it finished without context.
-      isDataLoading,
-    }),
-    [cellRendererDensity, cellRendererRowHeight, dataView, isDataLoading, searchContext]
-  );
-
   const getCellRenderersAccessor = useProfileAccessor('getCellRenderers');
-  const cellRenderers = useMemo(() => {
-    return getCellRenderersAccessor(() => ({}))(cellRendererParams);
-  }, [cellRendererParams, getCellRenderersAccessor]);
 
   const callouts = useMemo(
     () => (
@@ -554,6 +541,7 @@ function DiscoverDocumentsComponent({
       cascadedLeafDataSource,
       esqlQuery: query,
       esqlVariables,
+      isHistogramComparisonAvailable,
       timeRange: requestParams.timeRangeAbsolute,
       esqlApproximation,
       renderViewModeToggle,
@@ -584,6 +572,7 @@ function DiscoverDocumentsComponent({
     getExpandedDocSetter,
     getRenderDocumentViewMetaSetter,
     esqlApproximation,
+    isHistogramComparisonAvailable,
     latestCascadedDocumentsDataGridsUiState,
     latestDataCascadeUiState,
     onUpdateESQLQuery,
@@ -595,6 +584,33 @@ function DiscoverDocumentsComponent({
     setSelectedCascadeGroups,
     renderViewModeToggle,
   ]);
+
+  // A selected cascade compares from its group rows, so the ungrouped grid does not.
+  const isGridHistogramComparisonAvailable =
+    isHistogramComparisonAvailable &&
+    !(cascadedDocumentsContext && cascadedDocumentsContext.selectedCascadeGroups.length > 0);
+  const cellRendererParams: CellRenderersExtensionParams = useMemo(
+    () => ({
+      dataView,
+      density: cellRendererDensity,
+      rowHeight: cellRendererRowHeight,
+      searchContext,
+      // Spinner while the grid is fetching; warning icon if it finished without context.
+      isDataLoading,
+      isHistogramComparisonAvailable: isGridHistogramComparisonAvailable,
+    }),
+    [
+      cellRendererDensity,
+      cellRendererRowHeight,
+      dataView,
+      isGridHistogramComparisonAvailable,
+      isDataLoading,
+      searchContext,
+    ]
+  );
+  const cellRenderers = useMemo(() => {
+    return getCellRenderersAccessor(() => ({}))(cellRendererParams);
+  }, [cellRendererParams, getCellRenderersAccessor]);
 
   if (documentState.fetchStatus === FetchStatus.ERROR && documentState.error) {
     // displayed in place of the documents if they failed to load while the chart is already displayed
@@ -686,6 +702,7 @@ function DiscoverDocumentsComponent({
                 />
               ) : undefined
             }
+            isHistogramComparisonAvailable={isGridHistogramComparisonAvailable}
             renderDocumentView="external"
             setRenderDocumentViewMeta={setRenderDocumentViewMetaForDefaultOwner}
             renderCustomToolbar={renderCustomToolbarWithElements}
@@ -697,6 +714,7 @@ function DiscoverDocumentsComponent({
             onUpdateDataGridDensity={onUpdateDensity}
             query={query}
             filters={filters}
+            esqlVariables={esqlVariables}
             cellActionsTriggerId={DISCOVER_CELL_ACTIONS_TRIGGER_ID}
             cellActionsMetadata={cellActionsMetadata}
             cellActionsHandling="append"

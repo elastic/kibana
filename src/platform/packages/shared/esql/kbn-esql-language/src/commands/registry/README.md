@@ -43,6 +43,11 @@ This interface describes the metadata associated with each registered command. T
 | `hidden?` | `boolean` | Indicates if the command should be hidden in UI. |
 | `types?` | `Array<{ name: string; description: string }>` | Command-specific types with descriptions. |
 
+`metadata.keepsSourceRows` opts a processing command into replay when counting source documents.
+Unlike `docPreserving`, it excludes commands that duplicate rows or remove rows other than by filtering.
+Leave inference and post-aggregation-only commands unmarked. Callers still need to check whether a
+command changes the fields used for filtering or bucketing.
+
 ### `ICommand`
 
 This interface represents a single registered command, combining its name, methods, and metadata.

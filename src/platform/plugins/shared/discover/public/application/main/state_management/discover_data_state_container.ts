@@ -156,6 +156,7 @@ export interface DiscoverDataStateContainer {
    */
   inspectorAdapters: {
     requests: RequestAdapter;
+    comparisonRequests: RequestAdapter;
     lensRequests?: RequestAdapter;
   };
   /**
@@ -195,7 +196,10 @@ export function getDataStateContainer({
 }): DiscoverDataStateContainer {
   const { data, uiSettings, toastNotifications } = services;
   const { timefilter } = data.query.timefilter;
-  const inspectorAdapters = { requests: new RequestAdapter() };
+  const inspectorAdapters = {
+    requests: new RequestAdapter(),
+    comparisonRequests: new RequestAdapter(),
+  };
   const fetchChart$ = new ReplaySubject<DiscoverLatestFetchDetails | null>(1);
   const disableNextFetchOnStateChange$ = new BehaviorSubject(false);
   let numberOfFetches = 0;
@@ -287,6 +291,7 @@ export function getDataStateContainer({
       // Don't reset inspector on pagination requests to preserve initial request
       if (val !== 'fetch_more') {
         inspectorAdapters.requests.reset();
+        inspectorAdapters.comparisonRequests.reset();
       }
     }),
     map((val) => ({

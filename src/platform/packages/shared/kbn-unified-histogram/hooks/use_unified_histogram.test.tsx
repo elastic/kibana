@@ -82,6 +82,7 @@ describe('useUnifiedHistogram', () => {
     ]);
     expect(hook.result.current.chartProps?.fetchParams.controlsState).toBe(esqlControlState);
     expect(hook.result.current.layoutProps).toBeDefined();
+    expect(hook.result.current.chartProps?.isChartAvailable).toBe(true);
   });
 
   it('should trigger fetch$ when fetch is called', async () => {
