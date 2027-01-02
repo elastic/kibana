@@ -42,11 +42,10 @@ describe('section', () => {
   });
 
   it('renders a Slack container holding its children', () => {
-    expect(slack(section({ title: 'Impact', collapsible: true, body: [prose] }))).toEqual([
+    expect(slack(section({ title: 'Impact', body: [prose] }))).toEqual([
       {
         type: 'container',
         title: { type: 'plain_text', text: 'Impact', emoji: true },
-        is_collapsible: true,
         child_blocks: [
           {
             type: 'rich_text',
@@ -57,6 +56,18 @@ describe('section', () => {
         ],
       },
     ]);
+  });
+
+  it('puts its subtitle under the title on every surface', () => {
+    const node = section({ title: 'Impact', subtitle: 'Who was affected', body: [prose] });
+
+    expect(slack(node)).toEqual([
+      expect.objectContaining({ subtitle: { type: 'plain_text', text: 'Who was affected' } }),
+    ]);
+    expect(surfaces.markdown.renderNode(node)).toBe(
+      '#### Impact\n\n_Who was affected_\n\nLatency doubled.'
+    );
+    expect(surfaces.text.renderNode(node)).toBe('Impact\n\nWho was affected\n\nLatency doubled.');
   });
 
   it('falls back to a level 3 header when its children exceed a container', () => {

@@ -30,6 +30,12 @@ const { handles } = isomerDistillery.createStyleModule(
       font-weight: ${font.weight.bold};
       line-height: ${font.lineHeight.m};
     `,
+    subtitle: css`
+      margin: -${size.xs} 0 ${size.s};
+      color: ${color.text.subdued};
+      font-size: ${font.size.s};
+      line-height: ${font.lineHeight.s};
+    `,
   })
 );
 
@@ -39,6 +45,9 @@ export const sectionReactRenderer: Renderers<SectionNode, ComponentsPackTypes>['
 ) => (
   <section {...nodeAnchor(context, node)} className={classNames(context, handles.root)}>
     <h4 className={classNames(context, handles.title)}>{oneLine(node.title)}</h4>
+    {node.subtitle && (
+      <p className={classNames(context, handles.subtitle)}>{oneLine(node.subtitle)}</p>
+    )}
     {node.body.map((child, index) => (
       <React.Fragment key={index}>{scope.renderReact(child, context)}</React.Fragment>
     ))}

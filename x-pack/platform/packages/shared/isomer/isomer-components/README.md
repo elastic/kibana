@@ -13,10 +13,15 @@ Kibana's [Isomer](https://github.com/elastic/isomer) pack of content and layout 
   - A `lead` is muted text before the heading, such as a greeting, and `icon: { name, dot? }` draws an EUI icon in a circle beside it. Slack puts the closest emoji there; text and Markdown leave the icon out.
   - To label content, use a `section`.
 - `section`: a labeled part of a message, holding its content.
-  - `{ type: 'section', title, collapsible?, body }`, with `body` one or more nodes, authored as JSX children. Slack gets a `container` block, collapsible when `collapsible` is set; a body Slack can't fit in one falls back to a level 3 `header` and its blocks. React and Markdown render the title at a level 3 `header`'s depth.
+  - `{ type: 'section', title, subtitle?, body }`, with `body` one or more nodes, authored as JSX children. Slack gets a `container` block, with `subtitle` as its subtitle; a body Slack can't fit in one falls back to a level 3 `header` and its blocks. React and Markdown render the title at a level 3 `header`'s depth.
 - `panel`: a bordered frame around content, such as a chart, with an optional title inside it.
   - `{ type: 'panel', title?, body }`, with `body` one or more nodes, authored as JSX children. React and HTML draw a border around the body, with the title inside its top edge at a level 3 `header`'s depth; Markdown and text put the title over the body. Slack has no frame, so it gets a level 3 `header` block for the title, then the body's blocks.
   - To label a part of a message, use a `section`.
+- `disclosure`: a labeled panel, collapsed at first, that the reader expands to see its content.
+  - `{ type: 'disclosure', title, subtitle?, tag?, open?, flush?, body }`, with `body` one or more nodes, authored as JSX children. Slack gets a collapsible `container` block, falling back to a level 3 `header` and its blocks as a `section` does. React and HTML render a closed, bordered `<details>` with the title and subtitle in its summary and a chevron that turns when it opens; the browser toggles it, so it needs no script. Markdown and text render it open, as a `section`.
+  - `open` starts it expanded, `tag` puts a badge such as a count after the title, and `flush` draws the content edge to edge with the chevron first, for rows with their own padding.
+  - Give it an `id` and React and HTML write it as `data-isomer-disclosure`, so a host that renders the view again can keep each section as the reader left it.
+  - To show content without a click, use a `section`.
 - `context`: a line of small, secondary facts.
   - `{ type: 'context', items: [{ text }] }`, 1 to 10 plain-text items. Slack gets one escaped `mrkdwn` element, clamped to 2,000 characters; other surfaces join the items with ` · `. An item's `badge` color draws it as a badge in React; Slack puts a circle of the color before its text. An item's `icon` (one of `ICON_NAMES`, copied from EUI) is drawn before its text in React, and Slack puts the closest emoji there instead; text and Markdown leave it out.
   - Plain text reaches every surface as written, so use Unicode emoji (⚠️), not Slack shortcodes (`:warning:`).

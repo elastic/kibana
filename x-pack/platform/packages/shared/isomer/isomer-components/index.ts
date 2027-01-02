@@ -8,12 +8,14 @@
 export { type ComponentsNode, componentsPack, componentsPrimitives } from './src/pack';
 export type { ComponentsRenderContext, IconName } from './src/lib';
 export { CODE_COPY_ENHANCEMENT } from './src/primitives/code';
+export { DISCLOSURE_ID_ATTRIBUTE } from './src/primitives/disclosure';
 export { TABLE_SORT_ENHANCEMENT } from './src/primitives/table';
 export {
   type ActionsNode,
   type BadgeColor,
   type CodeNode,
   type ContextNode,
+  type DisclosureNode,
   type DividerNode,
   type FieldsNode,
   type HeaderNode,
@@ -27,6 +29,7 @@ export {
   actions,
   code,
   context,
+  disclosure,
   divider,
   fields,
   header,
