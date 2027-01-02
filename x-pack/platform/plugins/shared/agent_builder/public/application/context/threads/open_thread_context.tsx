@@ -16,7 +16,6 @@ import {
   useHasPersistedConversation,
 } from '../../hooks/use_conversation';
 import { useIsThread } from '../../hooks/threads/use_thread';
-import { useIsThreadsEnabled } from '../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../hooks/use_toasts';
 
 const errorTitle = i18n.translate('xpack.agentBuilder.openThread.errorTitle', {
@@ -33,7 +32,6 @@ export interface OpenThreadState {
 const OpenThreadContext = createContext<OpenThreadState | undefined>(undefined);
 
 export const OpenThreadProvider = ({ children }: { children: React.ReactNode }) => {
-  const isThreadsEnabled = useIsThreadsEnabled();
   const hasPersistedConversation = useHasPersistedConversation();
   const isThread = useIsThread();
   const { isReadOnly } = useConversationReadOnly();
@@ -41,7 +39,7 @@ export const OpenThreadProvider = ({ children }: { children: React.ReactNode }) 
   const { addErrorToast } = useToasts();
   const { mutate, isLoading, variables } = useCreateThread();
 
-  const canCreateThread = isThreadsEnabled && hasPersistedConversation && !isThread && !isReadOnly;
+  const canCreateThread = hasPersistedConversation && !isThread && !isReadOnly;
 
   const events = conversation?.events;
   const threadCutEventIds = useMemo(() => {

@@ -12,7 +12,6 @@ import { css } from '@emotion/react';
 
 import type { ListConversationsResponseItem } from '../../../../../../../common/http_api/conversations';
 import { useStreamingContext } from '../../../../../context/streaming/streaming_context';
-import { useIsThreadsEnabled } from '../../../../../hooks/threads/use_is_threads_enabled';
 import { ConversationListItemRow } from './conversation_list_item_row';
 import { deriveDisplayStatus, deriveRolledUpDisplayStatus } from './derive_display_status';
 import { ThreadListItemRow } from './thread_list_item_row';
@@ -72,9 +71,8 @@ export const DraggableConversationItem: React.FC<DraggableConversationItemProps>
   onItemClick,
 }) => {
   const { activeStreams } = useStreamingContext();
-  const isThreadsEnabled = useIsThreadsEnabled();
   const isStreaming = activeStreams.has(conversation.id);
-  const threads = isThreadsEnabled ? (conversation.threads?.results ?? []) : [];
+  const threads = conversation.threads?.results ?? [];
   const hasThreads = threads.length > 0;
   const hasActiveThread = threads.some((thread) => thread.id === routeConversationId);
   const activeTargetId = getActiveTargetId({

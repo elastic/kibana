@@ -13,7 +13,6 @@ import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { MemoryRouter } from '@kbn/shared-ux-router';
 import { ConversationRoundStatus, type Thread } from '@kbn/agent-builder-common';
 import type { ListConversationsResponseItem } from '../../../../../../../common/http_api/conversations';
-import { useIsThreadsEnabled } from '../../../../../hooks/threads/use_is_threads_enabled';
 import { DraggableConversationItem } from './draggable_conversation_item';
 
 const mockActiveStreams = new Set<string>();
@@ -22,10 +21,6 @@ jest.mock('../../../../../context/streaming/streaming_context', () => ({
   useStreamingContext: () => ({
     activeStreams: mockActiveStreams,
   }),
-}));
-
-jest.mock('../../../../../hooks/threads/use_is_threads_enabled', () => ({
-  useIsThreadsEnabled: jest.fn(),
 }));
 
 jest.mock('../../../../../hooks/use_conversation_list_mutations', () => ({
@@ -42,8 +37,6 @@ jest.mock('../../../../../hooks/use_conversation_list_mutations', () => ({
 jest.mock('../../../../../hooks/use_toasts', () => ({
   useToasts: () => ({ addSuccessToast: jest.fn(), addErrorToast: jest.fn() }),
 }));
-
-const mockUseIsThreadsEnabled = jest.mocked(useIsThreadsEnabled);
 
 const buildThread = (id: string, title: string, overrides: Partial<Thread> = {}): Thread => ({
   id,
@@ -115,7 +108,6 @@ describe('DraggableConversationItem nested threads', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockActiveStreams.clear();
-    mockUseIsThreadsEnabled.mockReturnValue(true);
   });
 
   it('starts collapsed by default and toggles threads in newest-first order on chevron click', () => {
@@ -233,21 +225,6 @@ describe('DraggableConversationItem nested threads', () => {
     expect(within(parentLink).queryByText('Waiting for input')).not.toBeInTheDocument();
     const threadLink = screen.getByTestId('agentBuilderSidebarConversation-thread-1');
     expect(within(threadLink).getByText('Waiting for input')).toBeInTheDocument();
-  });
-
-  it('shows neither threads nor chevron while agentBuilder:threads is off', () => {
-    mockUseIsThreadsEnabled.mockReturnValue(false);
-    const conversation = buildParentConversation([buildThread('thread-1', 'Hidden thread')]);
-
-    renderItem({ conversation, isActive: true, routeConversationId: 'parent-1' });
-
-    expect(
-      screen.queryByTestId('agentBuilderSidebarConversationToggleThreads-parent-1')
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('agentBuilderSidebarConversationThreads-parent-1')
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText('Hidden thread')).not.toBeInTheDocument();
   });
 
   it('uses each thread own permissions instead of the parent permissions', () => {

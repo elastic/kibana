@@ -44,7 +44,6 @@ import {
 
 export interface GroupTimelineOptions {
   pendingUserMessageId?: string;
-  showThreadEvents?: boolean;
 }
 
 /** Read steers render inside their turn; unread steers remain standalone. */
@@ -69,7 +68,7 @@ const steerPlacement = (events: TimelineDisplayEvent[]) => {
 export const groupTimelineEvents = (
   events: ConversationEvent[],
   eventsById: Map<string, TimelineDisplayEvent>,
-  { pendingUserMessageId, showThreadEvents = false }: GroupTimelineOptions = {}
+  { pendingUserMessageId }: GroupTimelineOptions = {}
 ): GroupedItem[] => {
   // The run-shaped helpers only understand built-in events; narrow once, up front.
   const displayEvents = events.filter(isTimelineDisplayEvent);
@@ -161,15 +160,11 @@ export const groupTimelineEvents = (
         break;
 
       case TimelineEventType.threadStarted:
-        if (showThreadEvents) {
-          ordered.push({ kind: 'threadStarted', key: event.id, event });
-        }
+        ordered.push({ kind: 'threadStarted', key: event.id, event });
         break;
 
       case TimelineEventType.threadCreated:
-        if (showThreadEvents) {
-          ordered.push({ kind: 'threadCreated', key: event.id, event });
-        }
+        ordered.push({ kind: 'threadCreated', key: event.id, event });
         break;
 
       case TimelineEventType.promptResponse:

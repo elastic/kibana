@@ -15,7 +15,6 @@ import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
-import { useIsThreadsEnabled } from './use_is_threads_enabled';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import {
   useIsThread,
@@ -29,7 +28,6 @@ jest.mock('../../context/conversation/conversation_context', () => ({
 }));
 jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest.fn() }));
 jest.mock('../use_conversation', () => ({ useConversation: jest.fn() }));
-jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
 jest.mock('../use_report_ui_click', () => ({ useReportUiClick: () => mockReportUiClick }));
 
@@ -60,18 +58,15 @@ const subagentConversation: Conversation = {
 
 const setState = ({
   conversation = thread,
-  isThreadsEnabled = true,
   isEmbeddedContext = false,
 }: {
   conversation?: Conversation;
-  isThreadsEnabled?: boolean;
   isEmbeddedContext?: boolean;
 } = {}) => {
   jest.mocked(useConversation).mockReturnValue({
     conversation,
     isLoading: false,
   } as ReturnType<typeof useConversation>);
-  jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
   jest.mocked(useConversationContext).mockReturnValue({
     isEmbeddedContext,
     setConversationId,
@@ -188,14 +183,6 @@ describe('useThreadParent', () => {
 
     renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
     expect(getConversation).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns nothing and loads nothing when threads are off', () => {
-    setState({ isThreadsEnabled: false });
-
-    expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
-    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
-    expect(getConversation).not.toHaveBeenCalled();
   });
 
   it('returns nothing and loads nothing for a conversation that is not a thread', () => {
@@ -315,17 +302,6 @@ describe('useThreadParentAttachments', () => {
         isLoading: false,
       })
     );
-  });
-
-  it('is not loading when threads are off', () => {
-    setState({ isThreadsEnabled: false });
-
-    expect(renderHook(() => useThreadParentAttachments(), { wrapper }).result.current).toEqual({
-      conversationId: 'parent-1',
-      attachments: [],
-      isLoading: false,
-    });
-    expect(getConversation).not.toHaveBeenCalled();
   });
 
   it('returns nothing and loads nothing for a conversation that is not a thread', () => {

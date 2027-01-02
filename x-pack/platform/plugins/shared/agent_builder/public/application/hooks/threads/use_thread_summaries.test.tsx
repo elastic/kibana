@@ -12,16 +12,13 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { createThreadSummary } from '../../components/conversations/timeline/items/thread_created_event.factory';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
-import { useIsThreadsEnabled } from './use_is_threads_enabled';
 import { useThreadSummaries } from './use_thread_summaries';
 
 jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest.fn() }));
-jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 
 const listThreads = jest.fn();
 
-const setState = ({ isThreadsEnabled = true }: { isThreadsEnabled?: boolean } = {}) => {
-  jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
+const setState = () => {
   jest.mocked(useAgentBuilderServices).mockReturnValue({
     conversationsService: { listThreads },
   } as never);
@@ -65,11 +62,10 @@ describe('useThreadSummaries', () => {
   });
 
   it.each([
-    ['threads are disabled', { isThreadsEnabled: false }, { parentConversationId: 'parent-1' }],
-    ['disabled by caller', {}, { parentConversationId: 'parent-1', enabled: false }],
-    ['no parent id is set', {}, { parentConversationId: undefined }],
-  ])('does not fetch or report loading when %s', (_, flags, params) => {
-    setState(flags);
+    ['disabled by caller', { parentConversationId: 'parent-1', enabled: false }],
+    ['no parent id is set', { parentConversationId: undefined }],
+  ])('does not fetch or report loading when %s', (_, params) => {
+    setState();
 
     const { result } = renderHook(() => useThreadSummaries(params), { wrapper });
 

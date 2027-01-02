@@ -7,7 +7,6 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import { setupAgentDirectAnswer } from '../../../../scout_agent_builder_shared/lib/proxy_scenario';
 import { test } from '../fixtures';
 
@@ -21,16 +20,8 @@ const TEST_TIMEOUT_MS = 180_000;
 const RUN_TIMEOUT_MS = 60_000;
 
 test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, () => {
-  test.beforeAll(async ({ kbnClient }) => {
-    await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
-  });
-
   test.beforeEach(async ({ browserAuth }) => {
     await browserAuth.loginAsAdmin();
-  });
-
-  test.afterAll(async ({ kbnClient }) => {
-    await kbnClient.uiSettings.unset(AGENT_BUILDER_THREADS_SETTING_ID);
   });
 
   test('starts a thread from an agent response and links back to the parent', async ({

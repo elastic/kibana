@@ -52,8 +52,8 @@ describe('groupTimelineEvents', () => {
     const userMsg = createUserMessageEvent({ id: 'user-1' });
     const events = [threadStarted, userMsg];
 
-    it('emits the marker first when threads are shown', () => {
-      const items = buildItems(events, { showThreadEvents: true });
+    it('emits the marker first', () => {
+      const items = buildItems(events);
 
       expect(items.map((item) => item.kind)).toEqual(['threadStarted', 'userMessage']);
       expect(items[0]).toEqual({
@@ -63,15 +63,11 @@ describe('groupTimelineEvents', () => {
       });
     });
 
-    it('emits nothing for it when threads are not shown', () => {
-      expect(buildItems(events).map((item) => item.kind)).toEqual(['userMessage']);
-    });
-
     describe('thread_created on the parent', () => {
       const threadCreated = createThreadCreatedEvent();
 
-      it('emits a card in place when threads are shown', () => {
-        const items = buildItems([userMsg, threadCreated], { showThreadEvents: true });
+      it('emits a card in place', () => {
+        const items = buildItems([userMsg, threadCreated]);
 
         expect(items.map((item) => item.kind)).toEqual(['userMessage', 'threadCreated']);
         expect(items[1]).toEqual({
@@ -79,12 +75,6 @@ describe('groupTimelineEvents', () => {
           key: 'thread-created-1',
           event: threadCreated,
         });
-      });
-
-      it('emits nothing for it when threads are not shown', () => {
-        expect(buildItems([userMsg, threadCreated]).map((item) => item.kind)).toEqual([
-          'userMessage',
-        ]);
       });
     });
   });

@@ -14,7 +14,6 @@ import {
   STEER_MESSAGE_MAX_LENGTH,
   agentIdMaxLength,
 } from '@kbn/agent-builder-common';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import type { RouteDependencies } from '../types';
 import { getHandlerWrapper } from '../wrap_handler';
 import type {
@@ -404,27 +403,24 @@ export function registerInternalConversationRoutes({
         authz: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
       },
     },
-    wrapHandler(
-      async (ctx, request, response) => {
-        const { conversations: conversationsService } = getInternalServices();
-        const { parent_conversation_id: parentConversationId } = request.params;
-        const {
-          conversation_id: threadId,
-          cut_event_id: cutEventId,
-          title,
-          entry_point: entryPoint,
-        } = request.body;
+    wrapHandler(async (ctx, request, response) => {
+      const { conversations: conversationsService } = getInternalServices();
+      const { parent_conversation_id: parentConversationId } = request.params;
+      const {
+        conversation_id: threadId,
+        cut_event_id: cutEventId,
+        title,
+        entry_point: entryPoint,
+      } = request.body;
 
-        const client = await conversationsService.getScopedClient({ request });
-        const thread = await client.createThread(
-          { parentConversationId, threadId, cutEventId, title, entryPoint },
-          { source: 'http_api' }
-        );
+      const client = await conversationsService.getScopedClient({ request });
+      const thread = await client.createThread(
+        { parentConversationId, threadId, cutEventId, title, entryPoint },
+        { source: 'http_api' }
+      );
 
-        return response.ok<CreateThreadResponse>({ body: thread });
-      },
-      { featureFlag: AGENT_BUILDER_THREADS_SETTING_ID }
-    )
+      return response.ok<CreateThreadResponse>({ body: thread });
+    })
   );
 
   // list the threads of a conversation
@@ -441,15 +437,12 @@ export function registerInternalConversationRoutes({
         authz: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
       },
     },
-    wrapHandler(
-      async (ctx, request, response) => {
-        const { conversations: conversationsService } = getInternalServices();
-        const client = await conversationsService.getScopedClient({ request });
-        const threads = await client.listThreads(request.params.parent_conversation_id);
+    wrapHandler(async (ctx, request, response) => {
+      const { conversations: conversationsService } = getInternalServices();
+      const client = await conversationsService.getScopedClient({ request });
+      const threads = await client.listThreads(request.params.parent_conversation_id);
 
-        return response.ok<ListThreadsResponse>({ body: threads });
-      },
-      { featureFlag: AGENT_BUILDER_THREADS_SETTING_ID }
-    )
+      return response.ok<ListThreadsResponse>({ body: threads });
+    })
   );
 }

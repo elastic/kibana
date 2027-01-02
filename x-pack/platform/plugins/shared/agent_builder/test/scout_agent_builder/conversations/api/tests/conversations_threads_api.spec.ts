@@ -9,7 +9,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
-import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import { TimelineEventType } from '@kbn/agent-builder-common';
 import {
   createGenAiConnectorForProxy,
@@ -39,7 +38,6 @@ apiTest.describe(
     let llmProxy: LlmProxy;
     let connectorId: string | undefined;
     let parentConversationId: string;
-    let originalThreadsSetting: unknown;
 
     /** Root conversations this suite creates, deleted (with their threads) after it. */
     const createdIds: string[] = [];
@@ -49,10 +47,6 @@ apiTest.describe(
     };
 
     apiTest.beforeAll(async ({ asAdmin, kbnClient, log }) => {
-      originalThreadsSetting = await kbnClient.uiSettings.get(AGENT_BUILDER_THREADS_SETTING_ID);
-      await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
-      await kbnClient.uiSettings.waitForEventualCacheRefresh();
-
       llmProxy = await createLlmProxy(log);
       ({ id: connectorId } = await createGenAiConnectorForProxy(kbnClient, llmProxy));
 
@@ -72,33 +66,23 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
-      try {
-        const deletes = await Promise.all(
-          createdIds.map(async (id) => ({
-            id,
-            statusCode: (await asAdmin.delete(CONVERSATION_PATH(id))).statusCode,
-          }))
-        );
-        const failedDeletes = deletes
-          .filter(({ statusCode }) => statusCode !== 200 && statusCode !== 404)
-          .map(({ id, statusCode }) => `${id} (${statusCode})`);
+      const deletes = await Promise.all(
+        createdIds.map(async (id) => ({
+          id,
+          statusCode: (await asAdmin.delete(CONVERSATION_PATH(id))).statusCode,
+        }))
+      );
+      const failedDeletes = deletes
+        .filter(({ statusCode }) => statusCode !== 200 && statusCode !== 404)
+        .map(({ id, statusCode }) => `${id} (${statusCode})`);
 
-        llmProxy?.close();
+      llmProxy?.close();
 
-        if (connectorId) {
-          await deleteConnectorById(kbnClient, connectorId);
-        }
-
-        expect(failedDeletes).toStrictEqual([]);
-      } finally {
-        if (originalThreadsSetting === undefined) {
-          await kbnClient.uiSettings.unset(AGENT_BUILDER_THREADS_SETTING_ID);
-        } else {
-          await kbnClient.uiSettings.update({
-            [AGENT_BUILDER_THREADS_SETTING_ID]: originalThreadsSetting as boolean,
-          });
-        }
+      if (connectorId) {
+        await deleteConnectorById(kbnClient, connectorId);
       }
+
+      expect(failedDeletes).toStrictEqual([]);
     });
 
     apiTest(
@@ -363,21 +347,5 @@ apiTest.describe(
         expect(badCut).toHaveStatusCode(400);
       }
     );
-
-    apiTest('answers 404 while the threads setting is off', async ({ asAdmin, kbnClient }) => {
-      await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: false });
-      await kbnClient.uiSettings.waitForEventualCacheRefresh();
-
-      try {
-        const off = await asAdmin.post(THREAD_PATH(parentConversationId), {
-          body: { conversation_id: uuidv4() },
-        });
-        expect(off).toHaveStatusCode(404);
-        expect(await asAdmin.get(THREAD_PATH(parentConversationId))).toHaveStatusCode(404);
-      } finally {
-        await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
-        await kbnClient.uiSettings.waitForEventualCacheRefresh();
-      }
-    });
   }
 );

@@ -8,7 +8,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { useConversationId } from '../../../../context/conversation/use_conversation_id';
 import { useCreateThread } from '../../../../hooks/threads/use_create_thread';
-import { useIsThreadsEnabled } from '../../../../hooks/threads/use_is_threads_enabled';
 import { useIsThread } from '../../../../hooks/threads/use_thread';
 import { useToasts } from '../../../../hooks/use_toasts';
 import { THREAD_ICON } from '../../threads/constants';
@@ -19,9 +18,6 @@ jest.mock('../../../../context/conversation/use_conversation_id', () => ({
   useConversationId: jest.fn(),
 }));
 jest.mock('../../../../hooks/threads/use_create_thread', () => ({ useCreateThread: jest.fn() }));
-jest.mock('../../../../hooks/threads/use_is_threads_enabled', () => ({
-  useIsThreadsEnabled: jest.fn(),
-}));
 jest.mock('../../../../hooks/threads/use_thread', () => ({ useIsThread: jest.fn() }));
 jest.mock('../../../../hooks/use_toasts', () => ({ useToasts: jest.fn() }));
 jest.mock('../../../../hooks/use_report_ui_click', () => ({
@@ -38,16 +34,13 @@ const addErrorToast = jest.fn();
 const setState = ({
   conversationId = 'conv-1',
   isThread = false,
-  isThreadsEnabled = true,
 }: {
   conversationId?: string | null;
   isThread?: boolean;
-  isThreadsEnabled?: boolean;
 } = {}) => {
   jest.mocked(useConversationId).mockReturnValue(conversationId ?? undefined);
   jest.mocked(useIsThread).mockReturnValue(isThread);
   jest.mocked(useCreateThread).mockReturnValue({ mutateAsync: createThread } as never);
-  jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
   jest.mocked(useToasts).mockReturnValue({ addErrorToast, addSuccessToast: jest.fn() } as never);
 };
 
@@ -160,21 +153,6 @@ describe('useSlashCommands', () => {
     expect(createThread).toHaveBeenCalledWith({ entryPoint: 'command' });
   });
 
-  it('returns false when threads are disabled', () => {
-    setState({ isThreadsEnabled: false });
-    const { result } = renderHook(() => useSlashCommands());
-
-    const matched = result.current.runSlashCommand('/thread dig into this', {
-      onBeforeRun,
-      onRestore,
-    });
-
-    expect(matched).toBe(false);
-    expect(onBeforeRun).not.toHaveBeenCalled();
-    expect(createThread).not.toHaveBeenCalled();
-    expect(mockReportUiClick).not.toHaveBeenCalled();
-  });
-
   it('returns false for text that only looks like a command', () => {
     setState();
     const { result } = renderHook(() => useSlashCommands());
@@ -274,13 +252,6 @@ describe('useSlashCommandDescriptors', () => {
       },
     ]);
     expect(useCreateThread).not.toHaveBeenCalled();
-  });
-
-  it('lists no descriptors when threads are disabled', () => {
-    setState({ isThreadsEnabled: false });
-    const { result } = renderHook(() => useSlashCommandDescriptors());
-
-    expect(result.current).toEqual([]);
   });
 
   it('reflects thread availability via useThreadCommandDescriptor', () => {
