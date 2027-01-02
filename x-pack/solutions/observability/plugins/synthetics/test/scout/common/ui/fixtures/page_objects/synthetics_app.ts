@@ -454,7 +454,11 @@ export class SyntheticsAppPage {
     await this.page.testSubj.locator('ruleScheduleUnitInput').selectOption(unit);
     await this.page.testSubj.locator('ruleScheduleNumberInput').fill(value);
     await this.page.testSubj.click('ruleFlyoutFooterSaveButton');
-    await expect(this.page.getByText('Updated "Synthetics status internal rule"')).toBeVisible();
+    await expect(
+      this.page.testSubj
+        .locator('globalToastList')
+        .getByText('Updated "Synthetics status internal rule"')
+    ).toBeVisible();
   }
 
   async goToRulesPage() {

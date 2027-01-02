@@ -71,14 +71,18 @@ test.describe('DefaultStatusAlert', { tag: tags.stateful.classic }, () => {
       await pageObjects.syntheticsApp.openMonitorActionsMenu('Test Monitor');
       await page.click('text=Disable status alert');
       await expect(
-        page.getByText('Alerts are now disabled for the monitor "Test Monitor".')
+        page.testSubj
+          .locator('globalToastList')
+          .getByText('Alerts are now disabled for the monitor "Test Monitor".')
       ).toBeVisible();
 
       await page.testSubj.locator(`Test Monitor-${locationId}-metric-item`).hover();
       await page.click('[aria-label="Open actions menu"]');
       await page.click('text=Enable status alert');
       await expect(
-        page.getByText('Alerts are now enabled for the monitor "Test Monitor".')
+        page.testSubj
+          .locator('globalToastList')
+          .getByText('Alerts are now enabled for the monitor "Test Monitor".')
       ).toBeVisible();
     });
 
