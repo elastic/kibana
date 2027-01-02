@@ -303,4 +303,144 @@ describe('validateAggregationTerms', () => {
       });
     }).toThrowErrorMatchingInlineSnapshot(`"Invalid aggregation type: multi_terms"`);
   });
+
+  describe('params fields', () => {
+    it('should allow any params field in terms aggregations', () => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            terms: {
+              field: 'alert.attributes.params.severity',
+            },
+          },
+          name2: {
+            terms: {
+              field: 'alert.attributes.params.type',
+            },
+          },
+          name3: {
+            terms: {
+              field: 'alert.attributes.params.threat.tactic.id',
+            },
+          },
+          name4: {
+            terms: {
+              field: 'alert.attributes.params.immutable',
+            },
+          },
+        });
+      }).not.toThrow();
+    });
+
+    it('should allow any params field in nested aggregations', () => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            terms: {
+              field: 'alert.attributes.enabled',
+            },
+            aggs: {
+              nestedAggs: {
+                terms: {
+                  field: 'alert.attributes.params.severity',
+                },
+                aggregations: {
+                  anotherNestedAgg: {
+                    terms: {
+                      field: 'alert.attributes.params.threat.tactic.id',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+      }).not.toThrow();
+    });
+
+    it('should allow any params field in composite sources', () => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            composite: {
+              sources: [
+                { severity: { terms: { field: 'alert.attributes.params.severity' } } },
+                { type: { terms: { field: 'alert.attributes.params.type' } } },
+              ],
+            },
+          },
+        });
+      }).not.toThrow();
+    });
+
+    it('should throw for the params root and an empty params suffix', () => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            terms: {
+              field: 'alert.attributes.params',
+            },
+          },
+        });
+      }).toThrowErrorMatchingInlineSnapshot(`"Invalid aggregation term: alert.attributes.params"`);
+
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            terms: {
+              field: 'alert.attributes.params.',
+            },
+          },
+        });
+      }).toThrowErrorMatchingInlineSnapshot(`"Invalid aggregation term: alert.attributes.params."`);
+    });
+
+    it('should throw for fields that only share the params prefix', () => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            terms: {
+              field: 'alert.attributes.paramsX',
+            },
+          },
+        });
+      }).toThrowErrorMatchingInlineSnapshot(`"Invalid aggregation term: alert.attributes.paramsX"`);
+    });
+
+    it.each([
+      'alert.attributes.apiKey',
+      'alert.attributes.apiKeyOwner',
+      'alert.attributes.consumer',
+      'alert.attributes.createdBy',
+    ])('should still throw for %s next to params fields', (field) => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            terms: {
+              field: 'alert.attributes.params.severity',
+            },
+            aggs: {
+              nestedAggs: {
+                terms: {
+                  field,
+                },
+              },
+            },
+          },
+        });
+      }).toThrow(`Invalid aggregation term: ${field}`);
+    });
+
+    it('should still throw for invalid aggregation types on params fields', () => {
+      expect(() => {
+        validateRuleAggregationFields({
+          name1: {
+            cardinality: {
+              field: 'alert.attributes.params.severity',
+            },
+          },
+        });
+      }).toThrowErrorMatchingInlineSnapshot(`"Invalid aggregation type: cardinality"`);
+    });
+  });
 });
