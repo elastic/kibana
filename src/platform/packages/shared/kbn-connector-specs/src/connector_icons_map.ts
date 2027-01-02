@@ -731,4 +731,5 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  ['.glpi', lazy(() => import(/* webpackChunkName: "connectorIconGlpi" */ './specs/glpi/icon'))],
 ]);

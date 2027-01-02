@@ -60,6 +60,11 @@
     "apiType": "no_public_spec",
     "reason": "Fortinet publishes no machine-readable specification for the FortiOS REST API (/api/v2). The reference is login-gated on the Fortinet Developer Network (fndn.fortinet.net), which needs a paid subscription, and 12 probes of the public documentation and automation hosts (docs.fortinet.com, the FortiOS administration guide download links, common openapi/swagger paths) found only HTML pages and a per-unit schema the API itself returns (?action=schema), which is not a published document and differs per FortiOS build. The connector is written against the FortiOS 8.0.x administration guide plus behaviour confirmed on a live unit (v8.0.2 build 251)."
   },
+  ".glpi": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "GLPI publishes no machine-readable spec for its high-level REST API. Each instance generates its own OpenAPI document (/api.php/v2/doc.json) once an administrator enables the API, and its content depends on the GLPI version and the installed plugins. That document declares the GNU GPL v3 or later license, so no extract is committed here."
+  },
   ".graphql": {
     "category": "permanent",
     "apiType": "generic",

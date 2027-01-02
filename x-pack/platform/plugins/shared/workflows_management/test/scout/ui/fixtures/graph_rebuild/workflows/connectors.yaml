@@ -91,3 +91,13 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: create_ticket
+    type: glpi.createTicket
+    connector-id: __GLPI_CONNECTOR_ID__
+    with:
+      title: "Suspicious login on host-1"
+      description: "See the alert in Kibana"
+      type: 1
+      urgency: 4
+      externalId: "alert-0001"

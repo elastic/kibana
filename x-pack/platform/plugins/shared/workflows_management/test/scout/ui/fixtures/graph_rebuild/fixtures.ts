@@ -206,6 +206,21 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__GLPI_CONNECTOR_ID__',
+        name: 'scout-rebuild-glpi',
+        connectorTypeId: '.glpi',
+        config: { url: 'https://glpi.example.com' },
+        // Creating a connector does not call out, so GLPI is never reached.
+        secrets: {
+          authType: 'oauth_password',
+          tokenUrl: 'https://glpi.example.com/api.php/token',
+          username: 'scout',
+          password: 'scout',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },
