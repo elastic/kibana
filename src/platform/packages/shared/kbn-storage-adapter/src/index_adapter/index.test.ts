@@ -55,6 +55,15 @@ const createMockEsClient = () => {
       took: 1,
     }),
     delete: jest.fn().mockResolvedValue({ result: 'deleted' }),
+    get: jest.fn().mockResolvedValue({
+      _id: 'doc1',
+      _index: 'test_index-000001',
+      found: true,
+      _seq_no: 4,
+      _primary_term: 1,
+      _version: 2,
+      _source: { foo: 'bar' },
+    }),
     indices: {
       putIndexTemplate: jest.fn().mockResolvedValue({}),
       getIndexTemplate: jest.fn().mockResolvedValue({
@@ -213,16 +222,17 @@ describe('StorageIndexAdapter - transport options forwarding', () => {
     );
   });
 
-  it('forwards transport options through get to esClient.search', async () => {
+  it('forwards transport options through get to esClient.get', async () => {
     const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
     const client = adapter.getClient();
 
     await client.get({ id: 'doc1' }, transportOptions);
 
-    expect(esClient.search).toHaveBeenCalledWith(
-      expect.objectContaining({ terminate_after: 1 }),
+    expect(esClient.get).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'doc1', index: 'test_index' }),
       transportOptions
     );
+    expect(esClient.search).not.toHaveBeenCalled();
   });
 
   it('includes settings in the index template', async () => {
@@ -967,5 +977,297 @@ describe('StorageIndexAdapter - clean', () => {
     });
 
     expect(esClient.indices.delete).toHaveBeenCalledWith({ index: 'test_index-000001' });
+  });
+});
+
+const notFound = (body: unknown = { _id: 'doc1', found: false }) =>
+  new errors.ResponseError({
+    statusCode: 404,
+    body,
+    headers: {},
+    warnings: [],
+    meta: {} as any,
+  } as unknown as TransportResult);
+
+const conflict = () =>
+  new errors.ResponseError({
+    statusCode: 409,
+    body: { error: { type: 'version_conflict_engine_exception' } },
+    headers: {},
+    warnings: [],
+    meta: {} as any,
+  } as unknown as TransportResult);
+
+describe('StorageIndexAdapter - get, delete and bulk delete by id', () => {
+  let esClient: jest.Mocked<ElasticsearchClient>;
+  let loggerMock: jest.Mocked<Logger>;
+
+  beforeEach(() => {
+    esClient = createMockEsClient();
+    loggerMock = createLoggerMock();
+  });
+
+  const getClient = () =>
+    new StorageIndexAdapter(esClient, loggerMock, storageSettings).getClient();
+
+  describe('get', () => {
+    it('is a realtime GET through the alias, not a search', async () => {
+      await getClient().get({ id: 'doc1' });
+
+      expect(esClient.get).toHaveBeenCalledWith({ id: 'doc1', index: 'test_index' });
+      expect(esClient.search).not.toHaveBeenCalled();
+    });
+
+    it('returns the document with its version', async () => {
+      const response = await getClient().get({ id: 'doc1' });
+
+      expect(response).toMatchObject({
+        _id: 'doc1',
+        found: true,
+        _seq_no: 4,
+        _primary_term: 1,
+        _source: { foo: 'bar' },
+      });
+    });
+
+    it('passes source filtering through', async () => {
+      await getClient().get({ id: 'doc1', _source_includes: ['foo'] });
+
+      expect(esClient.get).toHaveBeenCalledWith({
+        id: 'doc1',
+        index: 'test_index',
+        _source_includes: ['foo'],
+      });
+    });
+
+    it('applies migrateSource to the document', async () => {
+      const client = new StorageIndexAdapter(esClient, loggerMock, storageSettings, {
+        migrateSource: (source) => ({ ...source, foo: 'migrated' }),
+      }).getClient();
+
+      const response = await client.get({ id: 'doc1' });
+
+      expect(response._source).toEqual({ foo: 'migrated' });
+    });
+
+    it.each([
+      ['a missing document', { _id: 'doc1', found: false }],
+      ['a missing index', { error: { type: 'index_not_found_exception' }, status: 404 }],
+    ])('throws the same 404 not-found error as before for %s', async (_label, body) => {
+      esClient.get.mockRejectedValueOnce(notFound(body));
+
+      const error = await getClient()
+        .get({ id: 'doc1' })
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(errors.ResponseError);
+      expect(error.statusCode).toBe(404);
+      expect(error.body).toBe('resource_not_found_exception');
+    });
+
+    it('rethrows other errors unchanged', async () => {
+      const failure = new Error('boom');
+      esClient.get.mockRejectedValueOnce(failure);
+
+      await expect(getClient().get({ id: 'doc1' })).rejects.toBe(failure);
+    });
+  });
+
+  describe('delete', () => {
+    it('deletes by id from the write index without searching first', async () => {
+      const response = await getClient().delete({ id: 'doc1' });
+
+      expect(response).toEqual({ acknowledged: true, result: 'deleted' });
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(esClient.delete).toHaveBeenCalledWith({
+        id: 'doc1',
+        index: 'test_index-000001',
+        refresh: 'wait_for',
+      });
+    });
+
+    it('forwards if_seq_no and if_primary_term', async () => {
+      await getClient().delete({ id: 'doc1', if_seq_no: 4, if_primary_term: 1 });
+
+      expect(esClient.delete).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'doc1', if_seq_no: 4, if_primary_term: 1 })
+      );
+    });
+
+    it('rejects a delete with only one OCC field set', async () => {
+      await expect(getClient().delete({ id: 'doc1', if_seq_no: 4 })).rejects.toThrow(
+        'Delete OCC requires both if_seq_no and if_primary_term'
+      );
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('returns not_found when the document does not exist', async () => {
+      esClient.delete.mockRejectedValueOnce(notFound({ result: 'not_found' }));
+
+      await expect(getClient().delete({ id: 'doc1' })).resolves.toEqual({
+        acknowledged: true,
+        result: 'not_found',
+      });
+    });
+
+    it('returns not_found without calling delete when the index does not exist', async () => {
+      (esClient.indices.get as jest.Mock).mockRejectedValueOnce(notFound({ status: 404 }));
+
+      await expect(getClient().delete({ id: 'doc1' })).resolves.toEqual({
+        acknowledged: true,
+        result: 'not_found',
+      });
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a version conflict', async () => {
+      esClient.delete.mockRejectedValueOnce(conflict());
+
+      await expect(
+        getClient().delete({ id: 'doc1', if_seq_no: 3, if_primary_term: 1 })
+      ).rejects.toMatchObject({ statusCode: 409 });
+    });
+  });
+
+  describe('bulk delete', () => {
+    it('forwards if_seq_no and if_primary_term on delete items', async () => {
+      await getClient().bulk({
+        operations: [{ delete: { _id: 'doc1', if_seq_no: 4, if_primary_term: 1 } }],
+      });
+
+      expect(esClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [{ delete: { _id: 'doc1', if_seq_no: 4, if_primary_term: 1 } }],
+        })
+      );
+    });
+
+    it('sends a plain delete item unchanged', async () => {
+      await getClient().bulk({ operations: [{ delete: { _id: 'doc1' } }] });
+
+      expect(esClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ operations: [{ delete: { _id: 'doc1' } }] })
+      );
+    });
+
+    it('rejects a delete item with only one OCC field set', () => {
+      expect(() =>
+        getClient().bulk({
+          operations: [{ delete: { _id: 'doc1', if_seq_no: 4 } } as never],
+        })
+      ).toThrow('Bulk delete OCC requires both if_seq_no and if_primary_term');
+    });
+  });
+
+  describe('alias with more than 1 backing index', () => {
+    beforeEach(() => {
+      (esClient.indices.get as jest.Mock).mockResolvedValue({
+        'test_index-000001': {
+          mappings: { _meta: { version: 'current' } },
+          aliases: { test_index: { is_write_index: false } },
+        },
+        'test_index-000002': {
+          mappings: { _meta: { version: 'current' } },
+          aliases: { test_index: { is_write_index: true } },
+        },
+      } as any);
+    });
+
+    it('logs an error naming the indices, once per adapter', async () => {
+      const client = getClient();
+
+      await expect(client.delete({ id: 'doc1' })).rejects.toThrow();
+      await expect(client.delete({ id: 'doc2' })).rejects.toThrow();
+
+      expect(loggerMock.error).toHaveBeenCalledTimes(1);
+      expect(loggerMock.error).toHaveBeenCalledWith(
+        expect.stringContaining('[test_index-000001, test_index-000002]')
+      );
+    });
+
+    it('rejects a delete without sending it', async () => {
+      await expect(getClient().delete({ id: 'doc1' })).rejects.toThrow(
+        'Delete refused: Storage alias [test_index] resolves to 2 indices [test_index-000001, test_index-000002], but it must resolve to exactly 1. Nothing was deleted.'
+      );
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a versioned delete without sending it', async () => {
+      await expect(
+        getClient().delete({ id: 'doc1', if_seq_no: 4, if_primary_term: 1 })
+      ).rejects.toThrow('Delete refused');
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a bulk request with a delete without sending it', async () => {
+      await expect(
+        getClient().bulk({
+          operations: [
+            { index: { _id: 'doc2', document: { foo: 'bar' } } },
+            { delete: { _id: 'doc1' } },
+          ],
+        })
+      ).rejects.toThrow(
+        'Bulk delete refused: Storage alias [test_index] resolves to 2 indices [test_index-000001, test_index-000002]'
+      );
+
+      expect(esClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('still sends a bulk request without deletes', async () => {
+      await getClient().bulk({
+        operations: [{ index: { _id: 'doc2', document: { foo: 'bar' } } }],
+      });
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe.each([
+    ['no is_write_index flag', {}],
+    ['is_write_index: false', { is_write_index: false }],
+  ])('alias with 1 index and %s', (_, aliasSettings) => {
+    beforeEach(() => {
+      (esClient.indices.get as jest.Mock).mockResolvedValue({
+        'test_index-000001': {
+          mappings: { _meta: { version: 'current' } },
+          aliases: { test_index: aliasSettings },
+        },
+      } as any);
+    });
+
+    it('rejects a delete without sending it', async () => {
+      await expect(getClient().delete({ id: 'doc1' })).rejects.toThrow(
+        'Delete refused: Storage alias [test_index] resolves to [test_index-000001], but no index is marked as its write index (is_write_index: true). Nothing was deleted.'
+      );
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a versioned delete without sending it', async () => {
+      await expect(
+        getClient().delete({ id: 'doc1', if_seq_no: 4, if_primary_term: 1 })
+      ).rejects.toThrow('Delete refused');
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a bulk request with a delete without sending it', async () => {
+      await expect(getClient().bulk({ operations: [{ delete: { _id: 'doc1' } }] })).rejects.toThrow(
+        'Bulk delete refused: Storage alias [test_index] resolves to [test_index-000001], but no index is marked as its write index'
+      );
+
+      expect(esClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('still sends a bulk request without deletes', async () => {
+      await getClient().bulk({
+        operations: [{ index: { _id: 'doc2', document: { foo: 'bar' } } }],
+      });
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -5,8 +5,12 @@
  * 2.0.
  */
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import { isNotFoundError } from '@kbn/es-errors';
-import type { IStorageClient } from '@kbn/storage-adapter';
+import { isNotFoundError, isResponseError } from '@kbn/es-errors';
+import {
+  BulkOperationError,
+  type IStorageClient,
+  type StorageClientBulkResponse,
+} from '@kbn/storage-adapter';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { groupBy } from 'lodash';
@@ -34,6 +38,62 @@ import {
   getSuggestedSo,
 } from './utils';
 
+const MAX_WRITE_ATTEMPTS = 4;
+
+type AttachmentStorageClient = IStorageClient<AttachmentStorageSettings, AttachmentDocument>;
+type AttachmentWrite = Parameters<AttachmentStorageClient['bulk']>[0]['operations'][number];
+type StoredAttachment = Awaited<ReturnType<AttachmentStorageClient['get']>>;
+
+interface AttachmentChange {
+  attachmentLink: AttachmentLink;
+  operation: 'link' | 'unlink';
+  uuid: string;
+}
+
+const buildAttachmentWrite = (
+  streamName: string,
+  { attachmentLink, operation, uuid }: AttachmentChange,
+  current: StoredAttachment | undefined
+): AttachmentWrite | undefined => {
+  const existingAttachment = current?._source;
+  const streamNames = existingAttachment?.[STREAM_NAMES] ?? [];
+  const version = current && {
+    if_seq_no: current._seq_no,
+    if_primary_term: current._primary_term,
+  };
+
+  if (operation === 'link') {
+    const document = getAttachmentDocument({
+      ...attachmentLink,
+      uuid,
+      streamNames: streamNames.includes(streamName) ? streamNames : [...streamNames, streamName],
+    });
+    return version
+      ? { index: { _id: uuid, document, ...version } }
+      : { create: { _id: uuid, document } };
+  }
+
+  if (!existingAttachment || !version) {
+    return;
+  }
+  const updatedStreamNames = streamNames.filter((name) => name !== streamName);
+  if (updatedStreamNames.length === 0) {
+    return { delete: { _id: uuid, ...version } };
+  }
+  return {
+    index: {
+      _id: uuid,
+      document: getAttachmentDocument({
+        id: existingAttachment[ATTACHMENT_ID],
+        type: existingAttachment[ATTACHMENT_TYPE],
+        uuid: existingAttachment[ATTACHMENT_UUID],
+        streamNames: updatedStreamNames,
+      }),
+      ...version,
+    },
+  };
+};
+
 /**
  * Client for managing attachments linked to streams.
  *
@@ -46,7 +106,7 @@ import {
 export class AttachmentClient {
   constructor(
     private readonly clients: {
-      storageClient: IStorageClient<AttachmentStorageSettings, AttachmentDocument>;
+      storageClient: AttachmentStorageClient;
       soClient: SavedObjectsClientContract;
       internalSoClient: SavedObjectsClientContract;
       rulesClient: RulesClient;
@@ -264,45 +324,11 @@ export class AttachmentClient {
    * ```
    */
   async linkAttachment(streamName: string, link: AttachmentLink): Promise<void> {
-    // Validate that the attachment exists in the current space
     await this.validateAttachmentExistsInSpace(link);
-
-    const uuid = getAttachmentLinkUuid(link);
-
-    let streamNames: string[];
-
-    try {
-      // Try to fetch the existing attachment
-      const response = await this.clients.storageClient.get({ id: uuid });
-
-      if (response._source) {
-        // Attachment exists, add stream name if not already present
-        const existingStreamNames = response._source[STREAM_NAMES];
-        streamNames = existingStreamNames.includes(streamName)
-          ? existingStreamNames
-          : [...existingStreamNames, streamName];
-      } else {
-        // No source, create with stream name
-        streamNames = [streamName];
-      }
-    } catch (error) {
-      if (isNotFoundError(error)) {
-        // Attachment doesn't exist, create with stream name
-        streamNames = [streamName];
-      } else {
-        throw error;
-      }
-    }
-
-    // Index the attachment document
-    await this.clients.storageClient.index({
-      id: uuid,
-      document: getAttachmentDocument({
-        id: link.id,
-        type: link.type,
-        uuid,
-        streamNames,
-      }),
+    await this.writeAttachment(streamName, {
+      attachmentLink: link,
+      operation: 'link',
+      uuid: getAttachmentLinkUuid(link),
     });
   }
 
@@ -328,56 +354,69 @@ export class AttachmentClient {
    * ```
    */
   async unlinkAttachment(streamName: string, attachmentLink: AttachmentLink): Promise<void> {
-    const uuid = getAttachmentLinkUuid(attachmentLink);
+    await this.writeAttachment(streamName, {
+      attachmentLink,
+      operation: 'unlink',
+      uuid: getAttachmentLinkUuid(attachmentLink),
+    });
+  }
 
-    let existingAttachment: AttachmentDocument;
-
+  private async getAttachmentForWrite(uuid: string): Promise<StoredAttachment | undefined> {
     try {
-      // Try to fetch the existing attachment link
-      const response = await this.clients.storageClient.get({ id: uuid });
-
-      if (!response._source) {
-        throw new AttachmentLinkNotFoundError(
-          `Attachment link not found: ${attachmentLink.type}:${attachmentLink.id}`
-        );
-      }
-
-      existingAttachment = response._source;
+      return await this.clients.storageClient.get({ id: uuid });
     } catch (error) {
       if (isNotFoundError(error)) {
-        throw new AttachmentLinkNotFoundError(
-          `Attachment link not found: ${attachmentLink.type}:${attachmentLink.id}`
-        );
+        return undefined;
       }
       throw error;
     }
+  }
 
-    // Validate that the attachment is not in a different space
-    await this.validateAttachmentsNotInDifferentSpace([attachmentLink]);
+  private async writeAttachment(streamName: string, change: AttachmentChange): Promise<void> {
+    const { storageClient } = this.clients;
+    const { attachmentLink, operation, uuid } = change;
+    const { type, id } = attachmentLink;
 
-    const existingStreamNames = existingAttachment[STREAM_NAMES];
+    for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+      const current = await this.getAttachmentForWrite(uuid);
+      if (operation === 'unlink' && attempt === 1) {
+        if (!current?._source) {
+          throw new AttachmentLinkNotFoundError(`Attachment link not found: ${type}:${id}`);
+        }
+        await this.validateAttachmentsNotInDifferentSpace([attachmentLink]);
+      }
 
-    // Remove the stream name from the array
-    const updatedStreamNames = existingStreamNames.filter(
-      (existingStreamName) => existingStreamName !== streamName
-    );
+      const write = buildAttachmentWrite(streamName, change, current);
+      if (!write) {
+        return;
+      }
 
-    // If no streams are linked to this attachment anymore, delete it
-    if (updatedStreamNames.length === 0) {
-      await this.clients.storageClient.delete({
-        id: uuid,
-      });
-    } else {
-      // Otherwise, update the document with the new stream names
-      await this.clients.storageClient.index({
-        id: uuid,
-        document: getAttachmentDocument({
-          id: existingAttachment[ATTACHMENT_ID],
-          type: existingAttachment[ATTACHMENT_TYPE],
-          uuid: existingAttachment[ATTACHMENT_UUID],
-          streamNames: updatedStreamNames,
-        }),
-      });
+      try {
+        if ('create' in write) {
+          await storageClient.index({
+            id: uuid,
+            document: write.create.document,
+            op_type: 'create',
+          });
+        } else if ('index' in write) {
+          const { document, if_seq_no, if_primary_term } = write.index;
+          await storageClient.index({ id: uuid, document, if_seq_no, if_primary_term });
+        } else {
+          const { if_seq_no, if_primary_term } = write.delete;
+          await storageClient.delete({ id: uuid, if_seq_no, if_primary_term });
+        }
+        return;
+      } catch (error) {
+        if (!isResponseError(error) || error.statusCode !== 409) {
+          throw error;
+        }
+        if (attempt === MAX_WRITE_ATTEMPTS) {
+          throw new Error(
+            `Could not ${operation} attachment ${type}:${id} after ${attempt} attempts due to version conflicts`,
+            { cause: error }
+          );
+        }
+      }
     }
   }
 
@@ -397,9 +436,9 @@ export class AttachmentClient {
    * It handles both linking (index) and unlinking (delete) operations, managing stream name
    * associations and automatic cleanup when attachments have no remaining stream associations.
    *
-   * All attachments being linked must exist in the current space and all storage operations must succeed,
-   * otherwise the entire operation fails atomically. Unlink operations validate that attachments are not
-   * in different spaces unless skipSpaceValidation is set to true.
+   * All attachments being linked must exist in the current space. Unlink operations validate that
+   * attachments are not in different spaces unless skipSpaceValidation is set to true.
+   * Storage failures are reported even if other items were successfully written.
    *
    * @param streamName - The name of the stream for the bulk operations
    * @param operations - Array of bulk operations to perform (index or delete)
@@ -427,14 +466,7 @@ export class AttachmentClient {
       return;
     }
 
-    const attachmentMap = new Map<
-      string,
-      {
-        attachmentLink: AttachmentLink;
-        operation: 'link' | 'unlink';
-        uuid: string;
-      }
-    >();
+    const attachmentMap = new Map<string, AttachmentChange>();
     const attachmentLinksToValidate: AttachmentLink[] = [];
     const attachmentLinksToValidateForUnlink: AttachmentLink[] = [];
 
@@ -454,6 +486,7 @@ export class AttachmentClient {
         attachmentLinksToValidateForUnlink.push(attachmentLink);
       }
 
+      // For each attachment, the last operation determines membership of this stream.
       attachmentMap.set(uuid, {
         attachmentLink,
         operation: isLinkOperation ? 'link' : 'unlink',
@@ -479,98 +512,56 @@ export class AttachmentClient {
       );
     }
 
-    // Step 2: Get existing attachments from storage
-    const attachmentUuids = Array.from(attachmentMap.keys());
+    const results = new Map<string, StorageClientBulkResponse['items'][number]>();
+    let pending = [...attachmentMap.values()];
+    let took = 0;
+    for (let attempt = 1; pending.length > 0 && attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+      const writes = (
+        await Promise.all(
+          pending.map(async (change) => {
+            const current = await this.getAttachmentForWrite(change.uuid);
+            const write = buildAttachmentWrite(streamName, change, current);
+            if (write) {
+              return { change, write };
+            }
+            results.delete(change.uuid);
+            return undefined;
+          })
+        )
+      ).filter((entry) => entry !== undefined);
 
-    const existingAttachmentDocuments = await this.searchAttachmentDocuments({
-      filter: [{ terms: { [ATTACHMENT_UUID]: attachmentUuids } }],
-      size: attachmentUuids.length,
-    });
-
-    // Create a map of existing attachments by UUID
-    const existingAttachmentsByUuid = new Map<string, AttachmentDocument>();
-    for (const doc of existingAttachmentDocuments) {
-      existingAttachmentsByUuid.set(doc[ATTACHMENT_UUID], doc);
-    }
-
-    // Step 3: Build bulk operations array
-    const bulkOperations: Array<
-      { index: { document: AttachmentDocument; _id: string } } | { delete: { _id: string } }
-    > = [];
-
-    attachmentMap.forEach(({ attachmentLink, operation, uuid }) => {
-      if (operation === 'link') {
-        // For index operations: add stream name to stream.names array
-        const existingAttachment = existingAttachmentsByUuid.get(uuid);
-
-        let streamNames: string[];
-        if (existingAttachment) {
-          // Attachment exists, add stream name if not already present
-          const existingStreamNames = existingAttachment[STREAM_NAMES];
-          streamNames = existingStreamNames.includes(streamName)
-            ? existingStreamNames
-            : [...existingStreamNames, streamName];
-        } else {
-          // Attachment doesn't exist, create with stream name
-          streamNames = [streamName];
-        }
-
-        bulkOperations.push({
-          index: {
-            _id: uuid,
-            document: getAttachmentDocument({
-              id: attachmentLink.id,
-              type: attachmentLink.type,
-              uuid,
-              streamNames,
-            }),
-          },
-        });
-      } else {
-        // For delete operations: remove stream name from stream.names array
-        const existingAttachment = existingAttachmentsByUuid.get(uuid);
-
-        if (existingAttachment) {
-          // Attachment exists, remove stream name from the array
-          const existingStreamNames = existingAttachment[STREAM_NAMES] || [];
-          const updatedStreamNames = existingStreamNames.filter(
-            (existingStreamName) => existingStreamName !== streamName
-          );
-
-          // If no streams are linked to this attachment anymore, delete it
-          if (updatedStreamNames.length === 0) {
-            bulkOperations.push({
-              delete: {
-                _id: uuid,
-              },
-            });
-          } else {
-            // Otherwise, update the document with the new stream names
-            bulkOperations.push({
-              index: {
-                _id: uuid,
-                document: getAttachmentDocument({
-                  id: existingAttachment[ATTACHMENT_ID],
-                  type: existingAttachment[ATTACHMENT_TYPE],
-                  uuid: existingAttachment[ATTACHMENT_UUID],
-                  streamNames: updatedStreamNames,
-                }),
-              },
-            });
-          }
-        }
+      if (writes.length === 0) {
+        break;
       }
-    });
-
-    if (bulkOperations.length === 0) {
-      return;
+      const response = await this.clients.storageClient.bulk({
+        operations: writes.map(({ write }) => write),
+      });
+      took += response.took;
+      pending = [];
+      response.items.forEach((item, index) => {
+        const { change } = writes[index];
+        results.set(change.uuid, item);
+        const result = item.create ?? item.index ?? item.delete;
+        if (result?.status === 409 && attempt < MAX_WRITE_ATTEMPTS) {
+          pending.push(change);
+        }
+      });
     }
 
-    // Execute bulk operation - will throw on any failure
-    await this.clients.storageClient.bulk({
-      operations: bulkOperations,
-      throwOnFail: true,
-    });
+    const items = [...results.values()];
+    const failedItems = items.filter((item) => (item.create ?? item.index ?? item.delete)?.error);
+    if (failedItems.length > 0) {
+      const conflicts = failedItems.some(
+        (item) => (item.create ?? item.index ?? item.delete)?.status === 409
+      );
+      const conflictDetails = conflicts
+        ? ` (version conflicts after ${MAX_WRITE_ATTEMPTS} attempts)`
+        : '';
+      throw new BulkOperationError(
+        `Bulk operation failed for ${failedItems.length} out of ${items.length} items${conflictDetails}: ${JSON.stringify(failedItems)}`,
+        { errors: true, items, took }
+      );
+    }
   }
 
   /**
