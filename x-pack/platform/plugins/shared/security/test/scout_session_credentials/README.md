@@ -10,6 +10,14 @@ deployments. On serverless, the tests create short initial UIAM sessions and set
 loads the general Security `test_endpoints` plugin. Its authentication routes exercise credential
 recovery and Task Manager grants within the same incoming request.
 
+The suite also tests the profile IDs that Kibana caches for Basic credentials and Stack API keys
+(`es_profile_ids.spec.ts`, stateful only). `getCurrentProfileId` uses a cached ID again without a
+new activation, and `getCurrent` always activates the profile. Resolving a profile ID is not
+authentication: a cached ID still names its user after the password changes or the key is
+invalidated, while Kibana rejects that credential over HTTP. The `test_endpoints` route
+`/test_endpoints/user_profile/fake_request_profile_id` resolves the ID on a fake request, the way a
+background task does.
+
 These tests require local control of token lifetimes and do not run against Cloud deployments.
 
 ```bash

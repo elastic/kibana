@@ -1868,7 +1868,7 @@ describe('UiamService', () => {
       );
     });
 
-    it('gives up on a lookup that never answers, and does not keep the failure', async () => {
+    it('gives up on a lookup that never answers', async () => {
       jest.useFakeTimers();
       try {
         // UIAM accepts the connection and then stalls: the call only ends when its signal aborts.
@@ -1984,32 +1984,11 @@ describe('UiamService', () => {
       expect(uiamServiceLogger.error).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['a creator', { type: 'user', user_id: 12345 }],
-      ['that there is no known creator', undefined],
-    ])('caches %s', async (_, creator) => {
-      respondWith(creator);
-
-      const first = await getCreator();
-      await expect(getCreator()).resolves.toEqual(first);
-
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('shares one lookup between concurrent requests for the same key', async () => {
-      respondWith({ type: 'user', user_id: 12345 });
-
-      const creators = await Promise.all([getCreator(), getCreator(), getCreator()]);
-
-      expect(creators).toEqual(Array(3).fill({ type: 'user', user_id: 12345 }));
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('looks up each key separately', async () => {
+    it('asks UIAM on every call, since the credential identity resolver caches the creator', async () => {
       respondWith({ type: 'user', user_id: 12345 });
 
       await getCreator();
-      await getCreator(new HTTPAuthorizationHeader('ApiKey', 'essu_another'));
+      await getCreator();
 
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });

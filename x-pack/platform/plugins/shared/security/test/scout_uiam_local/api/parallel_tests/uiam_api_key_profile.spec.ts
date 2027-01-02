@@ -26,7 +26,12 @@ import { timeoutSignal } from '@kbn/std';
 import { lazySchema, z } from '@kbn/zod';
 
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../../common/constants';
-import { COMMON_HEADERS, COMMON_UNSAFE_HEADERS, extractAttributeValue } from '../fixtures';
+import {
+  COMMON_HEADERS,
+  COMMON_UNSAFE_HEADERS,
+  extractAttributeValue,
+  UIAM_REVOCATION_TIMEOUT_MS,
+} from '../fixtures';
 
 const grantedKeySchema = lazySchema(() => z.object({ id: z.string(), key: z.string() }));
 
@@ -40,6 +45,17 @@ const invalidateKey = async (apiClient: ApiClientFixture, key: { id: string; key
     body: { id: key.id, authcScheme: 'ApiKey', credential: key.key },
   });
   expect(response).toHaveStatusCode(200);
+};
+
+/** Resolves the profile ID of a credential on a fake request, the way a background task does. */
+const resolveOnFakeRequest = async (apiClient: ApiClientFixture, authorization: string) => {
+  const response = await apiClient.post('test_endpoints/user_profile/fake_request_profile_id', {
+    headers: { ...COMMON_UNSAFE_HEADERS },
+    responseType: 'json',
+    body: { authorization },
+  });
+  expect(response).toHaveStatusCode(200);
+  return response.body;
 };
 
 // These compare against what Elasticsearch really created for the user when they logged in, not
@@ -131,16 +147,115 @@ apiTest.describe(
     );
 
     apiTest(
+      'caches the profile on a fake request after the key is invalidated',
+      async ({ apiClient }) => {
+        const { cookie, accessToken } = await userSessionFactory();
+        const meResponse = await apiClient.get('internal/security/me', {
+          headers: { ...COMMON_HEADERS, Cookie: cookie },
+          responseType: 'json',
+        });
+        expect(meResponse).toHaveStatusCode(200);
+
+        const key = await grantUiamApiKey(accessToken);
+        const credential = new HTTPAuthorizationHeader('ApiKey', key.key);
+        const profile = { profileId: meResponse.body.profile_uid };
+
+        try {
+          // Kibana caches the creator of the key after this lookup.
+          expect(await resolveOnFakeRequest(apiClient, credential.toString())).toStrictEqual(
+            profile
+          );
+        } finally {
+          await invalidateKey(apiClient, key);
+        }
+
+        // UIAM applies the revocation asynchronously, so the test waits until Kibana rejects the
+        // key over HTTP, where it authenticates the key before it resolves the creator.
+        await expect
+          .poll(
+            async () =>
+              (
+                await apiClient.get('internal/security/me', {
+                  headers: {
+                    ...COMMON_HEADERS,
+                    Authorization: credential.toString(),
+                    [UIAM_INTERNAL_CALLER_ATTESTATION_HEADER]: deriveInternalCallerAttestation(
+                      MOCK_IDP_UIAM_SHARED_SECRET,
+                      credential
+                    ),
+                  },
+                  responseType: 'json',
+                })
+              ).statusCode,
+            { timeout: UIAM_REVOCATION_TIMEOUT_MS }
+          )
+          .toBe(401);
+
+        // Resolving a profile ID is not authentication: the cached creator still names the user who
+        // created the key, which also shows that the key was not looked up again.
+        expect(await resolveOnFakeRequest(apiClient, credential.toString())).toStrictEqual(profile);
+      }
+    );
+
+    apiTest(
+      'resolves no profile for a key that another API key created, keeping the key identity',
+      async ({ apiClient }) => {
+        const { accessToken } = await userSessionFactory();
+        const source = await grantUiamApiKey(accessToken);
+        const keys: Array<{ id: string; key: string }> = [source];
+
+        try {
+          const response = await apiClient.post('test_endpoints/uiam/api_keys/_grant', {
+            headers: { ...COMMON_UNSAFE_HEADERS },
+            responseType: 'json',
+            body: { name: 'test-key-from-key', authcScheme: 'ApiKey', credential: source.key },
+          });
+          expect(response).toHaveStatusCode(200);
+          const granted = { id: response.body.id, key: response.body.api_key };
+          keys.push(granted);
+          const credential = new HTTPAuthorizationHeader('ApiKey', granted.key);
+
+          // No user created the key, so it acts for no one, on a fake request and over HTTP.
+          expect(await resolveOnFakeRequest(apiClient, credential.toString())).toStrictEqual({
+            profileId: null,
+          });
+          const meResponse = await apiClient.get('internal/security/me', {
+            headers: {
+              ...COMMON_HEADERS,
+              Authorization: credential.toString(),
+              [UIAM_INTERNAL_CALLER_ATTESTATION_HEADER]: deriveInternalCallerAttestation(
+                MOCK_IDP_UIAM_SHARED_SECRET,
+                credential
+              ),
+            },
+            responseType: 'json',
+          });
+          expect(meResponse).toHaveStatusCode(200);
+          expect(meResponse.body.username).not.toBe(SESSION_USERNAME);
+          expect(meResponse.body.api_key).toStrictEqual(
+            expect.objectContaining({ id: granted.id })
+          );
+        } finally {
+          // Every key that was created is invalidated, even when the grant or another invalidation
+          // fails.
+          const results = await Promise.allSettled(
+            keys.map((key) => invalidateKey(apiClient, key))
+          );
+          expect(results.filter(({ status }) => status === 'rejected')).toStrictEqual([]);
+        }
+      }
+    );
+
+    apiTest(
       'authenticates as the user who created the key, keeping the key identity',
       async ({ apiClient }) => {
         const { accessToken } = await userSessionFactory();
         const key = await grantUiamApiKey(accessToken);
-
-        try {
-          // An internal key only authenticates on a real request when it carries an attestation,
-          // the way Kibana's own loopback callers send it.
-          const credential = new HTTPAuthorizationHeader('ApiKey', key.key);
-          const response = await apiClient.get('internal/security/me', {
+        // An internal key only authenticates on a real request when it carries an attestation,
+        // the way Kibana's own loopback callers send it.
+        const credential = new HTTPAuthorizationHeader('ApiKey', key.key);
+        const getCurrentUser = () =>
+          apiClient.get('internal/security/me', {
             headers: {
               ...COMMON_HEADERS,
               Authorization: credential.toString(),
@@ -152,15 +267,30 @@ apiTest.describe(
             responseType: 'json',
           });
 
+        try {
+          const response = await getCurrentUser();
           expect(response).toHaveStatusCode(200);
           // The creator is the user who logged in, and the key still identifies itself.
           expect(response.body.username).toBe(SESSION_USERNAME);
           expect(response.body.api_key).toStrictEqual(
             expect.objectContaining({ id: key.id, internal: true })
           );
+
+          // The next request uses the creator that Kibana cached.
+          const nextResponse = await getCurrentUser();
+          expect(nextResponse).toHaveStatusCode(200);
+          expect(nextResponse.body.username).toBe(SESSION_USERNAME);
         } finally {
           await invalidateKey(apiClient, key);
         }
+
+        // The cached creator does not let a revoked key in, because Elasticsearch authenticates the
+        // key first. UIAM applies the revocation asynchronously, so the result is polled.
+        await expect
+          .poll(async () => (await getCurrentUser()).statusCode, {
+            timeout: UIAM_REVOCATION_TIMEOUT_MS,
+          })
+          .toBe(401);
       }
     );
   }

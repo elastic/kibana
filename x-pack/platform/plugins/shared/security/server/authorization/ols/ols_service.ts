@@ -67,14 +67,9 @@ export interface OlsServiceStartParams extends RecipientLookups {
   /** The access policies of object types. */
   policies: AccessPolicyRegistry;
   /** User profiles, used to resolve the caller and to check grant recipients. */
-  userProfiles: Pick<
-    UserProfileServiceStartInternal,
-    'getCurrentProfileId' | 'bulkGet' | 'getApiKeyProfileId'
-  >;
+  userProfiles: Pick<UserProfileServiceStartInternal, 'bulkGet' | 'getCredentialIdentity'>;
   /** Classifies the credential that authenticated a request. */
   getAuthenticatedPrincipal: (request: KibanaRequest) => AuthenticatedPrincipal | null;
-  /** Whether a request carries a Kibana session cookie. */
-  hasSession: (request: KibanaRequest) => Promise<boolean>;
   /** Logger for operational warnings, such as a damaged ACL. */
   logger: Logger;
 }

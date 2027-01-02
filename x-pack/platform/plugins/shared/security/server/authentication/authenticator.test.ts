@@ -394,6 +394,7 @@ describe('Authenticator', () => {
           jest.requireMock('./providers/http').HTTPAuthenticationProvider
         ).toHaveBeenCalledWith(expect.anything(), {
           supportedSchemes: new Set(['apikey', 'bearer', 'basic']),
+          getCredentialIdentity: expect.any(Function),
         });
       });
 
@@ -408,6 +409,7 @@ describe('Authenticator', () => {
           jest.requireMock('./providers/http').HTTPAuthenticationProvider
         ).toHaveBeenCalledWith(expect.anything(), {
           supportedSchemes: new Set(['apikey', 'basic', 'bearer']),
+          getCredentialIdentity: expect.any(Function),
         });
       });
 
@@ -425,6 +427,7 @@ describe('Authenticator', () => {
         ).toHaveBeenCalledWith(expect.anything(), {
           supportedSchemes: new Set(['apikey', 'bearer', 'basic']),
           jwt: { taggedRoutesOnly: true },
+          getCredentialIdentity: expect.any(Function),
         });
       });
 
@@ -440,7 +443,22 @@ describe('Authenticator', () => {
           jest.requireMock('./providers/http').HTTPAuthenticationProvider
         ).toHaveBeenCalledWith(expect.anything(), {
           supportedSchemes: new Set(['apikey', 'bearer']),
+          getCredentialIdentity: expect.any(Function),
         });
+      });
+
+      it('resolves credential identities through the user profile service', async () => {
+        const mockOptions = getMockOptions();
+        const identity = { username: '12345', profileId: 'u_creator', profileIdIsDerived: true };
+        mockOptions.userProfileService.getCredentialIdentity.mockResolvedValue(identity);
+        new Authenticator(mockOptions);
+
+        const [[, { getCredentialIdentity }]] =
+          jest.requireMock('./providers/http').HTTPAuthenticationProvider.mock.calls;
+        const request = httpServerMock.createKibanaRequest();
+
+        await expect(getCredentialIdentity(request)).resolves.toBe(identity);
+        expect(mockOptions.userProfileService.getCredentialIdentity).toHaveBeenCalledWith(request);
       });
 
       it('disabled if explicitly disabled', () => {

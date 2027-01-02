@@ -172,12 +172,10 @@ describe('the audit stream of Saved Objects calls with object-level security', (
         getAllTypes: () => typeRegistry.getAllTypes(),
       },
       userProfiles: {
-        getCurrentProfileId: jest.fn().mockResolvedValue('u_user'),
         bulkGet: jest.fn(),
-        getApiKeyProfileId: jest.fn(),
+        getCredentialIdentity: jest.fn().mockResolvedValue({ profileId: 'u_user' }),
       },
       getAuthenticatedPrincipal: jest.fn().mockReturnValue({ type: 'user', username: 'user' }),
-      hasSession: jest.fn().mockResolvedValue(false),
       serviceAccountExists: jest.fn().mockResolvedValue(true),
       logger: loggingSystemMock.createLogger(),
     });

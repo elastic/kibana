@@ -90,7 +90,7 @@ describe('privilege requests with both Saved Objects extensions', () => {
       getAllTypes: () => [{ name: TYPE }] as ReturnType<AccessPolicyRegistry['getAllTypes']>,
     };
     const userProfiles = userProfileServiceMock.createStart();
-    userProfiles.getCurrentProfileId.mockResolvedValue('u_user');
+    userProfiles.getCredentialIdentity.mockResolvedValue({ profileId: 'u_user' });
 
     // The privilege checks answer recovery for the OLS service, which uses the same checks, as in
     // the plugin.
@@ -111,7 +111,6 @@ describe('privilege requests with both Saved Objects extensions', () => {
       policies,
       userProfiles,
       getAuthenticatedPrincipal: jest.fn().mockReturnValue({ type: 'user', username: 'user' }),
-      hasSession: jest.fn().mockResolvedValue(false),
       serviceAccountExists: jest.fn().mockResolvedValue(true),
       logger: loggingSystemMock.createLogger(),
     });
@@ -301,6 +300,6 @@ describe('privilege requests with both Saved Objects extensions', () => {
     await getPrivateObject(context, 'first');
     await getPrivateObject(context, 'second');
 
-    expect(context.userProfiles.getCurrentProfileId).toHaveBeenCalledTimes(1);
+    expect(context.userProfiles.getCredentialIdentity).toHaveBeenCalledTimes(1);
   });
 });

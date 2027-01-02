@@ -18,7 +18,6 @@ import {
   deriveInternalCallerAttestation,
   HTTPAuthorizationHeader,
   isExternalUiamCredential,
-  isUiamCredential,
   resolveUiamClientAuthentication,
   UIAM_ERROR_CODES,
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
@@ -50,6 +49,7 @@ import {
   getUiamAuthorizationHeaderFromRequest,
   getUiamCredentialsFromRequest,
 } from './get_uiam_credentials';
+import { isUiamApiKey } from './is_uiam_api_key';
 import { getProtectedResource } from './oauth_protected_resource';
 import type {
   ServiceAccountAssumableBy,
@@ -282,15 +282,6 @@ const serviceAccountResponseSchema = lazySchema(() =>
   z.object({ id: z.string(), revoked: z.boolean() })
 );
 
-/**
- * Background tasks use the same key over and over. A key's creator never changes, so `max` is what
- * bounds the cache, and the TTL only keeps idle entries from lingering. The cache says who created
- * a key, not that the key is still valid, so callers must authenticate the key before they trust
- * the creator.
- */
-const API_KEY_CREATOR_CACHE_MAX_SIZE = 1000;
-const API_KEY_CREATOR_CACHE_TTL_MS = 5 * 60 * 1000;
-
 /** The lookup is optional enrichment, so it is cut off instead of holding up the request. */
 const API_KEY_CREATOR_REQUEST_TIMEOUT_MS = 5 * 1000;
 
@@ -420,10 +411,9 @@ export interface UiamServicePublic {
    * `undefined` when UIAM reports none we support. Any other credential resolves to `undefined`
    * without asking UIAM. The lookup carries the client authentication the request already has,
    * which is none for an external (user-created) key, as UIAM rejects it for those.
-   * Results are cached per key, so the caller must authenticate the key before it trusts the
-   * creator: a cached creator outlives a revoked or expired key. A failed or slow request is
-   * thrown for the caller to log and is not cached, while a response without a supported creator
-   * resolves to `undefined`.
+   * Each call asks UIAM, which also authenticates the key. Callers resolve the creator through the
+   * credential identity resolver, which caches it. A failed or slow request is thrown for the
+   * caller to log, while a response without a supported creator resolves to `undefined`.
    */
   getApiKeyCreator(request: KibanaRequest): Promise<UiamApiKeyCreator | undefined>;
 
@@ -642,12 +632,6 @@ export class UiamService implements UiamServicePublic {
   readonly #kibanaServerResourceURL: string;
   readonly #elasticsearchUrl?: string;
   readonly #userAgentHeader: string;
-  // Keyed by a hash of the credential, so the key itself is never held or logged. It holds the
-  // lookups themselves, so concurrent requests for a new key share one call to UIAM.
-  readonly #apiKeyCreators = new LRUCache<string, Promise<UiamApiKeyCreator | undefined>>({
-    max: API_KEY_CREATOR_CACHE_MAX_SIZE,
-    ttl: API_KEY_CREATOR_CACHE_TTL_MS,
-  });
   // Keyed by a hash of the refresh token, so the token itself is never held as a key. It holds
   // the refreshes themselves, so concurrent requests for the same session share one call to UIAM.
   // Expired tokens are removed at once, so they do not stay in memory until the key is read again.
@@ -1073,28 +1057,10 @@ export class UiamService implements UiamServicePublic {
    */
   async getApiKeyCreator(request: KibanaRequest): Promise<UiamApiKeyCreator | undefined> {
     const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
-    if (
-      !authorization ||
-      authorization.scheme.toLowerCase() !== 'apikey' ||
-      !isUiamCredential(authorization)
-    ) {
+    if (!authorization || !isUiamApiKey(authorization)) {
       return undefined;
     }
 
-    const cacheKey = createHash('sha256').update(authorization.credentials).digest('hex');
-    const cached = this.#apiKeyCreators.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const lookup = this.#fetchApiKeyCreator(request);
-    this.#apiKeyCreators.set(cacheKey, lookup);
-    // A failed lookup says nothing about the key, so it is not kept.
-    lookup.catch(() => this.#apiKeyCreators.delete(cacheKey));
-    return lookup;
-  }
-
-  async #fetchApiKeyCreator(request: KibanaRequest): Promise<UiamApiKeyCreator | undefined> {
     const deadline = timeoutSignal(API_KEY_CREATOR_REQUEST_TIMEOUT_MS);
     try {
       const requestOptions: RequestInit & { dispatcher?: Agent } = {

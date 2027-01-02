@@ -940,6 +940,8 @@ export class Authenticator {
       new HTTPAuthenticationProvider(options, {
         supportedSchemes,
         jwt: this.options.config.authc.http.jwt,
+        getCredentialIdentity: (request) =>
+          this.options.userProfileService.getCredentialIdentity(request),
       })
     );
   }

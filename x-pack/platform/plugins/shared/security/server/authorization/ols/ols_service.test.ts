@@ -63,7 +63,6 @@ describe('OlsService', () => {
       policies,
       userProfiles,
       getAuthenticatedPrincipal,
-      hasSession: jest.fn().mockResolvedValue(false),
       serviceAccountExists: jest.fn().mockResolvedValue(true),
       logger: loggingSystemMock.createLogger(),
     });
@@ -74,7 +73,7 @@ describe('OlsService', () => {
       getAllTypes: jest.fn().mockReturnValue([{ name: 'widget' }, { name: 'widget_task' }]),
     };
     userProfiles = userProfileServiceMock.createStart();
-    userProfiles.getCurrentProfileId.mockResolvedValue('u_user');
+    userProfiles.getCredentialIdentity.mockResolvedValue({ profileId: 'u_user' });
     clusterClient = elasticsearchServiceMock.createClusterClient();
     scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
     clusterClient.asScoped.mockReturnValue(scopedClusterClient);
@@ -116,7 +115,7 @@ describe('OlsService', () => {
       await olsService.asScoped(request).getPrincipal();
       await olsService.asScoped(request).getPrincipal();
 
-      expect(userProfiles.getCurrentProfileId).toHaveBeenCalledTimes(1);
+      expect(userProfiles.getCredentialIdentity).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the state of different requests apart', async () => {
@@ -125,7 +124,7 @@ describe('OlsService', () => {
       await olsService.asScoped(httpServerMock.createKibanaRequest()).getPrincipal();
       await olsService.asScoped(httpServerMock.createKibanaRequest()).getPrincipal();
 
-      expect(userProfiles.getCurrentProfileId).toHaveBeenCalledTimes(2);
+      expect(userProfiles.getCredentialIdentity).toHaveBeenCalledTimes(2);
     });
   });
 

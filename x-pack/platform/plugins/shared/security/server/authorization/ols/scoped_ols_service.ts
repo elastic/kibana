@@ -206,9 +206,8 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
       this.state.principal = resolvePrincipal({
         request: this.request,
         getAuthenticatedPrincipal: this.params.getAuthenticatedPrincipal,
-        getApiKeyProfileId: (request) => this.params.userProfiles.getApiKeyProfileId(request),
-        getCurrentProfileId: (request) => this.params.userProfiles.getCurrentProfileId({ request }),
-        hasSession: this.params.hasSession,
+        getCredentialProfileId: async (request) =>
+          (await this.params.userProfiles.getCredentialIdentity(request))?.profileId,
         logger: this.params.logger,
       });
     }

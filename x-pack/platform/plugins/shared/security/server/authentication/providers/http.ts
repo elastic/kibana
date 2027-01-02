@@ -19,8 +19,9 @@ import { BaseAuthenticationProvider } from './base';
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../common/constants';
 import { getDetailedErrorMessage } from '../../errors';
 import { ROUTE_TAG_ACCEPT_JWT, ROUTE_TAG_ACCEPT_UIAM_OAUTH } from '../../routes/tags';
-import { getRequestSpacePrefix } from '../../uiam';
+import { getRequestSpacePrefix, isUiamApiKey } from '../../uiam';
 import { AuthenticationResult } from '../authentication_result';
+import type { CredentialIdentity } from '../credential_identity_resolver';
 import { DeauthenticationResult } from '../deauthentication_result';
 
 /**
@@ -34,6 +35,11 @@ interface HTTPAuthenticationProviderOptions {
     // When set, only routes marked with `ROUTE_TAG_ACCEPT_JWT` tag will accept JWT as a means of authentication.
     taggedRoutesOnly: boolean;
   };
+  /**
+   * Resolves the user that the credentials of a request act for, which authenticates a UIAM API
+   * key as the user who created it. Without it, a UIAM API key keeps its own identity.
+   */
+  getCredentialIdentity?: (request: KibanaRequest) => Promise<CredentialIdentity | undefined>;
 }
 
 /**
@@ -56,6 +62,11 @@ export class HTTPAuthenticationProvider extends BaseAuthenticationProvider {
    */
   private readonly jwt: HTTPAuthenticationProviderOptions['jwt'];
 
+  /**
+   * Resolves the creator of a UIAM API key, see {@link HTTPAuthenticationProviderOptions}.
+   */
+  private readonly getCredentialIdentity: HTTPAuthenticationProviderOptions['getCredentialIdentity'];
+
   constructor(
     protected readonly options: Readonly<AuthenticationProviderOptions>,
     httpOptions: Readonly<HTTPAuthenticationProviderOptions>
@@ -69,6 +80,7 @@ export class HTTPAuthenticationProvider extends BaseAuthenticationProvider {
       [...httpOptions.supportedSchemes].map((scheme) => scheme.toLowerCase())
     );
     this.jwt = httpOptions.jwt;
+    this.getCredentialIdentity = httpOptions.getCredentialIdentity;
   }
 
   /**
@@ -139,7 +151,7 @@ export class HTTPAuthenticationProvider extends BaseAuthenticationProvider {
 
       return AuthenticationResult.succeeded(
         {
-          ...(await this.withUiamApiKeyCreator(request, user)),
+          ...(await this.withUiamApiKeyCreator(request, authorizationHeader, user)),
           http_authentication_scheme: authorizationHeader.scheme.toLowerCase(),
         },
         {
@@ -180,20 +192,20 @@ export class HTTPAuthenticationProvider extends BaseAuthenticationProvider {
   /**
    * Authenticates a UIAM API key as the user who created it, as Elasticsearch API keys already do.
    * The key still identifies itself through `api_key`. Falls back to the key's own identity when
-   * UIAM reports no user creator or the lookup fails.
+   * UIAM reports no user creator or the lookup fails. Any other credential is left as it is.
    */
   private async withUiamApiKeyCreator(
     request: KibanaRequest,
+    authorizationHeader: HTTPAuthorizationHeader,
     user: AuthenticatedUser
   ): Promise<AuthenticatedUser> {
-    const { uiam } = this.options;
-    if (!uiam) {
+    if (!this.options.uiam || !this.getCredentialIdentity || !isUiamApiKey(authorizationHeader)) {
       return user;
     }
 
     try {
-      const creator = await uiam.getApiKeyCreator(request);
-      return creator?.type === 'user' ? { ...user, username: String(creator.user_id) } : user;
+      const identity = await this.getCredentialIdentity(request);
+      return identity?.username ? { ...user, username: identity.username } : user;
     } catch (err) {
       this.logger.error(
         `Failed to retrieve the creator of a UIAM API key: ${getDetailedErrorMessage(err)}`

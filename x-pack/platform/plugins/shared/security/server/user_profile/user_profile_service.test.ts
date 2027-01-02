@@ -84,7 +84,7 @@ describe('UserProfileService', () => {
       Object {
         "activate": [Function],
         "bulkGet": [Function],
-        "getApiKeyProfileId": [Function],
+        "getCredentialIdentity": [Function],
         "getCurrent": [Function],
         "getCurrentProfileId": [Function],
         "suggest": [Function],
@@ -503,6 +503,33 @@ describe('UserProfileService', () => {
         });
       });
 
+      it('activates the profile again when an earlier activation resolved its id', async () => {
+        const activateUserProfile =
+          mockStartParams.clusterClient.asInternalUser.security.activateUserProfile;
+        const profileWithRoles = (roles: string[]) =>
+          userProfileMock.createWithSecurity({
+            uid: 'basic-activated-uid',
+            user: { ...userProfileMock.createWithSecurity().user, roles },
+          }) as unknown as SecurityActivateUserProfileResponse;
+        activateUserProfile
+          .mockResolvedValueOnce(profileWithRoles(['old-role']))
+          .mockResolvedValueOnce(profileWithRoles([]));
+
+        const startContract = userProfileService.start(mockStartParams);
+        await expect(
+          startContract.getCurrentProfileId({ request: mockBasicRequest })
+        ).resolves.toBe('basic-activated-uid');
+        // Each activation copies the user's current roles into the profile.
+        await expect(
+          startContract.getCurrent({ request: mockBasicRequest })
+        ).resolves.toMatchObject({ uid: 'basic-activated-uid', user: { roles: [] } });
+
+        expect(activateUserProfile).toHaveBeenCalledTimes(2);
+        expect(
+          mockStartParams.clusterClient.asInternalUser.security.getUserProfile
+        ).not.toHaveBeenCalled();
+      });
+
       it('returns `null` when es-security-runas-user header is present', async () => {
         (securityTelemetry.recordGetCurrentProfileInvocation as jest.Mock).mockClear();
 
@@ -888,6 +915,7 @@ describe('UserProfileService', () => {
         ).toHaveBeenCalledWith({
           with_profile_uid: true,
           id: testApiKeyId,
+          filter_path: ['api_keys.username', 'api_keys.profile_uid'],
         });
 
         expect(
@@ -921,6 +949,7 @@ describe('UserProfileService', () => {
         ).toHaveBeenCalledWith({
           with_profile_uid: true,
           id: testApiKeyId,
+          filter_path: ['api_keys.username', 'api_keys.profile_uid'],
         });
 
         expect(
@@ -958,6 +987,7 @@ describe('UserProfileService', () => {
         ).toHaveBeenCalledWith({
           with_profile_uid: true,
           id: testApiKeyId,
+          filter_path: ['api_keys.username', 'api_keys.profile_uid'],
         });
 
         expect(
@@ -1047,6 +1077,7 @@ describe('UserProfileService', () => {
         ).toHaveBeenCalledWith({
           with_profile_uid: true,
           id: testApiKeyId,
+          filter_path: ['api_keys.username', 'api_keys.profile_uid'],
         });
 
         expect(
@@ -1339,6 +1370,114 @@ describe('UserProfileService', () => {
         expect(securityTelemetry.recordGetCurrentProfileIdInvocation).toHaveBeenLastCalledWith({
           outcome: 'success',
           profileActivationRequired: true,
+        });
+      });
+
+      describe('when the profile id is cached', () => {
+        const activateUserProfile = () =>
+          mockStartParams.clusterClient.asInternalUser.security.activateUserProfile;
+        const authenticate = () =>
+          mockStartParams.clusterClient.asScoped().asCurrentUser.security.authenticate;
+        const basicRequest = (password = testPassword) =>
+          httpServerMock.createKibanaRequest({
+            headers: {
+              authorization: `Basic ${Buffer.from(`${testUsername}:${password}`).toString(
+                'base64'
+              )}`,
+            },
+          });
+        const fakeBasicRequest = () =>
+          kibanaRequestFactory({
+            headers: {
+              authorization: `Basic ${Buffer.from(`${testUsername}:${testPassword}`).toString(
+                'base64'
+              )}`,
+            },
+            path: '/',
+          });
+
+        beforeEach(() => {
+          activateUserProfile().mockResolvedValue(
+            userProfileMock.createWithSecurity({
+              uid: 'basic-activated-uid',
+            }) as unknown as SecurityActivateUserProfileResponse
+          );
+        });
+
+        it('activates once for repeated requests with the same credentials', async () => {
+          const startContract = userProfileService.start(mockStartParams);
+
+          await expect(
+            startContract.getCurrentProfileId({ request: basicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+          await expect(
+            startContract.getCurrentProfileId({ request: basicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+
+          expect(activateUserProfile()).toHaveBeenCalledTimes(1);
+          expect(authenticate()).not.toHaveBeenCalled();
+        });
+
+        it('activates again for other credentials', async () => {
+          const startContract = userProfileService.start(mockStartParams);
+
+          await startContract.getCurrentProfileId({ request: basicRequest() });
+          await startContract.getCurrentProfileId({ request: basicRequest('another-password') });
+
+          expect(activateUserProfile()).toHaveBeenCalledTimes(2);
+          expect(activateUserProfile()).toHaveBeenLastCalledWith({
+            grant_type: 'password',
+            username: testUsername,
+            password: 'another-password',
+          });
+        });
+
+        it('activates again after a failed activation', async () => {
+          const failure = new errors.ResponseError(
+            securityMock.createApiResponse({ statusCode: 500, body: 'some message' })
+          );
+          activateUserProfile().mockRejectedValueOnce(failure);
+          const startContract = userProfileService.start(mockStartParams);
+
+          await expect(startContract.getCurrentProfileId({ request: basicRequest() })).rejects.toBe(
+            failure
+          );
+          await expect(
+            startContract.getCurrentProfileId({ request: basicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+
+          expect(activateUserProfile()).toHaveBeenCalledTimes(2);
+        });
+
+        it('uses a cached profile id on a fake request without checking the credentials again', async () => {
+          const startContract = userProfileService.start(mockStartParams);
+
+          await startContract.getCurrentProfileId({ request: fakeBasicRequest() });
+          await expect(
+            startContract.getCurrentProfileId({ request: fakeBasicRequest() })
+          ).resolves.toBe('basic-activated-uid');
+
+          expect(authenticate()).not.toHaveBeenCalled();
+          expect(activateUserProfile()).toHaveBeenCalledTimes(1);
+        });
+
+        it('resolves nothing when the activation finds that the credentials no longer authenticate', async () => {
+          activateUserProfile().mockRejectedValueOnce(
+            new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
+          );
+          const startContract = userProfileService.start(mockStartParams);
+
+          await expect(
+            startContract.getCurrentProfileId({ request: fakeBasicRequest() })
+          ).resolves.toBeNull();
+          expect(securityTelemetry.recordGetCurrentProfileIdInvocation).toHaveBeenLastCalledWith({
+            outcome: 'failure',
+            profileActivationRequired: true,
+          });
+
+          // Nothing was cached, so the next request activates the profile again.
+          await startContract.getCurrentProfileId({ request: basicRequest() });
+          expect(activateUserProfile()).toHaveBeenCalledTimes(2);
         });
       });
 
@@ -1821,6 +1960,7 @@ describe('UserProfileService', () => {
         ).toHaveBeenCalledWith({
           with_profile_uid: true,
           id: testApiKeyId,
+          filter_path: ['api_keys.username', 'api_keys.profile_uid'],
         });
 
         expect(
@@ -1944,6 +2084,7 @@ describe('UserProfileService', () => {
         ).toHaveBeenCalledWith({
           with_profile_uid: true,
           id: testApiKeyId,
+          filter_path: ['api_keys.username', 'api_keys.profile_uid'],
         });
 
         expect(
@@ -2054,7 +2195,10 @@ describe('UserProfileService', () => {
     });
   });
 
-  describe('#getApiKeyProfileId', () => {
+  // The resolver has its own tests: these check that the start contract wires it to the cluster
+  // client, UIAM and profile activation, and that `getCurrentProfileId` shares its cached
+  // identities.
+  describe('#getCredentialIdentity', () => {
     const apiKeyRequest = () =>
       httpServerMock.createKibanaRequest({
         headers: { authorization: `ApiKey ${Buffer.from('key-id:key-secret').toString('base64')}` },
@@ -2062,18 +2206,25 @@ describe('UserProfileService', () => {
     const getApiKey = () =>
       mockStartParams.clusterClient.asScoped().asCurrentUser.security.getApiKey;
 
-    it('resolves the profile of the user who created a Stack key', async () => {
+    it('resolves the owner of a Stack key, and shares the answer with getCurrentProfileId', async () => {
       getApiKey().mockResolvedValue({
-        api_keys: [{ id: 'key-id', profile_uid: 'u_creator' } as SecurityApiKey],
+        api_keys: [
+          { id: 'key-id', username: 'key-owner', profile_uid: 'u_creator' } as SecurityApiKey,
+        ],
       });
+      const startContract = userProfileService.start(mockStartParams);
 
-      await expect(
-        userProfileService.start(mockStartParams).getApiKeyProfileId(apiKeyRequest())
-      ).resolves.toBe('u_creator');
-      expect(getApiKey()).toHaveBeenCalledWith({ id: 'key-id', with_profile_uid: true });
+      await expect(startContract.getCredentialIdentity(apiKeyRequest())).resolves.toEqual({
+        username: 'key-owner',
+        profileId: 'u_creator',
+      });
+      await expect(startContract.getCurrentProfileId({ request: apiKeyRequest() })).resolves.toBe(
+        'u_creator'
+      );
+      expect(getApiKey()).toHaveBeenCalledTimes(1);
     });
 
-    it('resolves the profile of the user who created a UIAM key, through UIAM', async () => {
+    it('resolves the user who created a UIAM key, through UIAM', async () => {
       const mockUiam = uiamServiceMock.create();
       mockUiam.getApiKeyCreator.mockResolvedValue({ type: 'user', user_id: 12345 });
       const request = httpServerMock.createKibanaRequest({
@@ -2081,89 +2232,57 @@ describe('UserProfileService', () => {
       });
 
       await expect(
-        userProfileService.start({ ...mockStartParams, uiam: mockUiam }).getApiKeyProfileId(request)
-      ).resolves.toBe(CLOUD_USER_PROFILE_ID);
+        userProfileService
+          .start({ ...mockStartParams, uiam: mockUiam })
+          .getCredentialIdentity(request)
+      ).resolves.toEqual({
+        username: '12345',
+        profileId: CLOUD_USER_PROFILE_ID,
+        profileIdIsDerived: true,
+      });
       expect(getApiKey()).not.toHaveBeenCalled();
     });
 
-    it('resolves nothing for a request without an API key, without a lookup', async () => {
+    it('resolves Basic credentials through a profile activation', async () => {
+      mockStartParams.clusterClient.asInternalUser.security.activateUserProfile.mockResolvedValue(
+        userProfileMock.createWithSecurity({
+          uid: 'u_basic',
+        }) as unknown as SecurityActivateUserProfileResponse
+      );
+      const request = httpServerMock.createKibanaRequest({
+        headers: { authorization: `Basic ${Buffer.from('user:password').toString('base64')}` },
+      });
+
+      await expect(
+        userProfileService.start(mockStartParams).getCredentialIdentity(request)
+      ).resolves.toEqual({ username: 'user', profileId: 'u_basic' });
+      expect(
+        mockStartParams.clusterClient.asInternalUser.security.activateUserProfile
+      ).toHaveBeenCalledWith({ grant_type: 'password', username: 'user', password: 'password' });
+    });
+
+    it('resolves nothing for a request without credentials, without a lookup', async () => {
       await expect(
         userProfileService
           .start(mockStartParams)
-          .getApiKeyProfileId(httpServerMock.createKibanaRequest())
+          .getCredentialIdentity(httpServerMock.createKibanaRequest())
       ).resolves.toBeUndefined();
       expect(getApiKey()).not.toHaveBeenCalled();
     });
 
-    it('resolves nothing at debug level when the key no longer authenticates', async () => {
-      getApiKey().mockRejectedValue(
-        new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
-      );
-
-      await expect(
-        userProfileService.start(mockStartParams).getApiKeyProfileId(apiKeyRequest())
-      ).resolves.toBeUndefined();
-      expect(logger.debug).toHaveBeenCalledWith(
-        'The API key no longer authenticates, cannot retrieve profile id.'
-      );
-      expect(logger.warn).not.toHaveBeenCalled();
-    });
-
-    it.each([403, 404])(
-      'resolves nothing and warns when the key cannot read itself (%s)',
-      async (statusCode) => {
-        getApiKey().mockRejectedValue(
-          new errors.ResponseError(securityMock.createApiResponse({ statusCode, body: {} }))
-        );
-
-        await expect(
-          userProfileService.start(mockStartParams).getApiKeyProfileId(apiKeyRequest())
-        ).resolves.toBeUndefined();
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('API key cannot read itself to retrieve its profile id')
-        );
-      }
-    );
-
-    it('throws when the lookup fails for any other reason', async () => {
+    it('throws a failed lookup, while getCurrentProfileId logs it and resolves nothing', async () => {
       const failure = new errors.ResponseError(
         securityMock.createApiResponse({ statusCode: 500, body: {} })
       );
       getApiKey().mockRejectedValue(failure);
+      const startContract = userProfileService.start(mockStartParams);
 
+      await expect(startContract.getCredentialIdentity(apiKeyRequest())).rejects.toBe(failure);
       await expect(
-        userProfileService.start(mockStartParams).getApiKeyProfileId(apiKeyRequest())
-      ).rejects.toBe(failure);
-    });
-
-    it('throws when UIAM fails, while getCurrentProfileId logs it and resolves nothing', async () => {
-      const mockUiam = uiamServiceMock.create();
-      const failure = new Error('UIAM is down');
-      mockUiam.getApiKeyCreator.mockRejectedValue(failure);
-      const startContract = userProfileService.start({ ...mockStartParams, uiam: mockUiam });
-      const request = httpServerMock.createKibanaRequest({
-        headers: { authorization: 'ApiKey essu_some-uiam-api-key' },
-      });
-
-      await expect(startContract.getApiKeyProfileId(request)).rejects.toBe(failure);
-      await expect(startContract.getCurrentProfileId({ request })).resolves.toBeNull();
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to resolve the creator of a UIAM API key for user profile retrieval'
-        )
-      );
-    });
-
-    it('logs a failed Stack key lookup in getCurrentProfileId and resolves nothing', async () => {
-      getApiKey().mockRejectedValue(
-        new errors.ResponseError(securityMock.createApiResponse({ statusCode: 500, body: {} }))
-      );
-
-      await expect(
-        userProfileService.start(mockStartParams).getCurrentProfileId({ request: apiKeyRequest() })
+        startContract.getCurrentProfileId({ request: apiKeyRequest() })
       ).resolves.toBeNull();
       expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to retrieve API key for user profile retrieval')
+        expect.stringContaining('Failed to resolve the credentials for user profile retrieval')
       );
     });
   });

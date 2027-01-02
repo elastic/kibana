@@ -17,6 +17,11 @@ export const COMMON_UNSAFE_HEADERS = {
   'kbn-xsrf': 'some-xsrf-token',
 };
 
+/**
+ * How long UIAM can take to reject a revoked API key, since it applies revocations asynchronously.
+ */
+export const UIAM_REVOCATION_TIMEOUT_MS = 10_000;
+
 /** Maps the `--serverless=` project type onto the one the UIAM certificates are named for. */
 export const UIAM_PROJECT_TYPES: Readonly<Record<string, KbnServerlessProjectType>> = {
   es: 'search',

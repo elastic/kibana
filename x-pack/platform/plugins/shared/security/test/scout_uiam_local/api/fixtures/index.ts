@@ -6,4 +6,9 @@
  */
 
 export { extractAttributeValue } from './utils';
-export { COMMON_HEADERS, COMMON_UNSAFE_HEADERS, UIAM_PROJECT_TYPES } from './constants';
+export {
+  COMMON_HEADERS,
+  COMMON_UNSAFE_HEADERS,
+  UIAM_PROJECT_TYPES,
+  UIAM_REVOCATION_TIMEOUT_MS,
+} from './constants';
