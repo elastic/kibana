@@ -17,7 +17,7 @@ interface CreateRuleNameAndDescriptionNodeParams {
   events?: ToolEventEmitter;
 }
 
-const isValidOutput = (result: { name?: unknown; description?: unknown }): boolean => {
+export const isValidOutput = (result: { name?: unknown; description?: unknown }): boolean => {
   return (
     typeof result.name === 'string' &&
     result.name.trim().length > 0 &&

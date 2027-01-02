@@ -16,7 +16,7 @@ import { getPrebuiltRulesTags } from '../../utils/get_prebuilt_rules_tags';
 import { getCustomRulesTags } from '../../utils/get_custom_rules_tags';
 import { TAGS_SELECTION_PROMPT } from './prompts';
 
-const AI_RULE_CREATION_TAG = 'AI Rule Creation';
+export const AI_RULE_CREATION_TAG = 'AI Rule Creation';
 
 interface GetTagsNodeParams {
   savedObjectsClient: SavedObjectsClientContract;

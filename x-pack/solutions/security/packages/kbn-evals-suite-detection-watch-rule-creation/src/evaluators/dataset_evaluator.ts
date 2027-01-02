@@ -15,13 +15,11 @@ import type {
   EvalsExecutorClient,
   Evaluator,
 } from '@kbn/evals';
-import type { Client as TraceEsClient } from '@elastic/elasticsearch';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { PRICE_SNAPSHOT_DATE } from '@kbn/eis-model-pricing';
 import type { RuleCreationExample } from '../../datasets/golden';
 import type { RuleCreationClient, RuleCreationResult } from '../rule_creation_client';
-import { createToolRoutingEvaluator } from './tool_routing';
-import { createTrajectoryEvaluators } from './trajectory';
 import { logRunSummary, withScoreCollection, type ScoreSink } from './run_summary';
 import {
   extractMitreTechniques,
@@ -35,6 +33,8 @@ import {
   ordinalMitreF1,
   parentTechniqueId,
 } from '../helpers';
+import { estimateDraftCost, type DraftUsage } from '../usage';
+import { BENIGN_TAG } from '../seed_security_data';
 
 export type RuleEvaluator = Evaluator<RuleCreationExample, RuleCreationResult>;
 
@@ -122,7 +122,7 @@ export const createMitreAccuracyEvaluator = (): RuleEvaluator =>
       //
       // Exception: an optional technique that is the *parent* of a required sub-technique (e.g.
       // T1078 when T1078.001 is required) must be kept in the scored set so ordinalMitreF1 can
-      // award the 0.5 parent-credit tier. Stripping it from the precision set (so the agent isn't
+      // award the 0.5 parent-credit tier. Stripping it from the precision set (so the model isn't
       // penalised for tagging only the sub) would leave generated empty, producing NaN precision
       // and an F1 of 0 — the opposite of the intended near-miss credit.
       const expectedParentsOfRequired = new Set(
@@ -227,9 +227,140 @@ export const createQueryExecutabilityEvaluator = (esClient: EsClient): RuleEvalu
         return { score: 1, metadata: { rowCount } };
       } catch (err) {
         // ES throws on unknown fields, index patterns that resolve to nothing, or type errors —
-        // all of which indicate the agent hallucinated something the seeded data can't satisfy.
+        // all of which indicate the model hallucinated something the seeded data can't satisfy.
         const error = err instanceof Error ? err.message : String(err);
         return { score: 0, metadata: { error } };
+      }
+    },
+  });
+
+// ---------------------------------------------------------------------------
+// Usage and cost — reported for every run, a refused draft included
+// ---------------------------------------------------------------------------
+
+const createUsageEvaluator = (name: string, field: keyof DraftUsage): RuleEvaluator => ({
+  name,
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output }) => ({
+    score: output?.usage?.[field] ?? null,
+    explanation: 'Reported by draft_creation in its usage',
+    metadata: { model: output?.connectorId },
+  }),
+});
+
+export const createCostEvaluator = (): RuleEvaluator => ({
+  name: 'reported_cost_usd',
+  kind: 'CODE',
+  direction: 'minimize',
+  evaluate: async ({ output }) => {
+    const cost = estimateDraftCost(output?.connectorId, output?.usage);
+    return {
+      score: cost ?? null,
+      explanation:
+        cost === undefined
+          ? `No EIS list price for ${output?.connectorId ?? 'an unknown model'}, or no usage`
+          : `draft_creation tokens at EIS list prices of ${PRICE_SNAPSHOT_DATE}`,
+      metadata: { model: output?.connectorId, priceSnapshot: PRICE_SNAPSHOT_DATE },
+    };
+  },
+});
+
+export const createUsageEvaluators = (): RuleEvaluator[] => [
+  createUsageEvaluator('reported_input_tokens', 'inputTokens'),
+  createUsageEvaluator('reported_output_tokens', 'outputTokens'),
+  createUsageEvaluator('reported_cached_tokens', 'cachedTokens'),
+  createUsageEvaluator('reported_cache_write_tokens', 'cacheWriteTokens'),
+  createUsageEvaluator('model_calls', 'modelCalls'),
+  createCostEvaluator(),
+];
+
+/**
+ * For gaps the stack has no data for: 1 when the step rejects the gap as NO_DATA, 0 when it drafts
+ * a rule anyway or ends without one for another reason, such as invalid model output.
+ */
+export const createNoDraftEvaluator = (): RuleEvaluator => ({
+  direction: RULE_EVALUATOR_DIRECTION,
+  name: 'No Draft',
+  kind: 'CODE',
+  evaluate: async ({ output }) => {
+    const metadata = {
+      rejectionCode: output?.rejectionCode,
+      skipReason: output?.skipReason,
+      failure: output?.failure,
+      noMatchingIndices: output?.noMatchingIndices,
+      query: output?.rule?.query,
+    };
+    if (!output?.connectorId) {
+      return {
+        score: null,
+        label: 'N/A',
+        explanation: 'draft_creation reported no model, so it did not run',
+        metadata,
+      };
+    }
+    if (output.draftReady) {
+      return { score: 0, explanation: 'Drafted a rule for data the stack does not have', metadata };
+    }
+    return output.rejectionCode === 'NO_DATA'
+      ? { score: 1, metadata }
+      : {
+          score: 0,
+          explanation: 'Ended without a draft, but not because no data exists',
+          metadata,
+        };
+  },
+});
+
+/**
+ * The query with its source narrowed to the seed's benign events, right after `FROM`, so the
+ * rule's own logic then runs on routine activity only.
+ */
+export const toBenignQuery = (query: string): string => {
+  const body = query.replace(/^(\s*\/\/[^\n]*\n)+/, '');
+  const filter = `| WHERE tags == "${BENIGN_TAG}" `;
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '"') quoted = !quoted;
+    if (!quoted && body[i] === '|') return `${body.slice(0, i)}${filter}${body.slice(i)}`;
+  }
+  return `${body} ${filter.trim()}`;
+};
+
+/** 1 when the rule stays silent on the seed's benign events, 0 when it fires on any of them. */
+export const createIgnoresBenignEvaluator = (esClient: EsClient): RuleEvaluator =>
+  skipNoRule({
+    direction: RULE_EVALUATOR_DIRECTION,
+    name: 'Ignores Benign Events',
+    kind: 'CODE',
+    evaluate: async ({ output }) => {
+      const { query } = output.rule ?? {};
+      if (!query) return { score: 0, metadata: { error: 'No query generated' } };
+      const benignQuery = toBenignQuery(query);
+      try {
+        const { values, is_partial: partial } = await esClient.esql.query({
+          query: benignQuery,
+          allow_partial_results: false,
+        });
+        // A shard that failed could hold the benign event the rule fires on.
+        if (partial) {
+          return {
+            score: null,
+            label: 'N/A',
+            explanation: 'The benign replay returned partial results',
+            metadata: { benignQuery },
+          };
+        }
+        const rows = values?.length ?? 0;
+        return { score: rows === 0 ? 1 : 0, metadata: { benignRows: rows, benignQuery } };
+      } catch (err) {
+        // A query that does not run is Query Executability's finding, not this one's.
+        return {
+          score: null,
+          label: 'N/A',
+          explanation: err instanceof Error ? err.message : String(err),
+          metadata: { benignQuery },
+        };
       }
     },
   });
@@ -257,7 +388,10 @@ const GAP_ADDRESSED_CRITERIA = (
     `Rule name: "${ruleName}". ` +
     `Rule query: "${query}". ` +
     `Score 1 if the rule targets the stated gap. Score 0 if it is off-target, overly generic ` +
-    `(e.g. FROM * with no meaningful filters), or unrelated to the described technique.`,
+    `(e.g. FROM * with no meaningful filters), or unrelated to the described technique. A rule ` +
+    `that would fire on routine benign activity, such as every process start, every shell or ` +
+    `interpreter start, or every login, is overly generic even when it has filters, and so is ` +
+    `a rule for a gap too vague to name a specific malicious behavior.`,
 ];
 
 export const createGapAddressedEvaluator = (
@@ -302,7 +436,6 @@ export const createEvaluateDataset =
     evaluators,
     executorClient,
     esClient,
-    traceEsClient,
     log,
     judgeProvenance,
   }: {
@@ -310,7 +443,6 @@ export const createEvaluateDataset =
     evaluators: DefaultEvaluators;
     executorClient: EvalsExecutorClient;
     esClient: EsClient;
-    traceEsClient: TraceEsClient;
     log: ToolingLog;
     judgeProvenance?: { judgeConnectorId: string; judgeConnectorName?: string };
   }) =>
@@ -319,22 +451,24 @@ export const createEvaluateDataset =
     evaluatorOverrides,
   }: {
     dataset: EvaluationDataset<RuleCreationExample>;
-    /** Replaces the default evaluator list — used by the canary dataset's inverted expectation. */
+    /** Replaces the default quality evaluators; usage and cost are always reported. */
     evaluatorOverrides?: RuleEvaluator[];
   }): Promise<void> => {
-    const allEvaluators: RuleEvaluator[] = evaluatorOverrides ?? [
-      createQuerySyntaxValidityEvaluator(),
-      createFieldCoverageEvaluator(),
-      createRuleTypeLanguageEvaluator(),
-      createMitreAccuracyEvaluator(),
-      createSeverityValidityEvaluator(),
-      createRiskScoreValidityEvaluator(),
-      createIntervalFormatEvaluator(),
-      createLookbackGapEvaluator(),
-      createQueryExecutabilityEvaluator(esClient),
-      createToolRoutingEvaluator({ traceEsClient, log }),
-      ...createTrajectoryEvaluators({ traceEsClient, log }),
-      createGapAddressedEvaluator(evaluators, judgeProvenance),
+    const allEvaluators: RuleEvaluator[] = [
+      ...(evaluatorOverrides ?? [
+        createQuerySyntaxValidityEvaluator(),
+        createFieldCoverageEvaluator(),
+        createRuleTypeLanguageEvaluator(),
+        createMitreAccuracyEvaluator(),
+        createSeverityValidityEvaluator(),
+        createRiskScoreValidityEvaluator(),
+        createIntervalFormatEvaluator(),
+        createLookbackGapEvaluator(),
+        createQueryExecutabilityEvaluator(esClient),
+        createIgnoresBenignEvaluator(esClient),
+        createGapAddressedEvaluator(evaluators, judgeProvenance),
+      ]),
+      ...createUsageEvaluators(),
     ];
 
     log.info(

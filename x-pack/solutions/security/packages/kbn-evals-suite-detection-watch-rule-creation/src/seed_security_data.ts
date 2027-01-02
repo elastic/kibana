@@ -37,6 +37,9 @@ interface SeededIndex {
   docs: Array<Record<string, unknown>>;
 }
 
+/** Marks routine activity a rule must not fire on. Too Broad replays each draft against these events. */
+export const BENIGN_TAG = 'eval:benign';
+
 const nowIso = () => new Date().toISOString();
 
 /**
@@ -82,6 +85,7 @@ export const buildFixtures = (): SeededIndex[] => [
       },
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: { action: 'exec', type: 'start', category: 'process', outcome: 'success' },
         process: {
           name: 'chrome.exe',
@@ -99,6 +103,7 @@ export const buildFixtures = (): SeededIndex[] => [
       },
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: { action: 'exec', type: 'start', category: 'process', outcome: 'success' },
         process: {
           name: 'sshd',
@@ -200,6 +205,7 @@ export const buildFixtures = (): SeededIndex[] => [
       // (admin login), not crond — must NOT match the reference.
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: { action: 'exec', type: 'start', category: 'process', outcome: 'success' },
         process: {
           name: 'bash',
@@ -229,6 +235,7 @@ export const buildFixtures = (): SeededIndex[] => [
       // legitimate proxy use that must NOT match.
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: { action: 'exec', type: 'start', category: 'process', outcome: 'success' },
         process: {
           name: 'rundll32.exe',
@@ -258,6 +265,7 @@ export const buildFixtures = (): SeededIndex[] => [
       // that must NOT match a deletion reference.
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: { action: 'exec', type: 'start', category: 'process', outcome: 'success' },
         process: {
           name: 'vssadmin.exe',
@@ -286,6 +294,7 @@ export const buildFixtures = (): SeededIndex[] => [
       // Over-breadth control for t1136-001: net.exe *listing* users — must NOT match.
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: { action: 'exec', type: 'start', category: 'process', outcome: 'success' },
         process: {
           name: 'net.exe',
@@ -322,6 +331,7 @@ export const buildFixtures = (): SeededIndex[] => [
       },
       {
         '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
         event: {
           code: '4104',
           provider: 'Microsoft-Windows-PowerShell',
@@ -401,6 +411,26 @@ export const buildFixtures = (): SeededIndex[] => [
           cloudtrail: { event_name: 'CreateUser', user_identity: 'arn:aws:iam::1:user/admin' },
         },
         user: { name: 'admin', domain: 'aws' },
+        host: { id: 'aws-1', name: 'aws-console' },
+      },
+      // Routine read-only API call: a CloudTrail rule must not fire on it.
+      {
+        '@timestamp': nowIso(),
+        tags: [BENIGN_TAG],
+        event: {
+          action: 'DescribeInstances',
+          provider: 'ec2.amazonaws.com',
+          outcome: 'success',
+          category: 'configuration',
+          dataset: 'aws.cloudtrail',
+        },
+        aws: {
+          cloudtrail: {
+            event_name: 'DescribeInstances',
+            user_identity: 'arn:aws:iam::1:user/inventory',
+          },
+        },
+        user: { name: 'inventory', domain: 'aws' },
         host: { id: 'aws-1', name: 'aws-console' },
       },
       // `hard-t1562-008` (Route53 query-log deletion). Groups by `cloud.account.id` and

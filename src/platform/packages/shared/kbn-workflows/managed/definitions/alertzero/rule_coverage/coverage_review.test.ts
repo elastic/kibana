@@ -938,6 +938,31 @@ describe('Detection Coverage review', () => {
       );
     });
 
+    it("passes Hunt's query and data sources to rule creation", () => {
+      const inputs = inputsOf(stepByName('run_rule_creation'));
+      const ki = (attributes: Record<string, unknown>) => ({
+        steps: { read_ki: { output: { hits: { hits: [{ _source: { attributes } }] } } } },
+      });
+      const evaluate = (expression: string, context: Record<string, unknown>) =>
+        createWorkflowLiquidEngine().evalValueSync(expression.trim().slice(3, -2).trim(), context);
+      const sources = ['logs-okta.system-*', 'logs-o365.audit-*'];
+
+      const dataSources = (value: unknown) =>
+        evaluate(String(inputs.data_sources), ki({ data_sources: value }));
+      expect(dataSources(sources)).toEqual(sources);
+      // Within rule creation's input limits (100 items of up to 512 characters), never invalid.
+      expect(dataSources(undefined)).toEqual([]);
+      expect(dataSources(null)).toEqual([]);
+      expect(dataSources(Array.from({ length: 150 }, (_, i) => `logs-${i}-*`))).toHaveLength(100);
+      expect(dataSources(['logs-ok-*', 'x'.repeat(513)])).toEqual(['logs-ok-*']);
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(inputs.validated_esql),
+          ki({ validated_esql: 'FROM logs-* | LIMIT 5' })
+        )
+      ).toBe('FROM logs-* | LIMIT 5');
+    });
+
     // The review parks in WAITING_FOR_CHILD while the gate holds the decision, and the
     // engine's default 6h workflow timeout would cancel it under the analyst. What it
     // has to outlive is the deadline its own proposals get, not the gate workflow's

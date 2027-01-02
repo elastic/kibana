@@ -6,7 +6,12 @@
  */
 
 export { readGapStatus, readReviewOutcome, readReviewProposals } from './results';
-export { coveredVerdict, rejectedDraftAnswer, uncopyableDraftAnswer } from './answers';
+export {
+  coveredVerdict,
+  invalidDraftScript,
+  noDataDraftScript,
+  uncopyableDraftScript,
+} from './answers';
 export {
   COVERAGE_TEST_TIMEOUT_MS,
   runScriptedCoverageCase,

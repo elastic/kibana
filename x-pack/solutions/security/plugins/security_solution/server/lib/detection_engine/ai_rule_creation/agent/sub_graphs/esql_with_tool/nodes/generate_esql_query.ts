@@ -71,6 +71,7 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
       // Generate ES|QL query using agent_builder tool
       const esqlResponse = await generateEsql({
         nlQuery: state.userQuery,
+        additionalContext: state.context,
         additionalInstructions,
         execute: 'none',
         maxRetries: 3,

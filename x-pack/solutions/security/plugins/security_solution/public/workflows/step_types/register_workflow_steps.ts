@@ -108,4 +108,10 @@ export const registerWorkflowSteps = (
       (m) => m.matchAttackFingerprintsStepDefinition
     )
   );
+
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./draft_detection_rule_step/draft_detection_rule_step').then(
+      (m) => m.draftDetectionRuleStepDefinition
+    )
+  );
 };

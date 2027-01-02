@@ -8,6 +8,7 @@
 import { buildFixtures } from './seed_security_data';
 import { goldenDataset } from '../datasets/golden';
 import { hardCases } from '../datasets/hard_cases';
+import { huntGaps } from '../datasets/hunt_gaps';
 
 /**
  * Contract: every reference query must be winnable against the seeded fixtures.
@@ -42,7 +43,7 @@ const quotedLiterals = (query: string): string[] => {
 };
 
 describe('seed <-> reference-query contract', () => {
-  const examples = [...goldenDataset, ...hardCases].filter(
+  const examples = [...goldenDataset, ...hardCases, ...huntGaps].filter(
     (e) => e.output.esqlQuery && !e.output.isBrokenFixture
   );
 
@@ -94,7 +95,7 @@ describe('term-level match operators', () => {
     }
 
     const missing: string[] = [];
-    for (const ex of [...goldenDataset, ...hardCases]) {
+    for (const ex of [...goldenDataset, ...hardCases, ...huntGaps]) {
       const query = ex.output.esqlQuery ?? '';
       query.replace(/\w[\w.]*\s*:\s*"([^"]+)"/g, (_match, literal: string) => {
         if (!literal.includes('*') && !terms.has(literal)) {

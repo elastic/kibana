@@ -10,7 +10,12 @@ import type { RuleCreationExample } from '../../datasets/golden';
 import type { RuleCreationResult } from '../rule_creation_client';
 import { draftRuleSchema } from '../types';
 import {
+  createCostEvaluator,
   createFieldCoverageEvaluator,
+  createIgnoresBenignEvaluator,
+  createNoDraftEvaluator,
+  createUsageEvaluators,
+  toBenignQuery,
   createIntervalFormatEvaluator,
   createLookbackGapEvaluator,
   createMitreAccuracyEvaluator,
@@ -257,5 +262,107 @@ describe('createQueryExecutabilityEvaluator', () => {
     const result = await evaluator.evaluate(makeArgs(makeRule()));
     expect(result.score).toBe(1);
     expect(result.metadata).toMatchObject({ rowCount: 0 });
+  });
+});
+
+describe('usage evaluators', () => {
+  const SOL = '.openai-gpt-6-sol-chat_completion';
+  const withUsage = (output: Partial<RuleCreationResult>) => ({
+    ...noRule,
+    output: { ...noRule.output, ...output } as RuleCreationResult,
+  });
+
+  it('reports tokens and calls even when no rule came out', async () => {
+    const args = withUsage({
+      connectorId: SOL,
+      skipped: true,
+      usage: { inputTokens: 100, outputTokens: 10, cachedTokens: 40, modelCalls: 3 },
+    });
+    const scores = await Promise.all(createUsageEvaluators().map((e) => e.evaluate(args)));
+    expect(scores.map(({ score }) => score)).toEqual([
+      100,
+      10,
+      40,
+      null,
+      3,
+      (60 * 3 + 40 * 0.3 + 10 * 14) / 1_000_000,
+    ]);
+    expect(scores[0].metadata).toEqual({ model: SOL });
+  });
+
+  it('scores no cost for a model without a price', async () => {
+    const result = await createCostEvaluator().evaluate(
+      withUsage({ connectorId: '.unknown', usage: { inputTokens: 1, outputTokens: 1 } })
+    );
+    expect(result.score).toBeNull();
+  });
+});
+
+describe('No Draft', () => {
+  const run = (output: Partial<RuleCreationResult>) =>
+    createNoDraftEvaluator().evaluate({
+      ...noRule,
+      output: { ...noRule.output, ...output } as RuleCreationResult,
+    });
+
+  it('scores 1 when the step rejected the gap as NO_DATA', async () => {
+    expect(
+      (await run({ connectorId: 'm', draftReady: false, rejectionCode: 'NO_DATA' })).score
+    ).toBe(1);
+  });
+
+  it('scores 0 when the draft failed for another reason', async () => {
+    expect(
+      (
+        await run({
+          connectorId: 'm',
+          draftReady: false,
+          failure: 'The drafted rule failed validation.',
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 0 when it drafted a rule anyway', async () => {
+    expect((await run({ connectorId: 'm', draftReady: true })).score).toBe(0);
+  });
+
+  it('is N/A when the draft never ran', async () => {
+    expect((await run({})).score).toBeNull();
+  });
+});
+
+describe('Ignores Benign Events', () => {
+  it('narrows the source to benign events right after FROM', () => {
+    expect(
+      toBenignQuery('// Rule name: x\nFROM logs-* METADATA _id | WHERE a == "b|c" | LIMIT 5')
+    ).toBe('FROM logs-* METADATA _id | WHERE tags == "eval:benign" | WHERE a == "b|c" | LIMIT 5');
+    expect(toBenignQuery('FROM logs-*')).toBe('FROM logs-* | WHERE tags == "eval:benign"');
+  });
+
+  const run = (values: unknown[][] | Error, partial = false) =>
+    createIgnoresBenignEvaluator({
+      esql: {
+        query: jest.fn(async () => {
+          if (values instanceof Error) throw values;
+          return { values, is_partial: partial };
+        }),
+      },
+    } as unknown as EsClient).evaluate(makeArgs(makeRule()));
+
+  it('is N/A when the replay returned partial results', async () => {
+    expect((await run([], true)).score).toBeNull();
+  });
+
+  it('scores 1 when the rule stays silent on benign events', async () => {
+    expect((await run([])).score).toBe(1);
+  });
+
+  it('scores 0 when the rule fires on a benign event', async () => {
+    expect((await run([['chrome.exe']])).score).toBe(0);
+  });
+
+  it('is N/A when the query does not run', async () => {
+    expect((await run(new Error('Unknown column [tags]'))).score).toBeNull();
   });
 });

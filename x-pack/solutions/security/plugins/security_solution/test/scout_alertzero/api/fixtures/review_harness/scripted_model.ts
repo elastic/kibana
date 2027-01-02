@@ -30,6 +30,14 @@ type StructuredAnswerArgs = Record<string, unknown>;
 export type StructuredAnswerPicker = (
   schemaProperties: readonly string[]
 ) => StructuredAnswerArgs | undefined;
+/**
+ * Replies to the model calls a workflow step makes without an agent: forced tool calls by tool
+ * name, and plain text by prompt. Undefined falls back to the agent replies.
+ */
+export interface StepScript {
+  toolArgs?: (toolName: string) => StructuredAnswerArgs | undefined;
+  text?: (prompt: string) => string | undefined;
+}
 /** Replies to the other forced calls of a review: the conversation title and the summary. */
 const FIXED_TOOL_ARGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   set_title: { title: 'Scripted review' },
@@ -60,7 +68,8 @@ const structuredAnswerSchemaProperties = (tools: Tools): string[] => {
 /** The forced call and its arguments. The arguments are undefined when the model has no reply. */
 const forcedCall = (
   { tool_choice: toolChoice, tools }: ProxyRequestBody,
-  pickStructuredAnswer: StructuredAnswerPicker
+  pickStructuredAnswer: StructuredAnswerPicker,
+  script: StepScript
 ): { toolName: string; args: Readonly<Record<string, unknown>> | undefined } | undefined => {
   const toolName = forcedToolName(toolChoice);
   if (!toolName) {
@@ -71,9 +80,18 @@ const forcedCall = (
     args:
       toolName === STRUCTURED_ANSWER_TOOL
         ? pickStructuredAnswer(structuredAnswerSchemaProperties(tools))
-        : FIXED_TOOL_ARGS[toolName],
+        : (FIXED_TOOL_ARGS[toolName] ?? script.toolArgs?.(toolName)),
   };
 };
+
+const promptText = ({ messages }: ProxyRequestBody): string =>
+  messages
+    .map(({ content }) =>
+      typeof content === 'string'
+        ? content
+        : (content ?? []).map((part) => ('text' in part ? part.text : '')).join('')
+    )
+    .join('\n');
 
 /**
  * A plain text reply ends the agent's research phase, so the agent goes straight to its
@@ -81,12 +99,14 @@ const forcedCall = (
  */
 const reply = (
   body: ProxyRequestBody,
-  pickStructuredAnswer: StructuredAnswerPicker
+  pickStructuredAnswer: StructuredAnswerPicker,
+  script: StepScript
 ): LLMMessage => {
-  const forced = forcedCall(body, pickStructuredAnswer);
-  return forced?.args
-    ? createToolCallMessage(forced.toolName, forced.args)
-    : 'The investigation is complete.';
+  const forced = forcedCall(body, pickStructuredAnswer, script);
+  if (forced?.args) {
+    return createToolCallMessage(forced.toolName, forced.args);
+  }
+  return (!forced && script.text?.(promptText(body))) || 'The investigation is complete.';
 };
 
 export interface ScriptedModel {
@@ -107,10 +127,12 @@ export const startScriptedModel = ({
   proxy,
   log,
   pickStructuredAnswer,
+  script = {},
 }: {
   proxy: LlmProxy;
   log: ToolingLog;
   pickStructuredAnswer: StructuredAnswerPicker;
+  script?: StepScript;
 }): ScriptedModel => {
   let stopped = false;
   const answeredToolCalls: string[] = [];
@@ -132,13 +154,13 @@ export const startScriptedModel = ({
             if (!waiting || stopped) {
               return false;
             }
-            const forced = forcedCall(body, pickStructuredAnswer);
+            const forced = forcedCall(body, pickStructuredAnswer, script);
             if (forced) {
               (forced.args ? answeredToolCalls : unansweredToolCalls).push(forced.toolName);
             }
             return true;
           },
-          responseMock: (body) => reply(body, pickStructuredAnswer),
+          responseMock: (body) => reply(body, pickStructuredAnswer, script),
         })
         .completeAfterIntercept();
     } catch (err) {
@@ -176,7 +198,7 @@ const UNMATCHED_MESSAGE =
 
 export interface ScriptedReview {
   /** Starts the scripted model once the space points at the proxy, and returns what stops it. */
-  start: (pickStructuredAnswer: StructuredAnswerPicker) => () => void;
+  start: (pickStructuredAnswer: StructuredAnswerPicker, script?: StepScript) => () => void;
   /** The started model. Throws before `start`. */
   model: () => ScriptedModel;
   /** Fails a wait as soon as a forced tool call goes unanswered, since that fails the review. */
@@ -201,8 +223,8 @@ export const scriptedReview = ({
     return started;
   };
   return {
-    start: (pickStructuredAnswer) => {
-      started = startScriptedModel({ proxy, log, pickStructuredAnswer });
+    start: (pickStructuredAnswer, script) => {
+      started = startScriptedModel({ proxy, log, pickStructuredAnswer, script });
       return () => started?.stop();
     },
     model,
