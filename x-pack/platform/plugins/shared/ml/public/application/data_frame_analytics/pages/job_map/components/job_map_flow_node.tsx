@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import React, { memo } from 'react';
+import React, { createContext, memo, useContext } from 'react';
 import { css } from '@emotion/react';
 import type { Node } from '@xyflow/react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { useEuiFontSize, useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
+import { euiFocusRing, useEuiFontSize, useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
 import { ANALYSIS_CONFIG_TYPE, JOB_MAP_NODE_TYPES } from '@kbn/ml-data-frame-analytics-utils';
 
 import type { JOB_MAP_FLOW_NODE_TYPE } from '../map_elements_to_flow';
@@ -24,6 +24,8 @@ import classificationJobIcon from './icons/ml_classification_job.svg';
 import outlierDetectionJobIcon from './icons/ml_outlier_detection_job.svg';
 import regressionJobIcon from './icons/ml_regression_job.svg';
 import { GLYPH_VIEW_BOX_SIZE, JobMapShapeGlyph } from './job_map_shape_glyph';
+
+export const JobMapActivationContext = createContext<((data: JobMapNodeData) => void) | null>(null);
 
 type JobMapFlowNodeType = Node<JobMapNodeData, typeof JOB_MAP_FLOW_NODE_TYPE>;
 
@@ -71,7 +73,9 @@ function borderColorForType(
 }
 
 export const JobMapFlowNode = memo(({ data, selected }: NodeProps<JobMapFlowNodeType>) => {
-  const { euiTheme } = useEuiTheme();
+  const activateNode = useContext(JobMapActivationContext);
+  const euiThemeContext = useEuiTheme();
+  const { euiTheme } = euiThemeContext;
   const fontSizeXs = useEuiFontSize('xs', { unit: 'px' }).fontSize as string;
   const borderColor = borderColorForType(data.type, selected, euiTheme.colors);
   const fill = data.isRoot ? euiTheme.colors.warning : euiTheme.colors.plainLight;
@@ -90,14 +94,31 @@ export const JobMapFlowNode = memo(({ data, selected }: NodeProps<JobMapFlowNode
 
   return (
     <div
-      css={css`
-        width: ${JOB_MAP_NODE_WIDTH}px;
-        min-height: ${JOB_MAP_NODE_HEIGHT}px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        position: relative;
-      `}
+      role="button"
+      tabIndex={0}
+      aria-label={data.label}
+      onClick={() => activateNode?.(data)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || event.defaultPrevented) {
+          return;
+        }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) {
+            activateNode?.(data);
+          }
+        }
+      }}
+      css={css({
+        width: JOB_MAP_NODE_WIDTH,
+        minHeight: JOB_MAP_NODE_HEIGHT,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        position: 'relative',
+        '&:focus-visible': euiFocusRing(euiThemeContext),
+      })}
     >
       <div
         css={css`

@@ -20,7 +20,6 @@ import {
   useNodesState,
   useReactFlow,
   useUpdateNodeInternals,
-  type NodeMouseHandler,
   type NodeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -31,7 +30,7 @@ import {
   mapElementsToFlowGraph,
   type JobMapNodeData,
 } from '../map_elements_to_flow';
-import { JobMapFlowNode } from './job_map_flow_node';
+import { JobMapActivationContext, JobMapFlowNode } from './job_map_flow_node';
 
 const nodeTypes: NodeTypes = {
   [JOB_MAP_FLOW_NODE_TYPE]: JobMapFlowNode,
@@ -107,9 +106,8 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
     };
   }, [fitView, height, layoutNodes, resetViewportSignal, updateNodeInternals, width]);
 
-  const onNodeClick: NodeMouseHandler = useCallback(
-    (_event, node) => {
-      const d = node.data as JobMapNodeData;
+  const activateNode = useCallback(
+    (d: JobMapNodeData) => {
       if (d.type === JOB_MAP_NODE_TYPES.ANALYTICS_JOB_MISSING) {
         toasts.addWarning(
           i18n.translate('xpack.ml.dataframe.analyticsMap.flyout.jobMissingMessage', {
@@ -135,30 +133,32 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
   }
 
   return (
-    <div data-test-subj="mlPageDataFrameAnalyticsMapGraph" css={canvasCss}>
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={onNodeClick}
-        onPaneClick={onClearSelection}
-        style={reactFlowStyle}
-        minZoom={0.2}
-        maxZoom={3}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        elementsSelectable
-        panOnScroll
-        zoomOnScroll
-        zoomOnPinch
-        fitView={false}
-        proOptions={reactFlowProOptions}
-      >
-        <Background gap={16} size={1} color={euiTheme.colors.lightShade} />
-      </ReactFlow>
-    </div>
+    <JobMapActivationContext.Provider value={activateNode}>
+      <div data-test-subj="mlPageDataFrameAnalyticsMapGraph" css={canvasCss}>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          nodesFocusable={false}
+          onPaneClick={onClearSelection}
+          style={reactFlowStyle}
+          minZoom={0.2}
+          maxZoom={3}
+          nodesConnectable={false}
+          nodesDraggable={false}
+          elementsSelectable
+          panOnScroll
+          zoomOnScroll
+          zoomOnPinch
+          fitView={false}
+          proOptions={reactFlowProOptions}
+        >
+          <Background gap={16} size={1} color={euiTheme.colors.lightShade} />
+        </ReactFlow>
+      </div>
+    </JobMapActivationContext.Provider>
   );
 };
 
