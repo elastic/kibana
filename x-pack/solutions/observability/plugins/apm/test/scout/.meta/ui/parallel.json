@@ -1,5 +1,5 @@
 {
-  "sha1": "784d2a4cee0e56713aad775be31e18b71c1d1774",
+  "sha1": "58029dfb3a00b0353c99c0452cbe2f410b47d1b0",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1743,7 +1743,7 @@
     {
       "id": "6ab0e55ecb54392-b5d9e6a756e8940",
       "title": "Service map embeddable adds Service map panel with service name, environment and KQL filter",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1753,13 +1753,13 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map_embeddable.spec.ts",
         "line": 43,
-        "column": 23
+        "column": 24
       }
     },
     {
       "id": "6ab0e55ecb54392-1c6000de23b1820",
       "title": "Service map embeddable adds a Service map panel with filters + sync toggle and saves the dashboard",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",

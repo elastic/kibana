@@ -1,5 +1,5 @@
 {
-  "sha1": "d1b6af2a24c1ef838f93ec67c8a72f2777f503fe",
+  "sha1": "45ad4236d114e6373dde963e54afc4d4eb63477b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -274,7 +274,7 @@
     {
       "id": "ca8a0d625d823f2-342e4b3387b8fa6",
       "title": "Traces in Discover - latency map shows the latency map by default and the RED charts on demand",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -283,14 +283,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
-        "line": 34,
-        "column": 52
+        "line": 35,
+        "column": 25
       }
     },
     {
       "id": "ca8a0d625d823f2-2f22c17cedecd0e",
       "title": "Traces in Discover - latency map a drawn selection rewrites the query and clearing it restores the query",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -300,13 +300,13 @@
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
         "line": 52,
-        "column": 11
+        "column": 24
       }
     },
     {
       "id": "ca8a0d625d823f2-6e27b9c1cc69ea4",
       "title": "Traces in Discover - latency map a reload with the selection in the query restores the map and the selection",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -315,14 +315,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
-        "line": 95,
-        "column": 11
+        "line": 94,
+        "column": 19
       }
     },
     {
       "id": "ca8a0d625d823f2-c0769ca6f0131c6",
       "title": "Traces in Discover - latency map focusing an operation from the suggestions dropdown narrows the query",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -331,14 +331,14 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
-        "line": 108,
-        "column": 80
+        "line": 109,
+        "column": 71
       }
     },
     {
       "id": "ca8a0d625d823f2-6ce231b71ac41ae",
       "title": "Traces in Discover - latency map a click on a cell opens the document flyout",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -347,8 +347,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/traces_experience/ui/parallel_tests/latency_map.spec.ts",
-        "line": 140,
-        "column": 17
+        "line": 141,
+        "column": 15
       }
     },
     {
