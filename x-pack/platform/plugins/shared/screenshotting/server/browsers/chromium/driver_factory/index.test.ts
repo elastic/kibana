@@ -13,6 +13,7 @@ import * as puppeteer from 'puppeteer';
 import * as Rx from 'rxjs';
 import { mergeMap, take } from 'rxjs';
 import { EventEmitter } from 'events';
+import { request } from 'http';
 import { PassThrough } from 'stream';
 import { DEFAULT_VIEWPORT, HeadlessChromiumDriverFactory } from '.';
 import { errors } from '../../../../common';
@@ -24,6 +25,7 @@ jest.mock('puppeteer');
 describe('HeadlessChromiumDriverFactory', () => {
   const path = 'path/to/headless_shell';
   const config = {
+    networkPolicy: { enabled: true, rules: [{ allow: true }] },
     browser: {
       chromium: {
         proxy: {},
@@ -66,6 +68,136 @@ describe('HeadlessChromiumDriverFactory', () => {
     jest.spyOn(factory, 'getBrowserLogger').mockReturnValue(Rx.EMPTY);
     jest.spyOn(factory, 'getProcessLogger').mockReturnValue(Rx.EMPTY);
     jest.spyOn(factory, 'getPageExit').mockReturnValue(Rx.EMPTY);
+  });
+
+  describe('network guard', () => {
+    const launchArgs = () => (puppeteer.launch as jest.Mock).mock.lastCall[0].args as string[];
+    const guardedConfig = {
+      networkPolicy: {
+        enabled: true,
+        rules: [{ allow: false, host: '127.0.0.1' }, { allow: true }],
+      },
+      browser: { chromium: { proxy: { enabled: false } } },
+    } as ConfigType;
+
+    const open = async (testConfig: ConfigType, trustedHosts?: string[]) => {
+      const guarded = new HeadlessChromiumDriverFactory(
+        screenshotMode,
+        testConfig,
+        logger,
+        path,
+        ''
+      );
+      jest.spyOn(guarded, 'getBrowserLogger').mockReturnValue(Rx.EMPTY);
+      jest.spyOn(guarded, 'getProcessLogger').mockReturnValue(Rx.EMPTY);
+      jest.spyOn(guarded, 'getPageExit').mockReturnValue(Rx.EMPTY);
+      const subscription = guarded
+        .createPage({ openUrlTimeout: 1000, defaultViewport: DEFAULT_VIEWPORT, trustedHosts })
+        .subscribe();
+      await flushPromises();
+      await flushPromises();
+      return subscription;
+    };
+
+    it('sends Chromium through the guard, except for the trusted hosts, when there are host rules', async () => {
+      const subscription = await open(guardedConfig, ['localhost:5601']);
+
+      expect(launchArgs()).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^--proxy-server=http:\/\/127\.0\.0\.1:\d+$/),
+          '--proxy-bypass-list=<-loopback>,localhost:5601',
+        ])
+      );
+      subscription.unsubscribe();
+    });
+
+    it('fails the screenshots when the guard refuses a connection', async () => {
+      const guarded = new HeadlessChromiumDriverFactory(
+        screenshotMode,
+        guardedConfig,
+        logger,
+        path,
+        ''
+      );
+      jest.spyOn(guarded, 'getBrowserLogger').mockReturnValue(Rx.EMPTY);
+      jest.spyOn(guarded, 'getProcessLogger').mockReturnValue(Rx.EMPTY);
+      jest.spyOn(guarded, 'getPageExit').mockReturnValue(Rx.EMPTY);
+      const onError = jest.fn();
+      const subscription = guarded
+        .createPage({ openUrlTimeout: 1000, defaultViewport: DEFAULT_VIEWPORT })
+        .pipe(mergeMap(({ error$ }) => error$))
+        .subscribe({ error: onError });
+      await flushPromises();
+      await flushPromises();
+      const guardPort = Number(
+        launchArgs()
+          .find((arg) => arg.startsWith('--proxy-server='))
+          ?.split(':')
+          .pop()
+      );
+
+      // The failure closes the guard, which can drop this connection before it is answered.
+      await new Promise<void>((resolve) => {
+        const req = request({
+          host: '127.0.0.1',
+          port: guardPort,
+          method: 'CONNECT',
+          path: '127.0.0.1:9999',
+        });
+        req.once('connect', (_res, socket) => {
+          socket.destroy();
+          resolve();
+        });
+        req.once('error', () => resolve());
+        req.end();
+      });
+
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('Received disallowed outgoing URL [127.0.0.1:9999]'),
+        })
+      );
+      subscription.unsubscribe();
+    });
+
+    it('does not use the guard when the rules have no host', async () => {
+      const subscription = await open(config);
+
+      expect(launchArgs().some((arg) => arg.startsWith('--proxy-server'))).toBe(false);
+      subscription.unsubscribe();
+    });
+
+    it('does not use the guard when the network policy is disabled', async () => {
+      const subscription = await open({
+        ...guardedConfig,
+        networkPolicy: { ...guardedConfig.networkPolicy, enabled: false },
+      });
+
+      expect(launchArgs().some((arg) => arg.startsWith('--proxy-server'))).toBe(false);
+      subscription.unsubscribe();
+    });
+
+    it('leaves the configured proxy in charge when one is enabled', async () => {
+      const subscription = await open({
+        ...guardedConfig,
+        browser: {
+          chromium: { proxy: { enabled: true, server: 'http://proxy.test:3128', bypass: [] } },
+        },
+      } as unknown as ConfigType);
+
+      expect(launchArgs()).toContain('--proxy-server=http://proxy.test:3128');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('not with the address it resolves to')
+      );
+      subscription.unsubscribe();
+    });
+
+    it('does not warn about the proxy when the guard is in use', async () => {
+      const subscription = await open(guardedConfig);
+
+      expect(logger.warn).not.toHaveBeenCalled();
+      subscription.unsubscribe();
+    });
   });
 
   describe('createPage', () => {

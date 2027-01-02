@@ -21,6 +21,8 @@ interface LaunchArgs {
   windowSize?: WindowSize;
   disableSandbox?: boolean;
   proxy: Proxy;
+  /** Loopback guard that every request except the hosts in `bypass` is sent through. Ignored when `proxy` is enabled. */
+  guard?: { port: number; bypass: string[] };
 }
 
 export const args = ({
@@ -28,6 +30,7 @@ export const args = ({
   disableSandbox,
   windowSize,
   proxy: proxyConfig,
+  guard,
 }: LaunchArgs) => {
   const flags = [
     // Disable built-in Google Translate service
@@ -70,6 +73,10 @@ export const args = ({
     if (proxyConfig.bypass) {
       flags.push(`--proxy-bypass-list=${proxyConfig.bypass.join(',')}`);
     }
+  } else if (guard) {
+    flags.push(`--proxy-server=http://127.0.0.1:${guard.port}`);
+    // `<-loopback>` makes Chromium proxy loopback addresses too, which it otherwise reaches directly.
+    flags.push(`--proxy-bypass-list=${['<-loopback>', ...guard.bypass].join(',')}`);
   }
 
   if (disableSandbox) {

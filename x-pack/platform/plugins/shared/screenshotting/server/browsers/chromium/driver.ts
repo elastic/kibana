@@ -174,6 +174,11 @@ export class HeadlessChromiumDriver {
     this.closedIntentionally = true;
   }
 
+  /** Fails the screenshots when the network guard refused a connection, as a request the interceptor refuses does. */
+  onNetworkGuardDenial(target: string) {
+    this.screenshottingErrorSubject.next(getDisallowedOutgoingUrlError(target));
+  }
+
   /** Records that the browser died, so work on the page fails as a closed browser. */
   onBrowserExit(error: Error) {
     // closing the browser ourselves also disconnects it

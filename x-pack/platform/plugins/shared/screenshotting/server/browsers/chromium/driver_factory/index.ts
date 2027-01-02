@@ -20,6 +20,8 @@ import { createInterface } from 'readline';
 import * as Rx from 'rxjs';
 import { catchError, concatMap, ignoreElements, map, mergeMap, reduce, takeUntil, tap } from 'rxjs';
 import { getChromiumDisconnectedError, getChromiumPageCrashedError } from '..';
+import { startNetworkGuard } from '../../network_guard';
+import type { NetworkGuard } from '../../network_guard';
 import { errors } from '../../../../common';
 import type { PerformanceMetrics } from '../../../../common/types';
 import { safeChildProcess } from '../../safe_child_process';
@@ -30,6 +32,8 @@ interface CreatePageOptions {
   browserTimezone?: string;
   defaultViewport: { width?: number; deviceScaleFactor?: number };
   openUrlTimeout: number;
+  /** Hosts (`host:port`) of the pages being captured. Chromium reaches them directly, not through the network guard. */
+  trustedHosts?: string[];
 }
 
 interface CreatePageResult {
@@ -107,10 +111,21 @@ export class HeadlessChromiumDriverFactory {
     const dataDir = getDataPath();
     fs.mkdirSync(dataDir, { recursive: true });
     this.userDataDir = fs.mkdtempSync(path.join(dataDir, 'chromium-'));
+
+    const { networkPolicy, browser } = config;
+    const hasHostRules = networkPolicy.rules.some(({ host }) => host !== undefined);
+    if (networkPolicy.enabled && hasHostRules && browser.chromium.proxy.enabled) {
+      logger.warn(
+        'The network policy has host rules and a browser proxy is configured. The proxy resolves hostnames, so the ' +
+          'host rules are only compared with the hostname in each URL and not with the address it resolves to. ' +
+          'Restrict the addresses that can be reached on the proxy.'
+      );
+    }
   }
 
-  private getChromiumArgs() {
+  private getChromiumArgs(guard?: { port: number; bypass: string[] }) {
     return args({
+      guard,
       userDataDir: this.userDataDir,
       disableSandbox: this.config.browser.chromium.disableSandbox,
       proxy: this.config.browser.chromium.proxy,
@@ -118,19 +133,35 @@ export class HeadlessChromiumDriverFactory {
     });
   }
 
+  /**
+   * Starts the loopback proxy that Chromium sends its requests through when the network policy has host rules.
+   * Chromium resolves hostnames itself after the request interceptor has approved the URL, so a name that points at a
+   * denied address would get through. The guard resolves each name, checks the addresses against the host rules, and
+   * connects to the address it checked. It is not used with `browser.chromium.proxy`, where the configured proxy
+   * makes the connections.
+   */
+  private async getNetworkGuard(
+    logger: Logger,
+    connectTimeout: number,
+    onDenial: (target: string) => void
+  ): Promise<NetworkGuard | undefined> {
+    const { networkPolicy, browser } = this.config;
+    if (!networkPolicy.enabled || browser.chromium.proxy.enabled) return undefined;
+    if (!networkPolicy.rules.some(({ host }) => host !== undefined)) return undefined;
+
+    return startNetworkGuard({ rules: networkPolicy.rules, onDenial, connectTimeout, logger });
+  }
+
   /*
    * Return an observable to objects which will drive screenshot capture for a page
    */
   createPage(
-    { browserTimezone, openUrlTimeout, defaultViewport }: CreatePageOptions,
+    { browserTimezone, openUrlTimeout, defaultViewport, trustedHosts = [] }: CreatePageOptions,
     pLogger = this.logger
   ): Rx.Observable<CreatePageResult> {
     return new Rx.Observable((observer) => {
       const logger = pLogger.get('browser-driver');
       logger.info(`Creating browser page driver`);
-
-      const chromiumArgs = this.getChromiumArgs();
-      logger.debug(`Chromium launch args set to: ${chromiumArgs}`);
 
       // We set the viewport width using the client-side layout info to reduce the chances of
       // browser reflow. Only the window height is expected to be adjusted dramatically
@@ -146,9 +177,19 @@ export class HeadlessChromiumDriverFactory {
       );
 
       let browser: Browser | undefined;
+      let guardedDriver: HeadlessChromiumDriver | undefined;
 
       (async () => {
         try {
+          const guard = await this.getNetworkGuard(logger, openUrlTimeout, (target) =>
+            guardedDriver?.onNetworkGuardDenial(target)
+          );
+          if (guard) observer.add(() => void guard.close());
+          const chromiumArgs = this.getChromiumArgs(
+            guard && { port: guard.port, bypass: trustedHosts }
+          );
+          logger.debug(`Chromium launch args set to: ${chromiumArgs}`);
+
           // `puppeteer` is ESM-only (v25+), so it must be imported lazily. A static
           // import compiles to a top-level `require` that forces Jest to parse the
           // ESM package at module load, breaking any test that loads this plugin.
@@ -201,6 +242,7 @@ export class HeadlessChromiumDriverFactory {
           this.basePath,
           page
         );
+        guardedDriver = driver;
 
         const pageExit$ = this.getPageExit(browser, page);
 
