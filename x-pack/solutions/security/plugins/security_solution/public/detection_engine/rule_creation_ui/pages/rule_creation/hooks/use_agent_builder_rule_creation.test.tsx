@@ -66,7 +66,9 @@ describe('useAgentBuilderRuleCreation', () => {
     actionsStepForm: FormHook<ActionsStepRule, ActionsStepRule>;
   };
 
-  const renderTestHook = (props: { pageRuleId?: string; defineStepData?: DefineStepRule } = {}) =>
+  const renderTestHook = (
+    props: { pageRuleId?: string; defineStepData?: DefineStepRule; isFullSchedule?: boolean } = {}
+  ) =>
     renderHook(
       ({ defineStepData }: { defineStepData: DefineStepRule }) =>
         useAgentBuilderRuleCreation({
@@ -77,6 +79,7 @@ describe('useAgentBuilderRuleCreation', () => {
           actionsStepData: {} as ActionsStepRule,
           actionTypeRegistry: {} as ActionTypeRegistryContract,
           pageRuleId: props.pageRuleId,
+          isFullSchedule: props.isFullSchedule,
         }),
       { initialProps: { defineStepData: props.defineStepData ?? ({} as DefineStepRule) } }
     );
@@ -244,6 +247,25 @@ describe('useAgentBuilderRuleCreation', () => {
       );
       expect(reportEvent).toHaveBeenCalledTimes(1);
       expect(addSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates the schedule form with "from" and "to" of the rule when it edits them as date math', () => {
+      renderTestHook({ isFullSchedule: true });
+
+      act(() =>
+        aiRuleCreation.setAiCreatedRule({
+          ...chatRule,
+          interval: '5m',
+          from: 'now-15m',
+          to: 'now-1m',
+        } as RuleResponse)
+      );
+
+      expect(forms.scheduleStepForm.updateFieldValues).toHaveBeenCalledWith({
+        interval: '5m',
+        from: 'now-15m',
+        to: 'now-1m',
+      });
     });
   });
 

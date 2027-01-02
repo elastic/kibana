@@ -30,6 +30,8 @@ export interface CustomQueryRule {
   type: 'query';
   query: string;
   from: string;
+  /** End of the searched time range. Omitted values use the detection engine default (`now`). */
+  to?: string;
   /** Rule run interval. Omitted values use the detection engine default. */
   interval?: string;
   investigation_fields?: { field_names: string[] };

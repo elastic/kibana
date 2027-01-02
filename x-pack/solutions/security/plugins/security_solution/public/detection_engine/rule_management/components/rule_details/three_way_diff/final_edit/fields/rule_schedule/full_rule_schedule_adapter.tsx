@@ -11,7 +11,10 @@ import type { FieldConfig } from '../../../../../../../../shared_imports';
 import { UseField } from '../../../../../../../../shared_imports';
 import { ScheduleItemField } from '../../../../../../../rule_creation/components/schedule_item_field';
 import * as i18n from './translations';
-import { dateMathValidator } from './validators/date_math_validator';
+import {
+  FULL_SCHEDULE_FROM_FIELD_CONFIG,
+  FULL_SCHEDULE_TO_FIELD_CONFIG,
+} from '../../../../../../../rule_creation_ui/components/step_schedule_rule/full_schedule_field_configs';
 
 export function FullRuleScheduleAdapter(): JSX.Element {
   return (
@@ -22,8 +25,8 @@ export function FullRuleScheduleAdapter(): JSX.Element {
         component={ScheduleItemField}
         componentProps={INTERVAL_COMPONENT_PROPS}
       />
-      <UseField path="from" config={FROM_FIELD_CONFIG} component={TextField} />
-      <UseField path="to" config={TO_FIELD_CONFIG} component={TextField} />
+      <UseField path="from" config={FULL_SCHEDULE_FROM_FIELD_CONFIG} component={TextField} />
+      <UseField path="to" config={FULL_SCHEDULE_TO_FIELD_CONFIG} component={TextField} />
     </>
   );
 }
@@ -35,24 +38,4 @@ const INTERVAL_COMPONENT_PROPS = {
 const INTERVAL_FIELD_CONFIG: FieldConfig<string> = {
   label: i18n.INTERVAL_FIELD_LABEL,
   helpText: i18n.INTERVAL_FIELD_HELP_TEXT,
-};
-
-const FROM_FIELD_CONFIG: FieldConfig<string> = {
-  label: i18n.FROM_FIELD_LABEL,
-  helpText: i18n.DATE_MATH_HELP_TEXT,
-  validations: [
-    {
-      validator: dateMathValidator,
-    },
-  ],
-};
-
-const TO_FIELD_CONFIG: FieldConfig<string> = {
-  label: i18n.TO_FIELD_LABEL,
-  helpText: i18n.DATE_MATH_HELP_TEXT,
-  validations: [
-    {
-      validator: dateMathValidator,
-    },
-  ],
 };

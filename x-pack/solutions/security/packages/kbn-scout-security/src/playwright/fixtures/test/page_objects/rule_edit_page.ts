@@ -18,6 +18,10 @@ export class RuleEditPage {
   readonly saveWithWarningsModal: Locator;
   readonly saveWithWarningsConfirmButton: Locator;
   readonly ruleDetailsAboutSection: Locator;
+  readonly scheduleTab: Locator;
+  readonly scheduleStep: Locator;
+  readonly scheduleFromDateMath: Locator;
+  readonly scheduleToDateMath: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('ruleEditSubmitButton');
@@ -26,11 +30,24 @@ export class RuleEditPage {
     this.saveWithWarningsModal = modal;
     this.saveWithWarningsConfirmButton = confirmButton;
     this.ruleDetailsAboutSection = this.page.testSubj.locator('aboutRule');
+    this.scheduleTab = this.page.testSubj.locator('edit-rule-schedule-tab');
+    this.scheduleStep = this.page.testSubj.locator('stepScheduleRule');
+    this.scheduleFromDateMath = this.page.testSubj.locator(
+      'detectionEngineStepScheduleRuleFromDateMath'
+    );
+    this.scheduleToDateMath = this.page.testSubj.locator(
+      'detectionEngineStepScheduleRuleToDateMath'
+    );
   }
 
   async navigate(ruleId: string): Promise<void> {
     await this.page.gotoApp(`security/rules/id/${ruleId}/edit`);
     await this.saveButton.waitFor({ state: 'visible', timeout: APP_LOAD_TIMEOUT_MS });
+  }
+
+  async openScheduleTab(): Promise<void> {
+    await this.scheduleTab.click();
+    await this.scheduleStep.waitFor({ state: 'visible' });
   }
 
   async save(): Promise<void> {

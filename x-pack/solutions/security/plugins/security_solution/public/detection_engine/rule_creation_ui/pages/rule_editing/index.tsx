@@ -39,6 +39,7 @@ import { useExperimentalFeatureFieldsTransform } from '../../components/step_def
 import { StepScheduleRule } from '../../components/step_schedule_rule';
 import { StepRuleActions } from '../../../rule_creation/components/step_rule_actions';
 import { formatRule, getApiOnlyThreatMatchFields } from '../rule_creation/helpers';
+import { toSimpleRuleSchedule } from '../../../../../common/api/detection_engine/model/rule_schema/to_simple_rule_schedule';
 import {
   getActionMessageParams,
   getStepsData,
@@ -128,9 +129,20 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
 
   const [indicesConfig] = useUiSetting$<string[]>(DEFAULT_INDEX_KEY);
 
-  const { aboutRuleData, defineRuleData, scheduleRuleData, ruleActionsData } = getStepsData({
+  // Fixed on load: the form reads its default values once.
+  const [isFullSchedule] = useState(() => !toSimpleRuleSchedule(rule));
+
+  const {
+    aboutRuleData,
+    defineRuleData,
+    scheduleRuleData: simpleScheduleRuleData,
+    ruleActionsData,
+  } = getStepsData({
     rule,
   });
+  const scheduleRuleData = isFullSchedule
+    ? { interval: rule.interval, from: rule.from, to: rule.to }
+    : simpleScheduleRuleData;
 
   const {
     defineStepForm,
@@ -161,6 +173,7 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
     actionTypeRegistry: triggersActionsUi.actionTypeRegistry,
     // From the URL, not `rule?.id` — available synchronously at mount, before the rule loads.
     pageRuleId: ruleId,
+    isFullSchedule,
   });
 
   const { modal: confirmSavingWithWarningModal, confirmValidationErrors } =
@@ -319,6 +332,7 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
                   isLoading={isLoading}
                   isUpdateView
                   form={scheduleStepForm}
+                  isFullSchedule={isFullSchedule}
                   key="scheduleStep"
                 />
               )}
@@ -381,6 +395,7 @@ const EditRulePageComponent: FC<{ rule: RuleResponse }> = ({ rule }) => {
       rule.rule_source,
       rule?.id,
       rule?.type,
+      isFullSchedule,
       scheduleStepData,
       scheduleStepForm,
       actionsStepData,

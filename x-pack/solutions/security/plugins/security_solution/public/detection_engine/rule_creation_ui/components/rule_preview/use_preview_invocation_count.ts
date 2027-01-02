@@ -6,6 +6,7 @@
  */
 
 import moment from 'moment';
+import { TimeDuration } from '@kbn/securitysolution-utils/time_duration';
 
 import type { TimeframePreviewOptions } from '../../../common/types';
 import { getTimeTypeValue } from '../../pages/rule_creation/helpers';
@@ -26,6 +27,11 @@ export const usePreviewInvocationCount = ({
 
   const invocationCount = Math.max(Math.ceil(timeframeDuration / ruleIntervalDuration), 1);
   const interval = timeframeOptions.interval;
+
+  // A look-back that is not a duration, e.g. `now-15m`, means the rule keeps its own `from`.
+  if (TimeDuration.parse(timeframeOptions.lookback) === undefined) {
+    return { invocationCount, interval, from: undefined };
+  }
 
   const { unit: lookbackUnit, value: lookbackValue } = getTimeTypeValue(timeframeOptions.lookback);
   duration.add(lookbackValue, lookbackUnit);
