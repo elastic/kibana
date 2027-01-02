@@ -7,6 +7,7 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import { isPluginNotFoundError, type UnmanagedPluginAssets } from '@kbn/agent-builder-common';
+import { mockLegacyStorageGet } from '../../../test_utils/mock_storage_get';
 import { createClient, type PluginClient } from './client';
 import type { PluginProperties } from './storage';
 
@@ -43,12 +44,14 @@ const createMockPluginDoc = (overrides?: Partial<PluginProperties>) => ({
 
 interface MockEsClient {
   search: jest.Mock;
+  get: jest.Mock;
   index: jest.Mock;
   delete: jest.Mock;
 }
 
 const mockEsClient: MockEsClient = {
   search: jest.fn(),
+  get: jest.fn(),
   index: jest.fn(),
   delete: jest.fn(),
 };
@@ -72,6 +75,7 @@ describe('PluginClient', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLegacyStorageGet(mockEsClient);
 
     client = createClient({
       space: testSpace,
@@ -187,21 +191,7 @@ describe('PluginClient', () => {
 
   describe('create', () => {
     it('creates a plugin and returns the persisted definition', async () => {
-      // findByName returns no match (name is unique)
-      mockEsClient.search
-        .mockResolvedValueOnce({ hits: { hits: [] } })
-        // get after create returns the new doc
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              createMockPluginDoc({
-                id: 'generated-uuid',
-                name: 'new-plugin',
-                version: '1.0.0',
-              }),
-            ],
-          },
-        });
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
       mockEsClient.index.mockResolvedValue({ result: 'created' });
 
       const result = await client.create({
@@ -298,7 +288,11 @@ describe('PluginClient', () => {
 
       await expect(client.delete('plugin-1')).resolves.toBeUndefined();
 
-      expect(mockEsClient.delete).toHaveBeenCalledWith({ id: 'es-doc-id' });
+      expect(mockEsClient.delete).toHaveBeenCalledWith({
+        id: 'es-doc-id',
+        if_seq_no: 0,
+        if_primary_term: 1,
+      });
     });
 
     it('throws PluginNotFoundError when plugin does not exist', async () => {

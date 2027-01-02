@@ -7,12 +7,20 @@
 
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import { BulkOperationError } from '@kbn/storage-adapter';
 import {
   createBadRequestError,
   createSkillNotFoundError,
   type PersistedSkillCreateRequest,
   type PersistedSkillUpdateRequest,
 } from '@kbn/agent-builder-common';
+import {
+  createPersistedDocument,
+  documentVersion,
+  findPersistedDocument,
+  persistedDocumentId,
+  retryOnConflict,
+} from '../../../../utils/persisted_documents';
 import { createSpaceDslFilter } from '../../../../utils/spaces';
 import type { SkillStorage } from './storage';
 import { createStorage, skillIndexName } from './storage';
@@ -20,6 +28,8 @@ import { fromEs, createAttributes, updateDocument } from './converters';
 import type { SkillDocument, SkillPersistedDefinition, SkillListOptions } from './types';
 
 const MAX_SKILLS_PER_SPACE = 1000;
+const skillAlreadyExists = (id: string) =>
+  createBadRequestError(`Skill with id '${id}' already exists.`);
 
 /**
  * Client for persisted skill definitions.
@@ -35,8 +45,6 @@ export interface SkillClient {
   delete(skillId: string): Promise<void>;
   /**
    * Creates multiple skills in a single bulk request.
-   * Optimized for plugin installation where IDs are deterministic.
-   * Does not perform per-skill uniqueness checks.
    */
   bulkCreate(requests: PersistedSkillCreateRequest[]): Promise<SkillPersistedDefinition[]>;
   /**
@@ -139,16 +147,17 @@ class SkillClientImpl implements SkillClient {
     // Defense-in-depth: the registry already checks uniqueness across all
     // providers, but we verify again at the storage layer to guard against
     // direct client usage or concurrent writes.
-    const document = await this._get(id);
-    if (document) {
-      throw createBadRequestError(`Skill with id '${id}' already exists.`);
+    if (await this._get(id)) {
+      throw skillAlreadyExists(id);
     }
 
     const attributes = createAttributes({ createRequest, space: this.space });
-
-    await this.storage.getClient().index({
-      document: attributes,
-    });
+    await createPersistedDocument(
+      this.storage.getClient(),
+      persistedDocumentId(this.space, id),
+      attributes,
+      () => skillAlreadyExists(id)
+    );
 
     return this.get(id);
   }
@@ -158,17 +167,53 @@ class SkillClientImpl implements SkillClient {
       return [];
     }
 
+    const client = this.storage.getClient();
+    // Legacy skills have random Elasticsearch IDs, so create-only writes cannot detect them.
+    const existing = await client.search({
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            { terms: { id: requests.map(({ id }) => id) } },
+          ],
+        },
+      },
+      size: 1,
+      track_total_hits: false,
+      _source: ['id'],
+    });
+    const existingId = existing.hits.hits[0]?._source?.id;
+    if (existingId !== undefined) {
+      throw skillAlreadyExists(existingId);
+    }
+
     const creationDate = new Date();
     const allAttributes = requests.map((createRequest) =>
       createAttributes({ createRequest, space: this.space, creationDate })
     );
 
-    await this.storage.getClient().bulk({
-      operations: allAttributes.map((attributes) => ({
-        index: { document: attributes },
-      })),
-      throwOnFail: true,
-    });
+    try {
+      await client.bulk({
+        operations: allAttributes.map((attributes) => ({
+          create: {
+            _id: persistedDocumentId(this.space, attributes.id),
+            document: attributes,
+          },
+        })),
+        throwOnFail: true,
+      });
+    } catch (error) {
+      if (!(error instanceof BulkOperationError)) {
+        throw error;
+      }
+      await this.rollbackBulkCreate(error);
+      const conflictIndex = error.response.items.findIndex(({ create }) => create?.status === 409);
+      const conflict = requests[conflictIndex];
+      if (conflict) {
+        throw skillAlreadyExists(conflict.id);
+      }
+      throw error;
+    }
 
     return allAttributes.map((attributes) => ({
       id: attributes.id,
@@ -184,52 +229,93 @@ class SkillClientImpl implements SkillClient {
     }));
   }
 
-  async update(id: string, update: PersistedSkillUpdateRequest): Promise<SkillPersistedDefinition> {
-    const document = await this._get(id);
-    if (!document) {
-      throw createSkillNotFoundError({ skillId: id });
+  private async rollbackBulkCreate(error: BulkOperationError): Promise<void> {
+    // Only roll back versions confirmed to have been created by this failed batch.
+    const operations = error.response.items.flatMap(({ create }) => {
+      if (
+        create?.result !== 'created' ||
+        typeof create._id !== 'string' ||
+        create._seq_no === undefined ||
+        create._primary_term === undefined
+      ) {
+        return [];
+      }
+      return [
+        {
+          delete: {
+            _id: create._id,
+            if_seq_no: create._seq_no,
+            if_primary_term: create._primary_term,
+          },
+        },
+      ];
+    });
+    if (operations.length === 0) {
+      return;
     }
-
-    const skill = fromEs(document);
-    if (skill.plugin_id) {
-      throw createBadRequestError(
-        `Skill '${id}' is managed by plugin '${skill.plugin_id}' and cannot be modified directly.`
+    try {
+      await this.storage.getClient().bulk({ operations, throwOnFail: true });
+    } catch (rollbackError) {
+      this.logger.warn(
+        `Could not roll back a failed skill bulk create in space '${this.space}': ${rollbackError}`
       );
     }
+  }
 
-    const updatedAttributes = updateDocument({
-      current: document._source!,
-      update,
-    });
+  async update(id: string, update: PersistedSkillUpdateRequest): Promise<SkillPersistedDefinition> {
+    return retryOnConflict(`update skill '${id}'`, async () => {
+      const document = await this._get(id);
+      if (!document) {
+        throw createSkillNotFoundError({ skillId: id });
+      }
 
-    await this.storage.getClient().index({
-      id: document._id,
-      document: updatedAttributes,
-    });
+      const skill = fromEs(document);
+      if (skill.plugin_id) {
+        throw createBadRequestError(
+          `Skill '${id}' is managed by plugin '${skill.plugin_id}' and cannot be modified directly.`
+        );
+      }
 
-    return fromEs({
-      _id: document._id,
-      _source: updatedAttributes,
+      const updatedAttributes = updateDocument({
+        current: document._source,
+        update,
+      });
+
+      return async () => {
+        await this.storage.getClient().index({
+          ...documentVersion(document),
+          document: updatedAttributes,
+        });
+
+        return fromEs({
+          _id: document._id,
+          _source: updatedAttributes,
+        });
+      };
     });
   }
 
   async delete(id: string): Promise<void> {
-    const document = await this._get(id);
-    if (!document) {
-      throw createSkillNotFoundError({ skillId: id });
-    }
+    return retryOnConflict(`delete skill '${id}'`, async () => {
+      const document = await this._get(id);
+      if (!document) {
+        throw createSkillNotFoundError({ skillId: id });
+      }
 
-    const skill = fromEs(document);
-    if (skill.plugin_id) {
-      throw createBadRequestError(
-        `Skill '${id}' is managed by plugin '${skill.plugin_id}' and cannot be deleted directly.`
-      );
-    }
+      const skill = fromEs(document);
+      if (skill.plugin_id) {
+        throw createBadRequestError(
+          `Skill '${id}' is managed by plugin '${skill.plugin_id}' and cannot be deleted directly.`
+        );
+      }
 
-    const result = await this.storage.getClient().delete({ id: document._id });
-    if (result.result === 'not_found') {
-      throw createSkillNotFoundError({ skillId: id });
-    }
+      return async () => {
+        const result = await this.storage.getClient().delete(documentVersion(document));
+        if (result.result === 'not_found') {
+          throw createSkillNotFoundError({ skillId: id });
+        }
+      };
+    });
   }
 
   async deleteByPluginId(pluginId: string): Promise<void> {
@@ -264,21 +350,12 @@ class SkillClientImpl implements SkillClient {
     return document !== undefined;
   }
 
-  private async _get(id: string): Promise<SkillDocument | undefined> {
-    const response = await this.storage.getClient().search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      query: {
-        bool: {
-          filter: [createSpaceDslFilter(this.space), { term: { id } }],
-        },
-      },
+  private _get(id: string) {
+    return findPersistedDocument({
+      client: this.storage.getClient(),
+      logger: this.logger,
+      space: this.space,
+      key: id,
     });
-    if (response.hits.hits.length === 0) {
-      return undefined;
-    } else {
-      return response.hits.hits[0] as SkillDocument;
-    }
   }
 }

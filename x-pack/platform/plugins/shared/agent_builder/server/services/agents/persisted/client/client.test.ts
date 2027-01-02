@@ -22,6 +22,7 @@ import type { AgentCreateRequest } from '../../../../../common/agents';
 import { buildReadAccessFilter } from '../../access_control';
 import { getUserFromRequest } from '../../../utils';
 import { createSpaceDslFilter } from '../../../../utils/spaces';
+import { mockLegacyStorageGet } from '../../../../test_utils/mock_storage_get';
 import {
   createClient,
   createSystemClient,
@@ -67,6 +68,7 @@ describe('AgentClient', () => {
   beforeEach(async () => {
     logger = loggerMock.create();
     jest.clearAllMocks();
+    mockLegacyStorageGet(mockEsClient);
     getUserFromRequestMock.mockResolvedValue(mockUser);
 
     client = await createClient({
@@ -821,6 +823,7 @@ describe('SystemAgentClient', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLegacyStorageGet(mockEsClient);
   });
 
   it('creates a system-owned agent without a request', async () => {
@@ -1128,6 +1131,7 @@ describe('AgentClient service account bindings', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLegacyStorageGet(mockEsClient);
     serviceAccounts.isEnabled.mockReturnValue(true);
     serviceAccounts.getWorkloadBinding.mockResolvedValue(null);
     serviceAccounts.bindWorkload.mockImplementation(async (_request: unknown, params: any) => ({

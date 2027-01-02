@@ -190,7 +190,17 @@ class PluginsServiceImpl implements PluginsService {
       id: pluginId,
     });
 
-    const created = await pluginClient.create(createRequest);
+    let created: PersistedPluginDefinition;
+    try {
+      created = await pluginClient.create(createRequest);
+    } catch (error) {
+      await skillClient.deleteByPluginId(pluginId).catch((cleanupError) => {
+        this.getStartDeps().logger.warn(
+          `Could not remove skills for failed plugin install '${pluginName}' (${pluginId}). ${cleanupError}`
+        );
+      });
+      throw error;
+    }
 
     const { analyticsService, trackingService } = this.getStartDeps();
     analyticsService?.reportPluginImported({

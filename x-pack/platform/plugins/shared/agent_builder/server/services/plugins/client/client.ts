@@ -9,6 +9,13 @@ import { randomUUID } from 'crypto';
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { createBadRequestError, createPluginNotFoundError } from '@kbn/agent-builder-common';
+import {
+  createPersistedDocument,
+  documentVersion,
+  findPersistedDocument,
+  persistedDocumentId,
+  retryOnConflict,
+} from '../../../utils/persisted_documents';
 import { createSpaceDslFilter } from '../../../utils/spaces';
 import type { PluginStorage } from './storage';
 import { createStorage } from './storage';
@@ -103,28 +110,20 @@ class PluginClientImpl implements PluginClient {
   }
 
   async findByName(name: string): Promise<PersistedPluginDefinition | undefined> {
-    const response = await this.storage.getClient().search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      query: {
-        bool: {
-          filter: [createSpaceDslFilter(this.space), { term: { name } }],
-        },
-      },
-    });
-    if (response.hits.hits.length === 0) {
-      return undefined;
-    }
-    return fromEs(response.hits.hits[0] as PluginDocument);
+    const document = await this._getByName(name);
+    return document && fromEs(document);
   }
 
   async create(createRequest: PluginCreateRequest): Promise<PersistedPluginDefinition> {
-    const existing = await this.findByName(createRequest.name);
-    if (existing) {
-      throw createBadRequestError(
-        `Plugin with name '${createRequest.name}' already exists (id: ${existing.id}).`
+    const { name } = createRequest;
+    const alreadyExists = (existing?: PersistedPluginDefinition) =>
+      createBadRequestError(
+        `Plugin with name '${name}' already exists${existing ? ` (id: ${existing.id})` : ''}.`
       );
+
+    const existing = await this.findByName(name);
+    if (existing) {
+      throw alreadyExists(existing);
     }
 
     const id = createRequest.id ?? randomUUID();
@@ -134,60 +133,84 @@ class PluginClientImpl implements PluginClient {
       space: this.space,
     });
 
-    await this.storage.getClient().index({
-      document: attributes,
-    });
+    const documentId = persistedDocumentId(this.space, name);
+    await createPersistedDocument(this.storage.getClient(), documentId, attributes, async () =>
+      alreadyExists(await this.findByName(name))
+    );
 
-    return this.get(id);
+    return fromEs({ _id: documentId, _source: attributes });
   }
 
   async update(pluginId: string, update: PluginUpdateRequest): Promise<PersistedPluginDefinition> {
-    const document = await this._getById(pluginId);
-    if (!document) {
-      throw createPluginNotFoundError({ pluginId });
-    }
+    return retryOnConflict(`update plugin '${pluginId}'`, async () => {
+      const document = await this._getById(pluginId);
+      if (!document) {
+        throw createPluginNotFoundError({ pluginId });
+      }
 
-    const updatedAttributes = updateRequestToEs({
-      current: document._source!,
-      update,
-    });
+      const updatedAttributes = updateRequestToEs({
+        current: document._source,
+        update,
+      });
 
-    await this.storage.getClient().index({
-      id: document._id,
-      document: updatedAttributes,
-    });
+      return async () => {
+        await this.storage.getClient().index({
+          ...documentVersion(document),
+          document: updatedAttributes,
+        });
 
-    return fromEs({
-      _id: document._id,
-      _source: updatedAttributes,
+        return fromEs({
+          _id: document._id,
+          _source: updatedAttributes,
+        });
+      };
     });
   }
 
   async delete(pluginId: string): Promise<void> {
-    const document = await this._getById(pluginId);
-    if (!document) {
-      throw createPluginNotFoundError({ pluginId });
-    }
-    const result = await this.storage.getClient().delete({ id: document._id });
-    if (result.result === 'not_found') {
-      throw createPluginNotFoundError({ pluginId });
-    }
+    return retryOnConflict(`delete plugin '${pluginId}'`, async () => {
+      const document = await this._getById(pluginId);
+      if (!document) {
+        throw createPluginNotFoundError({ pluginId });
+      }
+      return async () => {
+        const result = await this.storage.getClient().delete(documentVersion(document));
+        if (result.result === 'not_found') {
+          throw createPluginNotFoundError({ pluginId });
+        }
+      };
+    });
   }
 
-  private async _getById(pluginId: string): Promise<PluginDocument | undefined> {
-    const response = await this.storage.getClient().search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      query: {
-        bool: {
-          filter: [createSpaceDslFilter(this.space), { term: { id: pluginId } }],
-        },
-      },
+  private async _getById(pluginId: string) {
+    // Plugin IDs are UUIDs, while name is the unique key used for create.
+    const document = await findPersistedDocument({
+      client: this.storage.getClient(),
+      logger: this.logger,
+      space: this.space,
+      key: pluginId,
     });
-    if (response.hits.hits.length === 0) {
-      return undefined;
+    if (document) {
+      const { name } = document._source;
+      const canonicalId = persistedDocumentId(this.space, name);
+      if (document._id === canonicalId) {
+        return document;
+      }
+      const byName = await this._getByName(name);
+      if (byName?._id === canonicalId && byName._source.id === pluginId) {
+        return byName;
+      }
     }
-    return response.hits.hits[0] as PluginDocument;
+    return document;
+  }
+
+  private _getByName(name: string) {
+    return findPersistedDocument({
+      client: this.storage.getClient(),
+      logger: this.logger,
+      space: this.space,
+      key: name,
+      field: 'name',
+    });
   }
 }
