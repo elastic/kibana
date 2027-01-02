@@ -3059,6 +3059,1050 @@ Object {
 }
 `;
 
+exports[`Serverless upgrade and rollback checks detect param changes to review for: logs.alert.document.count 1`] = `
+Object {
+  "flags": Object {
+    "description": "The parameters for the log threshold rule. These parameters are appropriate when \`rule_type_id\` is \`logs.alert.document.count\`.",
+    "error": [Function],
+  },
+  "matches": Array [
+    Object {
+      "schema": Object {
+        "flags": Object {
+          "default": Object {
+            "special": "deep",
+          },
+          "error": [Function],
+          "presence": "optional",
+        },
+        "keys": Object {
+          "count": Object {
+            "flags": Object {
+              "default": Object {
+                "special": "deep",
+              },
+              "error": [Function],
+              "presence": "optional",
+            },
+            "keys": Object {
+              "comparator": Object {
+                "flags": Object {
+                  "error": [Function],
+                },
+                "matches": Array [
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "more than",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "more than or equals",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "less than",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "less than or equals",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "equals",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "does not equal",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "matches",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "does not match",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "matches phrase",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "does not match phrase",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                ],
+                "type": "alternatives",
+              },
+              "value": Object {
+                "flags": Object {
+                  "error": [Function],
+                },
+                "type": "number",
+              },
+            },
+            "preferences": Object {
+              "stripUnknown": Object {
+                "objects": true,
+              },
+            },
+            "type": "object",
+          },
+          "criteria": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "items": Array [
+              Object {
+                "flags": Object {
+                  "default": Object {
+                    "special": "deep",
+                  },
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "keys": Object {
+                  "comparator": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "matches": Array [
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "more than",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "more than or equals",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "less than",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "less than or equals",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "equals",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "does not equal",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "matches",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "does not match",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "matches phrase",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "allow": Array [
+                            "does not match phrase",
+                          ],
+                          "flags": Object {
+                            "error": [Function],
+                            "only": true,
+                          },
+                          "type": "any",
+                        },
+                      },
+                    ],
+                    "type": "alternatives",
+                  },
+                  "field": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "value": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "matches": Array [
+                      Object {
+                        "schema": Object {
+                          "flags": Object {
+                            "error": [Function],
+                          },
+                          "rules": Array [
+                            Object {
+                              "args": Object {
+                                "method": [Function],
+                              },
+                              "name": "custom",
+                            },
+                          ],
+                          "type": "string",
+                        },
+                      },
+                      Object {
+                        "schema": Object {
+                          "flags": Object {
+                            "error": [Function],
+                          },
+                          "type": "number",
+                        },
+                      },
+                    ],
+                    "type": "alternatives",
+                  },
+                },
+                "preferences": Object {
+                  "stripUnknown": Object {
+                    "objects": true,
+                  },
+                },
+                "type": "object",
+              },
+            ],
+            "type": "array",
+          },
+          "groupBy": Object {
+            "flags": Object {
+              "default": [Function],
+              "error": [Function],
+              "presence": "optional",
+            },
+            "items": Array [
+              Object {
+                "flags": Object {
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "rules": Array [
+                  Object {
+                    "args": Object {
+                      "method": [Function],
+                    },
+                    "name": "custom",
+                  },
+                ],
+                "type": "string",
+              },
+            ],
+            "metas": Array [
+              Object {
+                "x-oas-optional": true,
+              },
+            ],
+            "type": "array",
+          },
+          "logView": Object {
+            "flags": Object {
+              "default": Object {
+                "special": "deep",
+              },
+              "error": [Function],
+              "presence": "optional",
+            },
+            "keys": Object {
+              "logViewId": Object {
+                "flags": Object {
+                  "error": [Function],
+                },
+                "rules": Array [
+                  Object {
+                    "args": Object {
+                      "method": [Function],
+                    },
+                    "name": "custom",
+                  },
+                ],
+                "type": "string",
+              },
+              "type": Object {
+                "allow": Array [
+                  "log-view-reference",
+                ],
+                "flags": Object {
+                  "error": [Function],
+                  "only": true,
+                },
+                "type": "any",
+              },
+            },
+            "preferences": Object {
+              "stripUnknown": Object {
+                "objects": true,
+              },
+            },
+            "type": "object",
+          },
+          "timeSize": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "type": "number",
+          },
+          "timeUnit": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "matches": Array [
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "s",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "m",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "h",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "d",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+            ],
+            "type": "alternatives",
+          },
+        },
+        "preferences": Object {
+          "stripUnknown": Object {
+            "objects": true,
+          },
+        },
+        "type": "object",
+      },
+    },
+    Object {
+      "schema": Object {
+        "flags": Object {
+          "default": Object {
+            "special": "deep",
+          },
+          "error": [Function],
+          "presence": "optional",
+        },
+        "keys": Object {
+          "count": Object {
+            "flags": Object {
+              "default": Object {
+                "special": "deep",
+              },
+              "error": [Function],
+              "presence": "optional",
+            },
+            "keys": Object {
+              "comparator": Object {
+                "flags": Object {
+                  "error": [Function],
+                },
+                "matches": Array [
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "more than",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "more than or equals",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "less than",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "less than or equals",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "equals",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "does not equal",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "matches",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "does not match",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "matches phrase",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                  Object {
+                    "schema": Object {
+                      "allow": Array [
+                        "does not match phrase",
+                      ],
+                      "flags": Object {
+                        "error": [Function],
+                        "only": true,
+                      },
+                      "type": "any",
+                    },
+                  },
+                ],
+                "type": "alternatives",
+              },
+              "value": Object {
+                "flags": Object {
+                  "error": [Function],
+                },
+                "type": "number",
+              },
+            },
+            "preferences": Object {
+              "stripUnknown": Object {
+                "objects": true,
+              },
+            },
+            "type": "object",
+          },
+          "criteria": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "items": Array [
+              Object {
+                "flags": Object {
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "items": Array [
+                  Object {
+                    "flags": Object {
+                      "default": Object {
+                        "special": "deep",
+                      },
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "keys": Object {
+                      "comparator": Object {
+                        "flags": Object {
+                          "error": [Function],
+                        },
+                        "matches": Array [
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "more than",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "more than or equals",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "less than",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "less than or equals",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "equals",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "does not equal",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "matches",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "does not match",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "matches phrase",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "does not match phrase",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                        ],
+                        "type": "alternatives",
+                      },
+                      "field": Object {
+                        "flags": Object {
+                          "error": [Function],
+                        },
+                        "rules": Array [
+                          Object {
+                            "args": Object {
+                              "method": [Function],
+                            },
+                            "name": "custom",
+                          },
+                        ],
+                        "type": "string",
+                      },
+                      "value": Object {
+                        "flags": Object {
+                          "error": [Function],
+                        },
+                        "matches": Array [
+                          Object {
+                            "schema": Object {
+                              "flags": Object {
+                                "error": [Function],
+                              },
+                              "rules": Array [
+                                Object {
+                                  "args": Object {
+                                    "method": [Function],
+                                  },
+                                  "name": "custom",
+                                },
+                              ],
+                              "type": "string",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "flags": Object {
+                                "error": [Function],
+                              },
+                              "type": "number",
+                            },
+                          },
+                        ],
+                        "type": "alternatives",
+                      },
+                    },
+                    "preferences": Object {
+                      "stripUnknown": Object {
+                        "objects": true,
+                      },
+                    },
+                    "type": "object",
+                  },
+                ],
+                "type": "array",
+              },
+            ],
+            "rules": Array [
+              Object {
+                "args": Object {
+                  "limit": 2,
+                },
+                "name": "min",
+              },
+              Object {
+                "args": Object {
+                  "limit": 2,
+                },
+                "name": "max",
+              },
+            ],
+            "type": "array",
+          },
+          "groupBy": Object {
+            "flags": Object {
+              "default": [Function],
+              "error": [Function],
+              "presence": "optional",
+            },
+            "items": Array [
+              Object {
+                "flags": Object {
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "rules": Array [
+                  Object {
+                    "args": Object {
+                      "method": [Function],
+                    },
+                    "name": "custom",
+                  },
+                ],
+                "type": "string",
+              },
+            ],
+            "metas": Array [
+              Object {
+                "x-oas-optional": true,
+              },
+            ],
+            "type": "array",
+          },
+          "logView": Object {
+            "flags": Object {
+              "default": Object {
+                "special": "deep",
+              },
+              "error": [Function],
+              "presence": "optional",
+            },
+            "keys": Object {
+              "logViewId": Object {
+                "flags": Object {
+                  "error": [Function],
+                },
+                "rules": Array [
+                  Object {
+                    "args": Object {
+                      "method": [Function],
+                    },
+                    "name": "custom",
+                  },
+                ],
+                "type": "string",
+              },
+              "type": Object {
+                "allow": Array [
+                  "log-view-reference",
+                ],
+                "flags": Object {
+                  "error": [Function],
+                  "only": true,
+                },
+                "type": "any",
+              },
+            },
+            "preferences": Object {
+              "stripUnknown": Object {
+                "objects": true,
+              },
+            },
+            "type": "object",
+          },
+          "timeSize": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "type": "number",
+          },
+          "timeUnit": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "matches": Array [
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "s",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "m",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "h",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+              Object {
+                "schema": Object {
+                  "allow": Array [
+                    "d",
+                  ],
+                  "flags": Object {
+                    "error": [Function],
+                    "only": true,
+                  },
+                  "type": "any",
+                },
+              },
+            ],
+            "type": "alternatives",
+          },
+        },
+        "preferences": Object {
+          "stripUnknown": Object {
+            "objects": true,
+          },
+        },
+        "type": "object",
+      },
+    },
+  ],
+  "metas": Array [
+    Object {
+      "title": "Log Threshold Rule Params",
+    },
+  ],
+  "type": "alternatives",
+}
+`;
+
 exports[`Serverless upgrade and rollback checks detect param changes to review for: metrics.alert.inventory.threshold 1`] = `
 Object {
   "flags": Object {
@@ -3410,6 +4454,1127 @@ Object {
       "title": "Metric Inventory Threshold Rule Params",
     },
   ],
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: metrics.alert.threshold 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "description": "The parameters for the metric threshold rule. These parameters are appropriate when \`rule_type_id\` is \`metrics.alert.threshold\`.",
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {
+    "alertOnGroupDisappear": Object {
+      "flags": Object {
+        "default": [Function],
+        "description": "If true, an alert occurs if a group that previously reported metrics does not report them again over the expected time period. This check is not recommended for dynamically scaling infrastructures that might rapidly start and stop nodes automatically.",
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "boolean",
+    },
+    "alertOnNoData": Object {
+      "flags": Object {
+        "default": [Function],
+        "description": "If true, an alert occurs if the metrics do not report any data over the expected period or if the query fails.",
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "boolean",
+    },
+    "criteria": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "matches": Array [
+            Object {
+              "schema": Object {
+                "flags": Object {
+                  "default": Object {
+                    "special": "deep",
+                  },
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "keys": Object {
+                  "aggType": Object {
+                    "allow": Array [
+                      "count",
+                    ],
+                    "flags": Object {
+                      "error": [Function],
+                      "only": true,
+                    },
+                    "type": "any",
+                  },
+                  "comparator": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "customMetrics": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "equation": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "label": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "metric": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "threshold": Object {
+                    "flags": Object {
+                      "description": "The threshold value that is used with the \`comparator\`. If the \`comparator\` is \`between\`, you must specify the boundary values.",
+                      "error": [Function],
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                    ],
+                    "type": "array",
+                  },
+                  "timeSize": Object {
+                    "flags": Object {
+                      "description": "The size of the time window (in \`timeUnit\` units), which determines how far back to search for documents. Generally it should be a value higher than the rule check interval to avoid gaps in detection.",
+                      "error": [Function],
+                    },
+                    "type": "number",
+                  },
+                  "timeUnit": Object {
+                    "flags": Object {
+                      "description": "The type of units for the time window: seconds, minutes, hours, or days.",
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "warningComparator": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "warningThreshold": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "description": "The threshold value that is used with the \`warningComparator\`. If the \`warningComparator\` is \`between\`, you must specify the boundary values.",
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                    ],
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "type": "array",
+                  },
+                },
+                "type": "object",
+              },
+            },
+            Object {
+              "schema": Object {
+                "flags": Object {
+                  "default": Object {
+                    "special": "deep",
+                  },
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "keys": Object {
+                  "aggType": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "comparator": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "customMetrics": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "equation": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "label": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "metric": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "threshold": Object {
+                    "flags": Object {
+                      "description": "The threshold value that is used with the \`comparator\`. If the \`comparator\` is \`between\`, you must specify the boundary values.",
+                      "error": [Function],
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                    ],
+                    "type": "array",
+                  },
+                  "timeSize": Object {
+                    "flags": Object {
+                      "description": "The size of the time window (in \`timeUnit\` units), which determines how far back to search for documents. Generally it should be a value higher than the rule check interval to avoid gaps in detection.",
+                      "error": [Function],
+                    },
+                    "type": "number",
+                  },
+                  "timeUnit": Object {
+                    "flags": Object {
+                      "description": "The type of units for the time window: seconds, minutes, hours, or days.",
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "warningComparator": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "warningThreshold": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "description": "The threshold value that is used with the \`warningComparator\`. If the \`warningComparator\` is \`between\`, you must specify the boundary values.",
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                    ],
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "type": "array",
+                  },
+                },
+                "type": "object",
+              },
+            },
+            Object {
+              "schema": Object {
+                "flags": Object {
+                  "default": Object {
+                    "special": "deep",
+                  },
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "keys": Object {
+                  "aggType": Object {
+                    "allow": Array [
+                      "custom",
+                    ],
+                    "flags": Object {
+                      "error": [Function],
+                      "only": true,
+                    },
+                    "type": "any",
+                  },
+                  "comparator": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "customMetrics": Object {
+                    "flags": Object {
+                      "error": [Function],
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "matches": Array [
+                          Object {
+                            "schema": Object {
+                              "flags": Object {
+                                "default": Object {
+                                  "special": "deep",
+                                },
+                                "error": [Function],
+                                "presence": "optional",
+                              },
+                              "keys": Object {
+                                "aggType": Object {
+                                  "flags": Object {
+                                    "error": [Function],
+                                  },
+                                  "rules": Array [
+                                    Object {
+                                      "args": Object {
+                                        "method": [Function],
+                                      },
+                                      "name": "custom",
+                                    },
+                                    Object {
+                                      "args": Object {
+                                        "method": [Function],
+                                      },
+                                      "name": "custom",
+                                    },
+                                  ],
+                                  "type": "string",
+                                },
+                                "field": Object {
+                                  "flags": Object {
+                                    "error": [Function],
+                                  },
+                                  "rules": Array [
+                                    Object {
+                                      "args": Object {
+                                        "method": [Function],
+                                      },
+                                      "name": "custom",
+                                    },
+                                  ],
+                                  "type": "string",
+                                },
+                                "filter": Object {
+                                  "flags": Object {
+                                    "error": [Function],
+                                    "presence": "forbidden",
+                                  },
+                                  "type": "any",
+                                },
+                                "name": Object {
+                                  "flags": Object {
+                                    "error": [Function],
+                                  },
+                                  "rules": Array [
+                                    Object {
+                                      "args": Object {
+                                        "method": [Function],
+                                      },
+                                      "name": "custom",
+                                    },
+                                  ],
+                                  "type": "string",
+                                },
+                              },
+                              "type": "object",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "flags": Object {
+                                "default": Object {
+                                  "special": "deep",
+                                },
+                                "error": [Function],
+                                "presence": "optional",
+                              },
+                              "keys": Object {
+                                "aggType": Object {
+                                  "allow": Array [
+                                    "count",
+                                  ],
+                                  "flags": Object {
+                                    "error": [Function],
+                                    "only": true,
+                                  },
+                                  "type": "any",
+                                },
+                                "field": Object {
+                                  "flags": Object {
+                                    "error": [Function],
+                                    "presence": "forbidden",
+                                  },
+                                  "type": "any",
+                                },
+                                "filter": Object {
+                                  "flags": Object {
+                                    "default": [Function],
+                                    "error": [Function],
+                                    "presence": "optional",
+                                  },
+                                  "metas": Array [
+                                    Object {
+                                      "x-oas-optional": true,
+                                    },
+                                  ],
+                                  "rules": Array [
+                                    Object {
+                                      "args": Object {
+                                        "method": [Function],
+                                      },
+                                      "name": "custom",
+                                    },
+                                  ],
+                                  "type": "string",
+                                },
+                                "name": Object {
+                                  "flags": Object {
+                                    "error": [Function],
+                                  },
+                                  "rules": Array [
+                                    Object {
+                                      "args": Object {
+                                        "method": [Function],
+                                      },
+                                      "name": "custom",
+                                    },
+                                  ],
+                                  "type": "string",
+                                },
+                              },
+                              "type": "object",
+                            },
+                          },
+                        ],
+                        "type": "alternatives",
+                      },
+                    ],
+                    "type": "array",
+                  },
+                  "equation": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "label": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "metric": Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "forbidden",
+                    },
+                    "type": "any",
+                  },
+                  "threshold": Object {
+                    "flags": Object {
+                      "description": "The threshold value that is used with the \`comparator\`. If the \`comparator\` is \`between\`, you must specify the boundary values.",
+                      "error": [Function],
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                    ],
+                    "type": "array",
+                  },
+                  "timeSize": Object {
+                    "flags": Object {
+                      "description": "The size of the time window (in \`timeUnit\` units), which determines how far back to search for documents. Generally it should be a value higher than the rule check interval to avoid gaps in detection.",
+                      "error": [Function],
+                    },
+                    "type": "number",
+                  },
+                  "timeUnit": Object {
+                    "flags": Object {
+                      "description": "The type of units for the time window: seconds, minutes, hours, or days.",
+                      "error": [Function],
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "warningComparator": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                  "warningThreshold": Object {
+                    "flags": Object {
+                      "default": [Function],
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "items": Array [
+                      Object {
+                        "flags": Object {
+                          "description": "The threshold value that is used with the \`warningComparator\`. If the \`warningComparator\` is \`between\`, you must specify the boundary values.",
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                    ],
+                    "metas": Array [
+                      Object {
+                        "x-oas-optional": true,
+                      },
+                    ],
+                    "type": "array",
+                  },
+                },
+                "type": "object",
+              },
+            },
+          ],
+          "type": "alternatives",
+        },
+      ],
+      "type": "array",
+    },
+    "filterQuery": Object {
+      "flags": Object {
+        "default": [Function],
+        "description": "A query that limits the scope of the rule. The rule evaluates only metric data that matches the query.",
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "groupBy": Object {
+      "flags": Object {
+        "default": [Function],
+        "description": "Create an alert for every unique value of the specified fields. For example, you can create a rule per host or every mount point of each host. IMPORTANT: If you include the same field in both the \`filterQuery\` and \`groupBy\`, you might receive fewer results than you expect. For example, if you filter by \`cloud.region: us-east\`, grouping by \`cloud.region\` will have no effect because the filter query can match only one region.",
+        "error": [Function],
+        "presence": "optional",
+      },
+      "matches": Array [
+        Object {
+          "schema": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "rules": Array [
+              Object {
+                "args": Object {
+                  "method": [Function],
+                },
+                "name": "custom",
+              },
+            ],
+            "type": "string",
+          },
+        },
+        Object {
+          "schema": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "items": Array [
+              Object {
+                "flags": Object {
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "rules": Array [
+                  Object {
+                    "args": Object {
+                      "method": [Function],
+                    },
+                    "name": "custom",
+                  },
+                ],
+                "type": "string",
+              },
+            ],
+            "type": "array",
+          },
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "alternatives",
+    },
+    "sourceId": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+  },
+  "metas": Array [
+    Object {
+      "title": "Metric Threshold Rule Params",
+    },
+  ],
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_cluster_health 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_cpu_usage 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_disk_usage 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_elasticsearch_version_mismatch 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_jvm_memory_usage 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_kibana_version_mismatch 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_license_expiration 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_logstash_version_mismatch 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_missing_monitoring_data 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_nodes_changed 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_thread_pool_search_rejections 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_alert_thread_pool_write_rejections 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_ccr_read_exceptions 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
+  "preferences": Object {
+    "stripUnknown": Object {
+      "objects": false,
+    },
+  },
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: monitoring_shard_size 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+    "unknown": true,
+  },
+  "keys": Object {},
   "preferences": Object {
     "stripUnknown": Object {
       "objects": false,
@@ -15939,6 +18104,1480 @@ Object {
   "metas": Array [
     Object {
       "title": "Anomaly Detection Jobs Health Rule Params",
+    },
+  ],
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: xpack.synthetics.alerts.monitorStatus 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "description": "The parameters for the synthetics monitor status rule. These parameters are appropriate when \`rule_type_id\` is \`xpack.synthetics.alerts.monitorStatus\`.",
+    "error": [Function],
+    "presence": "optional",
+  },
+  "keys": Object {
+    "condition": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "keys": Object {
+        "alertOnNoData": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "type": "boolean",
+        },
+        "downThreshold": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "type": "number",
+        },
+        "groupBy": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+        "includeRetests": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "type": "boolean",
+        },
+        "locationsThreshold": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "type": "number",
+        },
+        "pendingThreshold": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "rules": Array [
+            Object {
+              "args": Object {
+                "limit": 1,
+              },
+              "name": "min",
+            },
+            Object {
+              "args": Object {
+                "limit": 100,
+              },
+              "name": "max",
+            },
+          ],
+          "type": "number",
+        },
+        "recoveryStrategy": Object {
+          "flags": Object {
+            "default": [Function],
+            "error": [Function],
+            "presence": "optional",
+          },
+          "matches": Array [
+            Object {
+              "schema": Object {
+                "allow": Array [
+                  "firstUp",
+                ],
+                "flags": Object {
+                  "error": [Function],
+                  "only": true,
+                },
+                "type": "any",
+              },
+            },
+            Object {
+              "schema": Object {
+                "allow": Array [
+                  "conditionNotMet",
+                ],
+                "flags": Object {
+                  "error": [Function],
+                  "only": true,
+                },
+                "type": "any",
+              },
+            },
+          ],
+          "metas": Array [
+            Object {
+              "x-oas-optional": true,
+            },
+          ],
+          "type": "alternatives",
+        },
+        "window": Object {
+          "flags": Object {
+            "error": [Function],
+          },
+          "matches": Array [
+            Object {
+              "schema": Object {
+                "flags": Object {
+                  "default": Object {
+                    "special": "deep",
+                  },
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "keys": Object {
+                  "time": Object {
+                    "flags": Object {
+                      "default": Object {
+                        "special": "deep",
+                      },
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "keys": Object {
+                      "size": Object {
+                        "flags": Object {
+                          "default": 5,
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "type": "number",
+                      },
+                      "unit": Object {
+                        "flags": Object {
+                          "default": "m",
+                          "error": [Function],
+                          "presence": "optional",
+                        },
+                        "matches": Array [
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "s",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "m",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "h",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                          Object {
+                            "schema": Object {
+                              "allow": Array [
+                                "d",
+                              ],
+                              "flags": Object {
+                                "error": [Function],
+                                "only": true,
+                              },
+                              "type": "any",
+                            },
+                          },
+                        ],
+                        "type": "alternatives",
+                      },
+                    },
+                    "type": "object",
+                  },
+                },
+                "type": "object",
+              },
+            },
+            Object {
+              "schema": Object {
+                "flags": Object {
+                  "default": Object {
+                    "special": "deep",
+                  },
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "keys": Object {
+                  "numberOfChecks": Object {
+                    "flags": Object {
+                      "default": 5,
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "limit": 1,
+                        },
+                        "name": "min",
+                      },
+                      Object {
+                        "args": Object {
+                          "limit": 100,
+                        },
+                        "name": "max",
+                      },
+                    ],
+                    "type": "number",
+                  },
+                },
+                "type": "object",
+              },
+            },
+          ],
+          "type": "alternatives",
+        },
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "object",
+    },
+    "kqlQuery": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "locations": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "monitorIds": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "monitorTypes": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "projects": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "tags": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+  },
+  "metas": Array [
+    Object {
+      "title": "Synthetics Monitor Status Rule Params",
+    },
+  ],
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: xpack.synthetics.alerts.tls 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "description": "The parameters for the synthetics tls rule. These parameters are appropriate when \`rule_type_id\` is \`xpack.synthetics.alerts.tls\`.",
+    "error": [Function],
+    "presence": "optional",
+  },
+  "keys": Object {
+    "browserResourceTypes": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-max-length": 1024,
+            },
+          ],
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "limit": 100,
+          },
+          "name": "max",
+        },
+      ],
+      "type": "array",
+    },
+    "certAgeThreshold": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "number",
+    },
+    "certExpirationThreshold": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "number",
+    },
+    "certOrigin": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-max-length": 256,
+            },
+          ],
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "limit": 100,
+          },
+          "name": "max",
+        },
+      ],
+      "type": "array",
+    },
+    "includeBrowserCerts": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "boolean",
+    },
+    "issuers": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "metas": Array [
+            Object {
+              "x-oas-max-length": 4096,
+            },
+          ],
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "limit": 1000,
+          },
+          "name": "max",
+        },
+      ],
+      "type": "array",
+    },
+    "kqlQuery": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "locations": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "monitorIds": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "monitorTypes": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "projects": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "search": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "tags": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+  },
+  "metas": Array [
+    Object {
+      "title": "Synthetics TLS Rule Params",
+    },
+  ],
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: xpack.uptime.alerts.durationAnomaly 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "description": "The parameters for the uptime duration anomaly rule. These parameters are appropriate when \`rule_type_id\` is \`xpack.uptime.alerts.durationAnomaly\`.",
+    "error": [Function],
+    "presence": "optional",
+  },
+  "keys": Object {
+    "monitorId": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "severity": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "type": "number",
+    },
+    "stackVersion": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+  },
+  "metas": Array [
+    Object {
+      "title": "Uptime Duration Anomaly Rule Params",
+    },
+  ],
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: xpack.uptime.alerts.monitorStatus 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "description": "The parameters for the uptime monitor status rule. These parameters are appropriate when \`rule_type_id\` is \`xpack.uptime.alerts.monitorStatus\`.",
+    "error": [Function],
+    "presence": "optional",
+  },
+  "keys": Object {
+    "availability": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "keys": Object {
+        "range": Object {
+          "flags": Object {
+            "error": [Function],
+          },
+          "type": "number",
+        },
+        "rangeUnit": Object {
+          "flags": Object {
+            "error": [Function],
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+        "threshold": Object {
+          "flags": Object {
+            "error": [Function],
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "object",
+    },
+    "filters": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "matches": Array [
+        Object {
+          "schema": Object {
+            "flags": Object {
+              "default": Object {
+                "special": "deep",
+              },
+              "error": [Function],
+              "presence": "optional",
+            },
+            "keys": Object {
+              "monitor.type": Object {
+                "flags": Object {
+                  "default": [Function],
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "items": Array [
+                  Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                ],
+                "metas": Array [
+                  Object {
+                    "x-oas-optional": true,
+                  },
+                ],
+                "type": "array",
+              },
+              "observer.geo.name": Object {
+                "flags": Object {
+                  "default": [Function],
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "items": Array [
+                  Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                ],
+                "metas": Array [
+                  Object {
+                    "x-oas-optional": true,
+                  },
+                ],
+                "type": "array",
+              },
+              "tags": Object {
+                "flags": Object {
+                  "default": [Function],
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "items": Array [
+                  Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                ],
+                "metas": Array [
+                  Object {
+                    "x-oas-optional": true,
+                  },
+                ],
+                "type": "array",
+              },
+              "url.port": Object {
+                "flags": Object {
+                  "default": [Function],
+                  "error": [Function],
+                  "presence": "optional",
+                },
+                "items": Array [
+                  Object {
+                    "flags": Object {
+                      "error": [Function],
+                      "presence": "optional",
+                    },
+                    "rules": Array [
+                      Object {
+                        "args": Object {
+                          "method": [Function],
+                        },
+                        "name": "custom",
+                      },
+                    ],
+                    "type": "string",
+                  },
+                ],
+                "metas": Array [
+                  Object {
+                    "x-oas-optional": true,
+                  },
+                ],
+                "type": "array",
+              },
+            },
+            "type": "object",
+          },
+        },
+        Object {
+          "schema": Object {
+            "flags": Object {
+              "error": [Function],
+            },
+            "rules": Array [
+              Object {
+                "args": Object {
+                  "method": [Function],
+                },
+                "name": "custom",
+              },
+            ],
+            "type": "string",
+          },
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "alternatives",
+    },
+    "isAutoGenerated": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "boolean",
+    },
+    "locations": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "items": Array [
+        Object {
+          "flags": Object {
+            "error": [Function],
+            "presence": "optional",
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      ],
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "array",
+    },
+    "numTimes": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "type": "number",
+    },
+    "search": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "shouldCheckAvailability": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "type": "boolean",
+    },
+    "shouldCheckStatus": Object {
+      "flags": Object {
+        "error": [Function],
+      },
+      "type": "boolean",
+    },
+    "stackVersion": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "timerange": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "keys": Object {
+        "from": Object {
+          "flags": Object {
+            "error": [Function],
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+        "to": Object {
+          "flags": Object {
+            "error": [Function],
+          },
+          "rules": Array [
+            Object {
+              "args": Object {
+                "method": [Function],
+              },
+              "name": "custom",
+            },
+          ],
+          "type": "string",
+        },
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "object",
+    },
+    "timerangeCount": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "number",
+    },
+    "timerangeUnit": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "version": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "number",
+    },
+  },
+  "metas": Array [
+    Object {
+      "title": "Uptime Monitor Status Rule Params",
+    },
+  ],
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: xpack.uptime.alerts.tls 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "error": [Function],
+    "presence": "optional",
+  },
+  "keys": Object {},
+  "type": "object",
+}
+`;
+
+exports[`Serverless upgrade and rollback checks detect param changes to review for: xpack.uptime.alerts.tlsCertificate 1`] = `
+Object {
+  "flags": Object {
+    "default": Object {
+      "special": "deep",
+    },
+    "description": "The parameters for the uptime tls rule. These parameters are appropriate when \`rule_type_id\` is \`xpack.uptime.alerts.tlsCertificate\`.",
+    "error": [Function],
+    "presence": "optional",
+  },
+  "keys": Object {
+    "certAgeThreshold": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "number",
+    },
+    "certExpirationThreshold": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "type": "number",
+    },
+    "search": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+    "stackVersion": Object {
+      "flags": Object {
+        "default": [Function],
+        "error": [Function],
+        "presence": "optional",
+      },
+      "metas": Array [
+        Object {
+          "x-oas-optional": true,
+        },
+      ],
+      "rules": Array [
+        Object {
+          "args": Object {
+            "method": [Function],
+          },
+          "name": "custom",
+        },
+      ],
+      "type": "string",
+    },
+  },
+  "metas": Array [
+    Object {
+      "title": "Uptime TLS Rule Params",
     },
   ],
   "type": "object",

@@ -70,6 +70,12 @@ export function registerMetricThresholdRuleType(
     validate: {
       params: metricThresholdRuleParamsSchema,
     },
+    schemas: {
+      params: {
+        type: 'config-schema',
+        schema: metricThresholdRuleParamsSchema,
+      },
+    },
     defaultActionGroupId: FIRED_ACTIONS.id,
     actionGroups: [FIRED_ACTIONS, WARNING_ACTIONS, NO_DATA_ACTIONS],
     minimumLicenseRequired: 'basic',

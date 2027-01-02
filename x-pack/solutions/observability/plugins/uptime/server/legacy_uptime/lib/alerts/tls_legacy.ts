@@ -29,6 +29,8 @@ import {
 
 export type ActionGroupIds = ActionGroupIdsOf<typeof TLS_LEGACY>;
 
+const tlsLegacyParamsSchema = schema.object({});
+
 interface TlsAlertState {
   count: number;
   agingCount: number;
@@ -102,7 +104,13 @@ export const tlsLegacyRuleFactory: LegacyUptimeRuleTypeFactory<ActionGroupIds> =
   solution: observabilityFeatureId,
   name: tlsTranslations.legacyAlertFactoryName,
   validate: {
-    params: schema.object({}),
+    params: tlsLegacyParamsSchema,
+  },
+  schemas: {
+    params: {
+      type: 'config-schema',
+      schema: tlsLegacyParamsSchema,
+    },
   },
   defaultActionGroupId: TLS_LEGACY.id,
   actionGroups: [

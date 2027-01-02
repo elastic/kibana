@@ -7,6 +7,7 @@
 
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
+import { schema } from '@kbn/config-schema';
 import { i18n } from '@kbn/i18n';
 import type { DefaultAlert } from '@kbn/alerts-as-data-utils';
 import type {
@@ -48,6 +49,8 @@ type ExecutedState =
     }
   | Record<string, any>;
 
+const ruleParamsSchema = schema.object({}, { unknowns: 'allow' });
+
 interface RuleOptions {
   id: string;
   name: string;
@@ -86,7 +89,7 @@ export class BaseRule {
   }
 
   public getRuleType(): RuleType<
-    never,
+    RuleTypeParams,
     never,
     ExecutedState,
     AlertInstanceState,
@@ -112,7 +115,7 @@ export class BaseRule {
       isExportable: false,
       executor: (
         options: RuleExecutorOptions<
-          never,
+          RuleTypeParams,
           ExecutedState,
           AlertInstanceState,
           AlertInstanceContext,
@@ -127,12 +130,17 @@ export class BaseRule {
         context: actionVariables,
       },
       alerts: DEFAULT_AAD_CONFIG,
-      // As there is "[key: string]: unknown;" in CommonAlertParams,
-      // we couldn't figure out a schema for validation and created a follow on issue:
+      // Monitoring rules still need to provide strict param validation:
       // https://github.com/elastic/kibana/issues/153754
-      // Below validate function should be overwritten in each monitoring rule type
+      // The validate function should be overwritten in each monitoring rule type
       validate: {
-        params: { validate: (params) => params },
+        params: ruleParamsSchema,
+      },
+      schemas: {
+        params: {
+          type: 'config-schema',
+          schema: ruleParamsSchema,
+        },
       },
     };
   }
@@ -256,7 +264,7 @@ export class BaseRule {
     params,
     state,
   }: RuleExecutorOptions<
-    never,
+    RuleTypeParams,
     ExecutedState,
     AlertInstanceState,
     AlertInstanceContext,

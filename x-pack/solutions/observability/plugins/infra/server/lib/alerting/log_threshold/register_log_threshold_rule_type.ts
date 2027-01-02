@@ -124,6 +124,12 @@ export function registerLogThresholdRuleType(
     validate: {
       params: logThresholdParamsSchema,
     },
+    schemas: {
+      params: {
+        type: 'config-schema',
+        schema: logThresholdParamsSchema,
+      },
+    },
     defaultActionGroupId: FIRED_ACTIONS.id,
     actionGroups: [FIRED_ACTIONS],
     minimumLicenseRequired: 'basic',
