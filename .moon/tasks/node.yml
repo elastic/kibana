@@ -8,12 +8,6 @@ fileGroups:
   default:
     - '**/*'
   production: [ ]
-  scoutGlobals:
-    - '/scripts/scout.js'
-    - '/package.json'
-    - '/pnpm-lock.yaml'
-    - '/.nvmrc'
-    - '/src/setup_node_env/**/*'
 
 tasks:
   # Carry runtime source changes to downstream test suites.
@@ -21,16 +15,13 @@ tasks:
     command: noop
     inputs:
       - '@group(default)'
-      # Docs never change runtime behavior for downstream consumers.
-      - '!**/README.{md,mdx,asciidoc,txt}'
-      - '!**/CHANGELOG*'
-      - '!**/*.md'
+      - '@group(excludeProjectDocs)'
       # Runner configs only affect their owning project, not downstream source.
       - '!**/jest.config.{js,cjs,json}'
       - '!**/jest.integration.config.{js,cjs,json}'
-      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '@group(excludeJestTests)'
+      - '@group(excludeTestHelpers)'
       - '!**/*.spec.{js,mjs,ts,tsx}'
-      - '!**/__snapshots__/**/*'
       - '!test/scout*/**/*playwright.config.ts'
       - '!test/scout*/**/.meta/{api,ui}/*.json'
       - '!tests/**/*'
@@ -49,3 +40,13 @@ tasks:
         cacheStrategy: hash
     options:
       mergeDeps: replace
+
+  # Forward private solution changes to consumers across group boundaries.
+  ftr-source:
+    command: noop
+    options:
+      internal: true
+      cache: false
+    deps:
+      - '^:ftr-source'
+    inputs: []

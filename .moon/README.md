@@ -1,5 +1,78 @@
 # Moon task inputs
 
+The `nodeEnvironment` file group in `.moon/tasks/all.yml` covers the workspace
+`package.json`, `pnpm-lock.yaml` and `.nvmrc`. FTR, Jest tooling and Scout opt in
+with `@group(nodeEnvironment)`. Tasks that can ignore project documentation
+opt in to `excludeProjectDocs`. Jest unit tests can read those files as fixtures.
+`excludeRepoMetadata` covers repository files such as the root license and
+notice. Only FTR opts in to that group. `excludeTestHelpers` covers
+package-internal Jest helpers under `src/test/`. The upstream Jest task and FTR
+exclude them, so a helper change runs only its owning project's tests. Do not
+import `src/test/` from runtime code or export it from a package.
+
+## FTR
+
+Use `ftr:*` to target the whole [FTR project](projects/ftr/moon.yml) in one
+command. Moon evaluates the five uncached tasks independently. A parent task
+with five dependencies would run all five whenever the parent was affected.
+
+`ftr:platform` covers platform and base configs, including platform suites run
+against solution deployments. `ftr:observability`, `ftr:search`, `ftr:security`
+and `ftr:vectordb` each run the configs whose manifest and path agree on the
+solution. Each task reads enabled configs for the default CI channel from the
+[current manifests](../.buildkite/ftr-manifests).
+
+```sh
+# List the configs for all affected workloads. Omit -- --list to run them.
+moon run 'ftr:*' --affected --include-relations --downstream deep --upstream none --concurrency 1 -- --list
+
+# Run a single workload.
+moon run ftr:observability --upstream none
+
+# Inspect the affected tasks for an example PR.
+echo '{"files":["x-pack/solutions/observability/plugins/apm/server/plugin.ts"]}' | \
+  moon query tasks --project '^ftr$' --affected --downstream deep | jq '.tasks.ftr | keys'
+```
+
+`--include-relations --downstream deep` follows changes through the dependency
+graph. `--upstream none` skips execution of the internal source tracking tasks.
+`--concurrency 1` lets local workloads reuse the same server ports. Buildkite
+queries the affected tasks and distributes their configs across workers.
+
+- [Solution inputs](tasks/ftr.yml) apply the same exclusions to private source
+  and workspace paths. The internal `ftr-source` task follows project dependencies
+  through `^:ftr-source`. A private change affects platform and its solution.
+  A consumer in a shared or platform project affects every workload.
+- The workspace `ftr-source` includes unowned paths. It delegates exact private
+  solution roots to their projects. Regenerate [those roots](tasks/ftr-inputs.yml)
+  from `kibana.jsonc` with `node scripts/regenerate_moon_projects.js --update`.
+- The [Buildkite project](../.buildkite/moon.yml) owns the CI inputs through
+  `kibana-buildkite:ftr-source`. Include changes to the PR picker, build, job
+  environment and FTR runner there. Unrelated pipeline definitions and Jest
+  or Scout step scripts do not affect FTR.
+- Every workload depends on `ftr:shared`. It protects the runner, project graph,
+  Node environment, Kibana configuration and FTR suites. Moon applies exclusions
+  across all groups of a task, so this separate dependency keeps FTR fixtures
+  covered even when their names match Jest tests or snapshots.
+
+Only add a project to `excludeTooling` after checking its runtime use, including
+scripts outside the graph. Each entry must name an existing dev-only project
+root. The [tooling tests](../packages/kbn-moon/src/ftr_tooling.test.ts) query
+Moon for all downstream consumers, which must also be in the group. A dev-only
+project can still be part of FTR. For example, `@kbn/test` depends on
+`@kbn/jest-serializers` in the project graph.
+
+## Jest and Scout
+
+`node scripts/regenerate_moon_projects.js --update` generates
+[`jest-inputs.yml`](tasks/jest-inputs.yml) from the Jest preset's `testMatch`.
+FTR, Scout, Jest tooling, Jest integration and the upstream source task share
+`excludeJestTests`. The generated `integrationTestFiles` group restores
+integration tests and their snapshots to their owning Jest task.
+Moon expands `@group` as written, so the generated exclusion group contains
+negative globs. Only snapshots named after Jest tests match the group. FTR also stores
+snapshots in `__snapshots__`.
+
 The generated `moon.yml` files define a project-specific `src` group from each
 project's TypeScript includes. Jest uses the inherited `default` group (`**/*`)
 instead. Jest tests can read fixtures and other files directly, regardless of
@@ -8,8 +81,7 @@ keeps docs as inputs because some unit tests read their own README or markdown
 files, and excludes other runners' specs and configs. The upstream, integration,
 and Scout tasks exclude README docs (`.md`, `.mdx`, `.asciidoc`, `.txt`), CHANGELOG,
 and markdown files at any depth; rendered templates such as `README.md.ejs` stay
-inputs. The
-upstream task additionally excludes test files and snapshots, so changes to a
+inputs. The upstream task additionally excludes test files and Jest snapshots, so changes to a
 project's own tests do not invalidate its dependents' test tasks. Shared test support, including fixtures,
 can affect downstream projects that import it.
 Jest config files are runner inputs for their owning project only; they do not
@@ -94,7 +166,7 @@ by the `ui` and `api` category directories that Scout discovery requires
 (`SCOUT_CONFIG_PATH_GLOB` in `@kbn/scout-info`). The API task follows a separate
 source task that excludes JavaScript and TypeScript source from projects tagged
 `shared-browser`, so browser-only changes select only UI configs. Scout's
-`scoutGlobals` group covers its runner and dependency manifests.
+`scoutGlobals` group covers its runner script and Node setup code.
 
 Some suites snapshot a registry that plugins downstream of the suite's own
 project populate at runtime, such as Actions connector types or Workflows

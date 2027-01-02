@@ -66,7 +66,10 @@ const cliOptions = {
 
 let logger: ToolingLog;
 
-export function regenerateMoonProjects() {
+export function regenerateMoonProjects({
+  jestTestMatch,
+  solutions,
+}: { jestTestMatch?: readonly string[]; solutions?: readonly string[] } = {}) {
   return run(async ({ log, flags, flagsReader }) => {
     logger = log;
 
@@ -88,6 +91,33 @@ export function regenerateMoonProjects() {
     };
 
     const allPackages = getPackages(REPO_ROOT);
+    const generateInputs = (file: string, config: object, source: string) => {
+      const target = path.join(REPO_ROOT, file);
+      const preamble = `# Generated from ${source} by node scripts/regenerate_moon_projects.js --update`;
+      if (yamlMatchesFile(target, config, preamble)) return;
+      const exists = fs.existsSync(target);
+      if (exists && !update) return;
+      if (!dryRun) writeYaml(target, config, preamble);
+      projectResults[exists ? 'update' : 'create'].push(file);
+    };
+
+    if (!filter?.length && !clear) {
+      if (jestTestMatch) {
+        generateInputs(
+          '.moon/tasks/jest-inputs.yml',
+          getJestInputs(jestTestMatch),
+          'the Jest preset'
+        );
+      }
+      if (solutions) {
+        generateInputs(
+          '.moon/tasks/ftr-inputs.yml',
+          getFtrInputs(allPackages, solutions),
+          'kibana.jsonc'
+        );
+      }
+    }
+
     const packages: Package[] = filter?.length ? filterPackages(allPackages, filter) : allPackages;
     const allPackageIds = allPackages.map((pkg) => pkg.name);
     const nestedProjects = findNestedProjects(
@@ -156,6 +186,45 @@ export function regenerateMoonProjects() {
     }
   }, cliOptions);
 }
+
+// Only exclude exact private project roots. A new or unowned path must still affect every workload.
+const getFtrInputs = (packages: readonly Package[], solutions: readonly string[]) => ({
+  $schema: 'https://moonrepo.dev/schemas/v2/tasks.json',
+  inheritedBy: { tags: ['ftr'] },
+  fileGroups: {
+    excludePrivateSolutions: packages
+      .filter(
+        ({ manifest }) =>
+          manifest.visibility === 'private' && manifest.group && solutions.includes(manifest.group)
+      )
+      .map(({ normalizedRepoRelativeDir }) => `!/${normalizedRepoRelativeDir}/**/*`)
+      .sort(),
+  },
+});
+
+// Jest stores snapshots next to each test in __snapshots__/<test filename>.snap.
+const getJestInputs = (jestTestMatch: readonly string[]) => {
+  const inputs = jestTestMatch.flatMap((pattern) => {
+    if (!pattern.startsWith('**/')) {
+      throw createFailError(`Unsupported Jest test pattern for Moon: ${pattern}`);
+    }
+    return [
+      pattern,
+      path.posix.join(
+        path.posix.dirname(pattern),
+        '__snapshots__',
+        `${path.posix.basename(pattern)}.snap`
+      ),
+    ];
+  });
+  return {
+    $schema: 'https://moonrepo.dev/schemas/v2/tasks.json',
+    fileGroups: {
+      excludeJestTests: inputs.map((glob) => `!/${glob}`),
+      integrationTestFiles: inputs.map((glob) => `**/integration_tests*/${glob}`),
+    },
+  };
+};
 
 const getGeneratedPreambleForProject = (projectId: string) =>
   [

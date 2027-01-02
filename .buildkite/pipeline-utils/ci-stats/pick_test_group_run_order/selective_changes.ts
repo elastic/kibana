@@ -8,6 +8,7 @@
  */
 
 import { listChangedFiles } from '../../affected-packages/strategy_git.ts';
+import { queryMoonChangedFiles } from '../../affected-packages/strategy_moon.ts';
 import { FULL_SHA_PATTERN, git } from '../../git.ts';
 
 export type SelectionBaseKind = 'pr' | 'merge-queue' | 'on-merge';
@@ -18,11 +19,12 @@ const BASE_SOURCE: Record<SelectionBaseKind, string> = {
   'on-merge': 'on-merge-selection base',
 };
 
-/** Lists changed files since the selection base; throws on Git or validation errors. */
+/** Validate the range once, then let each runner use its own changed-file provider. */
 export const resolveSelectiveTestingChanges = (
   selectionBase: string | undefined,
-  kind: SelectionBaseKind
-): string[] => {
+  kind: SelectionBaseKind,
+  runners: { jest: boolean; ftr: boolean }
+): { jestChanges: string[] | null; ftrChanges: string[] | null } => {
   const source = BASE_SOURCE[kind];
   const isPinned = kind !== 'pr';
   console.log(`Selective testing base: ${source}=${selectionBase || '(unset)'}`);
@@ -50,9 +52,19 @@ export const resolveSelectiveTestingChanges = (
     throw new Error(`${source}=${requestedBase} is not an ancestor of HEAD=${head}`);
   }
 
-  const changedFiles = listChangedFiles({ mergeBase: base, commit: head });
+  const jestChanges = runners.jest ? listChangedFiles({ mergeBase: base, commit: head }) : null;
+  const ftrChanges = runners.ftr ? resolveFtrChanges(base, head) : null;
   console.log(
-    `Selective testing comparison: base=${base} head=${head} changedFiles=${changedFiles.length}`
+    `Selective testing comparison: base=${base} head=${head} jestChanges=${jestChanges?.length ?? 'n/a'} ftrChanges=${ftrChanges?.length ?? 'n/a'}`
   );
-  return changedFiles;
+  return { jestChanges, ftrChanges };
+};
+
+const resolveFtrChanges = (base: string, head: string): string[] | null => {
+  try {
+    return queryMoonChangedFiles(base, head);
+  } catch (error) {
+    console.error('Moon changed-file query failed, keeping full FTR coverage', error);
+    return null;
+  }
 };

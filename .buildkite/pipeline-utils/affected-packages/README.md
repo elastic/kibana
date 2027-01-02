@@ -150,6 +150,18 @@ Some integration suites boot a full Kibana and snapshot a *global registry* (rul
 
 Moon models these edges declaratively instead: the `registry-checks` project depends on every plugin tagged as a registry publisher (see `.moon/README.md`). The Actions connector registry suite is modeled there; until Moon selection is authoritative, the always-run list stays in place.
 
+## PR FTR selection
+
+Buildkite validates the comparison range and asks `moon query changed-files --remote` for committed changes, including deleted files and both paths of renames. It sends the full diff to `moon query tasks --project '^ftr$' --affected --downstream deep`. [Moon's FTR tasks](../../../.moon/README.md#ftr) own the input exclusions and project dependencies.
+
+The [task runner](../../scripts/moon_ftr.ts) and the CI picker use the [same manifest resolver](../ci-stats/pick_test_group_run_order/ftr_workloads.ts). A config belongs to a solution only when its manifest domain and path under `x-pack/solutions/<solution>/` agree. Platform suites in solution manifests stay in `ftr:platform`. CI applies the build's channel, architecture and config filters, then groups the selected configs by queue and historical runtime.
+
+- If no workloads are affected, CI verifies that Moon still models every workload before skipping FTR.
+- Platform and one affected solution select their combined configs.
+- Multiple affected solutions, incomplete results, an empty comparison or a failed Moon query keep full coverage. An explicit `LIMIT_SOLUTIONS` takes precedence over automatic narrowing. The `ci:prevent-selective-testing` label disables selection.
+
+FTR boots Kibana, so the dependency graph cannot capture every runtime interaction. On-merge builds run all eligible configs. The shadow artifact and annotation show what selection would have scheduled.
+
 ## Scout selective testing: Moon comparison
 
 `resolve_selective_testing.ts` keeps git selection authoritative and writes the git/Moon comparison to `.scout/code_changes.moon_shadow.json` for diagnosis. The Scout scheduler logs differences between scheduled configs and Moon's affected config tasks. A separate patch can switch selection to Moon while retaining the existing deployment-mode and duration splits.

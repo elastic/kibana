@@ -1,0 +1,108 @@
+$schema: https://moonrepo.dev/schemas/v2/project.json
+id: ftr
+tags: [ftr]
+toolchains:
+  default: node
+
+workspace:
+  inheritedTasks:
+    include: [ftr-source]
+
+fileGroups:
+  runner:
+    - '/scripts/{functional_tests,functional_tests_server,functional_test_runner,ftr_check_retry_result}.js'
+
+  projectGraph:
+    - '/**/kibana.jsonc'
+    - '/.moon/**/*'
+    - '/**/{moon,moon.extend}.yml'
+
+  kibanaConfig:
+    - '/config/**/*.yml'
+    - '/config/node.options'
+    - '/fleet_packages.json'
+
+  suites:
+    - '/**/test/{functional,api_integration,ftr}/**/*'
+    - '/**/test_suites/**/*'
+
+  # Only isolated dev tools. Every downstream consumer must also be in this group.
+  excludeTooling:
+    - '!/packages/kbn-check-kibana-settings-cli/**/*'
+    - '!/packages/kbn-dependency-ownership/**/*'
+    - '!/packages/kbn-eslint-plugin-alerting-v2/**/*'
+    - '!/packages/kbn-eslint-plugin-disable/**/*'
+    - '!/packages/kbn-eslint-plugin-eslint/**/*'
+    - '!/packages/kbn-eslint-plugin-i18n/**/*'
+    - '!/packages/kbn-eslint-plugin-imports/**/*'
+    - '!/packages/kbn-eslint-plugin-kbn-monaco/**/*'
+    - '!/packages/kbn-eslint-plugin-kbn-ui/**/*'
+    - '!/packages/kbn-eslint-plugin-telemetry/**/*'
+    - '!/packages/kbn-performance-testing-dataset-extractor/**/*'
+    - '!/packages/kbn-web-worker-stub/**/*'
+    - '!/src/platform/packages/private/kbn-workflow-step-schema-cli/**/*'
+    - '!/src/platform/packages/private/kbn-workflow-yaml-validate-cli/**/*'
+    - '!/src/platform/packages/shared/kbn-cypress-config/**/*'
+    - '!/x-pack/platform/packages/private/kbn-scout-release-testing/**/*'
+    - '!/x-pack/platform/packages/private/osquery-plugin-cypress/**/*'
+    - '!/x-pack/platform/packages/shared/kbn-evals-extensions/**/*'
+    - '!/x-pack/platform/plugins/shared/fleet-cypress/**/*'
+
+tasks:
+  shared:
+    command: noop
+    options:
+      internal: true
+      cache: false
+    inputs:
+      - '@group(nodeEnvironment)'
+      - '@group(projectGraph)'
+      - '@group(kibanaConfig)'
+      - '@group(runner)'
+      # A separate task protects FTR fixtures from the source exclusions.
+      - '@group(suites)'
+    deps:
+      - '~:ftr-source'
+      - 'kibana-buildkite:ftr-source'
+      # Include private code consumed outside its solution.
+      - '#shared:ftr-source'
+      - '#group-platform:ftr-source'
+      - '#group-undefined:ftr-source'
+
+  # Keep unowned paths as shared inputs, even alongside private solution edits.
+  ftr-source:
+    inputs:
+      - '/**/*'
+      # The Buildkite project declares its own FTR inputs.
+      - '!/.buildkite/**/*'
+      - '@group(excludePrivateSolutions)'
+      - '@group(excludeTooling)'
+      - '!/packages/kbn-rspack-optimizer/limits.yml'
+    options:
+      mergeDeps: replace
+    deps: []
+
+  platform: &workload
+    command: node
+    args: [.buildkite/scripts/moon_ftr.ts, '$task']
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+    inputs: []
+    deps: ['~:shared', '#private:ftr-source']
+
+  observability:
+    <<: *workload
+    deps: ['~:shared', '#group-observability:ftr-source']
+
+  search:
+    <<: *workload
+    deps: ['~:shared', '#group-search:ftr-source']
+
+  security:
+    <<: *workload
+    deps: ['~:shared', '#group-security:ftr-source']
+
+  vectordb:
+    <<: *workload
+    deps: ['~:shared', '#group-vectordb:ftr-source']

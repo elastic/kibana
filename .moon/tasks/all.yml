@@ -1,6 +1,36 @@
 $schema: https://moonrepo.dev/schemas/v2/tasks.json
 
 fileGroups:
+  nodeEnvironment:
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/.nvmrc'
+
+  excludeProjectDocs:
+    - '!/**/README.{md,mdx,asciidoc,txt}'
+    - '!/**/CHANGELOG*'
+    - '!/**/*.md'
+
+  # Package-internal Jest helpers; only the owning project's tests import them.
+  excludeTestHelpers:
+    - '!/**/src/test/**/*'
+
+  excludeRepoMetadata:
+    - '!/.claude/**/*'
+    - '!/**/.github/**/*'
+    - '!/**/CODEOWNERS'
+    - '!/**/OWNERS'
+    - '!/**/.oxfmtrc*'
+    - '!/.mise.toml'
+    - '!/.river/**/*'
+    - '!/**/.i18nrc.json'
+    - '!/renovate.json'
+    - '!/catalog-info.yaml'
+    - '!/NOTICE.txt'
+    - '!/LICENSE'
+    - '!/LICENSE.txt'
+    - '!/.backportrc.json'
+
   "globalTsConfigs":
     - "/tsconfig.json"
     - "/tsconfig.base.json"

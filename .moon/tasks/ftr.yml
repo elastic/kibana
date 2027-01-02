@@ -1,0 +1,27 @@
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
+
+# Non-solution paths are already inputs of the workspace FTR project.
+inheritedBy:
+  tags: [ftr, group-observability, group-search, group-security, group-vectordb]
+
+fileGroups:
+  excludeScoutTests:
+    - '!/**/test/scout/**/*'
+    - '!/**/test/scout_*/**/*'
+
+  excludeDocs:
+    - '!/**/docs/**/*'
+    - '!/oas_docs/**/*'
+    - '!/**/*.{mdx,asciidoc}'
+    - '!/**/README'
+
+tasks:
+  ftr-source:
+    inputs:
+      - '**/*'
+      - '@group(excludeJestTests)'
+      - '@group(excludeTestHelpers)'
+      - '@group(excludeScoutTests)'
+      - '@group(excludeProjectDocs)'
+      - '@group(excludeDocs)'
+      - '@group(excludeRepoMetadata)'

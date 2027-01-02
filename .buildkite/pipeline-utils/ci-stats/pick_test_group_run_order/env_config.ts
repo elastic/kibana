@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { MAX_MINUTES, RETRIES, PREVENT_SELECTIVE_TESTS_LABEL, PIPELINES } from './const.ts';
+import {
+  MAX_MINUTES,
+  RETRIES,
+  PREVENT_SELECTIVE_TESTS_LABEL,
+  PIPELINES,
+  VALID_SOLUTIONS,
+} from './const.ts';
 import { parseOnMergeSelectiveMode } from '../../on-merge/selection.ts';
 import { collectEnvFromLabels, getRequiredEnv } from '#pipeline-utils';
 import {
@@ -15,7 +21,6 @@ import {
   ftrTestChannels,
 } from '#pipeline-utils/ci-stats/pick_test_group_run_order/test_channels';
 
-const VALID_SOLUTIONS = ['observability', 'search', 'security', 'vectordb'];
 const VALID_LIMIT_CONFIG_TYPES = ['unit', 'integration', 'functional'];
 
 // Defaults mirror `.buildkite/scripts/common/env.sh` so this script can also run
@@ -93,6 +98,7 @@ export function loadRunOrderConfig() {
       ? parseOnMergeSelectiveMode(process.env.ON_MERGE_SELECTIVE_MODE)
       : 'off',
     useSelectiveTesting:
+      !isOnMerge &&
       (Boolean(process.env.GITHUB_PR_NUMBER) || isMergeQueue) &&
       !(parseCsvEnv('GITHUB_PR_LABELS') ?? []).includes(PREVENT_SELECTIVE_TESTS_LABEL),
     // PRs compare from their common ancestor with the target branch. A merge group
@@ -181,7 +187,7 @@ function parseLimitConfigType(): string[] {
 function parseLimitSolutions(): string[] | undefined {
   const limitSolutions = parseCsvEnv('LIMIT_SOLUTIONS');
   if (!limitSolutions) return undefined;
-  const invalid = limitSolutions.filter((s) => !VALID_SOLUTIONS.includes(s));
+  const invalid = limitSolutions.filter((s) => !VALID_SOLUTIONS.some((solution) => solution === s));
   if (invalid.length) {
     throw new Error('Unsupported LIMIT_SOLUTIONS value');
   }

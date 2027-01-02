@@ -188,6 +188,13 @@ describe('loadRunOrderConfig', () => {
     expect(loadRunOrderConfig().onMergeSelectiveMode).toBe('off');
   });
 
+  it('keeps all suites on on-merge even if PR metadata is present', () => {
+    process.env.BUILDKITE_PIPELINE_SLUG = 'kibana-on-merge';
+    process.env.GITHUB_PR_NUMBER = '12345';
+    process.env.ON_MERGE_SELECTIVE_MODE = 'shadow';
+    expect(loadRunOrderConfig().useSelectiveTesting).toBe(false);
+  });
+
   it('does not throw on an invalid on-merge selective mode', () => {
     // The picker exits non-zero on any error from loadRunOrderConfig, so a bad value
     // must disable the shadow run rather than fail the on-merge build.

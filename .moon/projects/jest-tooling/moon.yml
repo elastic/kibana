@@ -14,9 +14,6 @@ fileGroups:
     - '/scripts/jest_integration.js'
     - '/scripts/moon_jest.js'
     - '/scripts/moon_test_configs.js'
-    - '/package.json'
-    - '/pnpm-lock.yaml'
-    - '/.nvmrc'
     - '/tsconfig*.json'
     - '/src/setup_node_env/**/*'
     - '/packages/kbn-babel-preset/**/*'
@@ -24,7 +21,6 @@ fileGroups:
     - '/src/platform/packages/shared/kbn-jest/jest-preset.js'
     - '/src/platform/packages/shared/kbn-jest/src/**/*'
     - '/packages/kbn-moon/src/test_config_selection.ts'
-    - '!/src/platform/packages/shared/kbn-jest/src/**/*.test.*'
     - '!/src/platform/packages/shared/kbn-jest/src/**/__fixtures__/**/*'
     - '/src/platform/packages/private/kbn-scout-reporting/src/reporting/jest/**/*'
     - '/src/platform/packages/private/kbn-jest-serializers/**/*'
@@ -34,6 +30,8 @@ tasks:
   hash:
     command: 'true'
     inputs:
+      - '@group(nodeEnvironment)'
       - '@group(shared)'
+      - '@group(excludeJestTests)'
     options:
       internal: true

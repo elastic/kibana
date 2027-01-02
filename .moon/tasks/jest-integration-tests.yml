@@ -8,8 +8,6 @@ fileGroups:
   jestIntegrationConfigs:
     - '**/jest.integration.config.{js,cjs,json}'
     - '!**/__fixtures__/**'
-  integrationTestFiles:
-    - '**/integration_tests*/**/*.test.{js,mjs,ts,tsx}'
 
 tasks:
   # Moon exclusions apply across file groups, so hash integration tests separately
@@ -35,11 +33,9 @@ tasks:
         cacheStrategy: hash
     inputs:
       - '@group(default)'
-      - '!**/README.{md,mdx,asciidoc,txt}'
-      - '!**/CHANGELOG*'
-      - '!**/*.md'
+      - '@group(excludeProjectDocs)'
       # Integration tests have their own hash task; unit tests do not affect this one.
-      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '@group(excludeJestTests)'
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!**/jest.config.{js,cjs,json}'
       - '!test/{functional,ftr}/**/*'

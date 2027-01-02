@@ -5,6 +5,9 @@ inheritedBy:
     - scout-tests
 
 fileGroups:
+  scoutGlobals:
+    - '/scripts/scout.js'
+    - '/src/setup_node_env/**/*'
   scoutConfigs:
     - '**/test/scout*/**/*playwright.config.ts'
   # Scout discovers configs only under an `api` or `ui` category directory; these mirror
@@ -31,16 +34,15 @@ tasks:
         cacheStrategy: hash
     inputs:
       - '@group(default)'
-      - '!**/README.{md,mdx,asciidoc,txt}'
-      - '!**/CHANGELOG*'
-      - '!**/*.md'
-      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '@group(excludeProjectDocs)'
+      - '@group(excludeJestTests)'
       - '!**/jest.config.{js,cjs,json}'
       - '!**/jest.integration.config.{js,cjs,json}'
       - '!**/integration_tests*/**/*'
       - '!test/scout*/**/.meta/{api,ui}/*.json'
       - '!test/{functional,ftr}/**/*'
       - '@group(scoutConfigs)'
+      - '@group(nodeEnvironment)'
       - '@group(scoutGlobals)'
     options:
       runFromWorkspaceRoot: true

@@ -16,7 +16,7 @@ import {
   parseOnMergeSelection,
 } from '../../on-merge/selection.ts';
 import { resolveSelectiveTestingChanges } from './selective_changes.ts';
-import { getFtrSkipModules } from './selective_ftr.ts';
+import { filterFtrManifestEntries, getFtrSelection, type FtrSelection } from './selective_ftr.ts';
 import { isScoutPathOnlyDiff } from './selective_scout.ts';
 import {
   filterJestIntegrationConfigsByAffected,
@@ -38,46 +38,43 @@ export interface OnMergeShadowResult {
   changedFiles: number | null;
   jestUnit: ShadowTestTypeResult & { selectedConfigs: string[] };
   jestIntegration: ShadowTestTypeResult & { selectedConfigs: string[] };
-  ftr: ShadowTestTypeResult & { skipModules: string[] | null };
+  ftr: ShadowTestTypeResult & { selection: FtrSelection };
 }
 
 interface ShadowConfigs {
   jestUnitConfigs: string[];
   jestIntegrationConfigs: string[];
-  ftrConfigCount: number;
+  ftrManifestEntries: Array<{ path: string; domain: string }>;
 }
 
 /** Computes which Jest/FTR configs the on-merge selection would run, without changing the build. */
 export async function computeOnMergeShadow(
   selection: OnMergeSelection,
-  { jestUnitConfigs, jestIntegrationConfigs, ftrConfigCount }: ShadowConfigs
+  { jestUnitConfigs, jestIntegrationConfigs, ftrManifestEntries }: ShadowConfigs
 ): Promise<OnMergeShadowResult> {
   const { base, testTypes } = selection;
   const unitSelective = testTypes.jestUnit.mode === 'selective';
   const integrationSelective = testTypes.jestIntegration.mode === 'selective';
   const ftrSelective = testTypes.ftr.mode === 'selective';
 
-  const changedFiles =
+  const { jestChanges, ftrChanges } =
     base && (unitSelective || integrationSelective || ftrSelective)
-      ? resolveSelectiveTestingChanges(base, 'on-merge')
-      : null;
+      ? resolveSelectiveTestingChanges(base, 'on-merge', {
+          jest: unitSelective || integrationSelective,
+          ftr: ftrSelective,
+        })
+      : { jestChanges: null, ftrChanges: null };
 
   let selectedUnit = jestUnitConfigs;
   let selectedIntegration = jestIntegrationConfigs;
-  let ftrSkipModules: string[] | null = null;
+  const ftrSelection: FtrSelection =
+    ftrChanges === null ? { mode: 'full' } : getFtrSelection(ftrChanges);
 
-  if (changedFiles !== null && isScoutPathOnlyDiff(changedFiles)) {
+  if (jestChanges !== null && isScoutPathOnlyDiff(jestChanges)) {
     if (unitSelective) selectedUnit = [];
     if (integrationSelective) selectedIntegration = [];
-    if (ftrSelective) ftrSkipModules = [];
-  } else if (changedFiles !== null) {
-    if (ftrSelective) {
-      ftrSkipModules = await getFtrSkipModules(changedFiles);
-    }
-    const selectiveCtx =
-      unitSelective || integrationSelective
-        ? await resolveSelectiveTestingContext(changedFiles)
-        : null;
+  } else if (jestChanges !== null) {
+    const selectiveCtx = await resolveSelectiveTestingContext(jestChanges);
     if (selectiveCtx !== null) {
       if (unitSelective) {
         selectedUnit = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx);
@@ -94,7 +91,7 @@ export async function computeOnMergeShadow(
   return {
     commit: selection.commit,
     base,
-    changedFiles: changedFiles?.length ?? null,
+    changedFiles: jestChanges?.length ?? ftrChanges?.length ?? null,
     jestUnit: {
       decision: testTypes.jestUnit,
       total: jestUnitConfigs.length,
@@ -109,9 +106,9 @@ export async function computeOnMergeShadow(
     },
     ftr: {
       decision: testTypes.ftr,
-      total: ftrConfigCount,
-      selected: ftrSkipModules === null ? ftrConfigCount : 0,
-      skipModules: ftrSkipModules,
+      total: ftrManifestEntries.length,
+      selected: filterFtrManifestEntries(ftrManifestEntries, ftrSelection).length,
+      selection: ftrSelection,
     },
   };
 }
@@ -124,7 +121,7 @@ const formatTestType = (
     decision.mode === 'full' ? ` (full: ${decision.reason})` : ''
   }`;
 
-/** Records the on-merge shadow selection for Jest/FTR as an artifact and annotation; never throws. */
+/** Records the on-merge selection for Jest/FTR as an artifact and annotation; never throws. */
 export async function recordOnMergeShadow(
   bk: BuildkiteClient,
   configs: ShadowConfigs
