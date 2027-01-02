@@ -38,7 +38,7 @@ import {
   getColorByValuePalette,
   getDefaultProgressPalette,
   getDefaultFillConfig,
-  isPaletteFillMode,
+  getColorDefaults,
 } from '../utils';
 import {
   CELL_DECORATION_CAPABILITIES,
@@ -191,24 +191,22 @@ export function TableDimensionEditor(props: TableDimensionEditorProps) {
       : undefined;
 
   let activePalette: PaletteOutput<CustomPaletteParams>;
-  const shouldUseDefaultProgressPalette =
-    currentColorMode === COLUMN_CELL_DECORATION_MODE.PROGRESS &&
-    column?.fillStyle != null &&
-    isPaletteFillMode(column.fillStyle.fillMode) &&
-    !column.palette;
-
   if (showColorByTerms) {
     // Terms coloring uses the existing palette or the 'default' categorical palette
     activePalette = {
       type: 'palette',
       name: column?.palette?.name ?? 'default',
     };
+  } else if (column?.palette) {
+    activePalette = getColorByValuePalette(props.paletteService, currentMinMax, column.palette);
   } else {
-    // Progress bars with a palette fill but no persisted palette should show the
-    // same default palette the renderer uses, instead of the generic numeric fallback.
-    activePalette = shouldUseDefaultProgressPalette
-      ? getDefaultProgressPalette()
-      : getColorByValuePalette(props.paletteService, currentMinMax, column?.palette);
+    activePalette = getColorDefaults({
+      colorByTerms: false,
+      paletteService: props.paletteService,
+      dataBounds: currentMinMax,
+      colorMode: column?.colorMapping ? undefined : currentColorMode,
+      fillMode: column?.fillStyle?.fillMode,
+    }).palette!;
   }
 
   // Check if a legacy palette is used for terms coloring instead of a color mapping

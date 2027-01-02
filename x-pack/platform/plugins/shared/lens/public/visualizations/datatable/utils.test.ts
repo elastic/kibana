@@ -9,6 +9,7 @@ import type { CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
 import type { CellDecorationFillConfig } from '@kbn/lens-common';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import {
+  getColorDefaults,
   getProgressBarDomain,
   getDecorationCustomRange,
   getProgressBarPaletteStops,
@@ -16,6 +17,41 @@ import {
 } from './utils';
 
 describe('datatable progress bar utils', () => {
+  describe('getColorDefaults', () => {
+    const options = {
+      paletteService: chartPluginMock.createPaletteRegistry(),
+      dataBounds: { min: 10, max: 90 },
+      colorByTerms: false,
+    };
+
+    it.each<CellDecorationFillConfig['fillMode']>(['solid', 'gradient'])(
+      'uses Status for %s progress fills',
+      (fillMode) => {
+        expect(getColorDefaults({ ...options, colorMode: 'progress', fillMode })).toEqual({
+          palette: { type: 'palette', name: 'status' },
+          colorMapping: undefined,
+        });
+      }
+    );
+
+    it('keeps categorical defaults for a progress fill', () => {
+      const categorical = { ...options, colorByTerms: true };
+      expect(
+        getColorDefaults({ ...categorical, colorMode: 'progress', fillMode: 'gradient' })
+      ).toEqual(getColorDefaults(categorical));
+    });
+
+    it('keeps numeric defaults for single colors and non-progress decorations', () => {
+      const numeric = getColorDefaults(options);
+      expect(getColorDefaults({ ...options, colorMode: 'progress', fillMode: 'single' })).toEqual(
+        numeric
+      );
+      expect(getColorDefaults({ ...options, colorMode: 'cell', fillMode: 'solid' })).toEqual(
+        numeric
+      );
+    });
+  });
+
   describe('getProgressBarDomain', () => {
     const single = (
       overrides: Partial<CellDecorationFillConfig> = {}

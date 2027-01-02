@@ -369,7 +369,7 @@ export const getDatatableVisualization = ({
       frame.activeData?.[state.layerId] ?? frame.activeData?.[DatatableInspectorTables.Default];
 
     const getResolvedDisplayColors = (accessor: string) => {
-      const { palette, colorMapping } = columnMap[accessor] ?? {};
+      const { palette, colorMapping, colorMode, fillStyle } = columnMap[accessor] ?? {};
       const columnMeta = getDatatableColumn(currentData, accessor)?.meta;
       const { isCategory: isBucketable } = getAccessorType(datasource, accessor, columnMeta?.type);
       const dataBounds =
@@ -383,7 +383,13 @@ export const getDatatableVisualization = ({
 
       const { palette: resolvedPalette, colorMapping: resolvedColorMapping } =
         hasColorConfigMismatch || needsDefaults
-          ? getColorDefaults({ colorByTerms: isBucketable, paletteService, dataBounds })
+          ? getColorDefaults({
+              colorByTerms: isBucketable,
+              paletteService,
+              dataBounds,
+              colorMode: needsDefaults ? colorMode : undefined,
+              fillMode: fillStyle?.fillMode,
+            })
           : { palette, colorMapping };
 
       return getPaletteDisplayColors(

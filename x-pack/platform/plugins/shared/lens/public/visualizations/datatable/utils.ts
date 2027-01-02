@@ -147,9 +147,13 @@ export function getColorByValuePalette(
 export function getColorDefaults({
   colorByTerms,
   paletteService,
+  colorMode,
+  fillMode,
   dataBounds,
 }: {
   colorByTerms: boolean;
+  colorMode?: ColumnCellDecorationMode;
+  fillMode?: CellDecorationFillMode;
   paletteService: PaletteRegistry;
   dataBounds: DataBounds;
 }): {
@@ -163,7 +167,10 @@ export function getColorDefaults({
     };
   }
 
-  const palette = getColorByValuePalette(paletteService, dataBounds);
+  const palette =
+    colorMode === COLUMN_CELL_DECORATION_MODE.PROGRESS && fillMode && isPaletteFillMode(fillMode)
+      ? getDefaultProgressPalette()
+      : getColorByValuePalette(paletteService, dataBounds);
   return { palette, colorMapping: undefined };
 }
 

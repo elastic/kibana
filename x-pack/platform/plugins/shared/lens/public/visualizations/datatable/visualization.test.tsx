@@ -569,6 +569,46 @@ describe('Datatable Visualization', () => {
           }
         );
 
+        it.each<
+          [ColumnState['colorMode'], 'solid' | 'gradient' | undefined, string | undefined, string]
+        >([
+          ['progress', 'gradient', undefined, 'status'],
+          ['progress', 'solid', undefined, 'status'],
+          ['progress', 'gradient', 'positive', 'positive'],
+          ['progress', 'solid', 'temperature', 'temperature'],
+          ['cell', undefined, undefined, 'positive'],
+          ['text', undefined, undefined, 'positive'],
+          ['badge', undefined, undefined, 'positive'],
+        ])(
+          'resolves the %s badge with fill %s and palette %s to %s',
+          (colorMode, fillMode, name, expected) => {
+            datasource.publicAPIMock.getOperationForColumnId.mockReturnValue({
+              dataType: 'number',
+              isBucketed: false,
+              label: 'metric',
+              isStaticValue: false,
+              hasTimeShift: false,
+              hasReducedTimeRange: false,
+            });
+            params.state.columns[0] = {
+              columnId: 'b',
+              colorMode,
+              fillStyle: fillMode ? { fillMode } : undefined,
+              palette: name ? { type: 'palette', name } : undefined,
+            };
+
+            datatableVisualization.getConfiguration(params);
+
+            expect(getPaletteDisplayColors).toHaveBeenCalledWith(
+              mockServices.paletteService,
+              expect.anything(),
+              expect.any(Boolean),
+              expect.objectContaining({ name: expected }),
+              undefined
+            );
+          }
+        );
+
         it('shows a single color swatch (no palette) for a single-fill progress bar', () => {
           params.state.columns[0].colorMode = 'progress';
           params.state.columns[0].fillStyle = { fillMode: 'single', color: '#abcdef' };
