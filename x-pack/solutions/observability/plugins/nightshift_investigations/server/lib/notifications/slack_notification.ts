@@ -50,7 +50,7 @@ export const slackNotificationHandler: NotificationHandler = {
     const { channel, thread_ts: threadTs } = parseSlackNotificationParams(
       notificationDestination.params
     );
-    const { text, blocks } = renderInvestigationSlackMessage({
+    const { text, blocks, withoutNativeBlocks } = renderInvestigationSlackMessage({
       runtime,
       investigation,
       url,
@@ -69,6 +69,7 @@ export const slackNotificationHandler: NotificationHandler = {
         };
     return {
       params,
+      withoutNativeBlocks,
       getOutcome: (response) => {
         if (response.status !== 'ok') {
           return {
