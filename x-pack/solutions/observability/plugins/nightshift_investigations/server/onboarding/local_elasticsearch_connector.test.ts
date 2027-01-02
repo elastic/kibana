@@ -5,20 +5,21 @@
  * 2.0.
  */
 
+import { conflict, notFound } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { actionsClientMock } from '@kbn/actions-plugin/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { OnboardingUnavailableError } from './errors';
 import {
-  createLocalElasticsearchConnector,
+  ensureLocalElasticsearchConnector,
+  getLocalElasticsearchConnectorId,
   createLocalElasticsearchConnectorLifecycleListener,
   resolveLocalElasticsearchUrl,
 } from './local_elasticsearch_connector';
 
-jest.mock('uuid', () => ({ ...jest.requireActual('uuid'), v4: () => 'connector-1' }));
-
 const URL = 'https://es.example.com:9243';
+const CONNECTOR_ID = getLocalElasticsearchConnectorId('space-1');
 
 const createEsClient = () => {
   const createApiKey = jest
@@ -34,7 +35,8 @@ const createEsClient = () => {
 
 const createActionsClient = () => {
   const actionsClient = actionsClientMock.create();
-  actionsClient.create.mockResolvedValue({ id: 'connector-1' } as never);
+  actionsClient.get.mockRejectedValue(notFound('Connector not found'));
+  actionsClient.create.mockResolvedValue({ id: CONNECTOR_ID } as never);
   return actionsClient;
 };
 
@@ -82,14 +84,14 @@ describe('resolveLocalElasticsearchUrl', () => {
   });
 });
 
-describe('createLocalElasticsearchConnector', () => {
+describe('ensureLocalElasticsearchConnector', () => {
   const logger = loggingSystemMock.createLogger();
 
   it('creates a read-only, non-expiring key as the current user and stores it in a new connector', async () => {
     const { esClient, createApiKey } = createEsClient();
     const actionsClient = createActionsClient();
 
-    const connectorId = await createLocalElasticsearchConnector({
+    const result = await ensureLocalElasticsearchConnector({
       esClient,
       actionsClient,
       spaceId: 'space-1',
@@ -97,9 +99,9 @@ describe('createLocalElasticsearchConnector', () => {
       logger,
     });
 
-    expect(connectorId).toBe('connector-1');
+    expect(result).toEqual({ connectorId: CONNECTOR_ID, created: true });
     expect(createApiKey).toHaveBeenCalledWith({
-      name: 'nightshift-local-elasticsearch-connector-1',
+      name: `nightshift-local-elasticsearch-${CONNECTOR_ID}`,
       role_descriptors: {
         nightshift_local_read: {
           cluster: [],
@@ -132,12 +134,12 @@ describe('createLocalElasticsearchConnector', () => {
         managed: true,
         application: 'nightshift',
         space_id: 'space-1',
-        connector_id: 'connector-1',
+        connector_id: CONNECTOR_ID,
       },
     });
     expect(createApiKey.mock.calls[0][0]).not.toHaveProperty('expiration');
     expect(actionsClient.create).toHaveBeenCalledWith({
-      options: { id: 'connector-1' },
+      options: { id: CONNECTOR_ID },
       action: {
         actionTypeId: '.elasticsearch',
         name: 'Local Elasticsearch',
@@ -154,9 +156,64 @@ describe('createLocalElasticsearchConnector', () => {
     actionsClient.create.mockRejectedValue(new Error('license'));
 
     await expect(
-      createLocalElasticsearchConnector({ esClient, actionsClient, spaceId: 's', url: URL, logger })
+      ensureLocalElasticsearchConnector({ esClient, actionsClient, spaceId: 's', url: URL, logger })
     ).rejects.toThrow('license');
     expect(invalidateApiKey).toHaveBeenCalledWith({ ids: ['key-1'] });
+  });
+
+  it('reuses the connector another request created first, and invalidates its own key', async () => {
+    const { esClient, invalidateApiKey } = createEsClient();
+    const actionsClient = createActionsClient();
+    actionsClient.create.mockRejectedValue(conflict('already in use'));
+    actionsClient.get
+      .mockRejectedValueOnce(notFound('Connector not found'))
+      .mockResolvedValue({ id: CONNECTOR_ID } as never);
+
+    expect(
+      await ensureLocalElasticsearchConnector({
+        esClient,
+        actionsClient,
+        spaceId: 'space-1',
+        url: URL,
+        logger,
+      })
+    ).toEqual({ connectorId: CONNECTOR_ID, created: false });
+    expect(invalidateApiKey).toHaveBeenCalledWith({ ids: ['key-1'] });
+  });
+
+  it('fails when the connector id is held by a connector this space cannot see', async () => {
+    const { esClient, invalidateApiKey } = createEsClient();
+    const actionsClient = createActionsClient();
+    actionsClient.create.mockRejectedValue(conflict('already in use'));
+
+    await expect(
+      ensureLocalElasticsearchConnector({
+        esClient,
+        actionsClient,
+        spaceId: 'space-1',
+        url: URL,
+        logger,
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 409 } });
+    expect(invalidateApiKey).toHaveBeenCalledWith({ ids: ['key-1'] });
+  });
+
+  it('reuses an existing connector without creating a key', async () => {
+    const { esClient, createApiKey } = createEsClient();
+    const actionsClient = createActionsClient();
+    actionsClient.get.mockResolvedValue({ id: CONNECTOR_ID } as never);
+
+    expect(
+      await ensureLocalElasticsearchConnector({
+        esClient,
+        actionsClient,
+        spaceId: 'space-1',
+        url: URL,
+        logger,
+      })
+    ).toEqual({ connectorId: CONNECTOR_ID, created: false });
+    expect(createApiKey).not.toHaveBeenCalled();
+    expect(actionsClient.create).not.toHaveBeenCalled();
   });
 
   it('turns an Elasticsearch refusal into a client error with its reason', async () => {
@@ -166,7 +223,7 @@ describe('createLocalElasticsearchConnector', () => {
     const actionsClient = createActionsClient();
 
     await expect(
-      createLocalElasticsearchConnector({ esClient, actionsClient, spaceId: 's', url: URL, logger })
+      ensureLocalElasticsearchConnector({ esClient, actionsClient, spaceId: 's', url: URL, logger })
     ).rejects.toMatchObject({
       isBoom: true,
       output: { statusCode: 400 },
@@ -175,7 +232,7 @@ describe('createLocalElasticsearchConnector', () => {
 
     createApiKey.mockRejectedValue(responseError(403, 'unauthorized'));
     await expect(
-      createLocalElasticsearchConnector({ esClient, actionsClient, spaceId: 's', url: URL, logger })
+      ensureLocalElasticsearchConnector({ esClient, actionsClient, spaceId: 's', url: URL, logger })
     ).rejects.toMatchObject({ isBoom: true, output: { statusCode: 403 } });
 
     expect(actionsClient.create).not.toHaveBeenCalled();
@@ -187,7 +244,7 @@ describe('createLocalElasticsearchConnector', () => {
     createApiKey.mockRejectedValue(responseError(503, 'unavailable'));
 
     await expect(
-      createLocalElasticsearchConnector({
+      ensureLocalElasticsearchConnector({
         esClient,
         actionsClient: createActionsClient(),
         spaceId: 's',

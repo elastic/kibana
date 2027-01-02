@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { badRequest, forbidden } from '@hapi/boom';
-import { v4 as uuidv4, validate as isUuid } from 'uuid';
+import { badRequest, forbidden, isBoom } from '@hapi/boom';
+import { v5 as uuidv5, validate as isUuid } from 'uuid';
 import type { ActionsClient, ConnectorLifecycleListener } from '@kbn/actions-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import { connectorsSpecs } from '@kbn/connector-specs';
@@ -18,8 +18,12 @@ import {
   getLocalConnectorApiKeyFailedMessage,
 } from '../routes/error_messages';
 
-const LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
+export const LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
 const LOCAL_ELASTICSEARCH_CONNECTOR_NAME = 'Local Elasticsearch';
+const LOCAL_ELASTICSEARCH_CONNECTOR_ID_NAMESPACE = '926350c9-c8ca-43dd-8719-df00952b0f75';
+
+export const getLocalElasticsearchConnectorId = (spaceId: string): string =>
+  uuidv5(spaceId, LOCAL_ELASTICSEARCH_CONNECTOR_ID_NAMESPACE);
 
 const LOCAL_ELASTICSEARCH_API_KEY_ROLE_DESCRIPTORS = {
   nightshift_local_read: {
@@ -120,7 +124,27 @@ const createReadOnlyApiKey = async (
   }
 };
 
-export const createLocalElasticsearchConnector = async ({
+export const findConnector = async (
+  actionsClient: Pick<ActionsClient, 'get'>,
+  id: string
+): Promise<Awaited<ReturnType<ActionsClient['get']>> | undefined> => {
+  try {
+    return await actionsClient.get({ id });
+  } catch (error) {
+    if (isBoom(error, 404)) return undefined;
+    throw error;
+  }
+};
+
+export const isLocalElasticsearchConnector = (
+  { id, name, actionTypeId }: { id: string; name: string; actionTypeId: string },
+  spaceId: string
+): boolean =>
+  id === getLocalElasticsearchConnectorId(spaceId) ||
+  (actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID &&
+    name === LOCAL_ELASTICSEARCH_CONNECTOR_NAME);
+
+export const ensureLocalElasticsearchConnector = async ({
   esClient,
   actionsClient,
   spaceId,
@@ -128,16 +152,17 @@ export const createLocalElasticsearchConnector = async ({
   logger,
 }: {
   esClient: ElasticsearchClient;
-  actionsClient: Pick<ActionsClient, 'create'>;
+  actionsClient: Pick<ActionsClient, 'create' | 'get'>;
   spaceId: string;
   url: string;
   logger: Logger;
-}): Promise<string> => {
-  // The id is chosen up front so the API key can be named after the connector.
-  const connectorId = uuidv4();
+}): Promise<{ connectorId: string; created: boolean }> => {
+  const connectorId = getLocalElasticsearchConnectorId(spaceId);
+  if (await findConnector(actionsClient, connectorId)) return { connectorId, created: false };
+
   const apiKey = await createReadOnlyApiKey(esClient, spaceId, connectorId);
   try {
-    const connector = await actionsClient.create({
+    await actionsClient.create({
       options: { id: connectorId },
       action: {
         actionTypeId: LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID,
@@ -146,7 +171,7 @@ export const createLocalElasticsearchConnector = async ({
         secrets: { authType: 'api_key_header', Authorization: `ApiKey ${apiKey.encoded}` },
       },
     });
-    return connector.id;
+    return { connectorId, created: true };
   } catch (error) {
     try {
       await esClient.security.invalidateApiKey({ ids: [apiKey.id] });
@@ -154,6 +179,9 @@ export const createLocalElasticsearchConnector = async ({
       logger.warn(
         `Could not invalidate API key "${apiKey.id}": ${(invalidateError as Error).message}`
       );
+    }
+    if (isBoom(error, 409) && (await findConnector(actionsClient, connectorId))) {
+      return { connectorId, created: false };
     }
     throw error;
   }
