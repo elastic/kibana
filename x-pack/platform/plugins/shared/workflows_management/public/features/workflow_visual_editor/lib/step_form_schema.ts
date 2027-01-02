@@ -1052,8 +1052,11 @@ export const getStepFormSchema = (
 };
 
 /** The option a dropdown label stands for, with its own type; any other text stays text. */
-export const optionValueOf = (field: StepFormField, label: string): z.core.util.Literal =>
-  field.options?.find((option) => String(option) === label) ?? label;
+export const optionValueOf = (field: StepFormField, label: string): z.core.util.Literal => {
+  const option = field.options?.find((candidate) => String(candidate) === label);
+  // `null` can be an option too, so only a missing one falls back to the text.
+  return option === undefined ? label : option;
+};
 
 /** Stable id for field rows and draft-error maps. */
 export const fieldId = (field: StepFormField): string => field.path.join('.');

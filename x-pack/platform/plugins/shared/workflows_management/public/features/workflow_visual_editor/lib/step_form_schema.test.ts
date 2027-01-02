@@ -31,6 +31,7 @@ import {
   getStepConfigWarningReason,
   getStepFormSchema,
   isFieldValueRepresentable,
+  optionValueOf,
   type StepFormField,
   validateStepField,
 } from './step_form_schema';
@@ -451,6 +452,14 @@ describe('step_form_schema', () => {
         ['several numbers', z.literal([14, 30, 90]), [14, 30, 90]],
       ])('offers %s as choices that keep their type', (_name, schema, options) => {
         expect(fieldOf(schema)).toMatchObject({ kind: 'select', options });
+      });
+
+      it('gives the option of a label its own type, and leaves any other text as text', () => {
+        const field = fieldOf(z.literal([null, 30, 'auto']))!;
+        expect(optionValueOf(field, 'null')).toBeNull();
+        expect(optionValueOf(field, '30')).toBe(30);
+        expect(optionValueOf(field, 'auto')).toBe('auto');
+        expect(optionValueOf(field, '{{ inputs.window }}')).toBe('{{ inputs.window }}');
       });
 
       it('pre-fills a required literal with its first value, as the schema types it', () => {
