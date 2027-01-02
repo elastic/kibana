@@ -6,6 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { isNotFoundError, isResponseError } from '@kbn/es-errors';
 import type { StorageClientBulkIndexOccMetadata } from '@kbn/storage-adapter';
 import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type { WorkflowExecutionListDto } from '@kbn/workflows';
@@ -385,10 +386,20 @@ const hardDeleteWorkflows = async (
   for (const hit of hits) {
     const id = hit._id;
     if (!id) throw new Error('Workflow document is missing its ID');
+    const version = concurrencyMetadata(hit);
     try {
-      await client.delete({ id, ...concurrencyMetadata(hit) });
+      const deletion = await client.delete({ id, ...version }).catch(async (error) => {
+        if (version.if_seq_no !== undefined && isResponseError(error) && error.statusCode === 409) {
+          try {
+            await client.get({ id });
+          } catch (getError) {
+            if (isNotFoundError(getError)) return null;
+          }
+        }
+        throw error;
+      });
       successfulIds.push(id);
-      if (hit._source) await deps.afterPurge?.(hit._source);
+      if (deletion !== null && hit._source) await deps.afterPurge?.(hit._source);
     } catch (error) {
       failures.push({
         id,

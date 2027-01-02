@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
+import type { TransportResult } from '@elastic/elasticsearch';
 import { loggerMock } from '@kbn/logging-mocks';
 import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type {
@@ -16,6 +18,9 @@ import { deleteWorkflows } from './workflow_deletion';
 import type { WorkflowProperties } from '../../storage/workflow_storage';
 
 const logger = loggerMock.create();
+
+const makeResponseError = (statusCode: number, body: string) =>
+  new errors.ResponseError({ statusCode, body, warnings: [], meta: {} as TransportResult['meta'] });
 
 const makeWorkflowSource = (overrides = {}) => ({
   name: 'Test',
@@ -44,6 +49,7 @@ const makeStorageClient = (
         hits: hits.map((h) => ({ _id: h._id, _source: h._source, _seq_no: 7, _primary_term: 2 })),
       },
     }),
+    get: jest.fn(),
     bulk: jest
       .fn()
       .mockImplementation(
@@ -345,34 +351,85 @@ describe('deleteWorkflows', () => {
       }
     );
 
-    it('does not purge public history if a concurrent ACL change prevents document deletion', async () => {
+    it('counts an already-deleted workflow when the read after a delete conflict returns 404', async () => {
       const { client, storage } = makeStorageClient([
         { _id: 'wf-1', _source: makeWorkflowSource({ enabled: false }) },
       ]);
-      client.delete.mockRejectedValueOnce(new Error('version conflict'));
-      const dataClients = makeExecutionsDataAccess();
+      client.delete.mockRejectedValueOnce(makeResponseError(409, 'version conflict'));
+      client.get.mockRejectedValueOnce(makeResponseError(404, 'resource_not_found_exception'));
+      const afterPurge = jest.fn();
 
       const result = await deleteWorkflows({
         ids: ['wf-1'],
         spaceId: 'default',
         force: true,
         storage,
-        ...dataClients,
+        ...makeExecutionsDataAccess(),
         taskScheduler: null,
         logger,
         getWorkflowExecutions: noopExecutions,
+        afterPurge,
       });
 
-      expect(result).toEqual({
-        total: 1,
-        deleted: 0,
-        failures: [{ id: 'wf-1', error: 'version conflict' }],
-        successfulIds: [],
-      });
-      expect(client.delete).toHaveBeenCalledWith({ id: 'wf-1', if_seq_no: 7, if_primary_term: 2 });
-      expect(dataClients.stepExecutionsDataClient.deleteByQuery).not.toHaveBeenCalled();
-      expect(dataClients.workflowExecutionsDataClient.deleteByQuery).not.toHaveBeenCalled();
+      expect(result).toEqual({ total: 1, deleted: 1, failures: [], successfulIds: ['wf-1'] });
+      expect(client.get).toHaveBeenCalledWith({ id: 'wf-1' });
+      expect(afterPurge).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { readOutcome: 'finds the workflow' },
+      { readOutcome: 'fails', readError: makeResponseError(500, 'lookup failed') },
+    ])(
+      'reports the delete conflict and retains public history when the read $readOutcome',
+      async ({ readError }) => {
+        const { client, storage } = makeStorageClient([
+          { _id: 'wf-1', _source: makeWorkflowSource({ enabled: false }) },
+        ]);
+        client.delete.mockRejectedValueOnce(makeResponseError(409, 'version conflict'));
+        if (readError) {
+          client.get.mockRejectedValueOnce(readError);
+        } else {
+          client.get.mockResolvedValueOnce({
+            _id: 'wf-1',
+            _source: makeWorkflowSource({
+              access_control: { access_mode: 'private', entries: [] },
+            }),
+            found: true,
+          });
+        }
+        const dataClients = makeExecutionsDataAccess();
+        const afterPurge = jest.fn();
+
+        const result = await deleteWorkflows({
+          ids: ['wf-1'],
+          spaceId: 'default',
+          force: true,
+          storage,
+          ...dataClients,
+          taskScheduler: null,
+          logger,
+          getWorkflowExecutions: noopExecutions,
+          afterPurge,
+        });
+
+        expect(result).toEqual({
+          total: 1,
+          deleted: 0,
+          failures: [{ id: 'wf-1', error: 'version conflict' }],
+          successfulIds: [],
+        });
+        expect(client.delete).toHaveBeenCalledWith({
+          id: 'wf-1',
+          if_seq_no: 7,
+          if_primary_term: 2,
+        });
+        expect(client.delete).toHaveBeenCalledTimes(1);
+        expect(client.get).toHaveBeenCalledWith({ id: 'wf-1' });
+        expect(afterPurge).not.toHaveBeenCalled();
+        expect(dataClients.stepExecutionsDataClient.deleteByQuery).not.toHaveBeenCalled();
+        expect(dataClients.workflowExecutionsDataClient.deleteByQuery).not.toHaveBeenCalled();
+      }
+    );
 
     it('uses strict cleanup only for private workflows in a mixed batch', async () => {
       const { client, storage } = makeStorageClient([
@@ -573,7 +630,7 @@ describe('deleteWorkflows', () => {
         { _id: 'wf-1', _source: makeWorkflowSource() },
       ]);
       const { workflowExecutionsDataClient, stepExecutionsDataClient } = makeExecutionsDataAccess();
-      client.delete.mockRejectedValue(new Error('doc delete failed'));
+      client.delete.mockRejectedValue(makeResponseError(500, 'doc delete failed'));
 
       const result = await deleteWorkflows({
         ids: ['wf-1'],
@@ -589,6 +646,7 @@ describe('deleteWorkflows', () => {
 
       expect(result.failures).toHaveLength(1);
       expect(result.failures[0].error).toBe('doc delete failed');
+      expect(client.get).not.toHaveBeenCalled();
       expect(workflowExecutionsDataClient.deleteByQuery).not.toHaveBeenCalled();
       expect(stepExecutionsDataClient.deleteByQuery).not.toHaveBeenCalled();
     });
