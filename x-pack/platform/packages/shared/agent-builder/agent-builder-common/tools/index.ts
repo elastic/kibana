@@ -26,6 +26,8 @@ export {
   attachmentTools,
   internalTools,
   activeToolsCountWarningThreshold,
+  MAX_TOOL_TIMEOUT_SECONDS,
+  DEFAULT_TOOL_TIMEOUT_SECONDS,
   defaultAgentToolIds,
   editableToolTypes,
   isInternalTool,

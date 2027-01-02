@@ -64,6 +64,8 @@ export const AGENT_BUILDER_THREADS_SETTING_ID = 'agentBuilder:threads';
 export const AGENT_BUILDER_PRE_PROMPT_WORKFLOW_IDS = 'agentBuilder:prePromptWorkflowIds';
 export const AGENT_BUILDER_INCLUDE_FROZEN_BY_DEFAULT_SETTING_ID =
   'agentBuilder:includeFrozenByDefault';
+export const AGENT_BUILDER_TOOL_TIMEOUT_ENABLED_SETTING_ID = 'agentBuilder:toolTimeoutEnabled';
+export const AGENT_BUILDER_TOOL_TIMEOUT_SETTING_ID = 'agentBuilder:toolTimeout';
 export const AGENT_BUILDER_DEDUCTIVE_ENABLED_SETTING_ID = 'agentBuilder:deductiveEnabled';
 export const AGENT_BUILDER_DEDUCTIVE_ENDPOINT_SETTING_ID = 'agentBuilder:deductiveEndpoint';
 export const AGENT_BUILDER_DEDUCTIVE_API_KEY_SETTING_ID = 'agentBuilder:deductiveApiKey';

@@ -199,6 +199,12 @@ export interface ToolHandlerContext {
    */
   runAs?: string;
   /**
+   * Time limit, in milliseconds, for this tool call, from the `agentBuilder:toolTimeout` space
+   * setting. The runner fails the call when it is exceeded and `esClient` uses it as the request
+   * timeout. Absent while `agentBuilder:toolTimeoutEnabled` is off.
+   */
+  toolTimeoutMs?: number;
+  /**
    * The experimental features enabled for the current run.
    */
   experimentalFeatures: ExperimentalFeatures;

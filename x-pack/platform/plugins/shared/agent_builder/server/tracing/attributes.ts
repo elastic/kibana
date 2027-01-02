@@ -22,3 +22,6 @@ export const API_KEY_NAME_ATTR = 'elastic.api_key.name';
 
 /** Where a tool call came from: an agent, a user, or the MCP server. */
 export const TOOL_CALL_SOURCE_ATTR = 'elastic.tool.call.source';
+
+/** Effective tool execution timeout, in milliseconds, when one applies. */
+export const TOOL_TIMEOUT_MS_ATTR = 'elastic.tool.timeout_ms';

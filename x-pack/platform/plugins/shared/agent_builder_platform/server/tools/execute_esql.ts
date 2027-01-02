@@ -8,7 +8,7 @@
 import { memoize, once } from 'lodash';
 import type { FieldValue, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { z } from '@kbn/zod/v4';
-import { platformCoreTools, ToolType } from '@kbn/agent-builder-common';
+import { MAX_TOOL_TIMEOUT_SECONDS, platformCoreTools, ToolType } from '@kbn/agent-builder-common';
 import { getAnySourceCommandFromESQLQuery, hasStartEndParams } from '@kbn/esql-utils';
 import {
   executeEsql,
@@ -76,10 +76,10 @@ const createExecuteEsqlToolSchemaShape = () => ({
     .number()
     .int()
     .min(1)
-    .max(300)
+    .max(MAX_TOOL_TIMEOUT_SECONDS)
     .optional()
     .describe(
-      "(Optional) The maximum seconds to wait for this query before giving up. It can only shorten the wait: the deployment's own request timeout (30 seconds by default) still applies, so a larger value has no effect beyond it, and when omitted that timeout applies alone. A short value makes a query over a large or frozen-tier data set time out, and `limit` does not shorten a scan."
+      '(Optional) The maximum seconds to wait for this query before giving up. It can only shorten the wait: the tool timeout configured for this space, or else the request timeout of the deployment, still applies, so a larger value has no effect beyond it, and when omitted that timeout applies alone. A short value makes a query over a large or frozen-tier data set time out, and `limit` does not shorten a scan.'
     ),
 });
 

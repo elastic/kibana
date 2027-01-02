@@ -131,6 +131,42 @@ describe('workflow tool type', () => {
       await handler({}, { request, runContext } as unknown as ToolHandlerContext);
 
       expect(executeWorkflowMock).toHaveBeenCalledTimes(1);
+      expect(executeWorkflowMock.mock.calls[0][0]).not.toHaveProperty('completionTimeoutSec');
+    });
+
+    it('waits for completion up to the tool timeout when one is set', async () => {
+      const handler = await getHandler();
+      const runContext: RunContext = { runId: 'run-1', stack: [] };
+
+      await handler({}, {
+        request,
+        runContext,
+        toolTimeoutMs: 180_000,
+      } as unknown as ToolHandlerContext);
+
+      expect(executeWorkflowMock).toHaveBeenCalledWith(
+        expect.objectContaining({ completionTimeoutSec: 180 })
+      );
+    });
+
+    it('reports how long it waited when the workflow outlives the wait', async () => {
+      executeWorkflowMock.mockResolvedValue({
+        success: true,
+        execution: { status: 'running' } as any,
+        waitTimedOutAfterSec: 180,
+      });
+      const handler = await getHandler();
+      const runContext: RunContext = { runId: 'run-1', stack: [] };
+
+      const result = await handler({}, { request, runContext } as unknown as ToolHandlerContext);
+
+      if (!isToolHandlerStandardReturn(result)) {
+        throw new Error('Expected a standard tool result');
+      }
+      expect(result.results[0].data).toEqual({
+        execution: { status: 'running' },
+        wait_timed_out_after_sec: 180,
+      });
     });
 
     it('throws a forbidden error on create when the caller lacks read privilege', async () => {

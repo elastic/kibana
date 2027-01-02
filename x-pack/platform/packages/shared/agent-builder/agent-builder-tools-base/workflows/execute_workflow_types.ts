@@ -8,5 +8,10 @@
 import type { WorkflowExecutionState } from './get_execution_state';
 
 export type WorkflowExecutionResult =
-  | { success: true; execution: WorkflowExecutionState }
+  | {
+      success: true;
+      execution: WorkflowExecutionState;
+      /** Set when the wait for completion ran out before the workflow finished. */
+      waitTimedOutAfterSec?: number;
+    }
   | { success: false; error: string };

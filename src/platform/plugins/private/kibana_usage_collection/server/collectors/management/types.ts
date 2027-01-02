@@ -62,6 +62,8 @@ export interface UsageStats {
   'agentBuilder:apiDiscovery': boolean;
   'agentBuilder:threads': boolean;
   'agentBuilder:includeFrozenByDefault': boolean;
+  'agentBuilder:toolTimeoutEnabled': boolean;
+  'agentBuilder:toolTimeout': number;
   'agentBuilder:deductiveEnabled': boolean;
   'agentBuilder:deductiveEndpoint': string;
   'agentBuilder:deductiveApiKey': string;
