@@ -55,6 +55,8 @@ export {
   buildQueryFilter,
   buildPhrasesFilter,
   buildPhraseFilter,
+  buildValueFilter,
+  buildEsqlFilter,
   buildRangeFilter,
   buildCustomFilter,
   buildFilter,

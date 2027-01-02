@@ -91,6 +91,26 @@ describe('appendEsqlFiltersToESQLQuery', () => {
     expect(await appendEsqlFiltersToESQLQuery(withoutColumn, [getFilter()])).toBe(withoutColumn);
   });
 
+  it.each([
+    ['groups by it under its own name', 'FROM logs | STATS c = COUNT(*) BY bytes', 'bytes'],
+    ['renames it in the grouping', 'FROM logs | STATS c = COUNT(*) BY b = bytes', 'b'],
+    ['renames it', 'FROM logs | RENAME bytes AS b | KEEP b', 'b'],
+  ])(
+    'ignores a field of the data when the query %s: the column holds the field values, not computed ones',
+    async (_, fieldQuery, key) => {
+      const filter = getFilter({ key, params: { query: 20 } });
+      expect(await appendEsqlFiltersToESQLQuery(fieldQuery, [filter])).toBe(fieldQuery);
+    }
+  );
+
+  it('applies to a column that the query computes under the name of a field', async () => {
+    const computed = 'FROM logs | EVAL bytes = bytes * 2 | STATS c = COUNT(*) BY bytes';
+    const filter = getFilter({ key: 'bytes', params: { query: 20 } });
+    expect(await appendEsqlFiltersToESQLQuery(computed, [filter])).toBe(
+      `${computed}\n| WHERE \`bytes\` == 20`
+    );
+  });
+
   it('ignores disabled filters and the ones that are not ES|QL ones', async () => {
     expect(await appendEsqlFiltersToESQLQuery(query, [getFilter({ disabled: true })])).toBe(query);
     expect(await appendEsqlFiltersToESQLQuery(query, [getFilter({ kind: undefined })])).toBe(query);

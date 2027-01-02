@@ -81,6 +81,20 @@ describe('Generate filters', () => {
     expect(isExistsFilter(filters[0])).toBeTruthy();
   });
 
+  it('does not reuse an ES|QL filter on a column that has the name of the field', () => {
+    const [esqlFilter] = generateFilters(mockFilterManager, FIELD, PHRASE_VALUE, '', MOCKED_INDEX);
+    esqlFilter.meta.kind = 'esql';
+    filtersArray.push(esqlFilter);
+
+    const [filter] = generateFilters(mockFilterManager, FIELD, PHRASE_VALUE, '-', MOCKED_INDEX);
+
+    expect(filter).not.toBe(esqlFilter);
+    expect(filter.meta).toMatchObject({ negate: true });
+    expect(filter.meta.kind).toBeUndefined();
+    // The ES|QL filter keeps its meaning instead of being negated
+    expect(esqlFilter.meta.negate).toBe(false);
+  });
+
   it('should create phrase filter', () => {
     const filters = generateFilters(mockFilterManager, FIELD, PHRASE_VALUE, '', MOCKED_INDEX);
     expect(filters).toHaveLength(1);

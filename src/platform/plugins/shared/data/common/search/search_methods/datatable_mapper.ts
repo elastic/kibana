@@ -19,11 +19,14 @@ import {
   isComputedColumn,
   getQuerySummary,
   buildRenameSourceFieldMap,
+  resolveSourceField,
 } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import { zipObject } from 'lodash';
 import DateMath from '@kbn/datemath';
 import { ESQL_TABLE_TYPE } from '../strategies/esql_search/types';
+
+const NO_RENAMES: ReadonlyMap<string, string> = new Map();
 
 export interface EsqlDatatableContext {
   /** Original ES|QL query string (before variable substitution) */
@@ -70,9 +73,11 @@ export const mapEsqlResponseToDatatable = (
         ? KBN_FIELD_TYPES.CONFLICT
         : esFieldTypeToKibanaFieldType(type);
 
-      const isSourceFieldFilterable =
-        !querySummary.newColumns.has(name) || (renameSourceFieldMap?.has(name) ?? false);
-      const sourceField = renameSourceFieldMap?.get(name) ?? name;
+      const { isSourceFieldFilterable, sourceField } = resolveSourceField(
+        name,
+        querySummary,
+        renameSourceFieldMap ?? NO_RENAMES
+      );
 
       return {
         id: name,

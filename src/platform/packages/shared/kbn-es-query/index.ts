@@ -78,6 +78,8 @@ export {
   buildCombinedFilter,
   buildPhraseFilter,
   buildPhrasesFilter,
+  buildValueFilter,
+  buildEsqlFilter,
   buildQueryFilter,
   buildRangeFilter,
   cleanFilter,

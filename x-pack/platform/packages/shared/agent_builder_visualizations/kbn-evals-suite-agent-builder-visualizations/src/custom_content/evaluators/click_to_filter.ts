@@ -207,8 +207,8 @@ export const createClickToFilterEvaluator = ({
     };
 
     // Three checks per field: a button filters by a column of it, a query returns that column as the
-    // field (under its own name, renamed, or computed under its name), and the values come from the
-    // rows. A field without such a button fails all three.
+    // field (under its own name or renamed), and the values come from the rows. A field without such
+    // a button fails all three.
     const problems: string[] = [];
     let passed = 0;
     for (const field of fields) {
@@ -230,13 +230,8 @@ export const createClickToFilterEvaluator = ({
       }
       passed += 1;
 
-      // A column computed under the field's name is filtered on the field too, as the panel does. A
-      // measure under that name holds results, not values of the field.
-      const onField = filtering.filter(
-        ({ field: column }) =>
-          isColumnOf(fieldOf(column), field) ||
-          (isColumnOf(column, field) && kindsOf(column).some(({ kind }) => kind === 'computed'))
-      );
+      // A column that the query computes, even under the field's name, gets an ES|QL pill.
+      const onField = filtering.filter(({ field: column }) => isColumnOf(fieldOf(column), field));
       const column = (onField[0] ?? filtering[0]).field ?? field;
       if (onField.length > 0) {
         passed += 1;
@@ -244,7 +239,7 @@ export const createClickToFilterEvaluator = ({
         problems.push(
           kindsOf(column).length === 0
             ? `${column} is not a column that the queries return.`
-            : `${column} holds a measure, not values of the ${field} field.`
+            : `${column} is a column the query computes, not the ${field} field: a click adds an ES|QL pill, which only the queries that compute it apply.`
         );
       }
 
