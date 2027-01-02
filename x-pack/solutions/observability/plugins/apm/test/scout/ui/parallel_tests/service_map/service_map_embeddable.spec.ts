@@ -17,8 +17,7 @@ const { SERVICE_MAP_TEST_SERVICE, SERVICE_MAP_TEST_ENVIRONMENT_STAGING } = testD
 const SERVICE_MAP_TEST_POSTGRESQL_DEPENDENCY = 'postgresql';
 const SERVICE_MAP_TEST_POSTGRESQL_EDGE = `${SERVICE_MAP_TEST_SERVICE}~>${SERVICE_MAP_TEST_POSTGRESQL_DEPENDENCY}`;
 
-// Failing: See https://github.com/elastic/kibana/issues/313456
-test.describe.skip(
+test.describe(
   'Service map embeddable',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
