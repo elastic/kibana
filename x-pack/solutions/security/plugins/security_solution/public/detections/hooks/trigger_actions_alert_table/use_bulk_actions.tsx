@@ -13,13 +13,14 @@ import type { SerializableRecord } from '@kbn/utility-types';
 import { isEqual } from 'lodash';
 import type { Filter } from '@kbn/es-query';
 import { useCallback, useMemo } from 'react';
-import type { TableId } from '@kbn/securitysolution-data-table';
+import { TableId } from '@kbn/securitysolution-data-table';
 import type {
   AlertsTableProps,
   BulkActionsPanelConfig,
   ItemsPanelConfig,
 } from '@kbn/response-ops-alerts-table/types';
 import { useBulkRunAlertWorkflowPanel } from './use_bulk_run_alert_workflow_panel';
+import { useBulkAddNotePanel } from './use_bulk_add_note_panel';
 import { PageScope } from '../../../data_view_manager/constants';
 import { useBulkAlertAssigneesItems } from '../../../common/components/toolbar/bulk_actions/use_bulk_alert_assignees_items';
 import { useBulkAlertTagsItems } from '../../../common/components/toolbar/bulk_actions/use_bulk_alert_tags_items';
@@ -141,6 +142,10 @@ export const useBulkActionsByTableType = (
   );
   const { runWorkflowItems, runWorkflowPanels } = useBulkRunAlertWorkflowPanel(runWorkflowParams);
 
+  const bulkAddNote = useBulkAddNotePanel();
+  const { addNoteItems, addNotePanels } =
+    tableId === TableId.alertsOnAttacksPage ? { addNoteItems: [], addNotePanels: [] } : bulkAddNote;
+
   const items = useMemo(() => {
     return [
       ...alertActions,
@@ -148,8 +153,16 @@ export const useBulkActionsByTableType = (
       ...timelineActions,
       ...alertTagsItems,
       ...alertAssigneesItems,
+      ...addNoteItems,
     ];
-  }, [alertActions, alertTagsItems, timelineActions, alertAssigneesItems, runWorkflowItems]);
+  }, [
+    alertActions,
+    alertTagsItems,
+    timelineActions,
+    alertAssigneesItems,
+    runWorkflowItems,
+    addNoteItems,
+  ]);
 
   return useMemo(() => {
     return [
@@ -158,6 +171,14 @@ export const useBulkActionsByTableType = (
       ...runWorkflowPanels,
       ...alertTagsPanels,
       ...alertAssigneesPanels,
+      ...addNotePanels,
     ];
-  }, [alertActionsPanels, alertTagsPanels, items, alertAssigneesPanels, runWorkflowPanels]);
+  }, [
+    alertActionsPanels,
+    alertTagsPanels,
+    items,
+    alertAssigneesPanels,
+    runWorkflowPanels,
+    addNotePanels,
+  ]);
 };

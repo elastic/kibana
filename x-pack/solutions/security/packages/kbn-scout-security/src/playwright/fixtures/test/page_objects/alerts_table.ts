@@ -30,6 +30,9 @@ export class AlertsTablePage {
   public bulkAddToChatMenuItem: Locator;
   public selectAllAlertsButton: Locator;
   public bulkActionsHeaderCheckbox: Locator;
+  public bulkAddNoteMenuItem: Locator;
+  public bulkAddNotePanel: Locator;
+  public bulkAddNoteSubmitButton: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.detectionsAlertsWrapper = this.page.testSubj.locator('alerts-by-rule-table');
@@ -50,6 +53,24 @@ export class AlertsTablePage {
     this.bulkAddToChatMenuItem = this.page.testSubj.locator('bulk-add-to-chat');
     this.selectAllAlertsButton = this.page.testSubj.locator('selectAllAlertsButton');
     this.bulkActionsHeaderCheckbox = this.page.testSubj.locator('bulk-actions-header');
+    this.bulkAddNoteMenuItem = this.page.testSubj.locator('bulk-add-alert-note-action');
+    this.bulkAddNotePanel = this.page.testSubj.locator('bulk-add-note-panel-content');
+    this.bulkAddNoteSubmitButton = this.page.testSubj.locator('bulk-add-note-submit');
+  }
+
+  /** Selects every loaded alert, or every matching alert with `selectAll`, and opens bulk Add note. */
+  async openBulkAddNotePanel({ selectAll = false }: { selectAll?: boolean } = {}) {
+    await this.bulkActionsHeaderCheckbox.check();
+    if (selectAll) {
+      await this.selectAllAlertsButton.click();
+    }
+    await this.selectedShowBulkActionsButton.click();
+    await this.bulkAddNoteMenuItem.click();
+  }
+
+  async submitBulkNote(text: string) {
+    await this.page.testSubj.locator('bulk-add-note-markdown').getByRole('textbox').fill(text);
+    await this.bulkAddNoteSubmitButton.click();
   }
 
   /**

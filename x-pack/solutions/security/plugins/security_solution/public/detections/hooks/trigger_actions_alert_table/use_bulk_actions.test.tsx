@@ -15,7 +15,8 @@ import * as useBulkAlertTagsItemsModule from '../../../common/components/toolbar
 import * as useAddBulkToTimelineActionModule from '../../components/alerts_table/timeline_actions/use_add_bulk_to_timeline';
 import * as useBulkAlertActionItemsModule from './use_alert_actions';
 import * as useBulkRunAlertWorkflowPanelModule from './use_bulk_run_alert_workflow_panel';
-import type { TableId } from '@kbn/securitysolution-data-table';
+import * as useBulkAddNotePanelModule from './use_bulk_add_note_panel';
+import { TableId } from '@kbn/securitysolution-data-table';
 import { PageScope } from '../../../data_view_manager/constants';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 
@@ -27,6 +28,7 @@ jest.mock('../../../common/components/toolbar/bulk_actions/use_bulk_alert_tags_i
 jest.mock('../../components/alerts_table/timeline_actions/use_add_bulk_to_timeline');
 jest.mock('./use_alert_actions');
 jest.mock('./use_bulk_run_alert_workflow_panel');
+jest.mock('./use_bulk_add_note_panel');
 
 describe('useBulkActionsByTableType', () => {
   const mockRefresh = jest.fn();
@@ -72,6 +74,11 @@ describe('useBulkActionsByTableType', () => {
       runWorkflowItems: [{ key: 'bulk-run-alert-workflow' }],
       runWorkflowPanels: [{ id: 'run-workflow-panel' }],
     });
+
+    (useBulkAddNotePanelModule.useBulkAddNotePanel as jest.Mock).mockReturnValue({
+      addNoteItems: [{ key: 'bulk-add-alert-note' }],
+      addNotePanels: [{ id: 'add-note-panel' }],
+    });
   });
 
   it('correctly combines bulk actions and panels from hooks', () => {
@@ -89,12 +96,24 @@ describe('useBulkActionsByTableType', () => {
           { key: 'add-bulk-to-timeline' },
           { id: 'tag' },
           { id: 'assignee' },
+          { key: 'bulk-add-alert-note' },
         ],
       },
       { id: 'run-workflow-panel' },
       { id: 'tagPanel' },
       { id: 'assigneePanel' },
+      { id: 'add-note-panel' },
     ]);
+  });
+
+  it('does not offer add note on the Attacks page alerts table', () => {
+    const { result } = renderHook(() =>
+      useBulkActionsByTableType(TableId.alertsOnAttacksPage, mockQuery, mockRefresh)
+    );
+
+    const [{ items }, ...panels] = result.current;
+    expect(items).not.toContainEqual({ key: 'bulk-add-alert-note' });
+    expect(panels).not.toContainEqual({ id: 'add-note-panel' });
   });
 
   it('passes correct parameters to dependent hooks', () => {

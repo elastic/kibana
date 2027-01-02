@@ -1,0 +1,176 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useCallback, useMemo, useState } from 'react';
+import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiPanel, EuiSpacer } from '@elastic/eui';
+import type {
+  BulkActionsConfig,
+  ContentPanelConfig,
+  RenderContentPanelProps,
+} from '@kbn/response-ops-alerts-table/types';
+import type { BulkCreateAlertNotesRequestBody } from '../../../../common/api/timeline';
+import { BULK_CREATE_ALERT_NOTES_LIMIT } from '../../../../common/constants';
+import { MAX_NOTE_TEXT_LENGTH } from '../../../../common/workflows/step_types/common/constants';
+import { MarkdownEditor } from '../../../common/components/markdown_editor';
+import { useAppToasts } from '../../../common/hooks/use_app_toasts';
+import { useUserPrivileges } from '../../../common/components/user_privileges';
+import { bulkCreateAlertNotes } from '../../../notes/api/api';
+import * as i18n from './translations';
+
+export const BULK_ADD_NOTE_ACTION_ID = 'bulk-add-alert-note';
+export const BULK_ADD_NOTE_PANEL_ID = 'bulk-add-alert-note-panel';
+const BULK_ADD_NOTE_PANEL_WIDTH = 400;
+const MAX_FAILED_IDS_SHOWN = 10;
+
+interface BulkAddNotePanelProps extends RenderContentPanelProps {
+  onSubmit: (note: string, alertIds: string[]) => Promise<void>;
+}
+
+const BulkAddNotePanel = ({
+  alertItems,
+  setIsBulkActionsLoading,
+  clearSelection,
+  refresh,
+  closePopoverMenu,
+  onSubmit,
+}: BulkAddNotePanelProps) => {
+  const [note, setNote] = useState('');
+  const [isMarkdownInvalid, setIsMarkdownInvalid] = useState(false);
+
+  const isSubmitDisabled =
+    note.trim().length === 0 || note.length > MAX_NOTE_TEXT_LENGTH || isMarkdownInvalid;
+
+  const handleSubmit = useCallback(async () => {
+    closePopoverMenu();
+    setIsBulkActionsLoading(true);
+    try {
+      await onSubmit(
+        note,
+        alertItems.map(({ _id }) => _id)
+      );
+    } finally {
+      setIsBulkActionsLoading(false);
+      clearSelection?.();
+      refresh?.();
+    }
+  }, [
+    alertItems,
+    clearSelection,
+    closePopoverMenu,
+    note,
+    onSubmit,
+    refresh,
+    setIsBulkActionsLoading,
+  ]);
+
+  return (
+    <EuiPanel paddingSize="s" hasShadow={false} data-test-subj="bulk-add-note-panel-content">
+      <MarkdownEditor
+        dataTestSubj="bulk-add-note-markdown"
+        value={note}
+        onChange={setNote}
+        ariaLabel={i18n.BULK_ADD_NOTE_ARIA_LABEL}
+        setIsMarkdownInvalid={setIsMarkdownInvalid}
+        height={120}
+      />
+      <EuiSpacer size="s" />
+      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiButton
+            size="s"
+            fill
+            onClick={handleSubmit}
+            disabled={isSubmitDisabled}
+            data-test-subj="bulk-add-note-submit"
+          >
+            {i18n.BULK_ADD_NOTE_SUBMIT}
+          </EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </EuiPanel>
+  );
+};
+
+export interface UseBulkAddNotePanelResult {
+  addNoteItems: BulkActionsConfig[];
+  addNotePanels: ContentPanelConfig[];
+}
+
+/** Bulk action that adds one note to each selected alert. */
+export const useBulkAddNotePanel = (): UseBulkAddNotePanelResult => {
+  const {
+    notesPrivileges: { crud: canWriteNotes },
+  } = useUserPrivileges();
+  const { addSuccess, addWarning, addError } = useAppToasts();
+
+  const submit = useCallback(
+    async (note: string, alertIds: string[]) => {
+      const request: BulkCreateAlertNotesRequestBody = { notes: [{ alert_ids: alertIds, note }] };
+      try {
+        const { created, errors } = await bulkCreateAlertNotes(request);
+        if (errors.length === 0) {
+          addSuccess(i18n.BULK_ADD_NOTE_SUCCESS(created.length));
+          return;
+        }
+        if (created.length === 0) {
+          addError(new Error(errors[0].message), { title: i18n.BULK_ADD_NOTE_FAILURE });
+          return;
+        }
+        const failedIds = errors.slice(0, MAX_FAILED_IDS_SHOWN).map(({ alert_id: id }) => id);
+        addWarning({
+          title: i18n.BULK_ADD_NOTE_PARTIAL_FAILURE(created.length, errors.length),
+          text: i18n.BULK_ADD_NOTE_FAILED_ALERTS(
+            failedIds.join(', '),
+            failedIds.length,
+            errors.length
+          ),
+        });
+      } catch (error) {
+        addError(error, { title: i18n.BULK_ADD_NOTE_FAILURE });
+      }
+    },
+    [addError, addSuccess, addWarning]
+  );
+
+  const renderContent = useCallback(
+    (props: RenderContentPanelProps) => <BulkAddNotePanel {...props} onSubmit={submit} />,
+    [submit]
+  );
+
+  return useMemo(
+    () =>
+      canWriteNotes
+        ? {
+            addNoteItems: [
+              {
+                key: BULK_ADD_NOTE_ACTION_ID,
+                'data-test-subj': 'bulk-add-alert-note-action',
+                label: i18n.BULK_ADD_NOTE,
+                name: i18n.BULK_ADD_NOTE,
+                panel: BULK_ADD_NOTE_PANEL_ID,
+                disableOnQuery: true,
+                selectionLimit: {
+                  max: BULK_CREATE_ALERT_NOTES_LIMIT,
+                  reason: i18n.BULK_ADD_NOTE_SELECTION_TOO_LARGE(BULK_CREATE_ALERT_NOTES_LIMIT),
+                },
+                icon: 'editorComment' as const,
+              },
+            ],
+            addNotePanels: [
+              {
+                id: BULK_ADD_NOTE_PANEL_ID,
+                title: i18n.BULK_ADD_NOTE,
+                'data-test-subj': 'bulk-add-note-context-menu-panel',
+                width: BULK_ADD_NOTE_PANEL_WIDTH,
+                renderContent,
+              },
+            ],
+          }
+        : { addNoteItems: [], addNotePanels: [] },
+    [canWriteNotes, renderContent]
+  );
+};
