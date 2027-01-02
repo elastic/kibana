@@ -356,9 +356,9 @@ describe('actionTypeRegistry', () => {
         globalAuthHeaders: { 'x-version': '2.0' },
       });
 
-      actionTypeRegistry.registerNewVersion(v10, '1.0');
-      actionTypeRegistry.registerNewVersion(v20, '2.0');
-      actionTypeRegistry.registerNewVersion(v12, '1.2');
+      actionTypeRegistry.registerNewVersion(v10, '1.0.0');
+      actionTypeRegistry.registerNewVersion(v20, '2.0.0');
+      actionTypeRegistry.registerNewVersion(v12, '1.2.0');
 
       expect(actionTypeRegistry.get('catalog-type', '1.0').globalAuthHeaders).toEqual({
         'x-version': '1.0',
@@ -378,37 +378,43 @@ describe('actionTypeRegistry', () => {
 
     test('stamps spec.metadata.specVersion on pinned and default lookups', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.2'), '1.2');
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.2'), '1.2.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0.0');
 
-      expect(actionTypeRegistry.get('catalog-type', '1.0').spec?.metadata.specVersion).toBe('1.0');
-      expect(actionTypeRegistry.get('catalog-type', '1.2').spec?.metadata.specVersion).toBe('1.2');
-      expect(actionTypeRegistry.get('catalog-type', '2.0').spec?.metadata.specVersion).toBe('2.0');
-      expect(actionTypeRegistry.get('catalog-type').spec?.metadata.specVersion).toBe('1.2');
+      expect(actionTypeRegistry.get('catalog-type', '1.0').spec?.metadata.specVersion).toBe(
+        '1.0.0'
+      );
+      expect(actionTypeRegistry.get('catalog-type', '1.2').spec?.metadata.specVersion).toBe(
+        '1.2.0'
+      );
+      expect(actionTypeRegistry.get('catalog-type', '2.0').spec?.metadata.specVersion).toBe(
+        '2.0.0'
+      );
+      expect(actionTypeRegistry.get('catalog-type').spec?.metadata.specVersion).toBe('1.2.0');
       expect(
         actionTypeRegistry.get('catalog-type', undefined, { requireMajorOne: true }).spec?.metadata
           .specVersion
-      ).toBe('1.2');
-      expect(actionTypeRegistry.getSpec('catalog-type', '1.0')?.metadata.specVersion).toBe('1.0');
-      expect(actionTypeRegistry.getSpec('catalog-type', '2.0')?.metadata.specVersion).toBe('2.0');
+      ).toBe('1.2.0');
+      expect(actionTypeRegistry.getSpec('catalog-type', '1.0')?.metadata.specVersion).toBe('1.0.0');
+      expect(actionTypeRegistry.getSpec('catalog-type', '2.0')?.metadata.specVersion).toBe('2.0.0');
     });
 
     test('does not mutate the spec object passed to registerNewVersion', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
       const actionType = buildSpecType('catalog-type', '1.0');
-      actionTypeRegistry.registerNewVersion(actionType, '1.0');
+      actionTypeRegistry.registerNewVersion(actionType, '1.0.0');
 
       expect(actionType.spec?.metadata.specVersion).toBeUndefined();
     });
 
     test('a version added later is visible via get(), specs, and getSpec()', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
       expect(actionTypeRegistry.getSpec('catalog-type', '1.1')).toBeUndefined();
       expect(actionTypeRegistry.getSpec('catalog-type')?.metadata.displayName).toBe('v1.0');
 
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.1'), '1.1');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.1'), '1.1.0');
 
       expect([...(actionTypeRegistry.get('catalog-type').specs?.keys() ?? [])]).toEqual([
         '1.0',
@@ -421,7 +427,7 @@ describe('actionTypeRegistry', () => {
 
     test('throws not_loaded when requested version is missing or no 1.y is loaded', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0.0');
 
       expect(() => actionTypeRegistry.get('catalog-type', '1.4')).toThrow(
         SpecVersionUnavailableError
@@ -462,7 +468,7 @@ describe('actionTypeRegistry', () => {
       'throws invalid_version when requested pin %j is not exact major.minor',
       (badPin) => {
         const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
 
         expect(() => actionTypeRegistry.get('catalog-type', badPin)).toThrow(
           SpecVersionUnavailableError
@@ -481,8 +487,8 @@ describe('actionTypeRegistry', () => {
 
     test('markUnbuildableVersion throws cannot_build and a built version wins over a mark', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
-      actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.4');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
+      actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.4.0');
 
       expect(() => actionTypeRegistry.get('catalog-type', '1.4')).toThrow(
         SpecVersionUnavailableError
@@ -493,18 +499,18 @@ describe('actionTypeRegistry', () => {
         expect(err).toMatchObject({
           reason: 'cannot_build',
           actionTypeId: 'catalog-type',
-          specVersion: '1.4',
+          specVersion: '1.4.0',
         });
       }
 
       // Registering the version later wins over the earlier mark
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.4'), '1.4');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.4'), '1.4.0');
       expect(actionTypeRegistry.get('catalog-type', '1.4').spec?.metadata.displayName).toBe('v1.4');
     });
 
     test('markUnbuildableVersion throws cannot_build even when no version of the type was built', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.markUnbuildableVersion('all-unbuildable', '1.4');
+      actionTypeRegistry.markUnbuildableVersion('all-unbuildable', '1.4.0');
 
       expect(() => actionTypeRegistry.get('all-unbuildable', '1.4')).toThrow(
         SpecVersionUnavailableError
@@ -515,20 +521,154 @@ describe('actionTypeRegistry', () => {
         expect(err).toMatchObject({
           reason: 'cannot_build',
           actionTypeId: 'all-unbuildable',
-          specVersion: '1.4',
+          specVersion: '1.4.0',
         });
       }
+    });
+
+    describe('fail closed on the highest patch of a pin', () => {
+      const unavailableReason = (fn: () => unknown) => {
+        try {
+          fn();
+        } catch (err) {
+          return err;
+        }
+        throw new Error('Expected the call to throw');
+      };
+
+      test('throws cannot_build naming the patch when the highest known patch is unbuildable', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+
+        const error = unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5'));
+
+        expect(error).toBeInstanceOf(SpecVersionUnavailableError);
+        expect(error).toMatchObject({
+          reason: 'cannot_build',
+          actionTypeId: 'catalog-type',
+          specVersion: '1.5.1',
+        });
+      });
+
+      test('returns the built patch when it is higher than the unbuildable one', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.1');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.0');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.1'
+        );
+      });
+
+      test('a built patch wins over a mark of the same patch', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.4'), '1.4.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.1');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.1'
+        );
+      });
+
+      test('a later higher built patch recovers the pin', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+        expect(() => actionTypeRegistry.get('catalog-type', '1.5')).toThrow(
+          SpecVersionUnavailableError
+        );
+
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.2');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.2'
+        );
+      });
+
+      test('uses the highest of several unbuildable patches in the error', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.9');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.10');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.2');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5'))
+        ).toMatchObject({ reason: 'cannot_build', specVersion: '1.5.10' });
+      });
+
+      test('an unbuildable patch of another minor does not affect the pin', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.6.0');
+
+        expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+          '1.5.0'
+        );
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.6'))
+        ).toMatchObject({ reason: 'cannot_build', specVersion: '1.6.0' });
+      });
+
+      test('throws cannot_build when no patch of the pin is built and the type has no other version', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.markUnbuildableVersion('all-unbuildable', '1.5.0');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('all-unbuildable', '1.5'))
+        ).toMatchObject({
+          reason: 'cannot_build',
+          actionTypeId: 'all-unbuildable',
+          specVersion: '1.5.0',
+        });
+      });
+
+      test('throws not_loaded with the pin when nothing is known for it', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.6'), '1.6.0');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5'))
+        ).toMatchObject({ reason: 'not_loaded', actionTypeId: 'catalog-type', specVersion: '1.5' });
+      });
+
+      test('treats a 3-part pin as invalid_version', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+
+        expect(
+          unavailableReason(() => actionTypeRegistry.get('catalog-type', '1.5.0'))
+        ).toMatchObject({
+          reason: 'invalid_version',
+          actionTypeId: 'catalog-type',
+          specVersion: '1.5.0',
+        });
+      });
+
+      test('the unpinned execution path applies the same rule to the newest loaded 1.y', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.5.1');
+
+        expect(
+          unavailableReason(() =>
+            actionTypeRegistry.get('catalog-type', undefined, { requireMajorOne: true })
+          )
+        ).toMatchObject({ reason: 'cannot_build', specVersion: '1.5.1' });
+      });
     });
 
     test('picks the highest version for the summary entry regardless of registration order when no 1.y exists', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
       actionTypeRegistry.registerNewVersion(
         buildSpecType('catalog-v2', '2.1', { globalAuthHeaders: { 'x-version': '2.1' } }),
-        '2.1'
+        '2.1.0'
       );
       actionTypeRegistry.registerNewVersion(
         buildSpecType('catalog-v2', '2.0', { globalAuthHeaders: { 'x-version': '2.0' } }),
-        '2.0'
+        '2.0.0'
       );
 
       expect(actionTypeRegistry.get('catalog-v2').globalAuthHeaders).toEqual({
@@ -540,15 +680,15 @@ describe('actionTypeRegistry', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
       actionTypeRegistry.registerNewVersion(
         buildSpecType('catalog-type', '1.0', { name: 'Initial Name' }),
-        '1.0'
+        '1.0.0'
       );
       actionTypeRegistry.registerNewVersion(
         buildSpecType('catalog-type', '1.0', { name: 'Duplicate Name' }),
-        '1.0'
+        '1.0.0'
       );
       actionTypeRegistry.registerNewVersion(
         buildSpecType('catalog-type', '1.1', { name: 'Newer Name' }),
-        '1.1'
+        '1.1.0'
       );
 
       expect(actionTypeRegistry.list().find((t) => t.id === 'catalog-type')?.name).toBe(
@@ -561,19 +701,19 @@ describe('actionTypeRegistry', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
 
       expect(() =>
-        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.1.0')
-      ).toThrow(/major\.minor/);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.1')
+      ).toThrow(/major\.minor\.patch/);
       expect(() =>
-        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '0.3')
-      ).toThrow(/major\.minor/);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '0.3.0')
+      ).toThrow(/major\.minor\.patch/);
       expect(() =>
         actionTypeRegistry.registerNewVersion(
           buildSpecType('catalog-type', '1.0', { spec: undefined }),
-          '1.0'
+          '1.0.0'
         )
       ).toThrow(/no spec/);
 
-      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
       const eventsOnly = buildSpecType('catalog-type', '1.1', {
         executor: undefined,
         validate: {
@@ -581,7 +721,7 @@ describe('actionTypeRegistry', () => {
           secrets: { schema: z.object({}) },
         },
       });
-      expect(() => actionTypeRegistry.registerNewVersion(eventsOnly, '1.1')).toThrow(
+      expect(() => actionTypeRegistry.registerNewVersion(eventsOnly, '1.1.0')).toThrow(
         /must match the other versions/
       );
       expect(actionTypeRegistry.getSpec('catalog-type', '1.1')).toBeUndefined();
@@ -589,7 +729,7 @@ describe('actionTypeRegistry', () => {
       const differentLicense = buildSpecType('catalog-type', '1.2', {
         minimumLicenseRequired: 'enterprise',
       });
-      expect(() => actionTypeRegistry.registerNewVersion(differentLicense, '1.2')).toThrow(
+      expect(() => actionTypeRegistry.registerNewVersion(differentLicense, '1.2.0')).toThrow(
         /requires "enterprise" license, which does not match the registered "basic" license/
       );
       expect(actionTypeRegistry.getSpec('catalog-type', '1.2')).toBeUndefined();
@@ -597,7 +737,7 @@ describe('actionTypeRegistry', () => {
 
     test('prevents mixing plain register() and registerNewVersion() on the same id', () => {
       const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-      actionTypeRegistry.registerNewVersion(buildSpecType('versioned-id', '1.0'), '1.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('versioned-id', '1.0'), '1.0.0');
 
       expect(() =>
         actionTypeRegistry.register(
@@ -618,9 +758,75 @@ describe('actionTypeRegistry', () => {
       );
 
       expect(() =>
-        actionTypeRegistry.registerNewVersion(buildSpecType('plain-id', '2.0'), '2.0')
+        actionTypeRegistry.registerNewVersion(buildSpecType('plain-id', '2.0'), '2.0.0')
       ).toThrowErrorMatchingInlineSnapshot(`"Action type \\"plain-id\\" is already registered."`);
       expect(actionTypeRegistry.getSpec('plain-id', '1.0')).toEqual({ spec: 'v1' });
+    });
+
+    test('keys entries by pin, stamps the definition version, and keeps the highest patch', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.registerNewVersion(
+        buildSpecType('catalog-type', '1.5', { name: 'Patch 0' }),
+        '1.5.0'
+      );
+      actionTypeRegistry.registerNewVersion(
+        buildSpecType('catalog-type', '1.5', { name: 'Patch 2' }),
+        '1.5.2'
+      );
+      // A lower and an equal patch are no-ops.
+      actionTypeRegistry.registerNewVersion(
+        buildSpecType('catalog-type', '1.5', { name: 'Patch 1' }),
+        '1.5.1'
+      );
+      actionTypeRegistry.registerNewVersion(
+        buildSpecType('catalog-type', '1.5', { name: 'Patch 2 again' }),
+        '1.5.2'
+      );
+
+      expect([...(actionTypeRegistry.get('catalog-type').specs?.keys() ?? [])]).toEqual(['1.5']);
+      expect(actionTypeRegistry.get('catalog-type', '1.5').name).toBe('Patch 2');
+      expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+        '1.5.2'
+      );
+      expect(actionTypeRegistry.getSpec('catalog-type', '1.5')?.metadata.specVersion).toBe('1.5.2');
+      expect(actionTypeRegistry.get('catalog-type').spec?.metadata.specVersion).toBe('1.5.2');
+      expect(mockTaskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
+    });
+
+    test('a higher patch replaces the pin entry without touching other pins', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.6'), '1.6.0');
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.1');
+
+      expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+        '1.5.1'
+      );
+      expect(actionTypeRegistry.get('catalog-type', '1.6').spec?.metadata.specVersion).toBe(
+        '1.6.0'
+      );
+      expect(actionTypeRegistry.get('catalog-type').spec?.metadata.specVersion).toBe('1.6.0');
+    });
+
+    test('executor and license rules apply across patches of the same pin', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.0');
+
+      expect(() =>
+        actionTypeRegistry.registerNewVersion(
+          buildSpecType('catalog-type', '1.5', { executor: undefined }),
+          '1.5.1'
+        )
+      ).toThrow(/must match the other versions/);
+      expect(() =>
+        actionTypeRegistry.registerNewVersion(
+          buildSpecType('catalog-type', '1.5', { minimumLicenseRequired: 'enterprise' }),
+          '1.5.1'
+        )
+      ).toThrow(/does not match the registered "basic" license/);
+      expect(actionTypeRegistry.get('catalog-type', '1.5').spec?.metadata.specVersion).toBe(
+        '1.5.0'
+      );
     });
 
     describe('isVersioned() and hasVersion()', () => {
@@ -628,7 +834,7 @@ describe('actionTypeRegistry', () => {
         const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
 
         expect(actionTypeRegistry.isVersioned('missing')).toBe(false);
-        expect(actionTypeRegistry.hasVersion('missing', '1.0')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('missing', '1.0.0')).toBe(false);
       });
 
       test('both return false for a plain register() type, with or without specs', () => {
@@ -643,35 +849,46 @@ describe('actionTypeRegistry', () => {
 
         expect(actionTypeRegistry.has('plain-id')).toBe(true);
         expect(actionTypeRegistry.isVersioned('plain-id')).toBe(false);
-        expect(actionTypeRegistry.hasVersion('plain-id', '1.0')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('plain-id', '1.0.0')).toBe(false);
         expect(actionTypeRegistry.isVersioned('plain-with-specs')).toBe(false);
-        expect(actionTypeRegistry.hasVersion('plain-with-specs', '1.0')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('plain-with-specs', '1.0.0')).toBe(false);
       });
 
       test('reports each loaded version of a versioned type', () => {
         const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
-        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '2.0'), '2.0.0');
 
         expect(actionTypeRegistry.isVersioned('catalog-type')).toBe(true);
-        expect(actionTypeRegistry.hasVersion('catalog-type', '1.0')).toBe(true);
-        expect(actionTypeRegistry.hasVersion('catalog-type', '2.0')).toBe(true);
-        expect(actionTypeRegistry.hasVersion('catalog-type', '1.1')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.0.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '2.0.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.1.0')).toBe(false);
+      });
+
+      test('hasVersion is true for the loaded patch and any lower patch of its pin only', () => {
+        const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.5'), '1.5.1');
+
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.5.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.5.1')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.5.2')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.6.0')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.5')).toBe(false);
       });
 
       test('an unbuildable mark does not count as versioned or loaded', () => {
         const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
-        actionTypeRegistry.markUnbuildableVersion('marked-only', '1.0');
+        actionTypeRegistry.markUnbuildableVersion('marked-only', '1.0.0');
 
         expect(actionTypeRegistry.isVersioned('marked-only')).toBe(false);
-        expect(actionTypeRegistry.hasVersion('marked-only', '1.0')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('marked-only', '1.0.0')).toBe(false);
 
-        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0');
-        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.1');
+        actionTypeRegistry.registerNewVersion(buildSpecType('catalog-type', '1.0'), '1.0.0');
+        actionTypeRegistry.markUnbuildableVersion('catalog-type', '1.1.0');
 
         expect(actionTypeRegistry.isVersioned('catalog-type')).toBe(true);
-        expect(actionTypeRegistry.hasVersion('catalog-type', '1.0')).toBe(true);
-        expect(actionTypeRegistry.hasVersion('catalog-type', '1.1')).toBe(false);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.0.0')).toBe(true);
+        expect(actionTypeRegistry.hasVersion('catalog-type', '1.1.0')).toBe(false);
       });
     });
   });

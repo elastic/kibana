@@ -31,6 +31,15 @@ export interface AuditKibana {
     name?: string;
   };
   /**
+   * Connector details recorded as part of this event.
+   */
+  connector?: {
+    /**
+     * The resolved `major.minor.patch` definition version of a spec-based connector that ran.
+     */
+    spec_version?: string;
+  };
+  /**
    * Workload a service account is bound to, or is executing for, as part of this event.
    */
   workload?: {

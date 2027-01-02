@@ -307,6 +307,8 @@ Intent is logged per requested alert ID, or once for query-based updates. Unavai
 | | `failure` | User is not authorized to access a connector. |
 | `connector_find` | `success` | User has accessed a connector as part of a search operation. |
 | | `failure` | User is not authorized to search for connectors. |
+| `connector_execute` | `success` | User has executed a spec-based connector. `kibana.connector.spec_version` records the `major.minor.patch` version that ran. Other connector types do not emit this event. |
+| | `failure` | Failed attempt to execute a connector. |
 | `rule_get` | `success` | User has accessed a rule. |
 | | `failure` | User is not authorized to access a rule. |
 | `rule_get_execution_log` | `success` | User has accessed execution log for a rule. |
@@ -508,6 +510,7 @@ Audit logs are written in JSON using the [Elastic Common Schema (ECS)](ecs://ref
 | `kibana.session_id` | ID of the user session associated with the event.<br>Each login attempt results in a unique session id. |
 | `kibana.saved_object.type` | Type of saved object associated with the event.<br>Example: `dashboard` |
 | `kibana.saved_object.id` | ID of the saved object associated with the event. |
+| `kibana.connector.spec_version` | `major.minor.patch` definition version of the spec-based connector that ran, as resolved from the connector's `major.minor` pin.<br>Example: `1.5.1` |
 | `kibana.workload.plugin_id` | ID of the plugin that owns the workload a service account is bound to, or is executing for, as part of the event.<br>Example: `workflowsManagement` |
 | `kibana.workload.type` | Type of the workload.<br>Example: `workflow` |
 | `kibana.workload.id` | ID of the workload. |

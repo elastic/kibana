@@ -36,12 +36,12 @@ import type {
   StoredCatalogDefinition,
 } from './types';
 
-const abuseIpdbYaml = loadFixture('abuseipdb-1.1.yaml');
+const abuseIpdbYaml = loadFixture('abuseipdb-1.1.0.yaml');
 
 const createYaml = (id: string, version: string): string =>
   abuseIpdbYaml
     .replace('id: .abuseipdb', `id: ${id}`)
-    .replace('version: 1.1', `version: ${version}`);
+    .replace('version: 1.1.0', `version: ${version}`);
 
 const createDefinition = (
   id: string,
@@ -205,12 +205,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('registers a type per seeded id and defines its task type without an outbound call', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '1.0' },
-        { id: '.declarative-b', version: '1.0' },
+        { id: '.declarative-a', version: '1.0.0' },
+        { id: '.declarative-b', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '1.0'),
-        createDefinition('.declarative-b', '1.0'),
+        createDefinition('.declarative-a', '1.0.0'),
+        createDefinition('.declarative-b', '1.0.0'),
       ],
     });
 
@@ -251,24 +251,24 @@ describe('loadCatalogConnectorTypes', () => {
       manifest: {
         raw: JSON.stringify({
           connectors: [
-            { id: '.declarative-a', version: '1.0' },
-            { id: 42, version: '1.0' },
+            { id: '.declarative-a', version: '1.0.0' },
+            { id: 42, version: '1.0.0' },
             { id: '.declarative-b' },
             { id: '.declarative-c', version: 'not-a-version' },
-            { id: '.declarative-d', version: '1.0.0' },
+            { id: '.declarative-d', version: '1.0' },
             { id: '.declarative-e', version: '1' },
-            { id: '.declarative-f', version: '01.0' },
+            { id: '.declarative-f', version: '01.0.0' },
             null,
           ],
         }),
       },
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
 
     await expect(load(storage)).resolves.toBe(1);
 
     expect(storage.getDefinitions).toHaveBeenCalledWith(
-      [{ id: '.declarative-a', version: '1.0' }],
+      [{ id: '.declarative-a', version: '1.0.0' }],
       expect.anything()
     );
   });
@@ -284,12 +284,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('skips a bad spec with a warning and registers the others', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-good', version: '1.0' },
-        { id: '.declarative-bad', version: '1.0' },
+        { id: '.declarative-good', version: '1.0.0' },
+        { id: '.declarative-bad', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-good', '1.0'),
-        createDefinition('.declarative-bad', '1.0', 'id: [unclosed'),
+        createDefinition('.declarative-good', '1.0.0'),
+        createDefinition('.declarative-bad', '1.0.0', 'id: [unclosed'),
       ],
     });
 
@@ -307,12 +307,12 @@ describe('loadCatalogConnectorTypes', () => {
     const registeredBefore = registry.get('.declarative-a');
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '1.0' },
-        { id: '.declarative-b', version: '1.0' },
+        { id: '.declarative-a', version: '1.0.0' },
+        { id: '.declarative-b', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '1.0'),
-        createDefinition('.declarative-b', '1.0'),
+        createDefinition('.declarative-a', '1.0.0'),
+        createDefinition('.declarative-b', '1.0.0'),
       ],
     });
 
@@ -325,8 +325,8 @@ describe('loadCatalogConnectorTypes', () => {
   });
 
   it.each([
-    ['1.0', '2.0'],
-    ['2.0', '1.0'],
+    ['1.0.0', '2.0.0'],
+    ['2.0.0', '1.0.0'],
   ])(
     'registers one versioned type serving both stored versions in order: %s, %s',
     async (firstVersion, secondVersion) => {
@@ -371,8 +371,8 @@ describe('loadCatalogConnectorTypes', () => {
   it('adds a newly stored version to the existing entry on a second load', async () => {
     await load(
       createStorage({
-        manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-        definitions: [createDefinition('.declarative-a', '1.0')],
+        manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+        definitions: [createDefinition('.declarative-a', '1.0.0')],
       })
     );
 
@@ -380,33 +380,254 @@ describe('loadCatalogConnectorTypes', () => {
       load(
         createStorage({
           manifest: createManifest([
-            { id: '.declarative-a', version: '1.0' },
-            { id: '.declarative-a', version: '1.1' },
+            { id: '.declarative-a', version: '1.0.0' },
+            { id: '.declarative-a', version: '1.1.0' },
           ]),
           definitions: [
-            createDefinition('.declarative-a', '1.0'),
-            createDefinition('.declarative-a', '1.1'),
+            createDefinition('.declarative-a', '1.0.0'),
+            createDefinition('.declarative-a', '1.1.0'),
           ],
         })
       )
     ).resolves.toBe(0);
 
-    expect(registry.hasVersion('.declarative-a', '1.0')).toBe(true);
-    expect(registry.hasVersion('.declarative-a', '1.1')).toBe(true);
+    expect(registry.hasVersion('.declarative-a', '1.0.0')).toBe(true);
+    expect(registry.hasVersion('.declarative-a', '1.1.0')).toBe(true);
     expect(taskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('version 1.0: version is already loaded')
+      expect.stringContaining('version 1.0.0: version is already loaded')
     );
+  });
+
+  describe('patch resolution', () => {
+    const ID = '.declarative-a';
+    const rowsFor = (versions: string[]) =>
+      createManifest(versions.map((version) => ({ id: ID, version })));
+    const definitionsFor = (versions: string[]) =>
+      versions.map((version) => createDefinition(ID, version));
+    const runningVersion = (pin: string) => registry.get(ID, pin).spec?.metadata.specVersion;
+
+    it('builds only the highest patch of each major.minor', async () => {
+      const versions = ['1.5.0', '1.5.1', '1.6.0'];
+      const storage = createStorage({
+        manifest: rowsFor(versions),
+        definitions: definitionsFor(versions),
+      });
+
+      await expect(load(storage)).resolves.toBe(1);
+
+      expect(storage.getDefinitions).toHaveBeenCalledTimes(1);
+      expect(storage.getDefinitions).toHaveBeenCalledWith(
+        [
+          { id: ID, version: '1.5.1' },
+          { id: ID, version: '1.6.0' },
+        ],
+        expect.anything()
+      );
+      expect(runningVersion('1.5')).toBe('1.5.1');
+      expect(runningVersion('1.6')).toBe('1.6.0');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['ascending', ['1.5.0', '1.5.1', '1.5.10', '1.5.9']],
+      ['descending', ['1.5.9', '1.5.10', '1.5.1', '1.5.0']],
+    ])('picks the highest patch by number when the rows are %s', async (_order, versions) => {
+      const storage = createStorage({
+        manifest: rowsFor(versions),
+        definitions: definitionsFor(versions),
+      });
+
+      await load(storage);
+
+      expect(storage.getDefinitions).toHaveBeenCalledWith(
+        [{ id: ID, version: '1.5.10' }],
+        expect.anything()
+      );
+      expect(runningVersion('1.5')).toBe('1.5.10');
+    });
+
+    it('keeps the highest patch separately for each connector id', async () => {
+      const storage = createStorage({
+        manifest: createManifest([
+          { id: '.declarative-a', version: '1.0.0' },
+          { id: '.declarative-b', version: '1.0.2' },
+          { id: '.declarative-a', version: '1.0.1' },
+          { id: '.declarative-b', version: '1.0.0' },
+        ]),
+        definitions: [
+          createDefinition('.declarative-a', '1.0.1'),
+          createDefinition('.declarative-b', '1.0.2'),
+        ],
+      });
+
+      await expect(load(storage)).resolves.toBe(2);
+
+      expect(storage.getDefinitions).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          { id: '.declarative-a', version: '1.0.1' },
+          { id: '.declarative-b', version: '1.0.2' },
+        ]),
+        expect.anything()
+      );
+      expect(registry.get('.declarative-a', '1.0').spec?.metadata.specVersion).toBe('1.0.1');
+      expect(registry.get('.declarative-b', '1.0').spec?.metadata.specVersion).toBe('1.0.2');
+    });
+
+    it('moves the pin to a higher patch added by a later load', async () => {
+      const first = ['1.5.0', '1.5.1', '1.6.0'];
+      await load(createStorage({ manifest: rowsFor(first), definitions: definitionsFor(first) }));
+      expect(runningVersion('1.5')).toBe('1.5.1');
+
+      const second = [...first, '1.5.2'];
+      await expect(
+        load(createStorage({ manifest: rowsFor(second), definitions: definitionsFor(second) }))
+      ).resolves.toBe(0);
+
+      expect(runningVersion('1.5')).toBe('1.5.2');
+      expect(runningVersion('1.6')).toBe('1.6.0');
+      expect(taskManager.registerTaskDefinitions).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not change an older pin when a later load adds a higher minor patch', async () => {
+      const first = ['1.5.0', '1.6.0'];
+      await load(createStorage({ manifest: rowsFor(first), definitions: definitionsFor(first) }));
+
+      const second = [...first, '1.6.1'];
+      await load(createStorage({ manifest: rowsFor(second), definitions: definitionsFor(second) }));
+
+      expect(runningVersion('1.5')).toBe('1.5.0');
+      expect(runningVersion('1.6')).toBe('1.6.1');
+    });
+
+    describe('when the highest patch fails to build', () => {
+      const brokenYaml = 'id: [unclosed';
+
+      it('does not build a lower patch, marks the highest, and fails closed for the pin', async () => {
+        const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+          buildTypeFromStoredSpec(definition, actions)
+        );
+        const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+        const storage = createStorage({
+          manifest: rowsFor(['1.5.0', '1.5.1']),
+          definitions: [createDefinition(ID, '1.5.0'), createDefinition(ID, '1.5.1', brokenYaml)],
+        });
+
+        await loadCatalogConnectorTypes({
+          storage,
+          actionTypeRegistry: registry,
+          iconStore,
+          buildType,
+          logger,
+          signal: new AbortController().signal,
+        });
+
+        expect(buildType).toHaveBeenCalledTimes(1);
+        expect(buildType).toHaveBeenCalledWith(expect.objectContaining({ version: '1.5.1' }));
+        expect(markUnbuildableVersion).toHaveBeenCalledWith(ID, '1.5.1');
+        expect(() => registry.get(ID, '1.5')).toThrow(
+          expect.objectContaining({
+            constructor: SpecVersionUnavailableError,
+            reason: 'cannot_build',
+            specVersion: '1.5.1',
+          })
+        );
+      });
+
+      it('fails closed on a node that built the previous patch in an earlier load', async () => {
+        await load(
+          createStorage({ manifest: rowsFor(['1.5.0']), definitions: definitionsFor(['1.5.0']) })
+        );
+        expect(runningVersion('1.5')).toBe('1.5.0');
+
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.0', '1.5.1']),
+            definitions: [createDefinition(ID, '1.5.0'), createDefinition(ID, '1.5.1', brokenYaml)],
+          })
+        );
+
+        expect(() => registry.get(ID, '1.5')).toThrow(
+          expect.objectContaining({ reason: 'cannot_build', specVersion: '1.5.1' })
+        );
+        const result = await executeConnector(ID, '1.5');
+        expect(result).toEqual(
+          expect.objectContaining({
+            status: 'error',
+            retry: false,
+            message: expect.stringContaining('"1.5.1"'),
+          })
+        );
+      });
+
+      it('recovers the pin when a later load builds a higher patch', async () => {
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.0', '1.5.1']),
+            definitions: [createDefinition(ID, '1.5.0'), createDefinition(ID, '1.5.1', brokenYaml)],
+          })
+        );
+        expect(() => registry.get(ID, '1.5')).toThrow(SpecVersionUnavailableError);
+
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.0', '1.5.1', '1.5.2']),
+            definitions: definitionsFor(['1.5.2']),
+          })
+        );
+
+        expect(runningVersion('1.5')).toBe('1.5.2');
+      });
+
+      it('does not affect another minor of the same connector', async () => {
+        await load(
+          createStorage({
+            manifest: rowsFor(['1.5.1', '1.6.0']),
+            definitions: [createDefinition(ID, '1.5.1', brokenYaml), createDefinition(ID, '1.6.0')],
+          })
+        );
+
+        expect(runningVersion('1.6')).toBe('1.6.0');
+        expect(() => registry.get(ID, '1.5')).toThrow(
+          expect.objectContaining({ reason: 'cannot_build' })
+        );
+      });
+    });
+
+    it('does not build a patch that is already loaded when the highest row is unchanged', async () => {
+      const versions = ['1.5.0', '1.5.1'];
+      await load(
+        createStorage({ manifest: rowsFor(versions), definitions: definitionsFor(versions) })
+      );
+      const buildType = jest.fn((definition: StoredCatalogDefinition) =>
+        buildTypeFromStoredSpec(definition, actions)
+      );
+
+      await loadCatalogConnectorTypes({
+        storage: createStorage({
+          manifest: rowsFor(versions),
+          definitions: definitionsFor(versions),
+        }),
+        actionTypeRegistry: registry,
+        iconStore,
+        buildType,
+        logger,
+        signal: new AbortController().signal,
+      });
+
+      expect(buildType).not.toHaveBeenCalled();
+      expect(runningVersion('1.5')).toBe('1.5.1');
+    });
   });
 
   it('skips a duplicate version row in the same load with a warning', async () => {
     const buildType = jest.fn((definition: StoredCatalogDefinition) =>
       buildTypeFromStoredSpec(definition, actions)
     );
-    const definition = createDefinition('.declarative-a', '1.0');
+    const definition = createDefinition('.declarative-a', '1.0.0');
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
       definitions: [definition, definition],
     });
 
@@ -429,12 +650,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('marks only a version that fails to build as unbuildable and keeps the good version', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '2.0' },
-        { id: '.declarative-a', version: '1.0' },
+        { id: '.declarative-a', version: '2.0.0' },
+        { id: '.declarative-a', version: '1.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '2.0', 'id: [unclosed'),
-        createDefinition('.declarative-a', '1.0'),
+        createDefinition('.declarative-a', '2.0.0', 'id: [unclosed'),
+        createDefinition('.declarative-a', '1.0.0'),
       ],
     });
 
@@ -455,7 +676,7 @@ describe('loadCatalogConnectorTypes', () => {
         actionId: 'connector-1',
         status: 'error',
         retry: false,
-        message: expect.stringContaining('"2.0"'),
+        message: expect.stringContaining('"2.0.0"'),
       })
     );
     expect(result.message).toContain(KIBANA_VERSION);
@@ -464,15 +685,15 @@ describe('loadCatalogConnectorTypes', () => {
   it('marks only a version that fails the license check as unbuildable', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '1.0' },
-        { id: '.declarative-a', version: '2.0' },
+        { id: '.declarative-a', version: '1.0.0' },
+        { id: '.declarative-a', version: '2.0.0' },
       ]),
       definitions: [
-        createDefinition('.declarative-a', '1.0'),
+        createDefinition('.declarative-a', '1.0.0'),
         createDefinition(
           '.declarative-a',
-          '2.0',
-          createLicensedYaml('.declarative-a', '2.0', 'basic')
+          '2.0.0',
+          createLicensedYaml('.declarative-a', '2.0.0', 'basic')
         ),
       ],
     });
@@ -491,7 +712,7 @@ describe('loadCatalogConnectorTypes', () => {
       expect.objectContaining({
         status: 'error',
         retry: false,
-        message: expect.stringContaining('"2.0"'),
+        message: expect.stringContaining('"2.0.0"'),
       })
     );
     expect(result.message).toContain(KIBANA_VERSION);
@@ -500,19 +721,19 @@ describe('loadCatalogConnectorTypes', () => {
   it('marks a version as unbuildable when its license tier differs from the registered version', async () => {
     const storage = createStorage({
       manifest: createManifest([
-        { id: '.declarative-a', version: '1.0' },
-        { id: '.declarative-a', version: '1.1' },
+        { id: '.declarative-a', version: '1.0.0' },
+        { id: '.declarative-a', version: '1.1.0' },
       ]),
       definitions: [
         createDefinition(
           '.declarative-a',
-          '1.0',
-          createLicensedYaml('.declarative-a', '1.0', 'gold')
+          '1.0.0',
+          createLicensedYaml('.declarative-a', '1.0.0', 'gold')
         ),
         createDefinition(
           '.declarative-a',
-          '1.1',
-          createLicensedYaml('.declarative-a', '1.1', 'enterprise')
+          '1.1.0',
+          createLicensedYaml('.declarative-a', '1.1.0', 'enterprise')
         ),
       ],
     });
@@ -526,7 +747,7 @@ describe('loadCatalogConnectorTypes', () => {
       )
     );
     expect(registry.get('.declarative-a', '1.0')).toBeDefined();
-    expect(registry.hasVersion('.declarative-a', '1.1')).toBe(false);
+    expect(registry.hasVersion('.declarative-a', '1.1.0')).toBe(false);
     expect(() => registry.get('.declarative-a', '1.1')).toThrow(
       expect.objectContaining({
         constructor: SpecVersionUnavailableError,
@@ -539,7 +760,7 @@ describe('loadCatalogConnectorTypes', () => {
       expect.objectContaining({
         status: 'error',
         retry: false,
-        message: expect.stringContaining('"1.1"'),
+        message: expect.stringContaining('"1.1.0"'),
       })
     );
     expect(result.message).toContain(KIBANA_VERSION);
@@ -551,15 +772,15 @@ describe('loadCatalogConnectorTypes', () => {
       manifest: {
         raw: JSON.stringify({
           connectors: [
-            { id: '.declarative-a', version: '1.0' },
-            { id: '.declarative-b', version: '0.1' },
-            { id: '.declarative-c', version: '0.0' },
+            { id: '.declarative-a', version: '1.0.0' },
+            { id: '.declarative-b', version: '0.1.0' },
+            { id: '.declarative-c', version: '0.0.0' },
             { id: '.declarative-d', version: 'not-a-version' },
             { id: '.declarative-e' },
           ],
         }),
       },
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
 
     await expect(load(storage)).resolves.toBe(1);
@@ -571,17 +792,35 @@ describe('loadCatalogConnectorTypes', () => {
     expect(markUnbuildableVersion).not.toHaveBeenCalled();
   });
 
+  it('skips a manifest row with a 2-part version with a warning that names the format', async () => {
+    const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+    const storage = createStorage({
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
+    });
+
+    await expect(load(storage)).resolves.toBe(0);
+
+    expect(storage.getDefinitions).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('"major.minor.patch" version')
+    );
+    expect(markUnbuildableVersion).not.toHaveBeenCalled();
+    expect(registry.has('.declarative-a')).toBe(false);
+  });
+
   it('warns about a stored definition with an invalid or major 0 version and does not mark it', async () => {
     const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
     const buildType = jest.fn((definition: StoredCatalogDefinition) =>
       buildTypeFromStoredSpec(definition, actions)
     );
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
     });
     storage.getDefinitions.mockResolvedValue([
-      createDefinition('.declarative-a', '0.1'),
-      createDefinition('.declarative-a', '1.0.0'),
+      createDefinition('.declarative-a', '0.1.0'),
+      createDefinition('.declarative-a', '1.0'),
     ]);
 
     await expect(
@@ -605,8 +844,8 @@ describe('loadCatalogConnectorTypes', () => {
     registry.register(getConnectorType({ id: '.declarative-a', name: 'In tree' }));
     const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
 
     await expect(load(storage)).resolves.toBe(0);
@@ -622,8 +861,8 @@ describe('loadCatalogConnectorTypes', () => {
     registry.register(getConnectorType({ id: '.declarative-a', name: 'In tree' }));
     const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0', 'id: [unclosed')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0', 'id: [unclosed')],
     });
 
     await expect(load(storage)).resolves.toBe(0);
@@ -638,25 +877,25 @@ describe('loadCatalogConnectorTypes', () => {
   it.each([
     [
       'version',
-      createYaml('.declarative-a', '1.1'),
-      'holds a spec for ".declarative-a" version 1.1',
+      createYaml('.declarative-a', '1.1.0'),
+      'holds a spec for ".declarative-a" version 1.1.0',
     ],
     [
       'id',
-      createYaml('.declarative-other', '1.0'),
-      'holds a spec for ".declarative-other" version 1.0',
+      createYaml('.declarative-other', '1.0.0'),
+      'holds a spec for ".declarative-other" version 1.0.0',
     ],
   ])(
     'fails closed and marks the version unbuildable when the stored row has a different %s than its YAML',
     async (_field, yaml, expectedMessage) => {
       const storage = createStorage({
         manifest: createManifest([
-          { id: '.declarative-a', version: '2.0' },
-          { id: '.declarative-a', version: '1.0' },
+          { id: '.declarative-a', version: '2.0.0' },
+          { id: '.declarative-a', version: '1.0.0' },
         ]),
         definitions: [
-          createDefinition('.declarative-a', '2.0'),
-          createDefinition('.declarative-a', '1.0', yaml),
+          createDefinition('.declarative-a', '2.0.0'),
+          createDefinition('.declarative-a', '1.0.0', yaml),
         ],
       });
 
@@ -665,7 +904,7 @@ describe('loadCatalogConnectorTypes', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(expectedMessage));
       expect(registry.get('.declarative-a', '2.0')).toBeDefined();
-      expect(registry.hasVersion('.declarative-a', '1.0')).toBe(false);
+      expect(registry.hasVersion('.declarative-a', '1.0.0')).toBe(false);
       expect(() => registry.get('.declarative-a', '1.0')).toThrow(
         expect.objectContaining({
           constructor: SpecVersionUnavailableError,
@@ -680,8 +919,8 @@ describe('loadCatalogConnectorTypes', () => {
 
   it('still throws when an existing id is registered again after the load', async () => {
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
     await load(storage);
 
@@ -694,8 +933,8 @@ describe('loadCatalogConnectorTypes', () => {
     const controller = new AbortController();
     controller.abort();
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
 
     await expect(load(storage, controller.signal)).resolves.toBe(0);
@@ -720,12 +959,12 @@ describe('loadCatalogConnectorTypes', () => {
   it('registers nothing when the signal aborts while the reads are pending', async () => {
     const controller = new AbortController();
     const storage = createStorage({
-      manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
-      definitions: [createDefinition('.declarative-a', '1.0')],
+      manifest: createManifest([{ id: '.declarative-a', version: '1.0.0' }]),
+      definitions: [createDefinition('.declarative-a', '1.0.0')],
     });
     storage.getDefinitions.mockImplementation(async () => {
       controller.abort();
-      return [createDefinition('.declarative-a', '1.0')];
+      return [createDefinition('.declarative-a', '1.0.0')];
     });
 
     await expect(load(storage, controller.signal)).resolves.toBe(0);
@@ -735,12 +974,12 @@ describe('loadCatalogConnectorTypes', () => {
 
   describe('icons', () => {
     const definitions = [
-      createDefinition('.declarative-a', '1.0'),
-      createDefinition('.declarative-b', '1.0'),
+      createDefinition('.declarative-a', '1.0.0'),
+      createDefinition('.declarative-b', '1.0.0'),
     ];
     const refs = [
-      { id: '.declarative-a', version: '1.0' },
-      { id: '.declarative-b', version: '1.0' },
+      { id: '.declarative-a', version: '1.0.0' },
+      { id: '.declarative-b', version: '1.0.0' },
     ];
 
     it('stores the decoded icon bytes per connector id with 1 asset read', async () => {
@@ -765,10 +1004,10 @@ describe('loadCatalogConnectorTypes', () => {
       const storage = createStorage({
         manifest: createManifest(
           [
-            { id: '.in-tree', version: '1.0' },
-            { id: '.failed', version: '1.0' },
-            { id: '.declarative-a', version: '2.0' },
-            { id: '.declarative-a', version: '1.0' },
+            { id: '.in-tree', version: '1.0.0' },
+            { id: '.failed', version: '1.0.0' },
+            { id: '.declarative-a', version: '2.0.0' },
+            { id: '.declarative-a', version: '1.0.0' },
           ],
           {
             '.in-tree': iconHash('b'),
@@ -777,10 +1016,10 @@ describe('loadCatalogConnectorTypes', () => {
           }
         ),
         definitions: [
-          createDefinition('.in-tree', '1.0'),
-          createDefinition('.failed', '1.0', 'id: [unclosed'),
-          createDefinition('.declarative-a', '2.0', 'id: [unclosed'),
-          createDefinition('.declarative-a', '1.0'),
+          createDefinition('.in-tree', '1.0.0'),
+          createDefinition('.failed', '1.0.0', 'id: [unclosed'),
+          createDefinition('.declarative-a', '2.0.0', 'id: [unclosed'),
+          createDefinition('.declarative-a', '1.0.0'),
         ],
         assets: [
           createAsset(iconHash('a')),

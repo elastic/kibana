@@ -18,6 +18,7 @@ import {
 import type { ToolingLog } from '@kbn/tooling-log';
 import { parseDocument } from 'yaml';
 import { parseDeclarativeConnectorSpec } from '../server/lib/declarative_connectors';
+import { compareDefinitionVersions } from '../server/lib/resolve_connector_spec_version';
 import type { CatalogDefinitionFile } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
 import { buildCatalogFiles } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
 
@@ -64,12 +65,6 @@ const loadOrCreateDevKey = async (keyDir: string, log: ToolingLog): Promise<Sign
 
 // The package spec's pattern for a connector id.
 const CATALOG_ID_PATTERN = /^\.[a-z0-9_]+$/;
-
-const compareVersions = (left: string, right: string): number => {
-  const [leftMajor, leftMinor] = left.split('.').map(Number);
-  const [rightMajor, rightMinor] = right.split('.').map(Number);
-  return leftMajor - rightMajor || leftMinor - rightMinor;
-};
 
 const isSpecFile = (path: string) => /\.ya?ml$/.test(path);
 
@@ -119,7 +114,10 @@ const readSpecs = async (
     }
     const iconPath = metadata.icon?.path;
     // The package keeps one icon per id, from the newest version: the catalog pins that icon's hash.
-    if (iconPath && !(id in iconVersions && compareVersions(iconVersions[id], version) >= 0)) {
+    if (
+      iconPath &&
+      !(id in iconVersions && compareDefinitionVersions(iconVersions[id], version) >= 0)
+    ) {
       icons[id] = await readFile(resolve(dirname(path), iconPath));
       iconVersions[id] = version;
     }

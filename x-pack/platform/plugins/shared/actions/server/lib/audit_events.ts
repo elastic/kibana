@@ -48,12 +48,15 @@ export interface ConnectorAuditEventParams {
   action: ConnectorAuditAction;
   outcome?: EcsEvent['outcome'];
   savedObject?: NonNullable<AuditEvent['kibana']>['saved_object'];
+  /** The resolved `major.minor.patch` definition version, for spec-based connectors. */
+  specVersion?: string;
   error?: Error;
 }
 
 export function connectorAuditEvent({
   action,
   savedObject,
+  specVersion,
   outcome,
   error,
 }: ConnectorAuditEventParams): AuditEvent {
@@ -76,6 +79,7 @@ export function connectorAuditEvent({
     },
     kibana: {
       saved_object: savedObject,
+      ...(specVersion ? { connector: { spec_version: specVersion } } : {}),
     },
     error: error && {
       code: error.name,

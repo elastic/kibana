@@ -1,6 +1,6 @@
 schemaVersion: 1
 id: .okta
-version: 1.0
+version: 1.0.0
 metadata:
   displayName: Okta (Declarative PoC)
   description: Read-only Okta users and System Log actions from a catalog-loaded YAML definition

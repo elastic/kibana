@@ -13,7 +13,12 @@ const sha256 = (content: string | Buffer) => createHash('sha256').update(content
 describe('createContentHashVerifier', () => {
   const verifier = createContentHashVerifier();
   const yaml = 'id: .a\n';
-  const entry = { id: '.a', version: '1.0', path: 'a.yaml', contentHash: `sha256:${sha256(yaml)}` };
+  const entry = {
+    id: '.a',
+    version: '1.0.0',
+    path: 'a.yaml',
+    contentHash: `sha256:${sha256(yaml)}`,
+  };
 
   it('accepts a definition that matches its hash, in any case', async () => {
     await expect(verifier.verifyDefinition(entry, yaml)).resolves.toBeUndefined();
@@ -24,7 +29,7 @@ describe('createContentHashVerifier', () => {
 
   it('rejects a definition that does not match its hash', async () => {
     await expect(verifier.verifyDefinition(entry, `${yaml}# changed`)).rejects.toThrow(
-      '".a" version 1.0 does not match its contentHash'
+      '".a" version 1.0.0 does not match its contentHash'
     );
   });
 

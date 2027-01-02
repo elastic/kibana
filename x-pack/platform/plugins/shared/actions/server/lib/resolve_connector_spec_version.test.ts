@@ -15,9 +15,13 @@ import type { ActionType } from '../types';
 import { parseDeclarativeConnectorSpec } from './declarative_connectors';
 import { loadFixture } from './declarative_connectors/__fixtures__/load_fixture';
 import {
+  compareDefinitionVersions,
+  isDefinitionVersion,
   isExactSpecVersion,
+  parseDefinitionVersion,
   parseSpecVersion,
   resolveConnectorSpecVersion,
+  toSpecVersionPin,
 } from './resolve_connector_spec_version';
 import { validateConfig, validateSecrets } from './validate_with_schema';
 
@@ -78,6 +82,69 @@ describe('isExactSpecVersion', () => {
 
   test.each(['1', '1.1.0', '0.1', '01.1', '1.01', '1.x', ''])('rejects %j', (value) => {
     expect(isExactSpecVersion(value)).toBe(false);
+  });
+});
+
+describe('parseDefinitionVersion', () => {
+  test.each([
+    ['1.5.0', { major: 1, minor: 5, patch: 0 }],
+    ['1.10.3', { major: 1, minor: 10, patch: 3 }],
+    ['2.0.12', { major: 2, minor: 0, patch: 12 }],
+  ])('parses %j as %j', (value, expected) => {
+    expect(parseDefinitionVersion(value)).toEqual(expected);
+  });
+
+  test.each([
+    '1.5',
+    '1',
+    '',
+    '1.5.0-beta',
+    '1.5.0+build',
+    '01.5.0',
+    '1.05.0',
+    '1.5.00',
+    '0.1.0',
+    '1.5.0.1',
+    '1.x.0',
+    '1.5.',
+    ' 1.5.0',
+    '1.5.0\n',
+    `1.5.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH)}`,
+  ])('rejects %j', (value) => {
+    expect(parseDefinitionVersion(value)).toBeUndefined();
+    expect(isDefinitionVersion(value)).toBe(false);
+  });
+
+  test('accepts a valid definition version', () => {
+    expect(isDefinitionVersion('1.5.0')).toBe(true);
+  });
+});
+
+describe('toSpecVersionPin', () => {
+  test.each([
+    ['1.5.1', '1.5'],
+    ['1.10.0', '1.10'],
+    ['2.0.7', '2.0'],
+  ])('maps %j to pin %j', (definitionVersion, expected) => {
+    expect(toSpecVersionPin(definitionVersion)).toBe(expected);
+  });
+
+  test.each(['1.5', '1', 'x', ''])('returns undefined for %j', (value) => {
+    expect(toSpecVersionPin(value)).toBeUndefined();
+  });
+});
+
+describe('compareDefinitionVersions', () => {
+  test.each([
+    ['1.0.0', '1.0.1', -1],
+    ['1.0.1', '1.0.0', 1],
+    ['1.5.0', '1.5.0', 0],
+    ['1.10.0', '1.9.9', 1],
+    ['1.5.10', '1.5.9', 1],
+    ['2.0.0', '1.99.99', 1],
+    ['1.1.9', '1.2.0', -1],
+  ])('compares %j with %j as %j', (left, right, expected) => {
+    expect(Math.sign(compareDefinitionVersions(left, right))).toBe(expected);
   });
 });
 
@@ -147,10 +214,11 @@ describe('resolveConnectorSpecVersion', () => {
   });
 
   test.each(['1.1', '1'])(
-    'matches pin %s to the version a parsed catalog spec declares, without mapping',
+    'matches pin %s to the pin of the definition version a parsed catalog spec declares',
     (specVersion) => {
-      const { version } = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
-      actionType.specs = new Map([[version, firstSpec]]);
+      const { version } = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
+      const pin = toSpecVersionPin(version) as string;
+      actionType.specs = new Map([[pin, firstSpec]]);
 
       const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
         actionType,
@@ -158,11 +226,84 @@ describe('resolveConnectorSpecVersion', () => {
         configurationUtilities,
       });
 
-      expect(version).toBe('1.1');
-      expect(resolvedSpecVersion).toBe(version);
+      expect(version).toBe('1.1.0');
+      expect(resolvedSpecVersion).toBe('1.1');
       expect(selectedSpec).toBe(firstSpec);
     }
   );
+
+  describe('with a pin that runs the highest loaded patch', () => {
+    const stamp = (spec: ConnectorSpec, specVersion: string): ConnectorSpec => ({
+      ...spec,
+      metadata: { ...spec.metadata, specVersion },
+    });
+    const patchedSpec = stamp(firstSpec, '1.5.1');
+    const newerSpec = stamp(secondSpec, '1.6.0');
+
+    beforeEach(() => {
+      actionType.specs = new Map([
+        ['1.5', patchedSpec],
+        ['1.6', newerSpec],
+      ]);
+    });
+
+    test.each([
+      ['1', '1.6', newerSpec],
+      [undefined, '1.6', newerSpec],
+      ['1.5', '1.5', patchedSpec],
+      ['1.6', '1.6', newerSpec],
+    ])(
+      'resolves %s to pin %s and the spec stamped with its highest patch',
+      (specVersion, expectedPin, expectedSpec) => {
+        const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
+          actionType,
+          specVersion,
+          configurationUtilities,
+        });
+
+        expect(resolvedSpecVersion).toBe(expectedPin);
+        expect(selectedSpec).toBe(expectedSpec);
+      }
+    );
+
+    test('never returns the patch version as the resolved version', () => {
+      const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
+        actionType,
+        specVersion: '1.5',
+        configurationUtilities,
+      });
+
+      expect(selectedSpec?.metadata.specVersion).toBe('1.5.1');
+      expect(resolvedSpecVersion).toBe('1.5');
+    });
+
+    test('rejects a 3-part spec_version as an invalid selector', () => {
+      expect(() =>
+        resolveConnectorSpecVersion({ actionType, specVersion: '1.5.1', configurationUtilities })
+      ).toThrow(
+        expect.objectContaining({
+          message: expect.stringContaining('Invalid spec_version "1.5.1"'),
+          output: expect.objectContaining({ statusCode: 400 }),
+        })
+      );
+    });
+
+    test('validates with the schema of the selected patch', () => {
+      const { actionTypeForValidation } = resolveConnectorSpecVersion({
+        actionType,
+        specVersion: '1.5',
+        configurationUtilities,
+      });
+
+      expect(
+        validateConfig(
+          actionTypeForValidation,
+          { endpoint: 'https://example.com' },
+          { configurationUtilities }
+        )
+      ).toEqual({ endpoint: 'https://example.com', retries: 3 });
+    });
+  });
 
   test('compares minors beyond the safe integer range without losing precision', () => {
     actionType.specs = new Map([

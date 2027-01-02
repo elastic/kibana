@@ -408,6 +408,56 @@ describe('update()', () => {
       );
     });
 
+    describe('when a pin has a higher loaded patch', () => {
+      const stamp = (spec: ConnectorSpec, specVersion: string): ConnectorSpec => ({
+        ...spec,
+        metadata: { ...spec.metadata, specVersion },
+      });
+
+      beforeEach(() => {
+        jest.mocked(actionTypeRegistry.get).mockReturnValue({
+          ...registeredActionType,
+          specs: new Map([
+            ['1.5', stamp(firstSpec, '1.5.1')],
+            ['1.6', stamp(secondSpec, '1.6.0')],
+          ]),
+        });
+        unsecuredSavedObjectsClient.get.mockResolvedValue({
+          ...existingRawAction,
+          attributes: { ...existingRawAction.attributes, specVersion: '1.5' },
+        });
+      });
+
+      test('validates a connector pinned to 1.5 with the spec stamped 1.5.1 and keeps the pin', async () => {
+        const result = await update({
+          context: mockContext,
+          id: 'connector-id',
+          action: { ...action, specVersion: '1.5' },
+        });
+
+        expect(result.specVersion).toBe('1.5');
+        expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+          'action',
+          expect.objectContaining({
+            specVersion: '1.5',
+            config: { ...action.config, retries: 3, authType: 'api_key_header' },
+          }),
+          expect.any(Object)
+        );
+      });
+
+      test('rejects a 3-part spec_version', async () => {
+        await expect(
+          update({
+            context: mockContext,
+            id: 'connector-id',
+            action: { ...action, specVersion: '1.5.1' },
+          })
+        ).rejects.toMatchObject({ output: { statusCode: 400 } });
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      });
+    });
+
     test('overwrites the stored config and secrets when an empty config is valid for the target', async () => {
       const emptySpec: ConnectorSpec = {
         ...firstSpec,

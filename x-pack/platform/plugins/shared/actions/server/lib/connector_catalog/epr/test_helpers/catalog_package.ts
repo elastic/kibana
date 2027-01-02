@@ -31,7 +31,7 @@ export const getIconMetadataYaml = (icon: Buffer): string =>
 
 /**
  * The package files of a catalog, by path relative to the package root:
- * `kibana/connector_type/<id>/<version>.yaml` and `icon.svg`.
+ * `kibana/connector_type/<id>/<version>.yaml` (`<version>` is `major.minor.patch`) and `icon.svg`.
  */
 export const buildCatalogFiles = ({
   definitions,

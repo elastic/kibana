@@ -281,6 +281,26 @@ describe('isSandboxCapableConnector', () => {
     });
   });
 
+  it('returns false when the highest patch of the pin cannot be built', () => {
+    const actionTypeRegistry = createRegistry();
+    (actionTypeRegistry.get as jest.Mock).mockImplementationOnce(() => {
+      throw new SpecVersionUnavailableError({
+        reason: 'cannot_build',
+        actionTypeId: '.github',
+        specVersion: '1.4.1',
+      });
+    });
+
+    expect(
+      isSandboxCapableConnector({
+        actionTypeId: '.github',
+        specVersion: '1.4',
+        config: { authType: 'bearer' },
+        actionTypeRegistry,
+      })
+    ).toBe(false);
+  });
+
   it('uses a pre-resolved actionType instead of querying the registry', () => {
     const actionTypeRegistry = createRegistry({ sandboxSupportedAuthTypes: ['bearer'] });
 

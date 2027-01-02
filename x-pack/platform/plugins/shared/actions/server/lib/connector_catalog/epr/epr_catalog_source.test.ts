@@ -23,7 +23,7 @@ const REGISTRY_URL = 'http://registry.test';
 const PACKAGE_NAME = 'kibana_connector_type_catalog';
 
 const icon = Buffer.from('<svg/>');
-const definitionYaml = `id: .abuseipdb\nversion: "1.1"\n${getIconMetadataYaml(icon)}`;
+const definitionYaml = `id: .abuseipdb\nversion: "1.1.0"\n${getIconMetadataYaml(icon)}`;
 
 describe('createEprCatalogSource', () => {
   // The actions unit tests run under jsdom, where openpgp fails to load without this.
@@ -41,7 +41,7 @@ describe('createEprCatalogSource', () => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version,
-      definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
+      definitions: [{ id: '.abuseipdb', version: '1.1.0', yaml: definitionYaml }],
       icons: { '.abuseipdb': icon },
     });
     const pkg = { name: PACKAGE_NAME, version, zip, signature: await signZip(zip, signer) };
@@ -135,7 +135,7 @@ describe('createEprCatalogSource', () => {
     const yaml = await source.getDefinition({ id, version, path: definitionUrl, contentHash });
     const asset = await source.getAsset({ path: 'abuseipdb/icon.svg', sha256: sha256(icon) });
 
-    expect(definitionUrl).toBe('abuseipdb/1.1.yaml');
+    expect(definitionUrl).toBe('abuseipdb/1.1.0.yaml');
     expect(typeMetadata).toEqual({
       '.abuseipdb': { icon: { path: 'abuseipdb/icon.svg', contentHash: `sha256:${sha256(icon)}` } },
     });
@@ -169,12 +169,12 @@ describe('createEprCatalogSource', () => {
       packageName: PACKAGE_NAME,
       version: '1.0.0',
       definitions: [
-        { id: '.virustotal', version: '2.0', yaml: 'id: .virustotal\nversion: "2.0"\n' },
-        { id: '.abuseipdb', version: '1.10', yaml: 'id: .abuseipdb\nversion: 1.10\n' },
+        { id: '.virustotal', version: '2.0.0', yaml: 'id: .virustotal\nversion: "2.0.0"\n' },
+        { id: '.abuseipdb', version: '1.10.0', yaml: 'id: .abuseipdb\nversion: 1.10.0\n' },
         {
           id: '.abuseipdb',
-          version: '1.2',
-          yaml: `id: .abuseipdb\nversion: "1.2"\n${getIconMetadataYaml(icon)}`,
+          version: '1.2.0',
+          yaml: `id: .abuseipdb\nversion: "1.2.0"\n${getIconMetadataYaml(icon)}`,
         },
       ],
       icons: { '.abuseipdb': icon },
@@ -185,7 +185,7 @@ describe('createEprCatalogSource', () => {
 
     expect(
       connectors.map(({ id, version }: { id: string; version: string }) => `${id}@${version}`)
-    ).toEqual(['.abuseipdb@1.10', '.abuseipdb@1.2', '.virustotal@2.0']);
+    ).toEqual(['.abuseipdb@1.10.0', '.abuseipdb@1.2.0', '.virustotal@2.0.0']);
     // The icon comes from the newest definition of the connector, which pins none here.
     expect(typeMetadata).toEqual({});
   });
@@ -194,12 +194,12 @@ describe('createEprCatalogSource', () => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version: '1.0.0',
-      definitions: [{ id: '.abuseipdb', version: '1.0', yaml: 'id: .other\nversion: "1.0"\n' }],
+      definitions: [{ id: '.abuseipdb', version: '1.0.0', yaml: 'id: .other\nversion: "1.0.0"\n' }],
     });
     served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
 
     await expect(createSource().getManifest()).rejects.toThrow(
-      'The connector type definition "kibana/connector_type/abuseipdb/1.0.yaml" must have the id ".abuseipdb", got ".other"'
+      'The connector type definition "kibana/connector_type/abuseipdb/1.0.0.yaml" must have the id ".abuseipdb", got ".other"'
     );
   });
 
@@ -208,7 +208,7 @@ describe('createEprCatalogSource', () => {
       packageName: PACKAGE_NAME,
       version: '1.0.0',
       definitions: [
-        { id: '.virustotal', version: '1.0', yaml: 'id: .virustotal\nversion: "1.0"\n' },
+        { id: '.virustotal', version: '1.0.0', yaml: 'id: .virustotal\nversion: "1.0.0"\n' },
       ],
       icons: { '.virustotal': icon },
     });
@@ -220,19 +220,59 @@ describe('createEprCatalogSource', () => {
   });
 
   it.each([
-    ['a version that is not MAJOR.MINOR', '.abuseipdb', '1.0.0'],
-    ['an id with a dash', '.foo-bar', '1.0'],
+    ['a version that is not MAJOR.MINOR.PATCH', '.abuseipdb', '1.0'],
+    ['a version with a prerelease tag', '.abuseipdb', '1.0.0-beta'],
+    ['an id with a dash', '.foo-bar', '1.0.0'],
   ])('refuses a definition file with %s instead of dropping it', async (_name, id, version) => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version: '1.0.0',
-      definitions: [{ id, version, yaml: `id: ${id}\nversion: "1.0"\n` }],
+      definitions: [{ id, version, yaml: `id: ${id}\nversion: "1.0.0"\n` }],
     });
     served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
 
     await expect(createSource().getManifest()).rejects.toThrow(
       `The connector type definition "kibana/connector_type/${id.slice(1)}/${version}.yaml" must be named`
     );
+  });
+
+  it('names the MAJOR.MINOR.PATCH format when a definition file has a 2-part version', async () => {
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [{ id: '.abuseipdb', version: '1.5', yaml: 'id: .abuseipdb\nversion: "1.5"\n' }],
+    });
+    served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
+
+    await expect(createSource().getManifest()).rejects.toThrow('<MAJOR.MINOR.PATCH>.yaml');
+  });
+
+  it('takes the icon from the highest version of a connector, comparing the patch as a number', async () => {
+    const olderIcon = Buffer.from('<svg id="older"/>');
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [
+        {
+          id: '.abuseipdb',
+          version: '1.5.10',
+          yaml: `id: .abuseipdb\nversion: "1.5.10"\n${getIconMetadataYaml(icon)}`,
+        },
+        {
+          id: '.abuseipdb',
+          version: '1.5.9',
+          yaml: `id: .abuseipdb\nversion: "1.5.9"\n${getIconMetadataYaml(olderIcon)}`,
+        },
+      ],
+      icons: { '.abuseipdb': icon },
+    });
+    served.push({ name: PACKAGE_NAME, version: '1.0.0', zip, signature: await signZip(zip, keys) });
+
+    const { typeMetadata } = JSON.parse(await createSource().getManifest());
+
+    expect(typeMetadata).toEqual({
+      '.abuseipdb': { icon: { path: 'abuseipdb/icon.svg', contentHash: `sha256:${sha256(icon)}` } },
+    });
   });
 
   it('reads each definition once from the package, so the size limit counts it once', async () => {
@@ -284,7 +324,7 @@ describe('createEprCatalogSource', () => {
     await expect(
       source.getDefinition({
         id: '.x',
-        version: '1.0',
+        version: '1.0.0',
         path: 'abuseipdb/9.9.yaml',
         contentHash: '',
       })

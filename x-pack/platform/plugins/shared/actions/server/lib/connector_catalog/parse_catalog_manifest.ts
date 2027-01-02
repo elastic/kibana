@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import { isExactSpecVersion } from '../resolve_connector_spec_version';
+import { isDefinitionVersion } from '../resolve_connector_spec_version';
 import type { CatalogManifestAssetEntry, ParsedCatalogManifest } from './types';
 
 const SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:/i;
@@ -73,7 +73,7 @@ export const parseCatalogManifest = (
     if (
       !isNonEmptyString(id) ||
       typeof version !== 'string' ||
-      !isExactSpecVersion(version) ||
+      !isDefinitionVersion(version) ||
       !isRelativePath(definitionUrl) ||
       !isNonEmptyString(contentHash)
     ) {
@@ -84,7 +84,11 @@ export const parseCatalogManifest = (
   });
   let hasSkippedEntries = skippedDefinitions.length > 0;
   if (hasSkippedEntries) {
-    logger.warn(`Skipping invalid connector catalog definitions: ${skippedDefinitions.join(', ')}`);
+    logger.warn(
+      `Skipping invalid connector catalog definitions: ${skippedDefinitions.join(
+        ', '
+      )}. A definition needs an id, a "major.minor.patch" version, a relative path and a content hash.`
+    );
   }
 
   const assets = new Map<string, CatalogManifestAssetEntry>();

@@ -76,6 +76,7 @@ import { createActionEventLogRecordObject } from './create_action_event_log_reco
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
 import { SpecVersionUnavailableError } from './errors/spec_version_unavailable_error';
 import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
+import { ConnectorAuditAction, connectorAuditEvent } from './audit_events';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
 
@@ -85,7 +86,7 @@ const Millis2Nanos = 1000 * 1000;
 export interface ActionExecutorContext {
   logger: Logger;
   spaces?: SpacesServiceStart;
-  security: SecurityServiceStart;
+  security?: SecurityServiceStart;
   getServices: GetServicesFunction;
   getUnsecuredServices: GetUnsecuredServicesFunction;
   encryptedSavedObjectsClient: EncryptedSavedObjectsClient;
@@ -442,13 +443,20 @@ export class ActionExecutor {
         },
       },
       async (span) => {
-        const { actionTypeRegistry, analyticsService, eventLogger } = this.actionExecutorContext!;
+        const { actionTypeRegistry, analyticsService, eventLogger, security } =
+          this.actionExecutorContext!;
+        const auditLogger = request
+          ? security?.audit?.asScoped(request)
+          : security?.audit?.withoutRequest;
 
         const actionInfo = await this.getActionInfoInternal(actionId, namespace.namespace);
 
         const { actionTypeId, name, config, secrets, rawAction, connectorVersion, isInMemory } =
           actionInfo;
         const authMode = rawAction.authMode;
+        const isSpecConnector = actionTypeRegistry.isSpecActionType(actionTypeId);
+        // Only spec-based connectors emit connector_execute audit events, to keep audit volume unchanged for other types.
+        const executeAuditLogger = isSpecConnector ? auditLogger : undefined;
         const profileUid = providedProfileUid || currentUser?.profile_uid;
         const loggerId = actionTypeId.startsWith('.') ? actionTypeId.substring(1) : actionTypeId;
         const logger = this.actionExecutorContext!.logger.get(loggerId);
@@ -466,7 +474,7 @@ export class ActionExecutor {
         if (this.connectorRateLimiter.isRateLimited(actionTypeId)) {
           recordConnectorExecute({
             connectorType: actionTypeId,
-            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            specBased: isSpecConnector,
             origin: getConnectorExecuteOrigin(source?.type),
             errorType: 'rate_limited',
             errorSource: 'user',
@@ -490,7 +498,7 @@ export class ActionExecutor {
           } catch (e) {
             recordConnectorExecute({
               connectorType: actionTypeId,
-              specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+              specBased: isSpecConnector,
               origin: getConnectorExecuteOrigin(source?.type),
               errorType: 'disabled',
               errorSource: 'framework',
@@ -644,9 +652,17 @@ export class ActionExecutor {
             },
           });
           eventLogger.logEvent(event);
+          executeAuditLogger?.log(
+            connectorAuditEvent({
+              action: ConnectorAuditAction.EXECUTE,
+              savedObject: { type: 'action', id: actionId },
+              specVersion: executedSpecVersion,
+              error: err,
+            })
+          );
           recordConnectorExecute({
             connectorType: actionTypeId,
-            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            specBased: isSpecConnector,
             origin: getConnectorExecuteOrigin(source?.type),
             errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
             errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
@@ -743,7 +759,7 @@ export class ActionExecutor {
         const { subAction } = validatedParams;
         recordConnectorExecute({
           connectorType: actionTypeId,
-          specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+          specBased: isSpecConnector,
           origin: getConnectorExecuteOrigin(source?.type),
           // Validated against the connector's params schema, so the value is bounded.
           // Connectors without sub-actions have a single operation, reported as "default".
@@ -848,6 +864,16 @@ export class ActionExecutor {
           }
 
           eventLogger.logEvent(event);
+          executeAuditLogger?.log(
+            connectorAuditEvent({
+              action: ConnectorAuditAction.EXECUTE,
+              savedObject: { type: 'action', id: actionId },
+              specVersion: executedSpecVersion,
+              ...(result.status === 'ok'
+                ? { outcome: 'success' as const }
+                : { error: new Error(event.error?.message ?? 'action execution failure') }),
+            })
+          );
 
           if (isEarsPerUserExecution) {
             logEarsEvent(logger, {
@@ -975,7 +1001,8 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
 /**
  * Converts a `SpecVersionUnavailableError` into an `ActionExecutionError` with the right retry flag.
  * A retry helps only when the version is not loaded yet. The text is in `message` because the task
- * runner keeps only the message.
+ * runner keeps only the message. `err.specVersion` is the pin for `not_loaded` and `invalid_version`,
+ * and the `major.minor.patch` definition version that failed to build for `cannot_build`.
  */
 function createSpecVersionExecutionError({
   actionId,

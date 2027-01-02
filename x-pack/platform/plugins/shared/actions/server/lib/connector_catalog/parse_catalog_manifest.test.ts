@@ -12,7 +12,7 @@ const sha256 = 'a'.repeat(64);
 const contentHash = `sha256:${sha256}`;
 const connector = {
   id: '.example',
-  version: '1.0',
+  version: '1.0.0',
   definitionUrl: 'definitions/example.yaml',
   contentHash,
 };
@@ -36,7 +36,9 @@ describe('parseCatalogManifest', () => {
       })
     ).toEqual({
       catalogVersion: '2026.11.1',
-      definitions: [{ id: '.example', version: '1.0', path: connector.definitionUrl, contentHash }],
+      definitions: [
+        { id: '.example', version: '1.0.0', path: connector.definitionUrl, contentHash },
+      ],
       assets: [{ path: icon.path, sha256 }],
       hasSkippedEntries: false,
     });
@@ -69,7 +71,7 @@ describe('parseCatalogManifest', () => {
     const result = parse({
       catalogVersion: '1',
       connectors: [
-        { ...connector, id: '.bad-version', version: '1.0.0' },
+        { ...connector, id: '.bad-version', version: '1.0' },
         { ...connector, id: '.missing-hash', contentHash: undefined },
         connector,
       ],
@@ -82,6 +84,30 @@ describe('parseCatalogManifest', () => {
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringMatching(/\.bad-version.*\.missing-hash/)
     );
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('"major.minor.patch"'));
+  });
+
+  it('skips a row with a 2-part version and names the expected format', () => {
+    const result = parse({
+      catalogVersion: '1',
+      connectors: [{ ...connector, id: '.two-part', version: '1.5' }, connector],
+    });
+
+    expect(result.definitions.map(({ id }) => id)).toEqual(['.example']);
+    expect(result.hasSkippedEntries).toBe(true);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/"\.two-part".*"major\.minor\.patch"/)
+    );
+  });
+
+  it('accepts a 3-part version', () => {
+    const result = parse({
+      catalogVersion: '1',
+      connectors: [{ ...connector, version: '1.5.0' }],
+    });
+
+    expect(result.definitions.map(({ version }) => version)).toEqual(['1.5.0']);
+    expect(result.hasSkippedEntries).toBe(false);
   });
 
   it.each(['', 'https://example.com/file', '/file', 'definitions/../file', 'definitions\\file'])(

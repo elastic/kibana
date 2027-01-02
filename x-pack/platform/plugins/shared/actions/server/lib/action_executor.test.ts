@@ -16,6 +16,7 @@ import {
   securityServiceMock,
 } from '@kbn/core/server/mocks';
 import { eventLoggerMock } from '@kbn/event-log-plugin/server/mocks';
+import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { spacesServiceMock } from '@kbn/spaces-plugin/server/spaces_service/spaces_service.mock';
 import type { ActionType as ConnectorType, ActionTypeExecutorRawResult } from '../types';
@@ -48,6 +49,13 @@ import {
   connectorExecuteDuration,
 } from './connector_metrics';
 import { createMockInMemoryConnector } from '../application/connector/mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import { ActionTypeRegistry } from '../action_type_registry';
+import { actionsConfigMock } from '../actions_config.mock';
+import { inMemoryMetricsMock } from '../monitoring/in_memory_metrics.mock';
+import { licenseStateMock } from './license_state.mock';
+import { TaskRunnerFactory } from './task_runner_factory';
 
 const mockRateLimiterLog = jest.fn();
 const mockRateLimiterIsRateLimited = jest.fn().mockReturnValue(false);
@@ -3331,17 +3339,17 @@ describe('execute() - spec version dispatch', () => {
         ),
       }));
 
-    test('records the pinned version on execute-start and execute', async () => {
+    test('records the executed definition version of the pin on execute-start and execute', async () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin('1.0')
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0'));
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.0.0'));
 
       await actionExecutor.execute(executeParams);
 
       expect(loggedActions()).toEqual([
-        { action: 'execute-start', specVersion: '1.0', hasSpecVersion: true },
-        { action: 'execute', specVersion: '1.0', hasSpecVersion: true },
+        { action: 'execute-start', specVersion: '1.0.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.0.0', hasSpecVersion: true },
       ]);
     });
 
@@ -3349,13 +3357,13 @@ describe('execute() - spec version dispatch', () => {
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin()
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3'));
+      connectorTypeRegistry.get.mockReturnValueOnce(specTypeAt('1.3.0'));
 
       await actionExecutor.execute(executeParams);
 
       expect(loggedActions()).toEqual([
-        { action: 'execute-start', specVersion: '1.3', hasSpecVersion: true },
-        { action: 'execute', specVersion: '1.3', hasSpecVersion: true },
+        { action: 'execute-start', specVersion: '1.3.0', hasSpecVersion: true },
+        { action: 'execute', specVersion: '1.3.0', hasSpecVersion: true },
       ]);
     });
 
@@ -3392,6 +3400,60 @@ describe('execute() - spec version dispatch', () => {
         { action: 'execute-start', specVersion: undefined, hasSpecVersion: false },
         { action: 'execute', specVersion: undefined, hasSpecVersion: false },
       ]);
+    });
+  });
+
+  describe('connector_execute audit event for connectors without a spec version', () => {
+    test('is not emitted', async () => {
+      const auditLogger = auditLoggerMock.create();
+      jest.mocked(securityMockStart.audit.asScoped).mockReturnValue(auditLogger);
+      connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
+      const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({ ...connectorType, executor });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(executor).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    test('is not emitted when the execution fails validation', async () => {
+      const auditLogger = auditLoggerMock.create();
+      jest.mocked(securityMockStart.audit.asScoped).mockReturnValue(auditLogger);
+      connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({
+        ...connectorType,
+        executor: jest.fn(),
+        validate: {
+          ...connectorType.validate,
+          params: {
+            schema: z.object({ required: z.string() }),
+          },
+        },
+      });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    test('executes when the scoped audit logger is not available', async () => {
+      const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({ ...connectorType, executor });
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result.status).toBe('ok');
+      expect(executor).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -3494,6 +3556,299 @@ describe('execute() - spec version dispatch', () => {
         })
       );
       addSpy.mockRestore();
+    });
+  });
+});
+
+describe('execute() - patch resolution with a real registry', () => {
+  const savedObjectWithPin = (specVersion?: string) => ({
+    ...connectorSavedObject,
+    attributes: { ...connectorSavedObject.attributes, ...(specVersion ? { specVersion } : {}) },
+  });
+
+  interface PatchProbe {
+    executor: jest.Mock;
+    validator: jest.Mock;
+  }
+
+  let realRegistry: ActionTypeRegistry;
+  let probes: Record<string, PatchProbe>;
+
+  const registerPatch = (version: string) => {
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    const validator = jest.fn();
+    probes[version] = { executor, validator };
+    realRegistry.registerNewVersion(
+      {
+        ...connectorType,
+        validate: {
+          config: { schema: z.object({}).passthrough(), customValidator: validator },
+          secrets: { schema: z.object({}).passthrough(), customValidator: validator },
+          params: { schema: z.object({}).passthrough(), customValidator: validator },
+        },
+        executor,
+        spec: { metadata: { id: 'test' } } as unknown as ConnectorType['spec'],
+      },
+      version
+    );
+  };
+
+  const loggedSpecVersions = () =>
+    eventLogger.logEvent.mock.calls.map(([event]) => ({
+      action: event?.event?.action,
+      specVersion: event?.kibana?.action?.spec_version,
+    }));
+
+  beforeEach(() => {
+    probes = {};
+    const actionsConfigUtils = actionsConfigMock.create();
+    const licenseState = licenseStateMock.create();
+    realRegistry = new ActionTypeRegistry({
+      licensing: licensingMock.createSetup(),
+      taskManager: taskManagerMock.createSetup(),
+      taskRunnerFactory: new TaskRunnerFactory(
+        new ActionExecutor({ isESOCanEncrypt: true, connectorRateLimiter }),
+        inMemoryMetricsMock.create()
+      ),
+      actionsConfigUtils,
+      licenseState,
+      inMemoryConnectors: [],
+    });
+    connectorTypeRegistry.get.mockImplementation((id, version, options) =>
+      realRegistry.get(id, version, options)
+    );
+    for (const version of ['1.5.0', '1.5.1', '1.6.0']) {
+      registerPatch(version);
+    }
+  });
+
+  test('validates and runs a connector pinned to 1.5 with the 1.5.1 type and logs 1.5.1', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.5')
+    );
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(result.status).toBe('ok');
+    expect(probes['1.5.1'].validator).toHaveBeenCalledTimes(3);
+    expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
+    for (const other of ['1.5.0', '1.6.0']) {
+      expect(probes[other].validator).not.toHaveBeenCalled();
+      expect(probes[other].executor).not.toHaveBeenCalled();
+    }
+    expect(loggedSpecVersions()).toEqual([
+      { action: 'execute-start', specVersion: '1.5.1' },
+      { action: 'execute', specVersion: '1.5.1' },
+    ]);
+  });
+
+  test('runs an unpinned connector with the newest 1.y type', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin()
+    );
+
+    await actionExecutor.execute(executeParams);
+
+    expect(probes['1.6.0'].executor).toHaveBeenCalledTimes(1);
+    expect(probes['1.5.1'].executor).not.toHaveBeenCalled();
+    expect(loggedSpecVersions()).toEqual([
+      { action: 'execute-start', specVersion: '1.6.0' },
+      { action: 'execute', specVersion: '1.6.0' },
+    ]);
+  });
+
+  describe('when the highest patch of the pin cannot be built', () => {
+    beforeEach(() => {
+      realRegistry.markUnbuildableVersion('test', '1.5.3');
+    });
+
+    test('fails closed with a non-retryable error that names the patch and the Kibana version', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result).toEqual({
+        actionId: CONNECTOR_ID,
+        status: 'error',
+        retry: false,
+        errorSource: TaskErrorSource.FRAMEWORK,
+        message: expect.stringContaining('"1.5.3"'),
+      });
+      expect(result.message).toContain(KIBANA_VERSION);
+      for (const probe of Object.values(probes)) {
+        expect(probe.executor).not.toHaveBeenCalled();
+      }
+    });
+
+    test('records no spec_version on the failed execution events', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      await actionExecutor.execute(executeParams);
+
+      expect(loggedSpecVersions()).toEqual([
+        { action: 'execute-start', specVersion: undefined },
+        { action: 'execute', specVersion: undefined },
+      ]);
+    });
+
+    test('does not affect a connector pinned to another minor', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.6')
+      );
+
+      const result = await actionExecutor.execute(executeParams);
+
+      expect(result.status).toBe('ok');
+      expect(probes['1.6.0'].executor).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('a pin with no loaded and no unbuildable patch stays retryable', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.4')
+    );
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'error',
+        retry: true,
+        message: expect.stringContaining('"1.4"'),
+      })
+    );
+  });
+
+  test('runs a higher patch added after the first run with no saved object write', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(
+      savedObjectWithPin('1.5')
+    );
+    await actionExecutor.execute(executeParams);
+    expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
+
+    registerPatch('1.5.2');
+    await actionExecutor.execute(executeParams);
+
+    expect(probes['1.5.2'].executor).toHaveBeenCalledTimes(1);
+    expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
+  });
+
+  describe('connector_execute audit event', () => {
+    let auditLogger: ReturnType<typeof auditLoggerMock.create>;
+
+    beforeEach(() => {
+      auditLogger = auditLoggerMock.create();
+      jest.mocked(securityMockStart.audit.asScoped).mockReturnValue(auditLogger);
+      connectorTypeRegistry.isSpecActionType.mockReturnValue(true);
+    });
+
+    test('records the resolved major.minor.patch of a pinned connector', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      await actionExecutor.execute(executeParams);
+
+      expect(securityMockStart.audit.asScoped).toHaveBeenCalledWith(executeParams.request);
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'connector_execute', outcome: 'success' }),
+          kibana: {
+            saved_object: { type: 'action', id: CONNECTOR_ID },
+            connector: { spec_version: '1.5.1' },
+          },
+        })
+      );
+    });
+
+    test('records the newest 1.y.z for an unpinned connector', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+
+      await actionExecutor.execute(executeParams);
+
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kibana: expect.objectContaining({ connector: { spec_version: '1.6.0' } }),
+        })
+      );
+    });
+
+    test('records a failure without a version when the highest patch cannot be built', async () => {
+      realRegistry.markUnbuildableVersion('test', '1.5.3');
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      await actionExecutor.execute(executeParams);
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      const [auditEvent] = auditLogger.log.mock.calls[0];
+      expect(auditEvent?.event?.action).toBe('connector_execute');
+      expect(auditEvent?.event?.outcome).toBe('failure');
+      expect(auditEvent?.error?.message).toContain('"1.5.3"');
+      expect(auditEvent?.kibana).toEqual({ saved_object: { type: 'action', id: CONNECTOR_ID } });
+    });
+
+    test('records a failure with the version when the connector returns an error', async () => {
+      probes['1.5.1'].executor.mockResolvedValueOnce({
+        status: 'error',
+        actionId: CONNECTOR_ID,
+        message: 'boom',
+      });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      await actionExecutor.execute(executeParams);
+
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      const [auditEvent] = auditLogger.log.mock.calls[0];
+      expect(auditEvent?.event?.outcome).toBe('failure');
+      expect(auditEvent?.kibana?.connector).toEqual({ spec_version: '1.5.1' });
+    });
+
+    test('uses the audit logger without a request for unsecured executions', async () => {
+      const unscopedAuditLogger = auditLoggerMock.create();
+      securityMockStart.audit.withoutRequest = unscopedAuditLogger;
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+      expect(auditLogger.log).not.toHaveBeenCalled();
+      expect(unscopedAuditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kibana: expect.objectContaining({ connector: { spec_version: '1.5.1' } }),
+        })
+      );
+    });
+
+    test('still executes when no security service is configured', async () => {
+      const executorWithoutSecurity = new ActionExecutor({
+        isESOCanEncrypt: true,
+        connectorRateLimiter,
+      });
+      executorWithoutSecurity.initialize({
+        ...actionExecutorInitializationParams,
+        security: undefined,
+      });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin('1.5')
+      );
+
+      const result = await executorWithoutSecurity.execute(executeParams);
+
+      expect(result.status).toBe('ok');
+      expect(probes['1.5.1'].executor).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).not.toHaveBeenCalled();
     });
   });
 });
