@@ -100,6 +100,7 @@ import { getRowsPerPageOptions } from '../utils/rows_per_page';
 import { getRenderCellValueFn } from '../utils/get_render_cell_value';
 import {
   getEuiGridColumns,
+  getLeadColumnsExtraContent,
   getLeadControlColumns,
   SELECT_ROW,
   OPEN_DETAILS,
@@ -132,6 +133,7 @@ import { useSelectedDocs } from '../hooks/use_selected_docs';
 import {
   getColorIndicatorControlColumn,
   getActionsColumn,
+  getActionsColumnControls,
   type ColorIndicatorControlColumnParams,
 } from './custom_control_columns';
 import { useSorting } from '../hooks/use_sorting';
@@ -963,6 +965,20 @@ const InternalUnifiedDataTable = React.forwardRef<
       setRenderDocumentViewMeta,
     ]);
 
+    const canSetExpandedDoc = Boolean(setExpandedDoc && !!renderDocumentView);
+
+    const actionsColumn = useMemo(
+      () =>
+        isInteractive
+          ? getActionsColumnControls({
+              baseColumns: getLeadColumnsExtraContent(canSetExpandedDoc),
+              rowAdditionalLeadingControls,
+              visibleRowLeadingControls,
+            })
+          : undefined,
+      [canSetExpandedDoc, isInteractive, rowAdditionalLeadingControls, visibleRowLeadingControls]
+    );
+
     const unifiedDataTableContextValue = useMemo<DataTableContext>(
       () => ({
         expanded: expandedDoc,
@@ -979,8 +995,10 @@ const InternalUnifiedDataTable = React.forwardRef<
         documentsDisplayMode,
         pageIndex: isPaginationEnabled ? paginationObj?.pageIndex : 0,
         pageSize: isPaginationEnabled ? paginationObj?.pageSize : displayedRows.length,
+        actionsColumn,
       }),
       [
+        actionsColumn,
         dataView,
         dataSource,
         documentsDisplayMode,
@@ -1321,15 +1339,8 @@ const InternalUnifiedDataTable = React.forwardRef<
       ]
     );
 
-    const canSetExpandedDoc = Boolean(setExpandedDoc && !!renderDocumentView);
-
     const leadingControlColumns: EuiDataGridControlColumn[] = useMemo(() => {
-      const { leadColumns, leadColumnsExtraContent } = getLeadControlColumns({
-        rows: displayedRows,
-        canSetExpandedDoc,
-      });
-
-      const filteredLeadColumns = leadColumns.filter(
+      const filteredLeadColumns = getLeadControlColumns(displayedRows).filter(
         (column) => isInteractive && controlColumnIds.includes(column.id)
       );
 
@@ -1340,27 +1351,12 @@ const InternalUnifiedDataTable = React.forwardRef<
         filteredLeadColumns.unshift(colorIndicatorControlColumn);
       }
 
-      const actionsColumn = isInteractive
-        ? getActionsColumn({
-            baseColumns: leadColumnsExtraContent,
-            rowAdditionalLeadingControls,
-            visibleRowLeadingControls,
-          })
-        : undefined;
       if (actionsColumn) {
-        filteredLeadColumns.push(actionsColumn);
+        filteredLeadColumns.push(getActionsColumn(actionsColumn));
       }
 
       return filteredLeadColumns;
-    }, [
-      canSetExpandedDoc,
-      controlColumnIds,
-      displayedRows,
-      getRowIndicator,
-      isInteractive,
-      rowAdditionalLeadingControls,
-      visibleRowLeadingControls,
-    ]);
+    }, [actionsColumn, controlColumnIds, displayedRows, getRowIndicator, isInteractive]);
 
     // When a custom toolbar is used, in-table search is passed via
     // gridProps.inTableSearchControl. Otherwise it goes on EUI's right controls.

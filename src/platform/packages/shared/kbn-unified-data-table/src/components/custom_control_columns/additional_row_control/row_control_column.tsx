@@ -76,41 +76,46 @@ export const RowControlCell = ({
   return record ? rowControlColumn.render(Control, { record, rowIndex }) : null;
 };
 
+interface CachedAvailableControls {
+  rowIndex: number;
+  available: RowControlColumn[];
+}
+
 /**
  * Returns a per-row getter backed by a WeakMap so `isAvailable` is evaluated at most once
- * per record across all consumers (inline slots and the overflow menu).
+ * per record and row index across all consumers (inline slots and the overflow menu).
  */
 export const createAvailableControlsGetter = (
   rowControlColumns: RowControlColumn[]
 ): ((rowProps: RowControlRowProps) => RowControlColumn[]) => {
-  const cache = new WeakMap<DataTableRecord, RowControlColumn[]>();
+  const cache = new WeakMap<DataTableRecord, CachedAvailableControls>();
   return ({ record, rowIndex }) => {
-    let available = cache.get(record);
-    if (!available) {
-      available = rowControlColumns.filter(
-        (col) => col.isAvailable?.({ record, rowIndex }) ?? true
-      );
-      cache.set(record, available);
+    const cached = cache.get(record);
+    if (cached && cached.rowIndex === rowIndex) {
+      return cached.available;
     }
+    const available = rowControlColumns.filter(
+      (col) => col.isAvailable?.({ record, rowIndex }) ?? true
+    );
+    cache.set(record, { rowIndex, available });
     return available;
   };
 };
 
 /**
- * Creates all inline slot `RenderCellValue`s at once. Each slot picks the Kth action
- * from the per-row available list returned by `getAvailableControls`.
+ * Inline slot that renders the Kth action from the per-row available list returned by
+ * `getAvailableControls`.
  */
-export const getCompatibleSlotRenderers = (
-  numSlots: number,
-  getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[]
-): Array<(props: EuiDataGridCellValueElementProps) => React.ReactElement | null> => {
-  return Array.from({ length: numSlots }, (_, slotIndex) => {
-    const CompatibleSlotCell = (props: EuiDataGridCellValueElementProps) => {
-      const { record, rowIndex } = useControlColumn(props);
-      if (!record) return null;
-      const column = getAvailableControls({ record, rowIndex })[slotIndex];
-      return column ? <RowControlCell {...props} rowControlColumn={column} /> : null;
-    };
-    return CompatibleSlotCell;
-  });
+export const CompatibleSlotCell = ({
+  slotIndex,
+  getAvailableControls,
+  ...props
+}: EuiDataGridCellValueElementProps & {
+  slotIndex: number;
+  getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[];
+}) => {
+  const { record, rowIndex } = useControlColumn(props);
+  if (!record) return null;
+  const column = getAvailableControls({ record, rowIndex })[slotIndex];
+  return column ? <RowControlCell {...props} rowControlColumn={column} /> : null;
 };

@@ -7,26 +7,33 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { RowControlColumn } from '@kbn/discover-utils';
-import type { RenderCellValue } from '@elastic/eui';
+import React from 'react';
+import type { RowControlColumn, RowControlRowProps } from '@kbn/discover-utils';
+import type { EuiDataGridCellValueElementProps } from '@elastic/eui';
 import { DEFAULT_CONTROL_COLUMN_WIDTH } from '../../../constants';
-import { createAvailableControlsGetter, getCompatibleSlotRenderers } from './row_control_column';
-import { getRowMenuControlColumn } from './row_menu_control_column';
+import { CompatibleSlotCell, createAvailableControlsGetter } from './row_control_column';
+import { RowMenuControlCell } from './row_menu_control_column';
 
 export const DEFAULT_VISIBLE_ROW_LEADING_CONTROLS = 2;
 
-export const getAdditionalRowControlColumns = (
+export interface AdditionalRowControls {
+  getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[];
+  numInlineSlots: number;
+  hasMenu: boolean;
+}
+
+export const getAdditionalRowControls = (
   rowControlColumns: RowControlColumn[],
   visibleRowLeadingControls: number = DEFAULT_VISIBLE_ROW_LEADING_CONTROLS
 ): {
   totalWidth: number;
-  columns: RenderCellValue[];
+  controls?: AdditionalRowControls;
 } => {
   // Minimum 2: at least one inline control plus the overflow menu slot.
   const totalVisible = Math.max(2, visibleRowLeadingControls);
   const n = rowControlColumns.length;
 
-  if (n === 0) return { columns: [], totalWidth: 0 };
+  if (n === 0) return { totalWidth: 0 };
 
   // Shared cache: isAvailable is evaluated at most once per record across inline and menu.
   const getAvailableControls = createAvailableControlsGetter(rowControlColumns);
@@ -36,22 +43,41 @@ export const getAdditionalRowControlColumns = (
   const allInline = n <= totalVisible;
   const numInlineSlots = allInline ? n : totalVisible - 1;
 
-  const inlineColumns = getCompatibleSlotRenderers(numInlineSlots, getAvailableControls);
-
   // Width is computed from the static action list as a best-effort estimate;
   // per-row filtering may leave some slots empty but the column width stays fixed.
   const inlineWidth = rowControlColumns
     .slice(0, numInlineSlots)
     .reduce((acc, col) => acc + (col.width ?? DEFAULT_CONTROL_COLUMN_WIDTH), 0);
 
-  if (allInline) {
-    return { columns: inlineColumns, totalWidth: inlineWidth };
-  }
-
-  // Pass the shared getter + startIndex so the menu only shows actions that didn't
-  // fit in the inline slots and are available for the current row.
   return {
-    columns: [...inlineColumns, getRowMenuControlColumn(getAvailableControls, numInlineSlots)],
-    totalWidth: inlineWidth + DEFAULT_CONTROL_COLUMN_WIDTH,
+    controls: { getAvailableControls, numInlineSlots, hasMenu: !allInline },
+    totalWidth: allInline ? inlineWidth : inlineWidth + DEFAULT_CONTROL_COLUMN_WIDTH,
   };
 };
+
+/**
+ * Renders the inline row controls followed by the overflow menu, which only shows the actions
+ * that didn't fit in the inline slots and are available for the current row.
+ */
+export const AdditionalRowControlCells = ({
+  controls: { getAvailableControls, numInlineSlots, hasMenu },
+  ...props
+}: EuiDataGridCellValueElementProps & { controls: AdditionalRowControls }) => (
+  <>
+    {Array.from({ length: numInlineSlots }, (_, slotIndex) => (
+      <CompatibleSlotCell
+        key={slotIndex}
+        {...props}
+        slotIndex={slotIndex}
+        getAvailableControls={getAvailableControls}
+      />
+    ))}
+    {hasMenu && (
+      <RowMenuControlCell
+        {...props}
+        getAvailableControls={getAvailableControls}
+        startIndex={numInlineSlots}
+      />
+    )}
+  </>
+);

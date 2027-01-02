@@ -8,7 +8,8 @@
  */
 
 import React from 'react';
-import { getActionsColumn } from './actions_column';
+import type { RenderCellValue } from '@elastic/eui';
+import { getActionsColumn, getActionsColumnControls } from './actions_column';
 import type { RowControlColumn } from '@kbn/discover-utils';
 import { render, within, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,14 +17,50 @@ import * as actionsHeader from './actions_header';
 import { UnifiedDataTableContext } from '../../../table_context';
 import { dataTableContextComplexMock } from '../../../../__mocks__/table_context';
 
+const cellProps = {
+  setCellProps: jest.fn(),
+  rowIndex: 0,
+  colIndex: 0,
+  columnId: 'actions',
+  isExpandable: false,
+  isExpanded: false,
+  isDetails: false,
+};
+
+const getColumn = (params: Parameters<typeof getActionsColumnControls>[0]) => {
+  const controls = getActionsColumnControls(params);
+  if (!controls) {
+    throw new Error('Expected actions column controls');
+  }
+  return { controls, column: getActionsColumn(controls) };
+};
+
+const renderCell = (params: Parameters<typeof getActionsColumnControls>[0]) => {
+  const { controls, column } = getColumn(params);
+  const RowCell = column.rowCellRender;
+  const renderWithControls = (actionsColumn: typeof controls) => (
+    <UnifiedDataTableContext.Provider value={{ ...dataTableContextComplexMock, actionsColumn }}>
+      <RowCell {...cellProps} />
+    </UnifiedDataTableContext.Provider>
+  );
+  const { rerender } = render(renderWithControls(controls));
+  return {
+    rerenderWith: (nextParams: Parameters<typeof getActionsColumnControls>[0]) => {
+      const next = getColumn(nextParams);
+      expect(next.column.rowCellRender).toBe(RowCell);
+      rerender(renderWithControls(next.controls));
+    },
+  };
+};
+
 describe('getActionsColumn', () => {
   describe('given no columns', () => {
-    it('returns null', () => {
-      const result = getActionsColumn({
+    it('returns undefined controls', () => {
+      const result = getActionsColumnControls({
         baseColumns: [],
         rowAdditionalLeadingControls: undefined,
       });
-      expect(result).toBeNull();
+      expect(result).toBeUndefined();
     });
   });
 
@@ -129,7 +166,7 @@ describe('getActionsColumn', () => {
     'given $description',
     ({ expectedWidth, expectedTexts, baseColumns, rowAdditionalLeadingControls }) => {
       it('returns a column with the correct width', () => {
-        const result = getActionsColumn({
+        const { column: result } = getColumn({
           baseColumns,
           rowAdditionalLeadingControls:
             rowAdditionalLeadingControls as unknown as RowControlColumn[],
@@ -146,15 +183,16 @@ describe('getActionsColumn', () => {
         const actionsHeaderSpy = jest.spyOn(actionsHeader, 'ActionsHeader');
 
         // When
-        const result = getActionsColumn({
+        const { column: result } = getColumn({
           baseColumns,
           rowAdditionalLeadingControls:
             rowAdditionalLeadingControls as unknown as RowControlColumn[],
         });
-        expect(result?.headerCellRender).toBeInstanceOf(Function);
+        const HeaderCell = result.headerCellRender;
+        expect(HeaderCell).toBeInstanceOf(Function);
 
         // Then
-        render(result?.headerCellRender());
+        render(<HeaderCell />);
         expect(actionsHeaderSpy).toHaveBeenCalledWith(
           {
             maxWidth: expectedWidth,
@@ -164,27 +202,12 @@ describe('getActionsColumn', () => {
       });
 
       it('should return the row cell render function', () => {
-        // Given
-        const result = getActionsColumn({
-          baseColumns,
-          rowAdditionalLeadingControls,
-        });
-        expect(result?.rowCellRender).toBeInstanceOf(Function);
-
         // When
-        render(
-          <UnifiedDataTableContext.Provider value={dataTableContextComplexMock}>
-            {result?.rowCellRender({
-              setCellProps: jest.fn(),
-              rowIndex: 0,
-              colIndex: 0,
-              columnId: 'actions',
-              isExpandable: false,
-              isExpanded: false,
-              isDetails: false,
-            })}
-          </UnifiedDataTableContext.Provider>
-        );
+        renderCell({
+          baseColumns: baseColumns as RenderCellValue[],
+          rowAdditionalLeadingControls:
+            rowAdditionalLeadingControls as unknown as RowControlColumn[],
+        });
 
         // Then
         expectedTexts.forEach((text) => {
@@ -217,25 +240,11 @@ describe('getActionsColumn', () => {
         },
       ];
 
-      const result = getActionsColumn({
+      renderCell({
         baseColumns: [],
         rowAdditionalLeadingControls,
         visibleRowLeadingControls: 3,
       });
-
-      render(
-        <UnifiedDataTableContext.Provider value={dataTableContextComplexMock}>
-          {result?.rowCellRender({
-            setCellProps: jest.fn(),
-            rowIndex: 0,
-            colIndex: 0,
-            columnId: 'actions',
-            isExpandable: false,
-            isExpanded: false,
-            isDetails: false,
-          })}
-        </UnifiedDataTableContext.Provider>
-      );
 
       expect(screen.getByTestId('a')).toBeVisible();
       expect(screen.getByTestId('b')).toBeVisible();
@@ -279,24 +288,10 @@ describe('getActionsColumn', () => {
       const user = userEvent.setup();
 
       // When
-      const result = getActionsColumn({
+      renderCell({
         baseColumns: [],
         rowAdditionalLeadingControls,
       });
-
-      render(
-        <UnifiedDataTableContext.Provider value={dataTableContextComplexMock}>
-          {result?.rowCellRender({
-            setCellProps: jest.fn(),
-            rowIndex: 0,
-            colIndex: 0,
-            columnId: 'actions',
-            isExpandable: false,
-            isExpanded: false,
-            isDetails: false,
-          })}
-        </UnifiedDataTableContext.Provider>
-      );
 
       // Then
 
@@ -314,6 +309,30 @@ describe('getActionsColumn', () => {
           expect(screen.getByTestId(`unifiedDataTable_rowMenu_${control.id}`)).toBeVisible();
         });
       });
+    });
+
+    it('keeps the menu open when the controls are rebuilt', async () => {
+      // Given
+      const user = userEvent.setup();
+      const { rerenderWith } = renderCell({
+        baseColumns: [],
+        rowAdditionalLeadingControls,
+      });
+      await user.click(screen.getByTestId('unifiedDataTable_additionalRowControl_actionsMenu'));
+      await waitFor(() => {
+        expect(screen.getByTestId('unifiedDataTable_rowMenu_row-control-column-4')).toBeVisible();
+      });
+
+      // When
+      rerenderWith({
+        baseColumns: [],
+        rowAdditionalLeadingControls: rowAdditionalLeadingControls.map((control) => ({
+          ...control,
+        })),
+      });
+
+      // Then
+      expect(screen.getByTestId('unifiedDataTable_rowMenu_row-control-column-4')).toBeVisible();
     });
   });
 });

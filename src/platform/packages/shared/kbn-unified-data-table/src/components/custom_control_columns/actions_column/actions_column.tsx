@@ -7,17 +7,32 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EuiDataGridCellValueElementProps, RenderCellValue } from '@elastic/eui';
+import type {
+  EuiDataGridCellValueElementProps,
+  EuiDataGridControlColumn,
+  RenderCellValue,
+} from '@elastic/eui';
 import { EuiFlexGroup } from '@elastic/eui';
-import React from 'react';
+import React, { useContext } from 'react';
 import type { RowControlColumn } from '@kbn/discover-utils';
 import { DEFAULT_CONTROL_COLUMN_WIDTH } from '../../../constants';
-import { getAdditionalRowControlColumns } from '../additional_row_control';
+import { UnifiedDataTableContext } from '../../../table_context';
+import {
+  AdditionalRowControlCells,
+  getAdditionalRowControls,
+  type AdditionalRowControls,
+} from '../additional_row_control';
 import { ActionsHeader } from './actions_header';
 
 const COLUMN_ID = 'actions';
 
-export const getActionsColumn = ({
+export interface ActionsColumnControls {
+  baseColumns: RenderCellValue[];
+  additionalRowControls?: AdditionalRowControls;
+  width: number;
+}
+
+export const getActionsColumnControls = ({
   baseColumns,
   rowAdditionalLeadingControls,
   visibleRowLeadingControls,
@@ -25,38 +40,55 @@ export const getActionsColumn = ({
   baseColumns: RenderCellValue[];
   rowAdditionalLeadingControls?: RowControlColumn[];
   visibleRowLeadingControls?: number;
-}) => {
+}): ActionsColumnControls | undefined => {
   if (!baseColumns.length && !rowAdditionalLeadingControls?.length) {
+    return undefined;
+  }
+
+  const { controls, totalWidth } = getAdditionalRowControls(
+    rowAdditionalLeadingControls ?? [],
+    visibleRowLeadingControls
+  );
+
+  return {
+    baseColumns,
+    additionalRowControls: controls,
+    width: baseColumns.length * DEFAULT_CONTROL_COLUMN_WIDTH + totalWidth,
+  };
+};
+
+// A stable component type keeps the cell (and an open row menu) mounted when the controls change.
+const ActionsColumnCell = (props: EuiDataGridCellValueElementProps) => {
+  const { actionsColumn } = useContext(UnifiedDataTableContext);
+
+  if (!actionsColumn) {
     return null;
   }
 
-  let columnWidth = baseColumns.length * DEFAULT_CONTROL_COLUMN_WIDTH;
-  const actions = [...baseColumns];
-  if (rowAdditionalLeadingControls?.length) {
-    const { columns: additionalRowControlColumns, totalWidth } = getAdditionalRowControlColumns(
-      rowAdditionalLeadingControls,
-      visibleRowLeadingControls
-    );
-    actions.push(...additionalRowControlColumns);
-    columnWidth += totalWidth;
-  }
+  const { baseColumns, additionalRowControls } = actionsColumn;
 
-  return {
-    id: COLUMN_ID,
-    width: columnWidth,
-    headerCellProps: { className: 'unifiedDataTable__headerCell' },
-    rowCellRender: (props: EuiDataGridCellValueElementProps) => (
-      <EuiFlexGroup
-        data-test-subj="unifiedDataTable_actionsColumnCell"
-        responsive={false}
-        alignItems="center"
-        gutterSize="none"
-      >
-        {actions.map((Action, idx) => (
-          <Action key={idx} {...props} />
-        ))}
-      </EuiFlexGroup>
-    ),
-    headerCellRender: () => <ActionsHeader maxWidth={columnWidth} />,
-  };
+  return (
+    <EuiFlexGroup
+      data-test-subj="unifiedDataTable_actionsColumnCell"
+      responsive={false}
+      alignItems="center"
+      gutterSize="none"
+    >
+      {baseColumns.map((Action, idx) => (
+        <Action key={idx} {...props} />
+      ))}
+      {additionalRowControls && (
+        <AdditionalRowControlCells {...props} controls={additionalRowControls} />
+      )}
+    </EuiFlexGroup>
+  );
 };
+
+/** Builds the actions column; its cells read the current controls from `UnifiedDataTableContext`. */
+export const getActionsColumn = ({ width }: ActionsColumnControls): EuiDataGridControlColumn => ({
+  id: COLUMN_ID,
+  width,
+  headerCellProps: { className: 'unifiedDataTable__headerCell' },
+  rowCellRender: ActionsColumnCell,
+  headerCellRender: () => <ActionsHeader maxWidth={width} />,
+});

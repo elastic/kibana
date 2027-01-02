@@ -7,7 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAdditionalRowControlColumns } from './get_additional_row_control_columns';
+import {
+  AdditionalRowControlCells,
+  getAdditionalRowControls,
+} from './get_additional_row_control_columns';
 import { mockRowAdditionalLeadingControls } from '../../../../__mocks__/external_control_columns';
 import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -17,31 +20,32 @@ import { userEvent } from '@testing-library/user-event';
 import type { RowControlColumn, RowControlComponent } from '@kbn/discover-utils';
 
 const setup = (rowControlColumns: RowControlColumn[], visibleRowLeadingControls?: number) => {
-  const { columns } = getAdditionalRowControlColumns(rowControlColumns, visibleRowLeadingControls);
+  const { controls } = getAdditionalRowControls(rowControlColumns, visibleRowLeadingControls);
+  if (!controls) {
+    throw new Error('Expected additional row controls');
+  }
 
   render(
     <UnifiedDataTableContext.Provider value={dataTableContextComplexMock}>
-      {columns.map((Column, idx) => (
-        <Column
-          key={idx}
-          setCellProps={jest.fn()}
-          rowIndex={0}
-          colIndex={0}
-          columnId="actions"
-          isExpandable
-          isExpanded
-          isDetails
-        />
-      ))}
+      <AdditionalRowControlCells
+        controls={controls}
+        setCellProps={jest.fn()}
+        rowIndex={0}
+        colIndex={0}
+        columnId="actions"
+        isExpandable
+        isExpanded
+        isDetails
+      />
     </UnifiedDataTableContext.Provider>
   );
 };
 
-describe('getAdditionalRowControlColumns', () => {
+describe('getAdditionalRowControls', () => {
   it('should work correctly for 0 controls', () => {
-    const { columns, totalWidth } = getAdditionalRowControlColumns([]);
+    const { controls, totalWidth } = getAdditionalRowControls([]);
 
-    expect(columns).toHaveLength(0);
+    expect(controls).toBeUndefined();
     expect(totalWidth).toBe(0);
   });
 
@@ -98,7 +102,7 @@ describe('getAdditionalRowControlColumns', () => {
       { ...mockRowAdditionalLeadingControls[1], width: 70 },
     ];
 
-    const { totalWidth } = getAdditionalRowControlColumns(mocks);
+    const { totalWidth } = getAdditionalRowControls(mocks);
 
     expect(totalWidth).toBe(120);
   });
@@ -110,7 +114,7 @@ describe('getAdditionalRowControlColumns', () => {
       { ...mockRowAdditionalLeadingControls[2] },
     ];
 
-    const { totalWidth } = getAdditionalRowControlColumns(mocks);
+    const { totalWidth } = getAdditionalRowControls(mocks);
 
     expect(totalWidth).toBe(74); // 50 (first control) + 24 (menu button default width)
   });
@@ -178,7 +182,7 @@ describe('getAdditionalRowControlColumns', () => {
         },
       ];
 
-      const { totalWidth } = getAdditionalRowControlColumns(mocks, 3);
+      const { totalWidth } = getAdditionalRowControls(mocks, 3);
 
       // 50 + 30 (first two visible) + 24 (menu)
       expect(totalWidth).toBe(104);
@@ -276,9 +280,9 @@ describe('getAdditionalRowControlColumns', () => {
       mockRowAdditionalLeadingControls[2],
     ];
 
-    const { columns } = getAdditionalRowControlColumns(mocks, 0);
+    const { controls } = getAdditionalRowControls(mocks, 0);
 
-    // With totalVisible clamped to 2 and n=3 (n > 2), expect 1 inline + 1 menu = 2 columns
-    expect(columns).toHaveLength(2);
+    // With totalVisible clamped to 2 and n=3 (n > 2), expect 1 inline slot + 1 menu
+    expect(controls).toEqual(expect.objectContaining({ numInlineSlots: 1, hasMenu: true }));
   });
 });
