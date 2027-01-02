@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { ReactFlowProvider } from '@xyflow/react';
+import { ReactFlowProvider, type PanelProps } from '@xyflow/react';
 import { ServiceMapGraph } from './graph';
 import type { ServiceMapNode } from '../../../../common/service_map';
 import { MOCK_EUI_THEME, MOCK_EUI_THEME_FOR_USE_THEME } from './constants';
@@ -39,8 +39,10 @@ jest.mock('@xyflow/react', () => {
       <div data-test-subj="react-flow">{children}</div>
     ),
     Background: () => <div data-test-subj="react-flow-background" />,
-    Panel: ({ children }: { children?: React.ReactNode }) => (
-      <div data-test-subj="serviceMapOptionsPanelHost">{children}</div>
+    Panel: ({ children, className, position }: PanelProps) => (
+      <div className={className} data-test-subj={`serviceMapPanel-${position}`}>
+        {children}
+      </div>
     ),
     Controls: ({ children }: { children?: React.ReactNode }) => (
       <div data-test-subj="serviceMapControls">{children}</div>
@@ -176,6 +178,20 @@ describe('ServiceMapGraph - Controls', () => {
     const controls = screen.getByTestId('serviceMapControls');
     expect(controls).toBeInTheDocument();
     expect(screen.getByTestId('serviceMapGraph')).toContainElement(controls);
+  });
+
+  it('stacks the expanded options panel above map content', () => {
+    render(
+      <ReactFlowProvider>
+        <ServiceMapGraph {...defaultProps} />
+      </ReactFlowProvider>
+    );
+
+    const toolbar = screen.getByTestId('serviceMapPanel-top-left');
+    expect(toolbar).toContainElement(screen.getByTestId('serviceMapOptionsPanel'));
+    expect(Number(getComputedStyle(toolbar).zIndex)).toBeGreaterThan(
+      MOCK_EUI_THEME_FOR_USE_THEME.levels.content
+    );
   });
 
   it('does not render full screen button when onToggleFullscreen is not provided', () => {
