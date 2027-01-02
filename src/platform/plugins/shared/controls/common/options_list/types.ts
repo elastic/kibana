@@ -14,7 +14,7 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 
 /**
  * ----------------------------------------------------------------
- * Options list server request + response types
+ * Options list request + response types
  * ----------------------------------------------------------------
  */
 
@@ -24,7 +24,7 @@ export type OptionsListSuggestions<SelectionType = OptionsListSelection> = Array
 }>;
 
 /**
- * The Options list response is returned from the serverside Options List route.
+ * The options list response comes from the DSL route or is built from ES|QL results on the client.
  */
 export interface OptionsListSuccessResponse {
   suggestions: OptionsListSuggestions<OptionsListSelection>;
@@ -49,7 +49,7 @@ export interface OptionsListFailureResponse {
 export type OptionsListResponse = OptionsListSuccessResponse | OptionsListFailureResponse;
 
 /**
- * Serialized body for POST `/internal/controls/optionsList/fetch` — DSL (field + ES aggregations) branch.
+ * Serialized body for POST `/internal/controls/optionsList/fetch`.
  */
 export type OptionsListDSLFetchBody = {
   kind: 'dsl';
@@ -58,7 +58,7 @@ export type OptionsListDSLFetchBody = {
 } & OptionsListRequestBody;
 
 /**
- * Serialized body for POST `/internal/controls/optionsList/fetch` — ES|QL branch.
+ * Options list request for an ES|QL values query.
  */
 export interface OptionsListESQLFetchBody {
   kind: 'esql';

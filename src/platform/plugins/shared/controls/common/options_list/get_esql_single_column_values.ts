@@ -51,7 +51,7 @@ interface GetESQLSingleColumnValuesParams {
   /** ES DSL filter applied as `params.filter` on the ES|QL `_query` endpoint to pre-filter the pipeline. */
   filter?: IEsqlSearchParams['filter'];
   esqlVariables: ESQLControlVariable[];
-  /** From UI settings `dateFormat:tz` on either client or server. */
+  /** From UI settings `dateFormat:tz` on the client. */
   timezone?: string;
   projectRouting?: string;
   sessionId?: string;
