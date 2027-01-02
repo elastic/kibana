@@ -15,6 +15,7 @@ import { TestProviders } from '../../common/mock';
 import { useAgentBuilderAttachment } from '../../agent_builder/hooks/use_agent_builder_attachment';
 import { useAgentBuilderAvailability } from '../../agent_builder/hooks/use_agent_builder_availability';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
+import { useEntityEnginePrivileges } from '../components/entity_store/hooks/use_entity_engine_privileges';
 import type { SignalCardData } from '../components/home/needs_attention_tiles/data';
 import { OVERVIEW_AI_BRIEF_TEST_ID } from '../components/overview/ai_brief/use_overview_ai_brief_action';
 import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
@@ -26,6 +27,7 @@ jest.mock('../../agent_builder/hooks/use_agent_builder_attachment');
 jest.mock('../components/entity_store/hooks/use_entity_store', () => ({
   useEntityStoreStatus: jest.fn(),
 }));
+jest.mock('../components/entity_store/hooks/use_entity_engine_privileges');
 jest.mock('../components/needs_attention/use_entity_analytics_read_access');
 jest.mock('../components/needs_attention/use_needs_attention_signals');
 jest.mock('../../common/hooks/use_space_id', () => ({ useSpaceId: () => 'default' }));
@@ -64,8 +66,24 @@ const card = (overrides: Partial<SignalCardData>): SignalCardData => ({
   ...overrides,
 });
 
+const grantedRiskEnginePrivileges = {
+  isLoading: false,
+  isError: false,
+  hasAllRequiredPrivileges: true,
+  missingPrivileges: { indexPrivileges: [], clusterPrivileges: { run: [], enable: [] } },
+};
+
+const grantedEntityEnginePrivileges = {
+  has_read_permissions: true,
+  privileges: { elasticsearch: { index: {} } },
+};
+
 const mockSignals = (cards: SignalCardData[], isWaitingForAccess = false) => {
   (useEntityAnalyticsReadAccess as jest.Mock).mockReturnValue({
+    riskEngineReadPrivileges: grantedRiskEnginePrivileges,
+    anomalyPrivilegesQuery: { data: undefined },
+    alertsIndexPrivileges: undefined,
+    alertsFeatureMissing: false,
     readAccess: {
       alerts: true,
       anomalies: true,
@@ -96,6 +114,11 @@ describe('EntityAnalyticsOverviewPage: Generate AI brief', () => {
     (useAgentBuilderAvailability as jest.Mock).mockReturnValue({ isAgentBuilderEnabled: true });
     (useAgentBuilderAttachment as jest.Mock).mockReturnValue({
       openAgentBuilderFlyout: mockOpenAgentBuilderFlyout,
+    });
+    (useEntityEnginePrivileges as jest.Mock).mockReturnValue({
+      data: grantedEntityEnginePrivileges,
+      isLoading: false,
+      isError: false,
     });
     mockSignals([card({})]);
   });
@@ -170,5 +193,73 @@ describe('EntityAnalyticsOverviewPage: Generate AI brief', () => {
     await openAppMenuOverflow();
 
     expect(screen.queryByTestId(OVERVIEW_AI_BRIEF_TEST_ID)).not.toBeInTheDocument();
+  });
+});
+
+describe('EntityAnalyticsOverviewPage: missing privileges', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUrlState.timeRange = '7d';
+    (useEntityStoreStatus as jest.Mock).mockReturnValue({
+      data: { status: 'running' },
+      isLoading: false,
+    });
+    (useAgentBuilderAvailability as jest.Mock).mockReturnValue({ isAgentBuilderEnabled: true });
+    (useAgentBuilderAttachment as jest.Mock).mockReturnValue({ openAgentBuilderFlyout: jest.fn() });
+    (useEntityEnginePrivileges as jest.Mock).mockReturnValue({
+      data: grantedEntityEnginePrivileges,
+      isLoading: false,
+      isError: false,
+    });
+    mockSignals([card({})]);
+  });
+
+  it('shows no banner and the page when the user can read everything', () => {
+    renderPage();
+
+    expect(screen.queryByText('Insufficient privileges')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('entityAnalyticsOverviewNoPrivileges')).not.toBeInTheDocument();
+  });
+
+  it('replaces the page with a no-access message, and reads nothing, without entity store read access', () => {
+    (useEntityEnginePrivileges as jest.Mock).mockReturnValue({
+      data: {
+        has_read_permissions: false,
+        privileges: {
+          elasticsearch: { index: { '.entities.v2.latest.*': { read: false } } },
+        },
+      },
+      isLoading: false,
+      isError: false,
+    });
+    renderPage();
+
+    expect(screen.getByTestId('entityAnalyticsOverviewNoPrivileges')).toBeInTheDocument();
+    expect(screen.getByText('Insufficient privileges')).toBeInTheDocument();
+    const { calls } = (useNeedsAttentionSignals as jest.Mock).mock;
+    expect(calls.every(([options]) => options.skip === true)).toBe(true);
+  });
+
+  it('keeps the page and lists the missing index privilege in a banner when only risk read is missing', () => {
+    (useEntityAnalyticsReadAccess as jest.Mock).mockReturnValue({
+      readAccess: { alerts: true, anomalies: true, risk: false, cases: true },
+      riskEngineReadPrivileges: {
+        ...grantedRiskEnginePrivileges,
+        hasAllRequiredPrivileges: false,
+        missingPrivileges: {
+          indexPrivileges: [['risk-score.risk-score-latest-default', ['read']]],
+          clusterPrivileges: { run: [], enable: [] },
+        },
+      },
+      anomalyPrivilegesQuery: { data: undefined },
+      alertsIndexPrivileges: undefined,
+      alertsFeatureMissing: false,
+    });
+    renderPage();
+
+    expect(screen.getByTestId('entityAnalyticsPrivilegesCalloutWrapper')).toHaveTextContent(
+      'risk-score.risk-score-latest-default'
+    );
+    expect(screen.queryByTestId('entityAnalyticsOverviewNoPrivileges')).not.toBeInTheDocument();
   });
 });
