@@ -111,15 +111,10 @@ export const UnifiedHistogramLayout = ({
   const fixedPanel = shouldHideMainPanel ? mainPanel : unifiedHistogramChart;
   const flexPanel = shouldHideMainPanel ? unifiedHistogramChart : mainPanel;
 
+  // Render ResizableLayout (which hosts OutPortal) before InPortal so mainPanelNode.element is
+  // attached to the document before children inside InPortal run layout effects and DOM measurements.
   return (
     <>
-      {!shouldHideMainPanel && (
-        <InPortal node={mainPanelNode}>
-          {React.isValidElement<{ isChartAvailable?: boolean }>(children)
-            ? React.cloneElement(children, { isChartAvailable })
-            : children}
-        </InPortal>
-      )}
       <ResizableLayout
         mode={panelsMode}
         direction={ResizableLayoutDirection.Vertical}
@@ -132,6 +127,13 @@ export const UnifiedHistogramLayout = ({
         css={chartCss}
         onFixedPanelSizeChange={onTopPanelHeightChange}
       />
+      {!shouldHideMainPanel && (
+        <InPortal node={mainPanelNode}>
+          {React.isValidElement<{ isChartAvailable?: boolean }>(children)
+            ? React.cloneElement(children, { isChartAvailable })
+            : children}
+        </InPortal>
+      )}
     </>
   );
 };

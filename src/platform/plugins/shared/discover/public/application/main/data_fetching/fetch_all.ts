@@ -285,7 +285,20 @@ export function fetchAll(
       // This will only complete main$, if it hasn't already been completed previously
       // by a query finding no results.
       if (dataSubjects.main$.getValue().fetchStatus !== FetchStatus.ERROR) {
-        sendCompleteMsg(dataSubjects.main$);
+        // Re-collect warnings once both documents and totalHits/chart requests have settled,
+        // so warnings from a slower totalHits/chart response are not dropped when documents resolve first.
+        let interceptedWarnings: SearchResponseWarning[] | undefined;
+        if (!isEsqlQuery && !abortController.signal.aborted && inspectorAdapters.requests) {
+          const collectedWarnings: SearchResponseWarning[] = [];
+          services.data.search.showWarnings(inspectorAdapters.requests, (warning) => {
+            collectedWarnings.push(warning);
+            return true; // suppress the default behaviour
+          });
+          if (collectedWarnings.length > 0) {
+            interceptedWarnings = collectedWarnings;
+          }
+        }
+        sendCompleteMsg(dataSubjects.main$, true, interceptedWarnings);
       }
     });
   } catch (error) {

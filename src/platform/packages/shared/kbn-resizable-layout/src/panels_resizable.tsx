@@ -14,6 +14,7 @@ import { css } from '@emotion/react';
 import { isEqual, round } from 'lodash';
 import type { ReactNode } from 'react';
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import useLatest from 'react-use/lib/useLatest';
 import { ResizableLayoutOrder, type ResizableLayoutDirection } from '../types';
@@ -145,7 +146,11 @@ export const PanelsResizable = ({
 
     const observer = new ResizeObserver(([entry]) => {
       const { inlineSize, blockSize } = entry.borderBoxSize[0];
-      adjustPanelsOnResize.current(inlineSize, blockSize);
+      // Commit updated percentages synchronously inside ResizeObserver (before paint)
+      // so the fixed panel does not visibly shrink/snap back on container resizes under createRoot.
+      flushSync(() => {
+        adjustPanelsOnResize.current(inlineSize, blockSize);
+      });
     });
 
     observer.observe(container);

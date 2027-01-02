@@ -322,7 +322,10 @@ const InternalDocViewerTable = ({
   const rows = useMemo(() => [...pinnedRows, ...restRows], [pinnedRows, restRows]);
 
   useWindowSize(); // trigger re-render on window resize to recalculate the grid container height
-  const { width: containerWidth } = useResizeObserver(containerRef);
+  const { width: observedContainerWidth } = useResizeObserver(containerRef);
+  const containerWidth =
+    observedContainerWidth ||
+    (containerRef ? Math.round(containerRef.getBoundingClientRect().width) : 0);
 
   const onHideNullValuesChange = useCallback(
     (e: EuiSwitchEvent) => {

@@ -875,6 +875,61 @@ describe('useDiscoverHistogram', () => {
 
       expect(api.fetch).toHaveBeenCalledTimes(1);
     });
+
+    it('uses fresh dataRequestParams and triggers breakdown refetch when setDataRequestParams and fetchChart$ are batched', async () => {
+      const { toolkit } = await setup();
+      const dataStateContainer = toolkit.getCurrentTabDataStateContainer();
+      const fetch$ = new Subject<DiscoverLatestFetchDetails>();
+      dataStateContainer.fetchChart$ = fetch$;
+      const { hook } = await renderUseDiscoverHistogram({ toolkit });
+      const api = createMockUnifiedHistogramApi();
+      act(() => {
+        hook.result.current.setUnifiedHistogramApi(api);
+      });
+
+      const nextTimeRange = { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' };
+      const abortController = new AbortController();
+
+      act(() => {
+        toolkit.internalState.dispatch(
+          toolkit.injectCurrentTab(internalStateActions.setDataRequestParams)({
+            dataRequestParams: {
+              timeRangeAbsolute: nextTimeRange,
+              timeRangeRelative: { from: 'now-1d', to: 'now' },
+              searchSessionId: 'session-2',
+              isSearchSessionRestored: false,
+            },
+          })
+        );
+        fetch$.next({ abortController });
+      });
+
+      expect(api.fetch).toHaveBeenCalledTimes(1);
+      expect(api.fetch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          abortController,
+          searchSessionId: 'session-2',
+          timeRange: nextTimeRange,
+        })
+      );
+
+      act(() => {
+        toolkit.internalState.dispatch(
+          toolkit.injectCurrentTab(internalStateActions.updateAppState)({
+            appState: { breakdownField: 'extension.keyword' },
+          })
+        );
+      });
+
+      expect(api.fetch).toHaveBeenCalledTimes(2);
+      expect(api.fetch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          breakdownField: 'extension.keyword',
+          searchSessionId: 'session-2',
+          timeRange: nextTimeRange,
+        })
+      );
+    });
   });
 
   describe('customization', () => {

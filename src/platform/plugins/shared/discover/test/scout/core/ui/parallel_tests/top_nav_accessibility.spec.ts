@@ -55,7 +55,7 @@ spaceTest.describe('top nav accessibility', { tag: '@local-stateful-classic' }, 
 
   spaceTest('returns focus to overflow after dismissing the overflow menu', async ({ page }) => {
     await focusAndPress(page, 'app-menu-overflow-button');
-    await expect(page.testSubj.locator('discoverAlertsButton')).not.toBeFocused();
+    await expect(page.testSubj.locator('app-menu-overflow-button')).not.toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.testSubj.locator('app-menu-overflow-button')).toBeFocused();
   });

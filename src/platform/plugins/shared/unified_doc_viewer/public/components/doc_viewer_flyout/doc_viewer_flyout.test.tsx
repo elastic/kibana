@@ -189,6 +189,36 @@ describe('UnifiedDocViewerFlyout', () => {
     ).toMatch(/^docViewerFlyout/);
   });
 
+  it('restores focus to the trigger element asynchronously after unmount', () => {
+    jest.useFakeTimers();
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    try {
+      trigger.focus();
+
+      const { unmount } = render(<UnifiedDocViewerFlyout {...buildProps()} />);
+
+      // Move focus away from the trigger while the flyout is open
+      trigger.blur();
+      expect(document.activeElement).not.toBe(trigger);
+
+      unmount();
+
+      // Focus should not be restored synchronously inside passive unmount cleanup
+      // (otherwise Escape keyup lands on the trigger under createRoot)
+      expect(document.activeElement).not.toBe(trigger);
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      trigger.remove();
+      jest.useRealTimers();
+    }
+  });
+
   describe('document pinning behavior', () => {
     it('should update active page when hits reorder and the pinned doc is still present', () => {
       const pinnedHit = buildHit({ id: 'pinned-hit', message: 'pinned message' });

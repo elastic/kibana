@@ -80,10 +80,10 @@ export const InternalDiscoverResizableLayout = ({
     ? ResizableLayoutDirection.Vertical
     : ResizableLayoutDirection.Horizontal;
 
+  // Render ResizableLayout (which hosts OutPortal) before InPortal so sidebarPanelNode and
+  // mainPanelNode are attached to the document before portaled children run layout effects.
   return (
     <>
-      <InPortal node={sidebarPanelNode}>{sidebarPanel}</InPortal>
-      <InPortal node={mainPanelNode}>{mainPanel}</InPortal>
       <ResizableLayout
         className="dscPageBody__contents" // class is used in other styles
         css={dscPageBodyContentsCss}
@@ -97,6 +97,8 @@ export const InternalDiscoverResizableLayout = ({
         data-test-subj="discoverLayout"
         onFixedPanelSizeChange={setSidebarWidthAndUpdateInStorage}
       />
+      <InPortal node={sidebarPanelNode}>{sidebarPanel}</InPortal>
+      <InPortal node={mainPanelNode}>{mainPanel}</InPortal>
     </>
   );
 };
