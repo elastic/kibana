@@ -54,6 +54,7 @@ import {
   fieldLabelDivergesFromKey,
   isEmptyFieldValue,
   isFieldValueRepresentable,
+  optionLabelOf,
   optionValueOf,
   type StepFormField,
   validateStepField,
@@ -609,9 +610,9 @@ export function StepFieldRow({
         </StepValidatedFormRow>
       );
     case 'select': {
-      const selectOptions = (field.options ?? []).map((o) => ({ label: String(o) }));
-      const strVal = value === undefined || value === null ? undefined : String(value);
-      const selectedOptions = strVal !== undefined ? [{ label: strVal }] : [];
+      const selectOptions = (field.options ?? []).map((o) => ({ label: optionLabelOf(field, o) }));
+      const selectedOptions =
+        value === undefined || value === null ? [] : [{ label: optionLabelOf(field, value) }];
       return wrapRow(
         <StepValidatedFormRow {...rowProps}>
           {source === 'data' ? (

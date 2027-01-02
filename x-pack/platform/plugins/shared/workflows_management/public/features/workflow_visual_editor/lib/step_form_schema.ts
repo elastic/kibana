@@ -1051,9 +1051,16 @@ export const getStepFormSchema = (
   };
 };
 
+/** How a dropdown shows a value: its text, in quotes when another option reads the same (`1` and `"1"`). */
+export const optionLabelOf = (field: StepFormField, value: unknown): string => {
+  const text = String(value);
+  const sameText = field.options?.filter((option) => String(option) === text) ?? [];
+  return typeof value === 'string' && sameText.length > 1 ? `"${text}"` : text;
+};
+
 /** The option a dropdown label stands for, with its own type; any other text stays text. */
 export const optionValueOf = (field: StepFormField, label: string): z.core.util.Literal => {
-  const option = field.options?.find((candidate) => String(candidate) === label);
+  const option = field.options?.find((candidate) => optionLabelOf(field, candidate) === label);
   // `null` can be an option too, so only a missing one falls back to the text.
   return option === undefined ? label : option;
 };

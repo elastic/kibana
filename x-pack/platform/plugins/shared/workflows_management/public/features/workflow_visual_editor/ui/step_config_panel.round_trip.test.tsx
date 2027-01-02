@@ -45,6 +45,7 @@ const connectors = [
       flag: z.boolean().optional(),
       method: z.enum(['GET', 'POST']).optional(),
       window: z.literal([14, 30, 90]).optional(),
+      version: z.literal([1, '1']).optional(),
       query: z.record(z.string(), z.unknown()).optional(),
       labels: z.record(z.string(), z.string()).optional(),
     }),
@@ -200,6 +201,16 @@ describe('StepConfigPanel values round trip', () => {
       fireEvent.change(input, { target: { value: '90' } });
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(writtenWith().window).toBe(90);
+    });
+
+    it('select: tells apart a number and a text that read the same', () => {
+      const { writtenWith } = renderPanel('name: sample\ntype: sample\nwith:\n  version: 1\n');
+      const input = within(screen.getByTestId(field('version'))).getByTestId('comboBoxSearchInput');
+      expect(input).toHaveValue('1');
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByRole('option', { name: '"1"' }));
+      expect(writtenWith().version).toBe('1');
+      expect(input).toHaveValue('"1"');
     });
 
     it('select: the chosen text stays text', () => {
