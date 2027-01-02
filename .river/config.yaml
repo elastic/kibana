@@ -31,6 +31,46 @@ services:
     ready: |
       until curl -sf -o /dev/null http://localhost:5601/api/status; do sleep 5; done
       curl -sf -o /dev/null http://localhost:5601/login
+  sim-fake-stack:
+    autostart: false
+    start: |
+      until node -e "require.resolve('@kbn/setup-node-env')" 2>/dev/null; do
+        echo "Waiting for bootstrap to finish before starting sim-fake-stack..."
+        sleep 5
+      done
+      exec node .river/sim/runner.mjs run fake-stack --port 5701
+    port: 5701
+    ready: curl -sf http://127.0.0.1:5701/
+  sim-claims:
+    autostart: false
+    start: |
+      until node -e "require.resolve('@kbn/setup-node-env')" 2>/dev/null; do
+        echo "Waiting for bootstrap to finish before starting sim-claims..."
+        sleep 5
+      done
+      exec node .river/sim/runner.mjs run claims --port 5702
+    port: 5702
+    ready: curl -sf http://127.0.0.1:5702/
+  sim-apm:
+    autostart: false
+    start: |
+      until node -e "require.resolve('@kbn/setup-node-env')" 2>/dev/null; do
+        echo "Waiting for bootstrap to finish before starting sim-apm..."
+        sleep 5
+      done
+      exec node .river/sim/runner.mjs run apm --port 5703
+    port: 5703
+    ready: curl -sf http://127.0.0.1:5703/
+  sim-chaos:
+    autostart: false
+    start: |
+      until node -e "require.resolve('@kbn/setup-node-env')" 2>/dev/null; do
+        echo "Waiting for bootstrap to finish before starting sim-chaos..."
+        sleep 5
+      done
+      exec node .river/sim/runner.mjs chaos run --port 5704
+    port: 5704
+    ready: curl -sf http://127.0.0.1:5704/
 
 # River repairs failures of these checks on pull requests labelled
 # `river:steward`.

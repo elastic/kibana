@@ -1,0 +1,373 @@
+{
+  "name": "fake-stack",
+  "description": "DataForge fake_stack (nginx, admin console, mongodb, message processor, heartbeat) with 4 SLOs and burn rate rules",
+  "heapMb": 400,
+  "baseline": [
+    {
+      "name": "traffic",
+      "args": [
+        "x-pack/scripts/data_forge.js",
+        "--dataset",
+        "fake_stack",
+        "--event-template",
+        "good",
+        "--events-per-cycle",
+        "5",
+        "--index-interval",
+        "10000",
+        "--concurrency",
+        "1",
+        "--elasticsearch-host",
+        "{esUrl}",
+        "--elasticsearch-username",
+        "{esUser}",
+        "--elasticsearch-password",
+        "{esPassword}",
+        "--kibana-url",
+        "{kibanaUrl}",
+        "--kibana-username",
+        "{kibanaUser}",
+        "--kibana-password",
+        "{kibanaPassword}",
+        "--install-kibana-assets",
+        "--scenario",
+        "river-sim"
+      ],
+      "resume": {
+        "flag": "--lookback",
+        "initial": "now-6h",
+        "index": "kbn-data-forge-fake_stack.*",
+        "filter": {
+          "term": {
+            "labels.scenario": "river-sim"
+          }
+        },
+        "step": "10s"
+      }
+    }
+  ],
+  "setup": {
+    "waitFor": {
+      "index": "kbn-data-forge-fake_stack.*",
+      "freshSeconds": 120,
+      "filter": {
+        "term": {
+          "labels.scenario": "river-sim"
+        }
+      }
+    },
+    "slos": [
+      {
+        "id": "sim-nginx-availability",
+        "name": "nginx availability (sim)",
+        "description": "Share of nginx responses below 500",
+        "indicator": {
+          "type": "sli.kql.custom",
+          "params": {
+            "index": "kbn-data-forge-fake_stack.nginx_proxy-*",
+            "good": "http.response.status_code < 500",
+            "total": "http.response.status_code : *",
+            "timestampField": "@timestamp"
+          }
+        },
+        "timeWindow": {
+          "duration": "7d",
+          "type": "rolling"
+        },
+        "budgetingMethod": "occurrences",
+        "objective": {
+          "target": 0.9
+        },
+        "tags": [
+          "river-sim",
+          "fake-stack"
+        ],
+        "rule": {
+          "windows": [
+            {
+              "burnRateThreshold": 1.5,
+              "longWindow": {
+                "value": 1,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 5,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.alert"
+            },
+            {
+              "burnRateThreshold": 1,
+              "longWindow": {
+                "value": 6,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 30,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.high"
+            }
+          ]
+        }
+      },
+      {
+        "id": "sim-admin-availability",
+        "name": "admin console availability (sim)",
+        "description": "Share of admin console responses below 500",
+        "indicator": {
+          "type": "sli.kql.custom",
+          "params": {
+            "index": "kbn-data-forge-fake_stack.admin-console-*",
+            "good": "http.response.status_code < 500",
+            "total": "http.response.status_code : *",
+            "timestampField": "@timestamp"
+          }
+        },
+        "timeWindow": {
+          "duration": "7d",
+          "type": "rolling"
+        },
+        "budgetingMethod": "occurrences",
+        "objective": {
+          "target": 0.9
+        },
+        "tags": [
+          "river-sim",
+          "fake-stack"
+        ],
+        "rule": {
+          "windows": [
+            {
+              "burnRateThreshold": 1.5,
+              "longWindow": {
+                "value": 1,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 5,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.alert"
+            },
+            {
+              "burnRateThreshold": 1,
+              "longWindow": {
+                "value": 6,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 30,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.high"
+            }
+          ]
+        }
+      },
+      {
+        "id": "sim-processor-success",
+        "name": "message processor success (sim)",
+        "description": "Share of message processor batches that succeeded",
+        "indicator": {
+          "type": "sli.kql.custom",
+          "params": {
+            "index": "kbn-data-forge-fake_stack.message_processor-*",
+            "good": "processor.outcome: success",
+            "total": "processor.outcome: *",
+            "timestampField": "@timestamp"
+          }
+        },
+        "timeWindow": {
+          "duration": "7d",
+          "type": "rolling"
+        },
+        "budgetingMethod": "occurrences",
+        "objective": {
+          "target": 0.95
+        },
+        "tags": [
+          "river-sim",
+          "fake-stack"
+        ],
+        "rule": {
+          "windows": [
+            {
+              "burnRateThreshold": 2,
+              "longWindow": {
+                "value": 1,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 5,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.alert"
+            },
+            {
+              "burnRateThreshold": 1,
+              "longWindow": {
+                "value": 6,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 30,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.high"
+            }
+          ]
+        }
+      },
+      {
+        "id": "sim-heartbeat-success",
+        "name": "heartbeat success (sim)",
+        "description": "Share of heartbeat checks that succeeded",
+        "indicator": {
+          "type": "sli.kql.custom",
+          "params": {
+            "index": "kbn-data-forge-fake_stack.heartbeat-*",
+            "good": "event.outcome: success",
+            "total": "event.outcome: *",
+            "timestampField": "@timestamp"
+          }
+        },
+        "timeWindow": {
+          "duration": "7d",
+          "type": "rolling"
+        },
+        "budgetingMethod": "occurrences",
+        "objective": {
+          "target": 0.95
+        },
+        "tags": [
+          "river-sim",
+          "fake-stack"
+        ],
+        "rule": {
+          "windows": [
+            {
+              "burnRateThreshold": 2,
+              "longWindow": {
+                "value": 1,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 5,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.alert"
+            },
+            {
+              "burnRateThreshold": 1,
+              "longWindow": {
+                "value": 6,
+                "unit": "h"
+              },
+              "shortWindow": {
+                "value": 30,
+                "unit": "m"
+              },
+              "actionGroup": "slo.burnRate.high"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "incidents": {
+    "mongodb-outage": {
+      "description": "MongoDB is unreachable: 500s, failed batches and failed heartbeats (--event-template bad)",
+      "minutes": 15,
+      "args": [
+        "x-pack/scripts/data_forge.js",
+        "--dataset",
+        "fake_stack",
+        "--event-template",
+        "bad",
+        "--events-per-cycle",
+        "25",
+        "--index-interval",
+        "5000",
+        "--elasticsearch-host",
+        "{esUrl}",
+        "--elasticsearch-username",
+        "{esUser}",
+        "--elasticsearch-password",
+        "{esPassword}",
+        "--kibana-url",
+        "{kibanaUrl}",
+        "--kibana-username",
+        "{kibanaUser}",
+        "--kibana-password",
+        "{kibanaPassword}",
+        "--lookback",
+        "now-1m",
+        "--scenario",
+        "river-sim-incident"
+      ]
+    },
+    "bad-deploy": {
+      "description": "A bad deploy: nginx upstream timeouts, 502s (--event-template connectionTimeout)",
+      "minutes": 15,
+      "args": [
+        "x-pack/scripts/data_forge.js",
+        "--dataset",
+        "fake_stack",
+        "--event-template",
+        "connectionTimeout",
+        "--events-per-cycle",
+        "25",
+        "--index-interval",
+        "5000",
+        "--elasticsearch-host",
+        "{esUrl}",
+        "--elasticsearch-username",
+        "{esUser}",
+        "--elasticsearch-password",
+        "{esPassword}",
+        "--kibana-url",
+        "{kibanaUrl}",
+        "--kibana-username",
+        "{kibanaUser}",
+        "--kibana-password",
+        "{kibanaPassword}",
+        "--lookback",
+        "now-1m",
+        "--scenario",
+        "river-sim-incident"
+      ]
+    },
+    "internal-errors": {
+      "description": "The admin console returns internal errors, 500s (--event-template internalErrors)",
+      "minutes": 15,
+      "args": [
+        "x-pack/scripts/data_forge.js",
+        "--dataset",
+        "fake_stack",
+        "--event-template",
+        "internalErrors",
+        "--events-per-cycle",
+        "25",
+        "--index-interval",
+        "5000",
+        "--elasticsearch-host",
+        "{esUrl}",
+        "--elasticsearch-username",
+        "{esUser}",
+        "--elasticsearch-password",
+        "{esPassword}",
+        "--kibana-url",
+        "{kibanaUrl}",
+        "--kibana-username",
+        "{kibanaUser}",
+        "--kibana-password",
+        "{kibanaPassword}",
+        "--lookback",
+        "now-1m",
+        "--scenario",
+        "river-sim-incident"
+      ]
+    }
+  }
+}
