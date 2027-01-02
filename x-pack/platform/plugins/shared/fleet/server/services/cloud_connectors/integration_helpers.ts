@@ -285,7 +285,7 @@ export function getCloudConnectorNameFromPackagePolicy(
   if (targetCsp === 'aws' && isAwsCloudConnectorVars(vars)) {
     return vars.role_arn.value;
   } else if (targetCsp === 'azure' && isAzureCloudConnectorVars(vars)) {
-    return vars.azure_credentials_cloud_connector_id.value;
+    return vars.azure_credentials_cloud_connector_id?.value ?? defaultName;
   }
   return defaultName;
 }

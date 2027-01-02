@@ -46,6 +46,9 @@ describe('getHiddenVarGroupOptionsForDisabledProviders', () => {
     expect(getHiddenVarGroupOptionsForDisabledProviders(varGroups, ['aws'])).toEqual({
       credential_type: ['identity_federation'],
     });
+    expect(getHiddenVarGroupOptionsForDisabledProviders(varGroups, ['azure'])).toEqual({
+      other_group: ['azure_if'],
+    });
   });
 
   it('keeps a disabled option visible when it is the saved selection for its var_group', () => {

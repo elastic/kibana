@@ -38,6 +38,8 @@ import {
   isRoleArnInvalid,
   getUnresolvedTemplateUrlTokens,
   getWorkloadIdentityFederationStackParams,
+  getAzureWorkloadIdentityFederationValues,
+  isWorkloadIdentityTemplateUrl,
 } from './utils';
 import type { GetStaticTemplateParams } from './utils';
 import { SINGLE_ACCOUNT, ORGANIZATION_ACCOUNT, TEMPLATE_URL_TOKENS } from './constants';
@@ -1320,6 +1322,82 @@ describe('Workload Identity template URLs', () => {
           isServerlessEnabled: false,
         } as CloudSetup)
       ).toEqual({});
+    });
+  });
+
+  describe('getAzureWorkloadIdentityFederationValues', () => {
+    it('uses the region of an Elastic Cloud Hosted deployment outside production', () => {
+      expect(getAzureWorkloadIdentityFederationValues(echQaCloud)).toEqual({
+        issuer:
+          'https://workload-identity-issuer.eu-west-1.aws.svc.qa.elastic.cloud/orgs/2070044029',
+        subject: `deployment:${KIBANA_COMPONENT_ID}`,
+        audience: 'api://AzureADTokenExchange',
+      });
+    });
+
+    it('pins a production Elastic Cloud Hosted deployment to aws/us-east-1', () => {
+      expect(
+        getAzureWorkloadIdentityFederationValues({
+          ...echQaCloud,
+          cloudId: encodeCloudId('europe-west1.gcp.cloud.es.io:443', KIBANA_COMPONENT_ID),
+          deploymentUrl: 'https://cloud.elastic.co/deployments/1f2e3d4c5b6a79808172635445362718',
+        } as CloudSetup)
+      ).toEqual({
+        issuer: 'https://workload-identity-issuer.us-east-1.aws.svc.elastic.cloud/orgs/2070044029',
+        subject: `deployment:${KIBANA_COMPONENT_ID}`,
+        audience: 'api://AzureADTokenExchange',
+      });
+    });
+
+    it('does not pin a production Serverless project', () => {
+      expect(
+        getAzureWorkloadIdentityFederationValues({
+          ...serverlessProductionCloud,
+          cloudId: encodeCloudId('europe-west1.gcp.elastic.cloud', `${PROJECT_ID}.kb`),
+          csp: 'gcp',
+        } as CloudSetup)
+      ).toEqual({
+        issuer: 'https://workload-identity-issuer.europe-west1.gcp.svc.elastic.cloud/orgs/10',
+        subject: `project:${PROJECT_ID}`,
+        audience: 'api://AzureADTokenExchange',
+      });
+    });
+
+    it('returns undefined when a value of the issuer or the subject is unknown', () => {
+      expect(
+        getAzureWorkloadIdentityFederationValues({
+          ...echQaCloud,
+          organizationId: undefined,
+        } as CloudSetup)
+      ).toBeUndefined();
+    });
+
+    it('returns undefined outside Elastic Cloud', () => {
+      expect(getAzureWorkloadIdentityFederationValues(undefined)).toBeUndefined();
+      expect(
+        getAzureWorkloadIdentityFederationValues({
+          ...echQaCloud,
+          isCloudEnabled: false,
+          isServerlessEnabled: false,
+        } as CloudSetup)
+      ).toBeUndefined();
+    });
+  });
+
+  describe('isWorkloadIdentityTemplateUrl', () => {
+    it('is true for a template URL with the organization token', () => {
+      expect(
+        isWorkloadIdentityTemplateUrl(
+          'https://example.com/ARM-wii.json?elasticOrganizationId=ORGANIZATION_ID&elasticResourceId=RESOURCE_ID'
+        )
+      ).toBe(true);
+    });
+
+    it('is false for a template URL without it, or no URL', () => {
+      expect(
+        isWorkloadIdentityTemplateUrl('https://example.com/ARM.json?accountType=ACCOUNT_TYPE')
+      ).toBe(false);
+      expect(isWorkloadIdentityTemplateUrl(undefined)).toBe(false);
     });
   });
 

@@ -176,7 +176,7 @@ async function extractAzureCloudConnectorSecrets(
   const clientIdVar = findFirstVarEntry(vars, clientIdKeys);
   const azureCredentials = findFirstVarEntry(vars, connectorIdKeys);
 
-  if (tenantIdVar && clientIdVar && azureCredentials) {
+  if (tenantIdVar && clientIdVar) {
     let tenantIdWithSecretRef: CloudConnectorSecretVar = {
       type: 'password',
       value: tenantIdVar.value as CloudConnectorSecretReference,
@@ -235,10 +235,14 @@ async function extractAzureCloudConnectorSecrets(
     const azureCloudConnectorVars: AzureCloudConnectorVars = {
       tenant_id: tenantIdWithSecretRef,
       client_id: clientIdWithSecretRef,
-      azure_credentials_cloud_connector_id: {
-        type: 'text',
-        value: azureCredentials.value as string,
-      },
+      ...(azureCredentials?.value
+        ? {
+            azure_credentials_cloud_connector_id: {
+              type: 'text' as const,
+              value: azureCredentials.value as string,
+            },
+          }
+        : {}),
     };
 
     logger.debug(
@@ -249,11 +253,11 @@ async function extractAzureCloudConnectorSecrets(
   }
 
   logger.error(
-    `Missing required Azure vars: tenant_id=${!!tenantIdVar}, client_id=${!!clientIdVar}, azure_credentials=[REDACTED]`
+    `Missing required Azure vars: tenant_id=${!!tenantIdVar}, client_id=${!!clientIdVar}`
   );
   throw new CloudConnectorInvalidVarsError(
     'Missing required Azure cloud connector variables: ' +
-      `tenant_id=${!!tenantIdVar}, client_id=${!!clientIdVar}, azure_credentials=[REDACTED]`
+      `tenant_id=${!!tenantIdVar}, client_id=${!!clientIdVar}`
   );
 }
 
