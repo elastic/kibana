@@ -44,9 +44,11 @@ describe('timeRangeToDisplayText', () => {
   });
 
   it('keeps chained date math as-is instead of resolving to absolute dates', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-04T12:00:00.000Z'));
     expect(toDisplay('now/y+3M')).toBe('now/y+3M → now');
     expect(toDisplay('now-3M/y+3M')).toBe('now-3M/y+3M → now');
     expect(toDisplay('-1y/y+3M to now/y+3M')).toBe('now-1y/y+3M → now/y+3M');
+    jest.useRealTimers();
   });
 
   it('handles relative to now', () => {
@@ -74,7 +76,9 @@ describe('timeRangeToDisplayText', () => {
   });
 
   it('handles now to absolute', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2016-02-03T19:00:00.000Z'));
     expect(toDisplay('now to Feb 3 2027')).toBe('now → Feb 3, 2027, 00:00:00');
+    jest.useRealTimers();
   });
 
   it('handles relative to absolute', () => {
