@@ -15,7 +15,11 @@ import {
 } from '../../../common/workflows/steps/create_case';
 import type { CasesClient } from '../../client';
 
-import { createCasesStepHandler, safeParseCaseForWorkflowOutput } from './utils';
+import {
+  createCasesStepHandler,
+  safeParseCaseForWorkflowOutput,
+  toUidOnlyAssignees,
+} from './utils';
 import {
   getInitialCaseValue,
   type GetInitialCaseValueArgs,
@@ -32,7 +36,10 @@ export const createCaseStepDefinition = (
       CreateCaseStepConfig,
       CreateCaseStepOutput['case']
     >(getCasesClient, async (casesClient, input, config) => {
-      const rawInput = input as GetInitialCaseValueArgs;
+      const rawInput = {
+        ...input,
+        ...(input.assignees ? { assignees: toUidOnlyAssignees(input.assignees) } : {}),
+      } as GetInitialCaseValueArgs;
       let enrichedInput = getInitialCaseValue(rawInput);
       // Omit extractObservables when the caller did not provide it so the server can apply the
       // space-config default (precedence: explicit → template → space config → autoExtractDefault → false).

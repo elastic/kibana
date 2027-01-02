@@ -9,9 +9,11 @@ import {
   createCaseRequestFixture,
   createCaseResponseFixture,
 } from '../../../common/fixtures/create_case';
+import { CasePostRequestSchema } from '../../../common/types/api';
 import { createCaseStepDefinition } from './create_case';
-import { createStepHandlerContext } from './test_utils';
+import { assigneesWithIdentity, createStepHandlerContext } from './test_utils';
 import type { CasesClient } from '../../client';
+import { decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 
 const createContext = (input: unknown, config: Record<string, unknown> = {}) =>
   createStepHandlerContext({ input, config, stepType: 'cases.createCase' });
@@ -70,6 +72,22 @@ describe('createCaseStepDefinition', () => {
         extended_fields: { priority_as_keyword: 'high' },
       })
     );
+  });
+
+  it('sends only the uid of assignees taken from another step output', async () => {
+    const create = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = jest
+      .fn()
+      .mockResolvedValue({ cases: { create } } as unknown as CasesClient);
+    const definition = createCaseStepDefinition(getCasesClient);
+
+    await definition.handler(
+      createContext({ ...createCaseRequestFixture, assignees: assigneesWithIdentity })
+    );
+
+    const [createRequest] = create.mock.calls[0];
+    expect(createRequest.assignees).toEqual([{ uid: 'user-1' }, { uid: 'user-2' }]);
+    expect(() => decodeWithExcessOrThrowZod(CasePostRequestSchema)(createRequest)).not.toThrow();
   });
 
   it('returns error when client.cases.create throws', async () => {

@@ -50,6 +50,26 @@ describe('getCaseStepDefinition', () => {
     });
   });
 
+  it('keeps assignee identity fields in the step output', async () => {
+    const assignees = [
+      { uid: 'u_1', username: 'jdoe', full_name: 'Jane Doe', email: 'jdoe@example.com' },
+      { uid: 'u_2', username: null, full_name: null, email: null },
+    ];
+    const get = jest.fn().mockResolvedValue({ ...createCaseResponseFixture, assignees });
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { get },
+    } as unknown as CasesClient);
+    const definition = getCaseStepDefinition(getCasesClient);
+
+    const result = await definition.handler(createContext({ case_id: 'case-1' }));
+
+    expect(result).toEqual({
+      output: {
+        case: { ...createCaseResponseFixture, assignees },
+      },
+    });
+  });
+
   it('converts unified comments back to the legacy wire shape before returning', async () => {
     const unifiedCase = {
       ...createCaseResponseFixture,

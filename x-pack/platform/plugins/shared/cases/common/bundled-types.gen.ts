@@ -533,6 +533,40 @@ export const CreateCaseRequest = lazySchema(() =>
 );
 export type CreateCaseRequest = z.infer<typeof CreateCaseRequest>;
 
+/**
+ * An array containing users that are assigned to the case. The server fills in `username`, `full_name`, and `email` from the user profile when the assignee is saved. A field is null when the user profile has no value for it. All three fields are missing if the assignee was saved before Kibana 9.5.1, while `xpack.cases.assigneeIdentity.enabled` was `false`, or when the user profile could not be found.
+ */
+export const CaseResponseAssignees = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+         * A unique identifier for the user profile. These identifiers can be found by using the suggest user profile API.
+         */
+        uid: z
+          .string()
+          .describe(
+            'A unique identifier for the user profile. These identifiers can be found by using the suggest user profile API.'
+          ),
+        /**
+         * The username of the assignee.
+         */
+        username: z.string().nullable().optional().describe('The username of the assignee.'),
+        /**
+         * The full name of the assignee.
+         */
+        full_name: z.string().nullable().optional().describe('The full name of the assignee.'),
+        /**
+         * The email address of the assignee.
+         */
+        email: z.string().nullable().optional().describe('The email address of the assignee.'),
+      })
+    )
+    .max(10)
+    .nullable()
+);
+export type CaseResponseAssignees = z.infer<typeof CaseResponseAssignees>;
+
 export const CaseResponseClosedByProperties = lazySchema(() =>
   z
     .object({
@@ -740,7 +774,7 @@ export const CaseStatusEnum = CaseStatus.enum;
 
 export const CaseResponseProperties = lazySchema(() =>
   z.object({
-    assignees: Assignees.optional(),
+    assignees: CaseResponseAssignees.optional(),
     /**
      * The case category.
      */
@@ -2148,7 +2182,7 @@ export type ApplicableFieldsResponse = z.infer<typeof ApplicableFieldsResponse>;
   */
 export const CaseResponseGetCase = lazySchema(() =>
   z.object({
-    assignees: Assignees.optional(),
+    assignees: CaseResponseAssignees.optional(),
     /**
      * The case category.
      */

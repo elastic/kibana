@@ -7,7 +7,11 @@
 
 import { createCaseResponseFixture } from '../../../common/fixtures/create_case';
 import { updateCaseStepDefinition } from './update_case';
-import { createStepHandlerContext } from './test_utils';
+import {
+  assigneesWithIdentity,
+  createBulkUpdateCasesClientMock,
+  createStepHandlerContext,
+} from './test_utils';
 import type { CasesClient } from '../../client';
 
 const createContext = (input: unknown, config: Record<string, unknown> = {}) =>
@@ -109,6 +113,31 @@ describe('updateCaseStepDefinition', () => {
           id: 'case-1',
           extended_fields: { priority_as_keyword: 'low' },
         }),
+      ],
+    });
+  });
+
+  it('sends only the uid of assignees taken from another step output', async () => {
+    const { bulkUpdate, getCasesClient } =
+      createBulkUpdateCasesClientMock(createCaseResponseFixture);
+    const definition = updateCaseStepDefinition(getCasesClient);
+
+    const result = await definition.handler(
+      createContext({
+        case_id: 'case-1',
+        version: 'provided-version',
+        updates: { assignees: assigneesWithIdentity },
+      })
+    );
+
+    expect(result.error).toBeUndefined();
+    expect(bulkUpdate).toHaveBeenCalledWith({
+      cases: [
+        {
+          id: 'case-1',
+          version: 'provided-version',
+          assignees: [{ uid: 'user-1' }, { uid: 'user-2' }],
+        },
       ],
     });
   });

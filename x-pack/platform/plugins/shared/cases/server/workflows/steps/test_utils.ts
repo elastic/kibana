@@ -49,6 +49,12 @@ export const createStepHandlerContext = ({
   };
 };
 
+/** Assignees as stored on a case and returned in step output, with server-derived identity fields. */
+export const assigneesWithIdentity = [
+  { uid: 'user-1', username: 'jdoe', full_name: 'Jane Doe', email: 'jdoe@example.com' },
+  { uid: 'user-2', username: 'bsmith', full_name: null, email: null },
+];
+
 export const createBulkUpdateCasesClientMock = <TCase extends object>(updatedCase: TCase) => {
   const get = jest.fn();
   const bulkUpdate = jest.fn().mockResolvedValue([updatedCase]);

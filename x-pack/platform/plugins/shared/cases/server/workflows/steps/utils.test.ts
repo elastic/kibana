@@ -13,8 +13,9 @@ import {
   normalizeCaseStepUpdatesForBulkPatch,
   resolveActionSourceFromStepContext,
   safeParseCaseForWorkflowOutput,
+  toUidOnlyAssignees,
 } from './utils';
-import { createStepHandlerContext } from './test_utils';
+import { assigneesWithIdentity, createStepHandlerContext } from './test_utils';
 
 describe('normalizeCaseStepUpdatesForBulkPatch', () => {
   it('normalizes assignees and connector fields while preserving other fields', () => {
@@ -48,6 +49,27 @@ describe('normalizeCaseStepUpdatesForBulkPatch', () => {
     ).toEqual({
       assignees: [{ uid: 'u-1' }],
     });
+  });
+
+  it('reduces assignees with identity fields to uid', () => {
+    expect(normalizeCaseStepUpdatesForBulkPatch({ assignees: assigneesWithIdentity })).toEqual({
+      assignees: [{ uid: 'user-1' }, { uid: 'user-2' }],
+    });
+  });
+});
+
+describe('toUidOnlyAssignees', () => {
+  it('keeps only uid', () => {
+    expect(toUidOnlyAssignees(assigneesWithIdentity)).toEqual([
+      { uid: 'user-1' },
+      { uid: 'user-2' },
+    ]);
+  });
+
+  it('returns invalid assignees unchanged so the request schema can report them', () => {
+    const invalidAssignees = 'user-1' as unknown as Parameters<typeof toUidOnlyAssignees>[0];
+
+    expect(toUidOnlyAssignees(invalidAssignees)).toBe(invalidAssignees);
   });
 });
 
