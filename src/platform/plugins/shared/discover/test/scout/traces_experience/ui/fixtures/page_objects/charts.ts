@@ -30,6 +30,12 @@ export interface TracesCharts {
   /** One entry of the suggestions dropdown, by the operation's name. */
   latencyMapSuggestion(name: string): Locator;
   readonly latencyMapOperationBadge: Locator;
+  /** The badge that says the traces are only the ones tail-based sampling kept. */
+  readonly latencyMapTailSamplingNotice: Locator;
+  /** What the notice explains once it is clicked open. */
+  readonly latencyMapTailSamplingPopover: Locator;
+  readonly latencyMapTailSamplingDocsLink: Locator;
+  readonly latencyMapTailSamplingTracesLink: Locator;
   /** The nth entry of the duration-groups dropdown. */
   latencyMapDurationGroup(n: number): Locator;
   /** The nth duration band marker right of the plot. */
@@ -82,6 +88,12 @@ export function createTracesCharts(page: ScoutPage): TracesCharts {
     latencyMapSuggestion: (name: string) =>
       page.testSubj.locator('traceLatencyMapSuggestions').getByText(name),
     latencyMapOperationBadge: page.testSubj.locator('traceLatencyMapOperationBadge'),
+    latencyMapTailSamplingNotice: page.testSubj.locator('traceLatencyMapTailSamplingNotice'),
+    latencyMapTailSamplingPopover: page.testSubj.locator('traceLatencyMapTailSamplingPopover'),
+    latencyMapTailSamplingDocsLink: page.testSubj.locator('traceLatencyMapTailSamplingDocsLink'),
+    latencyMapTailSamplingTracesLink: page.testSubj.locator(
+      'traceLatencyMapTailSamplingTracesLink'
+    ),
     latencyMapDurationGroup: (n: number) =>
       page.testSubj.locator(`traceLatencyMapDurationGroup-${n}`),
     latencyMapBand: (n: number) => page.testSubj.locator(`traceLatencyMapBand-${n}`),

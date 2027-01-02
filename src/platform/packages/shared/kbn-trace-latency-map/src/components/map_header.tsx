@@ -104,6 +104,7 @@ export function MapHeader({
   onSelectSlowest,
   activeSlowest,
   sampling,
+  notice,
   isDisabled,
   selectionSummary,
   onClearSelection,
@@ -122,6 +123,8 @@ export function MapHeader({
   activeSlowest?: SlowestPercentile;
   /** How a large range is sampled; undefined when every span is read. */
   sampling?: MapSampling;
+  /** The host's note about its data, such as how it was sampled upstream. */
+  notice?: ReactNode;
   isDisabled: boolean;
   /** The selection as text, on the left next to the statistics. */
   selectionSummary?: ReactNode;
@@ -168,6 +171,7 @@ export function MapHeader({
           {selectionSummary && <EuiFlexItem grow={false}>{selectionSummary}</EuiFlexItem>}
         </EuiFlexGroup>
       </EuiFlexItem>
+      {notice && <EuiFlexItem grow={false}>{notice}</EuiFlexItem>}
       {stats && sampling && (
         <EuiFlexItem grow={false}>
           <SamplingNote stats={stats} sampling={sampling} />

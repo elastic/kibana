@@ -9,6 +9,7 @@ import {
   routeDefinitions,
   type RootTransactionByTraceIdResponse,
   type SpanFromTraceByIdResponse,
+  type TailSamplingStatusResponse,
   type TopTracesPrimaryStatsResponse,
   type TracesLatencyMapCellsResponse,
   type TracesLatencyMapStatsResponse,
@@ -40,6 +41,7 @@ import { getTransactionByName } from '../transactions/get_transaction_by_name';
 import { getRootTransactionByTraceId } from '../transactions/get_transaction_by_trace';
 import { buildFocusedTraceItems, findRootItem } from './build_focused_trace_items';
 import { getTopTracesPrimaryStats } from './get_top_traces_primary_stats';
+import { getTailSamplingStatus } from './get_tail_sampling_status';
 import { getTracesLatencyMapCells, getTracesLatencyMapStats } from './get_traces_latency_map';
 import { getTraceSummaryCount } from './get_trace_summary_count';
 import { getUnifiedTraceErrors } from './get_unified_trace_errors';
@@ -97,6 +99,13 @@ const tracesRoute = createApmServerRoute({
       },
     });
   },
+});
+
+const tailSamplingStatusRoute = createApmServerRoute({
+  endpoint: routeDefinitions.traces.tailSamplingStatus.endpoint,
+  security: { authz: { requiredPrivileges: ['apm'] } },
+  handler: async (resources): Promise<TailSamplingStatusResponse> =>
+    getTailSamplingStatus(resources),
 });
 
 const tracesLatencyMapStatsRoute = createApmServerRoute({
@@ -465,6 +474,7 @@ export const traceRouteRepository = {
   ...tracesRoute,
   ...tracesLatencyMapStatsRoute,
   ...tracesLatencyMapCellsRoute,
+  ...tailSamplingStatusRoute,
   ...rootTransactionByTraceIdRoute,
   ...rootItemByTraceIdRoute,
   ...transactionByIdRoute,

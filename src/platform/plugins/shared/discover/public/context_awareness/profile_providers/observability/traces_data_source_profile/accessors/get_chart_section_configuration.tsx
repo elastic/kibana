@@ -35,12 +35,13 @@ const TraceMetricsGridWrapper = (
   const expandedDocId = useCurrentTabSelector((state) => state.expandedDoc?.id);
   const dispatch = useInternalStateDispatch();
   const updateAppState = useCurrentTabAction(internalStateActions.updateAppState);
-  const { core } = useDiscoverServices();
+  const { core, discoverShared, docLinks } = useDiscoverServices();
 
-  // The latency map sits behind a feature flag the grid reads from the host.
+  // The latency map sits behind a feature flag the grid reads from the host. It also asks
+  // APM, through the Discover features, whether tail-based sampling is on, and links the docs.
   const externalServices = useMemo(
-    () => ({ featureFlags: core.featureFlags }),
-    [core.featureFlags]
+    () => ({ featureFlags: core.featureFlags, discoverShared, docLinks }),
+    [core.featureFlags, discoverShared, docLinks]
   );
 
   const onBreakdownFieldChange = useCallback(

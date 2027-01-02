@@ -8,7 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { EuiCodeBlock, EuiSpacer } from '@elastic/eui';
+import { EuiBadge, EuiCodeBlock, EuiSpacer } from '@elastic/eui';
 import type { Meta, StoryFn } from '@storybook/react';
 import { HostLoadedLatencyMap, LatencyMap } from './latency_map';
 import type { LatencyMapProps } from './latency_map';
@@ -169,6 +169,18 @@ export const SparseOutliers: StoryFn = () => <Host pattern={sparseOutliers} />;
 export const Traces: StoryFn = () => <Host pattern={bimodal} unit="traces" />;
 export const Sampled: StoryFn = () => (
   <Host pattern={bimodal} runEsqlOptions={{ spans: 2_000_000 }} />
+);
+/** A host's note beside the map's own sampling note: the two read apart. */
+export const WithHeaderNotice: StoryFn = () => (
+  <Host
+    pattern={bimodal}
+    runEsqlOptions={{ spans: 2_000_000 }}
+    headerNotice={
+      <EuiBadge color="warning" iconType="warning">
+        Tail-based sampling
+      </EuiBadge>
+    }
+  />
 );
 export const Tall: StoryFn = () => <Host pattern={bimodal} height={320} />;
 export const Empty: StoryFn = () => <Host pattern={bimodal} runEsqlOptions={{ spans: 0 }} />;

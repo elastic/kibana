@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { FilterStateStore } from '@kbn/es-query';
 import { ESQLVariableType } from '@kbn/esql-types';
@@ -20,6 +20,8 @@ import {
   selectionToEsqlCondition,
 } from '@kbn/trace-latency-map';
 import type { LatencyMapProps } from '@kbn/trace-latency-map';
+import type { DiscoverSharedPublicStart } from '@kbn/discover-shared-plugin/public';
+import { ExternalServicesProvider } from '../../../context/external_services';
 import { extractFilters } from '../../../utils';
 import { TracesLatencyMapView } from './latency_map_view';
 import type { TracesLatencyMapViewProps } from './latency_map_view';
@@ -607,5 +609,65 @@ describe('TracesLatencyMapView', () => {
     const lastMapProps = () => jest.mocked(LatencyMap).mock.lastCall?.[0] as LatencyMapProps;
     act(() => lastMapProps().onStats!(stats));
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  describe('tail-based sampling notice', () => {
+    const renderWithApm = (tailSamplingEnabled: boolean, docLinks?: object) => {
+      const getTracesPageHref = jest.fn(
+        ({ rangeFrom, rangeTo }) => `/apm/traces?from=${rangeFrom}&to=${rangeTo}`
+      );
+      const feature = {
+        id: 'observability-traces-fetch-tail-sampling-status',
+        fetchTailSamplingStatus: jest.fn().mockResolvedValue({ tailSamplingEnabled }),
+        getTracesPageHref,
+      };
+      const discoverShared = {
+        features: { registry: { getById: () => feature } },
+      } as unknown as DiscoverSharedPublicStart;
+      render(
+        <ExternalServicesProvider
+          externalServices={{ discoverShared, docLinks: docLinks as never }}
+        >
+          <TracesLatencyMapView
+            indexPattern="traces-apm*"
+            filters={[]}
+            timeFrom="2026-10-26T10:00:00.000Z"
+            timeTo="2026-10-26T11:00:00.000Z"
+            relativeTimeRange={{ from: 'now-15m', to: 'now' }}
+            services={services}
+            actions={{ updateESQLQuery: jest.fn(), setExpandedDoc: jest.fn() }}
+          />
+        </ExternalServicesProvider>
+      );
+      return { getTracesPageHref };
+    };
+    const lastMapProps = () => jest.mocked(LatencyMap).mock.lastCall?.[0] as LatencyMapProps;
+
+    it('gives the map no notice without APM', () => {
+      renderView();
+      expect(lastMapProps().headerNotice).toBeUndefined();
+    });
+
+    it('gives the map no notice while tail-based sampling is off', async () => {
+      renderWithApm(false);
+      await act(async () => {});
+      expect(lastMapProps().headerNotice).toBeUndefined();
+    });
+
+    it('gives the map the notice, with the docs and the traces page of the time picker range, once it is on', async () => {
+      const { getTracesPageHref } = renderWithApm(true, {
+        links: { apm: { transactionSampling: 'https://docs.test/sampling' } },
+      });
+      await waitFor(() => expect(lastMapProps().headerNotice).toBeDefined());
+      expect(lastMapProps().headerNotice).toEqual(
+        expect.objectContaining({
+          props: {
+            docsHref: 'https://docs.test/sampling',
+            tracesPageHref: '/apm/traces?from=now-15m&to=now',
+          },
+        })
+      );
+      expect(getTracesPageHref).toHaveBeenCalledWith({ rangeFrom: 'now-15m', rangeTo: 'now' });
+    });
   });
 });

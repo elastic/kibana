@@ -122,6 +122,8 @@ export interface LatencyMapProps {
   onLoad?: (source: TraceSource) => void;
   /** Buttons and links of the host, next to the selection's bounds. */
   renderSelectionActions?: (selection: LatencyMapSelection, esqlCondition: string) => ReactNode;
+  /** A note of the host about its data, in the header by the sampling note. */
+  headerNotice?: ReactNode;
   /**
    * Narrow the host to one operation, with the operation's ES|QL condition
    * (`operationToEsqlCondition`), ready to put in a query. With this, the map loads the
@@ -230,6 +232,7 @@ function LatencyMapView({
   onStats,
   onLoad,
   renderSelectionActions,
+  headerNotice,
   onFocusOperation,
   focusedOperation,
   onClearOperation,
@@ -906,6 +909,7 @@ function LatencyMapView({
         onSelectSlowest={selectSlowest}
         activeSlowest={activeSlowest}
         sampling={grid && !isEmpty ? sampling : undefined}
+        notice={headerNotice}
         isDisabled={!geometry || isEmpty}
         selectionSummary={selectionSummary || undefined}
         onClearSelection={selectionSummary ? () => commit(undefined) : undefined}

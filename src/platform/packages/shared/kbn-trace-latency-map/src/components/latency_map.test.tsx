@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { LatencyMapLoader, LatencyMapSelection, TraceSource } from '../types';
 import { durationToRow } from '../query/duration_rows';
@@ -1644,6 +1644,32 @@ describe('LatencyMap', () => {
       loader.loadStats.mockRejectedValue(new Error('all shards failed'));
       renderHostLoaded(loader);
       expect(await screen.findByText(/all shards failed/)).toBeInTheDocument();
+    });
+  });
+
+  describe('header notice', () => {
+    it('shows the note of the host in the header', async () => {
+      renderMap({ headerNotice: <span data-test-subj="hostNotice">Host note</span> });
+      await waitForChart();
+      expect(
+        within(screen.getByTestId('traceLatencyMapHeader')).getByTestId('hostNotice')
+      ).toHaveTextContent('Host note');
+    });
+
+    it('adds nothing to the header without one', async () => {
+      renderMap();
+      await waitForChart();
+      expect(screen.queryByTestId('hostNotice')).not.toBeInTheDocument();
+    });
+
+    it('shows it beside the sampling note of a sampled map', async () => {
+      const big = { ...statsTable, values: [[100, 5000, 8000, 10_000, 2_000_000, 2_000_000]] };
+      const runEsql = jest.fn(async (query: string) =>
+        query.includes('PERCENTILE') ? big : gridTable([[3, 5, 40, 10]])
+      );
+      renderMap({ runEsql, headerNotice: <span data-test-subj="hostNotice">Host note</span> });
+      expect(await screen.findByTestId('traceLatencyMapSamplingNote')).toBeInTheDocument();
+      expect(screen.getByTestId('hostNotice')).toBeInTheDocument();
     });
   });
 

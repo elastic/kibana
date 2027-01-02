@@ -322,13 +322,22 @@ export interface ObservabilityTracesFetchLatencyOverallSpanDistributionFeature {
   >;
 }
 
+export interface ObservabilityTracesFetchTailSamplingStatusFeature {
+  id: 'observability-traces-fetch-tail-sampling-status';
+  /** Whether the trace documents may be only the traces a tail sampling policy kept. */
+  fetchTailSamplingStatus: (signal: AbortSignal) => Promise<{ tailSamplingEnabled: boolean }>;
+  /** The traces page of APM for a time range, which counts every trace from its metrics. */
+  getTracesPageHref: (params: { rangeFrom: string; rangeTo: string }) => string;
+}
+
 export type ObservabilityTracesFeature =
   | ObservabilityTracesSpanLinksFeature
   | ObservabilityTracesFetchErrorsFeature
   | ObservabilityTracesFetchRootSpanByTraceIdFeature
   | ObservabilityTracesFetchSpanFeature
   | ObservabilityTracesFetchLatencyOverallTransactionDistributionFeature
-  | ObservabilityTracesFetchLatencyOverallSpanDistributionFeature;
+  | ObservabilityTracesFetchLatencyOverallSpanDistributionFeature
+  | ObservabilityTracesFetchTailSamplingStatusFeature;
 
 /** ****************************************************************************************/
 
