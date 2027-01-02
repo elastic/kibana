@@ -13,6 +13,13 @@ export function generateRepoName(): string {
   return `snapshot-loader-repo-${Date.now()}`;
 }
 
+function toIndexNames(indices: string | string[] | undefined): string[] {
+  if (indices == null) {
+    return [];
+  }
+  return typeof indices === 'string' ? [indices] : indices;
+}
+
 export async function getSnapshotMetadata({
   esClient,
   log,
@@ -65,6 +72,10 @@ export async function getSnapshotMetadata({
   const info: SnapshotInfo = {
     snapshot: selected.snapshot,
     indices: selected.indices ?? [],
+    dataStreams: selected.data_streams ?? [],
+    featureStateIndices: (selected.feature_states ?? []).flatMap((state) =>
+      toIndexNames(state.indices)
+    ),
     startTime: String(selected.start_time ?? ''),
     endTime: String(selected.end_time!),
     state: selected.state ?? 'unknown',

@@ -13,6 +13,10 @@ import type { RepositoryStrategy } from './repository/types';
 export interface SnapshotInfo {
   snapshot: string;
   indices: string[];
+  /** Data streams captured in the snapshot. Restoring these by name recreates the stream. */
+  dataStreams: string[];
+  /** Indices owned by a snapshot feature state. These are system indices. */
+  featureStateIndices: string[];
   startTime: string;
   endTime: string;
   state: string;
@@ -64,6 +68,18 @@ export interface ReplayConfig extends BaseConfig {
     restoredIndices: string[];
     destinationIndices: string[];
   }) => Promise<void>;
+}
+
+// Live configuration. Same restore and shift as replay, written in time-ordered buckets.
+export interface LiveConfig extends Omit<ReplayConfig, 'concurrency'> {
+  /** Milliseconds of original time indexed together. Default 1000. */
+  bucketSizeMs?: number;
+  /** Aborts paced ingest. SIGINT and SIGTERM abort as well. */
+  signal?: AbortSignal;
+  /** Clock override used by tests. */
+  now?: () => number;
+  /** Sleep override used by tests. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 // Create configuration

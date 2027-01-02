@@ -17,7 +17,7 @@ import {
 } from '../src/repository';
 import { createSnapshot } from '../src/create';
 import { restoreSnapshot } from '../src/restore';
-import { replaySnapshot } from '../src/replay';
+import { liveSnapshot, replaySnapshot } from '../src/replay';
 
 interface CommonFlags {
   'snapshot-url'?: string;
@@ -210,6 +210,7 @@ Commands:
              Supports index renaming (--rename-pattern/--rename-replacement)
              and graceful no-match handling (--allow-no-matches)
   replay     Restore a snapshot with timestamp transformation for data streams
+  live       Replay a snapshot in real time, indexing each time window as it arrives
 
 Run 'node scripts/es_snapshot_loader <command> --help' for more information.
 `;
@@ -223,6 +224,8 @@ export function runCli(): void {
     runRestoreCli();
   } else if (subcommand === 'replay') {
     runReplayCli();
+  } else if (subcommand === 'live') {
+    runLiveCli();
   } else {
     process.stdout.write(USAGE_HELP);
     process.exit(subcommand === '--help' || subcommand === '-h' ? 0 : 1);
@@ -499,6 +502,103 @@ function runReplayCli(): void {
 
       --concurrency       Number of indices to reindex in parallel
                           Default: all indices at once (no limit)
+
+      --index-settings    Comma-separated index settings as key=value pairs
+        `,
+        allowUnexpected: false,
+      },
+    }
+  );
+}
+
+function runLiveCli(): void {
+  process.argv = [process.argv[0], process.argv[1], ...process.argv.slice(3)];
+
+  run(
+    async ({ log, flags }) => {
+      const {
+        'snapshot-name': snapshotName,
+        patterns: patternsFlag,
+        'bucket-size': bucketSizeFlag,
+        'index-settings': indexSettingsFlag,
+      } = flags as CommonFlags & {
+        patterns?: string;
+        'bucket-size'?: string;
+        'index-settings'?: string;
+      };
+
+      const repository = resolveRepositoryFromFlags(flags as CommonFlags);
+      if (!parseCommaSeparatedList(patternsFlag)) {
+        throw new Error('--patterns is required');
+      }
+
+      const bucketSizeMs = bucketSizeFlag ? parseInt(bucketSizeFlag, 10) : undefined;
+      if (
+        bucketSizeFlag &&
+        (bucketSizeMs === undefined || isNaN(bucketSizeMs) || bucketSizeMs < 1)
+      ) {
+        throw new Error('--bucket-size must be a positive integer');
+      }
+
+      const esClient = await getEsClient(flags as CommonFlags, log);
+      const patterns = parseCommaSeparatedList(patternsFlag)!;
+      const indexSettings = parseIndexSettings(indexSettingsFlag);
+
+      log.info(`Snapshot Live`);
+      log.info(`=============`);
+      log.info(`Repository type: ${repository.type}`);
+      if (snapshotName) log.info(`Snapshot name: ${snapshotName}`);
+      log.info(`Index patterns: ${patterns.join(', ')}`);
+      log.info(`Bucket size: ${bucketSizeMs ?? 1000}ms`);
+
+      const result = await liveSnapshot({
+        esClient,
+        log,
+        repository,
+        snapshotName,
+        patterns,
+        bucketSizeMs,
+        indexSettings,
+      });
+
+      if (result.success) {
+        log.success(`Snapshot live ingest completed successfully`);
+        log.info(`Snapshot: ${result.snapshotName}`);
+        log.info(`Max timestamp: ${result.maxTimestamp}`);
+        log.info(`Destination indices: ${result.reindexedIndices?.length ?? 0}`);
+        result.reindexedIndices?.forEach((idx) => log.info(`  - ${idx}`));
+      } else {
+        result.errors.forEach((err) => log.error(`  ${err}`));
+        throw new Error(`Snapshot live ingest failed: ${result.errors.join('; ')}`);
+      }
+    },
+    {
+      description:
+        'Restore a snapshot and index it in real time so the oldest event is now and later events arrive on schedule',
+      flags: {
+        string: [
+          'repo-type',
+          'snapshot-url',
+          'snapshot-name',
+          'kibana-url',
+          'es-url',
+          'es-api-key',
+          'gcs-bucket',
+          'gcs-base-path',
+          'gcs-client',
+          'fs-location',
+          'patterns',
+          'bucket-size',
+          'index-settings',
+        ],
+        boolean: ['fs-compress'],
+        help: `
+      Usage: node scripts/es_snapshot_loader live [options]
+      ${COMMON_FLAGS_HELP}
+      --patterns          Comma-separated data stream patterns to ingest (required)
+
+      --bucket-size       Milliseconds of original time indexed together
+                          Default: 1000
 
       --index-settings    Comma-separated index settings as key=value pairs
         `,

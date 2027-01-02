@@ -5,56 +5,27 @@
  * 2.0.
  */
 
-import type { Client } from '@elastic/elasticsearch';
-import type { ToolingLog } from '@kbn/tooling-log';
 import type { ReplayConfig, LoadResult } from '../types';
 import { extractDataStreamName, getMissingDataStreams, getErrorMessage } from '../utils';
-import { getSnapshotMetadata, deleteRepository, generateRepoName } from '../repository';
+import { getSnapshotMetadata, generateRepoName } from '../repository';
 import {
   filterIndicesToRestore,
   restoreIndices,
   waitForRestoredIndicesToBeActive,
 } from '../restore/restore';
-import { createTimestampPipeline, deletePipeline } from './pipeline';
+import { createTimestampPipeline } from './pipeline';
 import { copySourceMappings } from './mappings';
 import { getDestinationInfo, reindexAllIndices } from './reindex';
+import { cleanupSnapshotLoad } from './cleanup';
+import { getTimestampBoundsFromData, TEMP_INDEX_PREFIX } from './timestamps';
 
-export const TEMP_INDEX_PREFIX = 'snapshot-loader-temp-';
-
-interface EsqlResponse {
-  columns: Array<{ name: string; type: string }>;
-  values: unknown[][];
-}
-
-export async function getMaxTimestampFromData({
-  esClient,
-  log,
-  tempIndices,
-}: {
-  esClient: Client;
-  log: ToolingLog;
-  tempIndices: string[];
-}): Promise<string> {
-  const indexPattern = tempIndices.join(',');
-  const query = `FROM ${indexPattern}
-| STATS max_ts = MAX(\`@timestamp\`)
-| KEEP max_ts`;
-
-  log.debug(`Querying max timestamp from restored indices: ${indexPattern}`);
-
-  const response = (await esClient.esql.query({ query })) as unknown as EsqlResponse;
-
-  if (!response.values || response.values.length === 0 || response.values[0][0] == null) {
-    throw new Error(
-      `No @timestamp found in restored indices. ` +
-        `Ensure the data contains documents with a valid @timestamp field.`
-    );
-  }
-
-  const maxTimestamp = String(response.values[0][0]);
-  log.info(`Derived max timestamp from data: ${maxTimestamp}`);
-  return maxTimestamp;
-}
+export { liveSnapshot } from './live';
+export {
+  TEMP_INDEX_PREFIX,
+  getTimestampBoundsFromData,
+  getMaxTimestampFromData,
+} from './timestamps';
+export type { TimestampBounds } from './timestamps';
 
 export async function replaySnapshot(config: ReplayConfig): Promise<LoadResult> {
   const {
@@ -139,7 +110,7 @@ export async function replaySnapshot(config: ReplayConfig): Promise<LoadResult> 
       });
     }
 
-    const maxTimestamp = await getMaxTimestampFromData({
+    const { maxTimestamp } = await getTimestampBoundsFromData({
       esClient,
       log,
       tempIndices: restoredIndices,
@@ -154,7 +125,7 @@ export async function replaySnapshot(config: ReplayConfig): Promise<LoadResult> 
       esClient,
       log,
       pipelineName,
-      maxTimestamp,
+      anchorTimestamp: maxTimestamp,
       nowMs,
     });
 
@@ -163,6 +134,7 @@ export async function replaySnapshot(config: ReplayConfig): Promise<LoadResult> 
       log,
       restoredIndices,
       originalIndices: indicesToRestore,
+      maxTimestamp,
     });
 
     log.info('Step 4/4: Reindexing with timestamp transformation...');
@@ -208,7 +180,7 @@ export async function replaySnapshot(config: ReplayConfig): Promise<LoadResult> 
     log.error(`Snapshot replay failed: ${getErrorMessage(error)}`);
   } finally {
     log.debug('Cleaning up...');
-    await cleanup({
+    await cleanupSnapshotLoad({
       esClient,
       log,
       repoName,
@@ -218,28 +190,4 @@ export async function replaySnapshot(config: ReplayConfig): Promise<LoadResult> 
   }
 
   return result;
-}
-
-async function cleanup({
-  esClient,
-  log,
-  repoName,
-  pipelineName,
-  restoredIndices,
-}: {
-  esClient: Client;
-  log: ToolingLog;
-  repoName: string;
-  pipelineName: string;
-  restoredIndices: string[];
-}): Promise<void> {
-  for (const index of restoredIndices) {
-    try {
-      await esClient.indices.delete({ index, ignore_unavailable: true });
-    } catch {
-      log.debug(`Failed to delete temp index: ${index}`);
-    }
-  }
-  await deletePipeline({ esClient, log, pipelineName });
-  await deleteRepository({ esClient, log, repoName });
 }

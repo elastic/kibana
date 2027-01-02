@@ -8,14 +8,16 @@
 import type { Client } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 
-// `now_ms` is fixed per replay: a per-document clock would shift documents unevenly and collide TSDB ids.
+// `now_ms` and `anchor_timestamp` are fixed per run. A per-document clock would shift
+// documents unevenly and collide time-series ids.
+// new = original + (now - anchor). Replay anchors on the newest timestamp, live on the oldest.
 const timestampTransformBody = (doc: string) => `
   if (${doc}.containsKey('@timestamp') && ${doc}['@timestamp'] != null) {
-    Instant maxTime = Instant.parse(params.max_timestamp);
+    Instant anchorTime = Instant.parse(params.anchor_timestamp);
     Instant originalTime = Instant.parse(${doc}['@timestamp'].toString());
-    long deltaMillis = maxTime.toEpochMilli() - originalTime.toEpochMilli();
+    long deltaMillis = originalTime.toEpochMilli() - anchorTime.toEpochMilli();
     Instant now = Instant.ofEpochMilli(params.now_ms);
-    ${doc}['@timestamp'] = now.minusMillis(deltaMillis).toString();
+    ${doc}['@timestamp'] = now.plusMillis(deltaMillis).toString();
   }
 `;
 
@@ -30,31 +32,38 @@ const TIMESTAMP_TRANSFORM_SCRIPT = `
 // auto-generate IDs, so _id manipulation is unnecessary (and unsupported).
 export const TIMESTAMP_REINDEX_SCRIPT = timestampTransformBody('ctx._source');
 
+/** Shifts `originalMs` so `anchorMs` lands on `nowMs`, preserving the gap between them. */
+export function shiftTimestampMs(originalMs: number, anchorMs: number, nowMs: number): number {
+  return originalMs + (nowMs - anchorMs);
+}
+
 export async function createTimestampPipeline({
   esClient,
   log,
   pipelineName,
-  maxTimestamp,
+  anchorTimestamp,
   nowMs,
 }: {
   esClient: Client;
   log: ToolingLog;
   pipelineName: string;
-  maxTimestamp: string;
+  anchorTimestamp: string;
   nowMs: number;
 }): Promise<string> {
-  log.debug(`Creating timestamp transformation pipeline (max: ${maxTimestamp}, now: ${nowMs})`);
+  log.debug(
+    `Creating timestamp transformation pipeline (anchor: ${anchorTimestamp}, now: ${nowMs})`
+  );
 
   try {
     await esClient.ingest.putPipeline({
       id: pipelineName,
       description:
-        'Transforms timestamps so the most recent record appears as now, preserving relative timing',
+        'Shifts @timestamp so the anchor instant maps to now, preserving relative timing',
       processors: [
         {
           script: {
             lang: 'painless',
-            params: { max_timestamp: maxTimestamp, now_ms: nowMs },
+            params: { anchor_timestamp: anchorTimestamp, now_ms: nowMs },
             source: TIMESTAMP_TRANSFORM_SCRIPT,
           },
         },

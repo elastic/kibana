@@ -78,7 +78,7 @@ export async function reindexThroughPipeline({
           script: {
             lang: 'painless',
             source: TIMESTAMP_REINDEX_SCRIPT,
-            params: { max_timestamp: maxTimestamp, now_ms: nowMs },
+            params: { anchor_timestamp: maxTimestamp, now_ms: nowMs },
           },
         }),
       },

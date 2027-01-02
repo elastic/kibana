@@ -8,7 +8,12 @@
 import type { Client } from '@elastic/elasticsearch';
 import type { MappingProperty } from '@elastic/elasticsearch/lib/api/types';
 import { ToolingLog } from '@kbn/tooling-log';
-import { copySourceMappings, metricProperties } from './mappings';
+import {
+  LIVE_LOOK_AHEAD_TIME,
+  MAX_LOOK_BACK_TIME,
+  copySourceMappings,
+  metricProperties,
+} from './mappings';
 
 const log = new ToolingLog({ level: 'silent', writeTo: { write: () => {} } });
 
@@ -38,15 +43,59 @@ const keptMapping = {
   },
 };
 
-const createMockEsClient = (mappingsByIndex: Record<string, Record<string, unknown>>): Client =>
+const missingDataStream = Object.assign(new Error('index_not_found_exception'), {
+  meta: { statusCode: 404 },
+});
+
+const metricsTemplate = {
+  name: 'metrics-otel@template',
+  index_template: {
+    index_patterns: ['metrics-*.otel-*'],
+    composed_of: ['metrics-otel@custom'],
+    priority: 120,
+    data_stream: { hidden: false },
+    ignore_missing_component_templates: ['metrics-otel@custom'],
+    template: { settings: { index: { mode: 'time_series' } } },
+  },
+};
+
+const createMockEsClient = (
+  mappingsByIndex: Record<string, Record<string, unknown>>,
+  indexMode = 'logsdb'
+): Client =>
   ({
     indices: {
       createDataStream: jest.fn().mockResolvedValue({ acknowledged: true }),
+      getDataStream: jest.fn().mockRejectedValue(missingDataStream),
+      simulateIndexTemplate: jest.fn().mockResolvedValue({
+        template: { settings: { index: { mode: indexMode } } },
+      }),
+      getIndexTemplate: jest.fn().mockResolvedValue({
+        index_templates: [
+          {
+            name: 'logs@template',
+            index_template: { index_patterns: ['logs-*'], priority: 200, composed_of: [] },
+          },
+          {
+            name: 'metrics-low@template',
+            index_template: {
+              index_patterns: ['metrics-*.otel-*'],
+              priority: 100,
+              composed_of: ['metrics-low@custom'],
+            },
+          },
+          metricsTemplate,
+        ],
+      }),
+      putIndexTemplate: jest.fn().mockResolvedValue({ acknowledged: true }),
+      deleteIndexTemplate: jest.fn().mockResolvedValue({ acknowledged: true }),
       getMapping: jest.fn(async ({ index }: { index: string }) => ({
         [index]: { mappings: { properties: mappingsByIndex[index] } },
       })),
       putMapping: jest.fn().mockResolvedValue({ acknowledged: true }),
+      putSettings: jest.fn().mockResolvedValue({ acknowledged: true }),
     },
+    search: jest.fn().mockResolvedValue({ aggregations: { min_ts: { value: null } } }),
   }) as unknown as Client;
 
 const metricsSource = (generation: string) =>
@@ -180,5 +229,169 @@ describe('copySourceMappings', () => {
       index: 'metrics-other.otel-default',
       properties: keptMapping,
     });
+  });
+
+  it('sets look_back_time to 7d on a template before creating a time series data stream', async () => {
+    const esClient = createMockEsClient(
+      { [metricsSource('000001')]: sourceMapping },
+      'time_series'
+    );
+    const newest = Date.parse('2026-04-21T23:59:59.207Z');
+    (esClient.search as jest.Mock).mockResolvedValue({
+      aggregations: { min_ts: { value: newest - 24 * 60 * 60 * 1000 } },
+    });
+
+    await copySourceMappings({
+      esClient,
+      log,
+      restoredIndices: [metricsSource('000001')],
+      originalIndices: [metricsOriginal('000001')],
+      maxTimestamp: '2026-04-21T23:59:59.207Z',
+    });
+
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith({
+      name: 'snapshot-loader-time-series-window',
+      index_patterns: ['metrics-app.otel-2026-04-19'],
+      composed_of: ['metrics-otel@custom'],
+      priority: 121,
+      data_stream: { hidden: false },
+      ignore_missing_component_templates: ['metrics-otel@custom'],
+      template: {
+        settings: { index: { mode: 'time_series', look_back_time: MAX_LOOK_BACK_TIME } },
+      },
+    });
+    expect(esClient.indices.putSettings).not.toHaveBeenCalled();
+    const templateOrder = (esClient.indices.putIndexTemplate as jest.Mock).mock
+      .invocationCallOrder[0];
+    const createOrder = (esClient.indices.createDataStream as jest.Mock).mock
+      .invocationCallOrder[0];
+    const deleteOrder = (esClient.indices.deleteIndexTemplate as jest.Mock).mock
+      .invocationCallOrder[0];
+    const mappingOrder = (esClient.indices.putMapping as jest.Mock).mock.invocationCallOrder[0];
+    expect(templateOrder).toBeLessThan(createOrder);
+    expect(createOrder).toBeLessThan(deleteOrder);
+    expect(deleteOrder).toBeLessThan(mappingOrder);
+  });
+
+  it('warns when a time series stream is older than the maximum look back', async () => {
+    const lines: string[] = [];
+    const warningLog = new ToolingLog({
+      level: 'warning',
+      writeTo: { write: (chunk: string) => lines.push(chunk) },
+    });
+    const esClient = createMockEsClient(
+      { [metricsSource('000001')]: sourceMapping },
+      'time_series'
+    );
+    (esClient.search as jest.Mock).mockResolvedValue({
+      aggregations: { min_ts: { value: Date.parse('2026-04-01T00:00:00.000Z') } },
+    });
+
+    await copySourceMappings({
+      esClient,
+      log: warningLog,
+      restoredIndices: [metricsSource('000001')],
+      originalIndices: [metricsOriginal('000001')],
+      maxTimestamp: '2026-04-21T23:59:59.207Z',
+    });
+
+    expect(lines.join('\n')).toContain('more than 7d older');
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an existing time series data stream on the window it was created with', async () => {
+    const lines: string[] = [];
+    const warningLog = new ToolingLog({
+      level: 'warning',
+      writeTo: { write: (chunk: string) => lines.push(chunk) },
+    });
+    const esClient = createMockEsClient(
+      { [metricsSource('000001')]: sourceMapping },
+      'time_series'
+    );
+    (esClient.indices.getDataStream as jest.Mock).mockResolvedValue({
+      data_streams: [{ name: 'metrics-app.otel-2026-04-19' }],
+    });
+
+    await copySourceMappings({
+      esClient,
+      log: warningLog,
+      restoredIndices: [metricsSource('000001')],
+      originalIndices: [metricsOriginal('000001')],
+      maxTimestamp: '2026-04-21T23:59:59.207Z',
+    });
+
+    expect(lines.join('\n')).toContain('already exists');
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(esClient.indices.createDataStream).not.toHaveBeenCalled();
+    expect(esClient.indices.putMapping).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets look_ahead_time to 30m for live and does not change look_back_time', async () => {
+    const esClient = createMockEsClient(
+      { [metricsSource('000001')]: sourceMapping },
+      'time_series'
+    );
+
+    await copySourceMappings({
+      esClient,
+      log,
+      restoredIndices: [metricsSource('000001')],
+      originalIndices: [metricsOriginal('000001')],
+      timeSeriesWindow: 'live',
+    });
+
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: {
+          settings: { index: { mode: 'time_series', look_ahead_time: LIVE_LOOK_AHEAD_TIME } },
+        },
+      })
+    );
+    expect(esClient.indices.putSettings).not.toHaveBeenCalled();
+  });
+
+  it('warns and still copies mappings when the live window template cannot be installed', async () => {
+    const esClient = createMockEsClient(
+      { [metricsSource('000001')]: sourceMapping },
+      'time_series'
+    );
+    (esClient.indices.putIndexTemplate as jest.Mock).mockRejectedValue(
+      new Error('illegal_argument_exception: failed to parse setting')
+    );
+
+    await copySourceMappings({
+      esClient,
+      log,
+      restoredIndices: [metricsSource('000001')],
+      originalIndices: [metricsOriginal('000001')],
+      timeSeriesWindow: 'live',
+    });
+
+    expect(esClient.indices.createDataStream).toHaveBeenCalledTimes(1);
+    expect(esClient.indices.deleteIndexTemplate).not.toHaveBeenCalled();
+    expect(esClient.indices.putMapping).toHaveBeenCalledTimes(1);
+  });
+
+  it('still copies mappings when look_back_time cannot be set on the template', async () => {
+    const esClient = createMockEsClient(
+      { [metricsSource('000001')]: sourceMapping },
+      'time_series'
+    );
+    (esClient.indices.putIndexTemplate as jest.Mock).mockRejectedValue(
+      new Error('illegal_argument_exception: failed to parse setting')
+    );
+
+    await copySourceMappings({
+      esClient,
+      log,
+      restoredIndices: [metricsSource('000001')],
+      originalIndices: [metricsOriginal('000001')],
+      maxTimestamp: '2026-04-21T23:59:59.207Z',
+    });
+
+    expect(esClient.indices.putMapping).toHaveBeenCalledTimes(1);
+    expect(esClient.search).not.toHaveBeenCalled();
   });
 });
