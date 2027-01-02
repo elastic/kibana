@@ -17,6 +17,11 @@ interface Waiter {
   reject: (error: Error) => void;
 }
 
+export interface RevisionBumpOptions {
+  agentVersionConditionsUnchanged: boolean;
+  updatedPackageNames?: string[];
+}
+
 interface PendingPolicyRevision {
   policyId: string;
   running: boolean;
@@ -24,6 +29,9 @@ interface PendingPolicyRevision {
   /** Resolves when the in-progress bump settles; used to await a drain. */
   inFlight?: Promise<void>;
   waiters: Waiter[];
+  /** True only while every coalesced caller in the pending batch reports unchanged conditions. */
+  agentVersionConditionsUnchanged: boolean;
+  updatedPackageNames: Set<string>;
 }
 
 /**
@@ -35,7 +43,7 @@ const MAX_DRAIN_PASSES = 10;
 
 interface AgentPolicyRevisionBatcherDependencies {
   logger: Logger;
-  bumpRevision: (policyId: string) => Promise<void>;
+  bumpRevision: (policyId: string, options: RevisionBumpOptions) => Promise<void>;
   random?: () => number;
 }
 
@@ -52,17 +60,31 @@ export class AgentPolicyRevisionBatcher {
 
   constructor(private readonly dependencies: AgentPolicyRevisionBatcherDependencies) {}
 
-  public async schedule(policyIds: readonly string[]): Promise<void> {
-    await Promise.all([...new Set(policyIds)].map((policyId) => this.schedulePolicy(policyId)));
+  public async schedule(
+    policyIds: readonly string[],
+    options?: Partial<RevisionBumpOptions>
+  ): Promise<void> {
+    await Promise.all(
+      [...new Set(policyIds)].map((policyId) => this.schedulePolicy(policyId, options))
+    );
   }
 
-  private schedulePolicy(policyId: string): Promise<void> {
+  private schedulePolicy(policyId: string, options?: Partial<RevisionBumpOptions>): Promise<void> {
     let pending = this.pendingByPolicy.get(policyId);
 
     if (!pending) {
-      pending = { policyId, running: false, waiters: [] };
+      pending = {
+        policyId,
+        running: false,
+        waiters: [],
+        agentVersionConditionsUnchanged: true,
+        updatedPackageNames: new Set(),
+      };
       this.pendingByPolicy.set(policyId, pending);
     }
+
+    pending.agentVersionConditionsUnchanged &&= options?.agentVersionConditionsUnchanged === true;
+    options?.updatedPackageNames?.forEach((name) => pending.updatedPackageNames.add(name));
 
     const pendingPolicyRevision = pending;
     const promise = new Promise<void>((resolve, reject) => {
@@ -124,9 +146,20 @@ export class AgentPolicyRevisionBatcher {
   private async flush(pending: PendingPolicyRevision): Promise<void> {
     pending.running = true;
     const waiters = pending.waiters.splice(0);
+    const agentVersionConditionsUnchanged = pending.agentVersionConditionsUnchanged;
+    const updatedPackageNames = [...pending.updatedPackageNames];
+    pending.agentVersionConditionsUnchanged = true;
+    pending.updatedPackageNames.clear();
+
+    const bumpOptions: RevisionBumpOptions = {
+      agentVersionConditionsUnchanged,
+      ...(agentVersionConditionsUnchanged && updatedPackageNames.length > 0
+        ? { updatedPackageNames }
+        : {}),
+    };
 
     try {
-      await this.bumpRevisionWithRetry(pending.policyId);
+      await this.bumpRevisionWithRetry(pending.policyId, bumpOptions);
       waiters.forEach(({ resolve }) => resolve());
     } catch (error) {
       waiters.forEach(({ reject }) => reject(error as Error));
@@ -141,10 +174,13 @@ export class AgentPolicyRevisionBatcher {
     }
   }
 
-  private async bumpRevisionWithRetry(policyId: string): Promise<void> {
+  private async bumpRevisionWithRetry(
+    policyId: string,
+    options: RevisionBumpOptions
+  ): Promise<void> {
     for (let retry = 0; ; retry += 1) {
       try {
-        await this.dependencies.bumpRevision(policyId);
+        await this.dependencies.bumpRevision(policyId, options);
         return;
       } catch (error) {
         if (
