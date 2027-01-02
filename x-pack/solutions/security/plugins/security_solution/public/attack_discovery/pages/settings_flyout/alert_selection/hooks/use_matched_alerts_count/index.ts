@@ -9,9 +9,11 @@ import { useEffect, useMemo, useState } from 'react';
 import useDebounce from 'react-use/lib/useDebounce';
 
 import dateMath from '@kbn/datemath';
+import type { DataViewBase } from '@kbn/es-query';
 import { buildEsQuery } from '@kbn/es-query';
 
 import { useKibana } from '../../../../../../common/lib/kibana';
+import { useDataView } from '../../../../../../data_view_manager/hooks/use_data_view';
 import { ALERTS_QUERY_NAMES } from '../../../../../../detections/containers/detection_engine/alerts/constants';
 import { useQueryAlerts } from '../../../../../../detections/containers/detection_engine/alerts/use_query';
 import { useSignalIndex } from '../../../../../../detections/containers/detection_engine/alerts/use_signal_index';
@@ -30,9 +32,16 @@ interface UseMatchedAlertsCountResult {
   loading: boolean;
 }
 
-const buildCountQuery = ({ settings }: { settings: AlertsSelectionSettings }): object | null => {
+const buildCountQuery = ({
+  dataView,
+  settings,
+}: {
+  dataView: DataViewBase;
+  settings: AlertsSelectionSettings;
+}): object | null => {
   try {
-    const baseQuery = buildEsQuery(undefined, settings.query, settings.filters);
+    // the data view is what lets filters on nested fields match, as they do when the discovery is generated
+    const baseQuery = buildEsQuery(dataView, settings.query, settings.filters);
 
     return {
       size: 0,
@@ -97,6 +106,7 @@ export const useMatchedAlertsCount = ({
 }: UseMatchedAlertsCountParams): UseMatchedAlertsCountResult => {
   const { data } = useKibana().services;
   const { signalIndexName } = useSignalIndex();
+  const { dataView, status: dataViewStatus } = useDataView();
 
   const [debouncedSettings, setDebouncedSettings] = useState(settings);
 
@@ -117,11 +127,12 @@ export const useMatchedAlertsCount = ({
   // the hook first mounts in ES|QL mode with an empty object, switching to
   // custom query mode later would leave the internal state stale ({}).
   const countQuery = useMemo(
-    () => buildCountQuery({ settings: debouncedSettings }),
-    [debouncedSettings]
+    () => buildCountQuery({ dataView, settings: debouncedSettings }),
+    [dataView, debouncedSettings]
   );
 
-  const shouldSkipDsl = skip || !isDslMode || countQuery == null;
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  const shouldSkipDsl = skip || !isDslMode || countQuery == null || dataViewStatus !== 'ready';
 
   const {
     data: dslData,

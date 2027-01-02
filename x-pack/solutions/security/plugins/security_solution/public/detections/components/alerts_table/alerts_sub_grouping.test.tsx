@@ -150,6 +150,21 @@ describe('GroupedSubLevelComponent', () => {
     });
   });
 
+  it('skips fetching groups until the data view has loaded', async () => {
+    (useDataView as jest.Mock).mockReturnValue({ status: 'pristine', dataView });
+
+    render(
+      <TestProviders>
+        <GroupedSubLevelComponent {...testProps} />
+      </TestProviders>
+    );
+
+    await waitFor(() => {
+      expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+    });
+    expect(mockUseQueryAlerts).not.toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  });
+
   it('passes loading state to getGrouping', async () => {
     render(
       <TestProviders>
@@ -264,6 +279,35 @@ describe('GroupedSubLevelComponent', () => {
           }),
         })
       );
+    });
+  });
+
+  it('wraps a global filter on a nested field in a nested query', async () => {
+    render(
+      <TestProviders>
+        <GroupedSubLevelComponent
+          {...testProps}
+          globalQuery={{ query: '', language: 'kuery' }}
+          globalFilters={[
+            {
+              meta: { disabled: false, key: 'nestedField.firstAttributes' },
+              query: { match_phrase: { 'nestedField.firstAttributes': 'first' } },
+            },
+          ]}
+        />
+      </TestProviders>
+    );
+
+    await waitFor(() => {
+      const groupingQuery = mockUseQueryAlerts.mock.calls.find(([args]) => args?.query)?.[0]?.query;
+      expect(groupingQuery.query.bool.filter[0].bool.filter).toEqual([
+        {
+          nested: {
+            path: 'nestedField',
+            query: { match_phrase: { 'nestedField.firstAttributes': 'first' } },
+          },
+        },
+      ]);
     });
   });
 

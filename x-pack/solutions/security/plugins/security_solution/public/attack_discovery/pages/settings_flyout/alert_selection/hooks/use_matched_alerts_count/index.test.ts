@@ -36,6 +36,14 @@ jest.mock(
   })
 );
 
+const mockUseDataView = jest
+  .fn()
+  .mockReturnValue({ dataView: { title: 'alerts', fields: [] }, status: 'ready' });
+
+jest.mock('../../../../../../data_view_manager/hooks/use_data_view', () => ({
+  useDataView: () => mockUseDataView(),
+}));
+
 const mockSearch = jest.fn();
 
 jest.mock('../../../../../../common/lib/kibana', () => ({
@@ -74,9 +82,19 @@ describe('useMatchedAlertsCount', () => {
       signalIndexName: '.alerts-security.alerts-default',
     });
     mockSearch.mockReturnValue(of({ rawResponse: { values: [[95]] } }));
+    mockUseDataView.mockReturnValue({ dataView: { title: 'alerts', fields: [] }, status: 'ready' });
   });
 
   describe('custom query mode (no esqlQuery)', () => {
+    it('skips the count query until the data view has loaded', () => {
+      mockUseDataView.mockReturnValue({ dataView: { title: '', fields: [] }, status: 'pristine' });
+
+      const { result } = renderHook(() => useMatchedAlertsCount({ settings: defaultSettings }));
+
+      expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+      expect(result.current.count).toBeNull();
+    });
+
     it('returns null count when data is not available', () => {
       const { result } = renderHook(() => useMatchedAlertsCount({ settings: defaultSettings }));
 
@@ -218,6 +236,41 @@ describe('useMatchedAlertsCount', () => {
               },
             ]),
           },
+        },
+      });
+    });
+
+    it('wraps a filter on a nested field in a nested query, as the generated discovery does', () => {
+      mockUseDataView.mockReturnValue({
+        dataView: {
+          title: 'alerts',
+          fields: [
+            {
+              name: 'threat.enrichments.matched.atomic',
+              type: 'string',
+              subType: { nested: { path: 'threat.enrichments' } },
+            },
+          ],
+        },
+        status: 'ready',
+      });
+      const settings = {
+        ...defaultSettings,
+        filters: [
+          {
+            meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },
+            query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+          },
+        ],
+      };
+
+      renderHook(() => useMatchedAlertsCount({ settings }));
+
+      const queryArg = mockUseQueryAlerts.mock.calls[0][0].query;
+      expect(queryArg.query.bool.filter[0]).toEqual({
+        nested: {
+          path: 'threat.enrichments',
+          query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
         },
       });
     });
