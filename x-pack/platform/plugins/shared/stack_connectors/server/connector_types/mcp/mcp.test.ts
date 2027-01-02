@@ -1155,6 +1155,39 @@ describe('McpConnector', () => {
   });
 
   describe('circuit breaker', () => {
+    it.each(['callTool', 'listTools'])(
+      'opens after %s connection failures even when retries are disabled',
+      async (operation) => {
+        mcpClientType.shouldInvalidateOnError.mockReturnValue(true);
+        mcpClientType.build.mockImplementation(() => Promise.reject(new Error('connect failed')));
+        const connector = createConnector();
+        const invoke = () =>
+          operation === 'callTool'
+            ? connector.callTool({ name: 'test-tool', arguments: {} }, connectorUsageCollector)
+            : connector.listTools({ forceRefresh: true }, connectorUsageCollector);
+
+        for (let i = 0; i < BREAKER_FAILURE_THRESHOLD; i++) {
+          await expect(invoke()).rejects.toThrow('connect failed');
+        }
+
+        await expect(invoke()).rejects.toThrow('is unavailable');
+        expect(mcpClientType.build).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD);
+      }
+    );
+
+    it('does not count failures after connecting even when retries are disabled', async () => {
+      mcpClientType.shouldInvalidateOnError.mockReturnValue(true);
+      fakeClient.callTool.mockImplementation(() => Promise.reject(new Error('socket closed')));
+      const connector = createConnector();
+
+      for (let i = 0; i <= BREAKER_FAILURE_THRESHOLD; i++) {
+        await expect(
+          connector.callTool({ name: 'test-tool', arguments: {} }, connectorUsageCollector)
+        ).rejects.toThrow('socket closed');
+      }
+      expect(fakeClient.callTool).toHaveBeenCalledTimes(BREAKER_FAILURE_THRESHOLD + 1);
+    });
+
     it('opens the breaker after connect failures and fails fast for that connector', async () => {
       mcpClientType.build.mockImplementation(() => Promise.reject(new Error('connect failed')));
       const connector = createConnector();
