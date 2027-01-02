@@ -94,6 +94,23 @@ describe('getRetrieveAnonymizedAlertsNode', () => {
     expect(result).toHaveProperty('anonymizedDocuments', mockAnonymizedAlerts);
   });
 
+  it('stores the documents returned by transformRetrievedDocuments in the state', async () => {
+    const state: AttackDiscoveryGraphState = { ...initialGraphState };
+    const transformed = [{ metadata: {}, pageContent: 'transformed' }];
+    const transformRetrievedDocuments = jest.fn().mockReturnValue(transformed);
+
+    const retrieveAnonymizedAlerts = getRetrieveAnonymizedAlertsNode({
+      esClient,
+      logger,
+      transformRetrievedDocuments,
+    });
+
+    const result = await retrieveAnonymizedAlerts(state);
+
+    expect(transformRetrievedDocuments).toHaveBeenCalledWith(mockAnonymizedAlerts);
+    expect(result).toHaveProperty('anonymizedDocuments', transformed);
+  });
+
   it('calls onNewReplacements with updated replacements', async () => {
     const state: AttackDiscoveryGraphState = { ...initialGraphState };
     const onNewReplacements = jest.fn();

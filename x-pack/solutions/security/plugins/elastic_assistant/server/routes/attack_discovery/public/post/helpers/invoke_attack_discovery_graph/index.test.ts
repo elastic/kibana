@@ -13,8 +13,8 @@ import type { ApiConfig } from '@kbn/elastic-assistant-common';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { InferenceClient } from '@kbn/inference-common';
 import { ActionsClientLlm, InferenceClientLlm } from '@kbn/langchain/server';
-import { getDefaultAttackDiscoveryGraph } from '../../../../../../lib/attack_discovery/graphs/default_attack_discovery_graph';
-import { getAttackDiscoveryPrompts } from '../../../../../../lib/attack_discovery/graphs/default_attack_discovery_graph/prompts';
+import { getDefaultAttackDiscoveryGraph } from '@kbn/discoveries';
+import { getAttackDiscoveryPrompts } from '../../../../../../lib/attack_discovery/prompts';
 import { throwIfErrorCountsExceeded } from '../throw_if_error_counts_exceeded';
 import { throwIfInvalidAnonymization } from '../throw_if_invalid_anonymization';
 
@@ -30,16 +30,14 @@ jest.mock('@kbn/langchain/server', () => {
   };
 });
 
-jest.mock('../../../../../../lib/attack_discovery/graphs/default_attack_discovery_graph', () => ({
+jest.mock('@kbn/discoveries', () => ({
+  ...jest.requireActual('@kbn/discoveries'),
   getDefaultAttackDiscoveryGraph: jest.fn(),
 }));
 
-jest.mock(
-  '../../../../../../lib/attack_discovery/graphs/default_attack_discovery_graph/prompts',
-  () => ({
-    getAttackDiscoveryPrompts: jest.fn().mockResolvedValue({}),
-  })
-);
+jest.mock('../../../../../../lib/attack_discovery/prompts', () => ({
+  getAttackDiscoveryPrompts: jest.fn().mockResolvedValue({}),
+}));
 
 jest.mock('../throw_if_error_counts_exceeded', () => ({
   throwIfErrorCountsExceeded: jest.fn(),
@@ -183,6 +181,44 @@ describe('invokeAttackDiscoveryGraph', () => {
     expect(result).toEqual({
       anonymizedAlerts: [{ pageContent: 'Test Doc' }],
       attackDiscoveries: [{ title: 'Test Insight' }],
+    });
+  });
+
+  describe('filter', () => {
+    const invokeWithFilter = (filter?: Record<string, unknown>) =>
+      invokeAttackDiscoveryGraph({
+        actionsClient,
+        alertsIndexPattern: 'alerts-*',
+        anonymizationFields: [{ id: 'mock-id', field: '_id', allowed: true }],
+        apiConfig: { actionTypeId: '.bedrock', connectorId: 'legacy-connector' },
+        connectorTimeout: 30000,
+        esClient,
+        filter,
+        latestReplacements: {},
+        logger,
+        onNewReplacements: jest.fn(),
+        savedObjectsClient,
+        size: 10,
+      });
+
+    it('nests a top-level ids filter in a bool filter, so the status and time clauses still apply', async () => {
+      const idsFilter = { ids: { values: ['alert-1'] } };
+
+      await invokeWithFilter(idsFilter);
+
+      expect(getDefaultAttackDiscoveryGraph).toHaveBeenCalledWith(
+        expect.objectContaining({ filter: { bool: { filter: [idsFilter] } } })
+      );
+    });
+
+    it('passes any other filter to the graph as it is', async () => {
+      const boolFilter = { bool: { filter: [{ term: { 'host.name': 'host-a' } }] } };
+
+      await invokeWithFilter(boolFilter);
+
+      expect(getDefaultAttackDiscoveryGraph).toHaveBeenCalledWith(
+        expect.objectContaining({ filter: boolFilter })
+      );
     });
   });
 

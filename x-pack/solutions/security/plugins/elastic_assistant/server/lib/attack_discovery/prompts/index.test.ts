@@ -7,11 +7,11 @@
 
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { getAttackDiscoveryPrompts } from '.';
-import { getPromptsByGroupId, promptDictionary } from '../../../../prompt';
-import { promptGroupId } from '../../../../prompt/local_prompt_object';
+import { getPromptsByGroupId, promptDictionary } from '../../prompt';
+import { promptGroupId } from '../../prompt/local_prompt_object';
 
-jest.mock('../../../../prompt', () => {
-  const original = jest.requireActual('../../../../prompt');
+jest.mock('../../prompt', () => {
+  const original = jest.requireActual('../../prompt');
   return {
     ...original,
     getPromptsByGroupId: jest.fn(),
