@@ -29,6 +29,7 @@ import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigati
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
 import { NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../common';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -395,6 +396,11 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(
       NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER
     );
+
+    // Applying, approving, declining or reopening a proposed action shows in the investigation's
+    // chat, with who did it, and the investigation agent reads it. Keyed on the investigation
+    // agent, so it covers every proposal in an investigation, whatever origin it was given.
+    plugins.proposals?.noteDecisionsInAgentConversations(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
 
     if (plugins.agentBuilder) {
       notificationRoutingAttachment.registerAttachmentType(plugins.agentBuilder, {

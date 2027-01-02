@@ -19,6 +19,10 @@ import { registerFeatures } from './features';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
 import { registerRoutes } from './routes/register_routes';
 import { createConversationExists } from './services/create_conversation_exists';
+import {
+  createConversationAgentLookup,
+  type ConversationAgentLookup,
+} from './services/conversation_agent_lookup';
 import { createProposalCreator } from './services/create_proposal';
 import { ProposalsService } from './services/proposals_service';
 import { ActionCatalog } from './services/action_catalog';
@@ -29,6 +33,7 @@ import type { ResolveProposalUser } from './services/resolve_proposal_user';
 import { createWorkerUserResolver } from './services/resolve_worker_user';
 import type { ResolveWorkerUser } from './services/resolve_worker_user';
 import { registerProposalAttachment } from './attachments';
+import { registerProposalConversationEvents } from './conversation_events';
 import { reviseProposalTool } from './agent_builder/tools/revise_proposal_tool';
 import { createProposalManagementSkill } from './agent_builder/skills/proposal_management';
 import { registerStepDefinitions } from './step_types';
@@ -56,6 +61,9 @@ export class ProposalsPlugin implements Plugin<
   private proposalPrivileges?: ProposalPrivilegesChecker;
   private resolveUser?: ResolveProposalUser;
   private resolveWorkerUser?: ResolveWorkerUser;
+  /** Agents whose conversations get a note for each decision on a proposal in them. */
+  private readonly decisionNoteAgentIds = new Set<string>();
+  private conversationAgentLookup?: ConversationAgentLookup;
 
   constructor(context: PluginInitializerContext) {
     this.logger = context.logger.get();
@@ -92,8 +100,18 @@ export class ProposalsPlugin implements Plugin<
       logger: this.logger,
     });
 
+    // A decision on a proposal is noted in its conversation, for the people reading it and the agent.
+    // `format()` only runs after start, so the service is resolved per call.
+    registerProposalConversationEvents(agentBuilder, {
+      getProposalsService: () => this.requireProposalsService(),
+      privileges: this.getProposalPrivilegesChecker(coreSetup),
+      logger: this.logger,
+    });
+
     agentBuilder.conversations.onConversationDeleted(
       async (request, { conversationId, spaceId }) => {
+        // Its id may be reused, on another agent, by a conversation created later.
+        this.conversationAgentLookup?.forget(conversationId);
         try {
           await this.requireProposalsService().deleteByConversation(
             conversationId,
@@ -146,7 +164,11 @@ export class ProposalsPlugin implements Plugin<
       resolveUser: (request) => this.requireUserResolver()(request),
     });
 
-    return {};
+    return {
+      noteDecisionsInAgentConversations: (agentId) => {
+        this.decisionNoteAgentIds.add(agentId);
+      },
+    };
   }
 
   start(coreStart: CoreStart, plugins: ProposalsStartDependencies): ProposalsPluginStart {
@@ -168,6 +190,12 @@ export class ProposalsPlugin implements Plugin<
       logger: this.logger,
     });
 
+    // Internal user, like `conversationExists`: only the agent id is read.
+    this.conversationAgentLookup = createConversationAgentLookup({
+      esClient: coreStart.elasticsearch.client.asInternalUser,
+      logger: this.logger,
+    });
+
     this.proposalsService = new ProposalsService({
       storage,
       esClient: coreStart.elasticsearch.client.asInternalUser,
@@ -176,6 +204,11 @@ export class ProposalsPlugin implements Plugin<
       getWorkflowsApi: () => this.requireWorkflowsApi(),
       getAttachmentsClient: (request) =>
         plugins.agentBuilder.attachments.getScopedClient({ request }),
+      getConversationClient: (request) =>
+        plugins.agentBuilder.conversations.getScopedClient({ request }),
+      decisionNoteAgentIds: this.decisionNoteAgentIds,
+      getConversationAgentId: (conversationId) =>
+        this.requireConversationAgentLookup().get(conversationId),
       // Internal user: the step's acting user may lack access, and only existence matters.
       conversationExists: createConversationExists({
         esClient: coreStart.elasticsearch.client.asInternalUser,
@@ -224,6 +257,15 @@ export class ProposalsPlugin implements Plugin<
       );
     }
     return this.workflowsManagementApi;
+  }
+
+  private requireConversationAgentLookup(): ConversationAgentLookup {
+    if (!this.conversationAgentLookup) {
+      throw new Error(
+        'Conversation agent lookup is not available until the proposals plugin has started'
+      );
+    }
+    return this.conversationAgentLookup;
   }
 
   private requireProposalsService(): ProposalsService {

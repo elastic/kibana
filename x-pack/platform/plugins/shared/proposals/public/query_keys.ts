@@ -25,6 +25,7 @@ export const queryKeys = {
   userProfiles: {
     all: ['proposals', 'userProfiles'] as const,
     current: () => [...queryKeys.userProfiles.all, 'current'] as const,
+    byUid: (uid: string) => [...queryKeys.userProfiles.all, 'uid', uid] as const,
   },
 };
 

@@ -19,6 +19,7 @@ import {
   PROPOSALS_UI_CAPABILITY_DECIDE,
   PROPOSALS_UI_CAPABILITY_SHOW,
   PROPOSALS_REVISE_TOOL_ID,
+  PROPOSAL_DECIDED_EVENT_TYPE,
   SettleIncompleteProposalStepId,
   UpdateProposalStepId,
 } from '@kbn/proposals-common';
@@ -34,6 +35,14 @@ import { registerRoutes } from './routes/register_routes';
 
 jest.mock('./managed_workflows/initialize_managed_workflows', () => ({
   initializeManagedWorkflows: jest.fn().mockResolvedValue(undefined),
+}));
+
+const mockForgetConversationAgent = jest.fn();
+jest.mock('./services/conversation_agent_lookup', () => ({
+  createConversationAgentLookup: () => ({
+    get: jest.fn().mockResolvedValue(undefined),
+    forget: (conversationId: string) => mockForgetConversationAgent(conversationId),
+  }),
 }));
 
 jest.mock('./routes/register_routes', () => ({
@@ -60,9 +69,10 @@ const setupPlugin = () => {
     tools: { register: jest.fn() },
     skills: { register: jest.fn() },
     conversations: { onConversationDeleted: jest.fn() },
+    conversationEvents: { register: jest.fn() },
   };
 
-  plugin.setup(
+  const setup = plugin.setup(
     coreSetup as never,
     {
       features,
@@ -72,7 +82,15 @@ const setupPlugin = () => {
     } as never
   );
 
-  return { plugin, coreSetup, features, agentBuilder, workflowsExtensions, workflowsManagement };
+  return {
+    plugin,
+    setup,
+    coreSetup,
+    features,
+    agentBuilder,
+    workflowsExtensions,
+    workflowsManagement,
+  };
 };
 
 const startPlugin = (plugin: ProposalsPlugin) => {
@@ -137,6 +155,22 @@ describe('ProposalsPlugin', () => {
       const { agentBuilder } = setupPlugin();
 
       expect(agentBuilder.attachments.registerType).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets a solution opt its agent's conversations in to decision notes", () => {
+      const { setup } = setupPlugin();
+
+      expect(() =>
+        setup.noteDecisionsInAgentConversations('nightshift.investigation')
+      ).not.toThrow();
+    });
+
+    it('registers the proposal decided conversation event with Agent Builder', () => {
+      const { agentBuilder } = setupPlugin();
+
+      expect(agentBuilder.conversationEvents.register).toHaveBeenCalledWith(
+        expect.objectContaining({ type: PROPOSAL_DECIDED_EVENT_TYPE })
+      );
     });
 
     it('registers revision tooling and the proposals.create tool without any solution plugin dependencies', () => {
@@ -225,6 +259,19 @@ describe('ProposalsPlugin', () => {
 
       expect(deleteByConversation).toHaveBeenCalledTimes(1);
       expect(deleteByConversation).toHaveBeenCalledWith('conversation-1', 'space-a', request);
+    });
+
+    it("forgets a deleted conversation's agent, since its id may be reused on another agent", async () => {
+      const { plugin, agentBuilder } = setupPlugin();
+      const { contract } = startPlugin(plugin);
+      jest
+        .spyOn(contract.getProposalsService(), 'deleteByConversation')
+        .mockResolvedValue(undefined);
+      const [[listener]] = agentBuilder.conversations.onConversationDeleted.mock.calls;
+
+      await listener({}, { conversationId: 'conversation-3', spaceId: 'default' });
+
+      expect(mockForgetConversationAgent).toHaveBeenCalledWith('conversation-3');
     });
 
     it('swallows a proposal cleanup failure so the conversation delete is unaffected', async () => {

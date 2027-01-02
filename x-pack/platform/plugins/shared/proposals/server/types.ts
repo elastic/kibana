@@ -74,4 +74,13 @@ export interface ProposalsPluginStart {
 /** Read access to the action catalog, as a solution plugin holds it. */
 export type ActionCatalogClient = Pick<ActionCatalog, 'list'>;
 
-export type ProposalsPluginSetup = Record<string, never>;
+export interface ProposalsPluginSetup {
+  /**
+   * Notes each decision on a proposal in its conversation, for the people reading it and the
+   * agent continuing it, when that conversation runs on this agent. Off by default: a solution
+   * opts in its own agent, since an entry per decision changes its chat and what its agent reads.
+   * Keyed on the conversation rather than the proposal, so it does not depend on the origin an
+   * agent gives the proposals it creates.
+   */
+  noteDecisionsInAgentConversations: (agentId: string) => void;
+}
