@@ -20,6 +20,7 @@ import { DetectionsAttackDiscoveryPage } from './detections_attack_discovery';
 import { EsqlRuleFormPage } from './esql_rule_form_page';
 import { RuleCreateWizardPage } from './rule_create_wizard';
 import { RuleDetailsPage } from './rule_details_page';
+import { RuleExceptionsTabPage } from './rule_exceptions_tab_page';
 import { RulesManagementPage } from './rules_management_page';
 import { ThreatMatchRuleCreatePage } from './threat_match_rule_create_page';
 import { AttackDetailsRightPanelPage } from './attack_details_right_panel';
@@ -70,6 +71,7 @@ export interface SecurityPageObjects extends PageObjects {
   rulesManagementPage: RulesManagementPage;
   /** Rule details page: about/definition/schedule sections, execution status and alerts tab. */
   ruleDetailsPage: RuleDetailsPage;
+  ruleExceptionsTabPage: RuleExceptionsTabPage;
   /** Indicator match (threat match) rule creation page — threat index and field mapping controls. */
   threatMatchRuleCreatePage: ThreatMatchRuleCreatePage;
   attackDetailsRightPanelPage: AttackDetailsRightPanelPage;
@@ -135,6 +137,7 @@ export function extendPageObjects(
     esqlRuleForm: createLazyPageObject(EsqlRuleFormPage, page),
     rulesManagementPage: createLazyPageObject(RulesManagementPage, page),
     ruleDetailsPage: createLazyPageObject(RuleDetailsPage, page),
+    ruleExceptionsTabPage: createLazyPageObject(RuleExceptionsTabPage, page),
     threatMatchRuleCreatePage: createLazyPageObject(ThreatMatchRuleCreatePage, page),
     attackDetailsRightPanelPage: createLazyPageObject(AttackDetailsRightPanelPage, page),
     serverlessProjectChromePage: createLazyPageObject(ServerlessProjectChromePage, page),

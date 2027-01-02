@@ -11,10 +11,8 @@ import { PAGE_CONTENT_SPINNER } from '../screens/common/page';
 import { RULE_STATUS } from '../screens/create_new_rule';
 import {
   ADD_EXCEPTIONS_BTN_FROM_EMPTY_PROMPT_BTN,
-  ADD_EXCEPTIONS_BTN_FROM_VIEWER_HEADER,
   EXCEPTION_ITEM_DELETE_CONFIRM_MODAL,
   EXCEPTION_ITEM_DELETE_CONFIRM_MODAL_CONFIRM_BTN,
-  EXCEPTION_ITEM_VIEWER_SEARCH,
   FIELD_INPUT,
 } from '../screens/exceptions';
 import {
@@ -127,16 +125,6 @@ export const addsFieldsToTimeline = (search: string, fields: string[]) => {
 
 export const openExceptionFlyoutFromEmptyViewerPrompt = () => {
   cy.get(ADD_EXCEPTIONS_BTN_FROM_EMPTY_PROMPT_BTN).click();
-  cy.get(FIELD_INPUT).should('be.visible');
-};
-
-export const searchForExceptionItem = (query: string) => {
-  cy.get(EXCEPTION_ITEM_VIEWER_SEARCH).clear();
-  cy.get(EXCEPTION_ITEM_VIEWER_SEARCH).type(`${query}{enter}`);
-};
-
-export const addExceptionFlyoutFromViewerHeader = () => {
-  cy.get(ADD_EXCEPTIONS_BTN_FROM_VIEWER_HEADER).click();
   cy.get(FIELD_INPUT).should('be.visible');
 };
 

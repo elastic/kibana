@@ -5,24 +5,7 @@
  * 2.0.
  */
 
-import {
-  ADD_TO_RULE_RADIO_LABEL,
-  ADD_TO_SHARED_LIST_RADIO_LABEL,
-  LINK_TO_SHARED_LIST_RADIO,
-  RULE_ACTION_LINK_RULE_SWITCH,
-  SHARED_LIST_SWITCH,
-} from '../../screens/exceptions';
-
-export const selectAddToRuleRadio = () => {
-  cy.get(ADD_TO_RULE_RADIO_LABEL).click();
-};
-
-export const selectSharedListToAddExceptionTo = (numListsToCheck = 1) => {
-  cy.get(ADD_TO_SHARED_LIST_RADIO_LABEL).click();
-  for (let i = 0; i < numListsToCheck; i++) {
-    cy.get(SHARED_LIST_SWITCH).eq(i).click();
-  }
-};
+import { LINK_TO_SHARED_LIST_RADIO, RULE_ACTION_LINK_RULE_SWITCH } from '../../screens/exceptions';
 
 export const linkFirstRuleOnExceptionFlyout = () => {
   cy.get(RULE_ACTION_LINK_RULE_SWITCH).find('button').click();

@@ -98,11 +98,6 @@ export const EXCEPTION_ITEM_VIEWER_CONTAINER = '[data-test-subj="exceptionItemCo
 export const ADD_EXCEPTIONS_BTN_FROM_VIEWER_HEADER =
   '[data-test-subj="exceptionsHeaderAddExceptionBtn"]';
 
-export const NO_EXCEPTIONS_SEARCH_RESULTS_PROMPT =
-  '[data-test-subj="exceptionItemViewerEmptyPrompts-emptySearch"]';
-
-export const EXCEPTION_ITEM_VIEWER_SEARCH = 'input[data-test-subj="exceptionsViewerSearchBar"]';
-
 export const EXCEPTION_CARD_ITEM_NAME = '[data-test-subj="exceptionItemCardHeader-title"]';
 
 export const EXCEPTION_CARD_ITEM_CONDITIONS =
@@ -121,14 +116,6 @@ export const ENDPOINT_EXCEPTION_CARD_HEADER_TITLE =
 
 export const ENDPOINT_EXCEPTION_CARD_CONDITIONS =
   '[data-test-subj="endpointExceptionsListPage-card-criteriaConditions-condition"]';
-
-export const ADD_TO_SHARED_LIST_RADIO_LABEL = '[data-test-subj="addToListsRadioOption"] label';
-
-export const ADD_TO_SHARED_LIST_RADIO_INPUT = 'input[id="add_to_lists"]';
-
-export const SHARED_LIST_SWITCH = '[data-test-subj="addToSharedListSwitch"]';
-
-export const ADD_TO_RULE_RADIO_LABEL = 'label [data-test-subj="addToRuleRadioOption"]';
 
 export const ADD_TO_RULE_OR_LIST_SECTION = '[data-test-subj="exceptionItemAddToRuleOrListSection"]';
 
