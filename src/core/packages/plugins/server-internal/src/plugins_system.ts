@@ -419,7 +419,6 @@ const buildReverseDependencyMap = (
         reverseMap.get(dependency)!.push(pluginName);
       }
     }
-    reverseMap.set(pluginName, []);
   }
   return reverseMap;
 };
