@@ -7,9 +7,13 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { NodeStats } from '@kbn/apm-types';
 import { environmentSchema, latencyAggregationTypeSchema } from '@kbn/apm-types';
+import { MAX_SERVICE_NAME_LENGTH } from '../../constants';
 import { defineRoute } from '../types';
 import { rangeSchema, offsetSchema } from '../../default_api_types';
 import { connectionDependenciesSchema } from './connection_params';
+
+/** Sources of one dependency query. A group edge sends one name per member service. */
+export const MAX_DEPENDENCY_SERVICE_NAMES = 100;
 
 export interface ServiceMapServiceDependencyInfoResponse {
   currentPeriod: NodeStats;
@@ -25,7 +29,17 @@ export const serviceMapDependencyNodeRoute = defineRoute<ServiceMapServiceDepend
           .object({
             dependencies: connectionDependenciesSchema,
           })
-          .merge(z.object({ sourceServiceName: z.string() }).partial())
+          .merge(
+            z
+              .object({
+                sourceServiceName: z.string(),
+                // Several sources of one group edge. Used instead of `sourceServiceName`.
+                serviceNames: z
+                  .array(z.string().min(1).max(MAX_SERVICE_NAME_LENGTH))
+                  .max(MAX_DEPENDENCY_SERVICE_NAMES),
+              })
+              .partial()
+          )
           .merge(z.object({ latencyAggregationType: latencyAggregationTypeSchema }).partial())
           .merge(environmentSchema)
           .merge(rangeSchema)

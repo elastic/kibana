@@ -23,6 +23,7 @@ import {
   clipSelectionToRange,
   isSelectionInRange,
 } from '../../app/top_traces_overview/latency_map/latency_map_query';
+import type { LatencyMapState } from '../../app/top_traces_overview/latency_map/latency_map_query';
 import { RequestFlyoutContextProvider, useRequestFlyoutContext } from './request_flyout_context';
 import type { RequestFlyoutFilters } from './request_flyout_context';
 
@@ -49,6 +50,8 @@ interface RequestFlyoutMapSelection {
   failedOnly: boolean;
   setFailedOnly: (failedOnly: boolean) => void;
   clear: () => void;
+  /** For `inheritedSelection` of a nested provider. Keeps its identity until the user changes it. */
+  state: LatencyMapState;
 }
 
 const RequestFlyoutMapSelectionContext = createContext<RequestFlyoutMapSelection | null>(null);
@@ -60,20 +63,30 @@ const RequestFlyoutMapSelectionContext = createContext<RequestFlyoutMapSelection
 export function RequestFlyoutMapSelectionProvider({
   children,
   resetKey,
+  inheritedSelection,
 }: {
   children: React.ReactNode;
   /** Changing this drops the selection. The direction switch passes its child flyout key. */
   resetKey?: string;
+  /**
+   * The `state` of the flyout this one was opened from. This flyout starts from it and follows its
+   * later changes. The user can still change or clear the selection here, on this flyout's map.
+   */
+  inheritedSelection?: LatencyMapState;
 }) {
   const parent = useRequestFlyoutContext();
-  const [selection, setSelection] = useState<LatencyMapSelection | undefined>();
-  const [failedOnly, setFailedOnly] = useState(false);
+  const [selection, setSelection] = useState<LatencyMapSelection | undefined>(
+    inheritedSelection?.selection
+  );
+  const [failedOnly, setFailedOnly] = useState(inheritedSelection?.failedOnly ?? false);
   const [trackedKey, setTrackedKey] = useState(resetKey);
-  const reset = resetKey !== trackedKey;
+  const [trackedInherited, setTrackedInherited] = useState(inheritedSelection);
+  const reset = resetKey !== trackedKey || inheritedSelection !== trackedInherited;
   if (reset) {
     setTrackedKey(resetKey);
-    setSelection(undefined);
-    setFailedOnly(false);
+    setTrackedInherited(inheritedSelection);
+    setSelection(inheritedSelection?.selection);
+    setFailedOnly(inheritedSelection?.failedOnly ?? false);
   } else if (
     selection &&
     !isSelectionInRange(selection, { start: parent.filters.start, end: parent.filters.end })
@@ -90,6 +103,12 @@ export function RequestFlyoutMapSelectionProvider({
     return clipSelectionToRange(selection, { start, end });
   }, [reset, selection, start, end]);
 
+  // The selection as drawn, not clipped: clipping makes a new one each time the range moves.
+  const state = useMemo<LatencyMapState>(
+    () => ({ selection, failedOnly }),
+    [selection, failedOnly]
+  );
+
   const value = useMemo<RequestFlyoutMapSelection>(
     () => ({
       baseFilters: parent.filters,
@@ -101,8 +120,9 @@ export function RequestFlyoutMapSelectionProvider({
         setSelection(undefined);
         setFailedOnly(false);
       },
+      state,
     }),
-    [parent.filters, activeSelection, activeFailedOnly]
+    [parent.filters, activeSelection, activeFailedOnly, state]
   );
 
   const narrowed = useMemo(() => {
@@ -140,16 +160,22 @@ export function useRequestFlyoutMapSelection(): RequestFlyoutMapSelection | null
 
 const DESTINATION_RESOURCE_FIELD = 'span.destination.service.resource';
 
-/** The connection's calls: its source service and the destination resources it exits to. */
+/** The connection's calls: its source services and the destination resources they exit to. */
 export const connectionSelectionCondition = (
   sourceServiceName: string,
-  dependencies: string[]
+  dependencies: string[],
+  /** Every caller of a service group. One edge passes nothing and uses `sourceServiceName`. */
+  serviceNames?: string[]
 ): string | undefined => {
   if (dependencies.length === 0) {
     return undefined;
   }
 
-  const service = `service.name == ${escapeStringValue(sourceServiceName)}`;
+  const services = serviceNames?.length ? serviceNames : [sourceServiceName];
+  const service =
+    services.length === 1
+      ? `service.name == ${escapeStringValue(services[0])}`
+      : `service.name IN (${services.map(escapeStringValue).join(', ')})`;
   const resources =
     dependencies.length === 1
       ? `${DESTINATION_RESOURCE_FIELD} == ${escapeStringValue(dependencies[0])}`
@@ -179,7 +205,7 @@ export const connectionMapFilters = (environment: string): string[] => {
   return filters;
 };
 
-/** The latency map of one service-map edge: that connection's exit spans. */
+/** The latency map of one edge, or of the calls behind a service group. */
 export function RequestFlyoutLatencyMap() {
   const { connection, filters } = useRequestFlyoutContext();
   const mapSelection = useRequestFlyoutMapSelection();
@@ -188,7 +214,8 @@ export function RequestFlyoutLatencyMap() {
   const { environment, start, end } = mapSelection?.baseFilters ?? filters;
   const selectionCondition = connectionSelectionCondition(
     connection.sourceServiceName,
-    connection.dependencies
+    connection.dependencies,
+    connection.serviceNames
   );
   const timeZone = getTimeZone(core.uiSettings);
   // Refresh and auto-refresh bump this without moving an absolute time range.

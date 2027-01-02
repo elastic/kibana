@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { NOT_AVAILABLE_LABEL } from '../../../../../common/i18n';
 import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderInRequestFlyout } from '../test_utils';
@@ -51,12 +52,12 @@ describe('RequestFlyoutOperations', () => {
     });
   });
 
-  it('renders a row per operation, with a dash for missing values', () => {
+  it('renders a row per operation, with an empty label for missing values', () => {
     renderInRequestFlyout(<RequestFlyoutOperations />);
 
     expect(screen.getAllByTestId('requestFlyoutOperationRow')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'SELECT * FROM orders' })).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText(NOT_AVAILABLE_LABEL).length).toBeGreaterThanOrEqual(3);
   });
 
   it('opens the operation as a child flyout and closes it on a second click', () => {

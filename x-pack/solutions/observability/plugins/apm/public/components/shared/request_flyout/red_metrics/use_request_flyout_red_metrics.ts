@@ -21,7 +21,7 @@ export function useRequestFlyoutRedMetrics({
   latencyAggregationType: LatencyAggregationType;
 }) {
   const {
-    connection: { sourceServiceName, dependencies },
+    connection: { sourceServiceName, serviceNames, dependencies },
     filters: { environment, start, end },
   } = useRequestFlyoutContext();
 
@@ -31,6 +31,7 @@ export function useRequestFlyoutRedMetrics({
         params: {
           query: {
             sourceServiceName,
+            ...(serviceNames?.length ? { serviceNames } : {}),
             dependencies,
             environment,
             start,
@@ -39,7 +40,7 @@ export function useRequestFlyoutRedMetrics({
           },
         },
       }),
-    [sourceServiceName, dependencies, environment, start, end, latencyAggregationType]
+    [sourceServiceName, serviceNames, dependencies, environment, start, end, latencyAggregationType]
   );
 
   const { currentPeriodColor: throughputColor } = getTimeSeriesColor(ChartType.THROUGHPUT);

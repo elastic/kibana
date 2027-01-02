@@ -46,5 +46,10 @@ export {
   SERVICE_MAP_GROUPING_WITHOUT_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_WITHOUT_NAMESPACE,
 } from '../../shared/constants';
-export { createServiceGroup, getServiceMap, toSourceQuery } from './helpers';
+export {
+  createServiceGroup,
+  getServiceMap,
+  getServiceMapGroupEdge,
+  toSourceQuery,
+} from './helpers';
 export { serviceMapStats } from './synthtrace/service_map_stats';

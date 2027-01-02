@@ -7,6 +7,7 @@
 
 import type { ApiClientFixture, KbnClient } from '@kbn/scout-oblt';
 import type { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
+import type { ServiceMapGroupEdgeResponse } from '@kbn/apm-api-shared';
 
 /** The path prefix of a Kibana space, empty for the default space. */
 const spacePath = (spaceId?: string): string => (spaceId ? `s/${spaceId}/` : '');
@@ -27,6 +28,24 @@ export const getServiceMap = (
   apiClient.get(
     `${spacePath(spaceId)}internal/apm/service-map?${new URLSearchParams({ kuery: '', ...query })}`,
     { headers, responseType: 'json' }
+  );
+
+/** Stats for the connections of one group-edge direction. */
+export const getServiceMapGroupEdge = (
+  apiClient: ApiClientFixture,
+  {
+    headers,
+    query,
+    connections,
+  }: {
+    headers: Record<string, string>;
+    query: Record<string, string>;
+    connections: Array<{ serviceName: string; resources: string[] }>;
+  }
+) =>
+  apiClient.post<ServiceMapGroupEdgeResponse>(
+    `internal/apm/service-map/group_edge?${new URLSearchParams(query)}`,
+    { headers, body: { connections }, responseType: 'json' }
   );
 
 /** The data source query parameters the service map needs when grouping is enabled. */

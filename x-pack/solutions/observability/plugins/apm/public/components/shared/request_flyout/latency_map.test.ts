@@ -36,6 +36,12 @@ describe('connectionSelectionCondition', () => {
     );
   });
 
+  it('lists every caller of a service group', () => {
+    expect(connectionSelectionCondition('checkout', ['a', 'b'], ['checkout', 'cart'])).toBe(
+      'service.name IN ("checkout", "cart") AND span.destination.service.resource IN ("a", "b")'
+    );
+  });
+
   it('returns undefined when the edge has no resources', () => {
     expect(connectionSelectionCondition('frontend', [])).toBeUndefined();
   });

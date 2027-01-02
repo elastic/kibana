@@ -28,7 +28,13 @@ export type * from './src/routes/dependencies';
 export type * from './src/routes/transactions';
 export type * from './src/routes/services';
 export type * from './src/routes/service_map';
-export { MAX_CONNECTION_RESOURCES } from './src/routes/service_map';
+export {
+  MAX_CONNECTION_RESOURCES,
+  MAX_DEPENDENCY_SERVICE_NAMES,
+  MAX_GROUP_EDGE_CONNECTIONS,
+  MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION,
+  MAX_RESOURCE_LENGTH,
+} from './src/routes/service_map';
 export type * from './src/routes/errors';
 export { MAX_UNPROCESSED_OTEL_ERRORS } from './src/routes/errors';
 export type * from './src/routes/infrastructure';
@@ -57,6 +63,7 @@ export {
 export { sourceMapSchema } from './src/routes/source_maps';
 export { filterOptionsSchema, payloadSchema } from './src/routes/custom_links';
 export {
+  MAX_KUERY_LENGTH,
   rangeSchema,
   kuerySchema,
   probabilitySchema,

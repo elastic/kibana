@@ -8,7 +8,7 @@ import { lazySchema, z } from '@kbn/zod/v4';
 
 /** Caps of the resources of a connection: they travel in the query string and reach an ES `terms` filter. */
 export const MAX_CONNECTION_RESOURCES = 100;
-const MAX_RESOURCE_LENGTH = 512;
+export const MAX_RESOURCE_LENGTH = 512;
 
 /**
  * `span.destination.service.resource` values of a connection. A query string with a single

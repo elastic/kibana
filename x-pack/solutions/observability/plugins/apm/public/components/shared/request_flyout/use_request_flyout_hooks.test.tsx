@@ -11,6 +11,7 @@ import { LatencyAggregationType } from '../../../../common/latency_aggregation_t
 import { RequestFlyoutContextProvider } from './request_flyout_context';
 import type { RequestFlyoutContextValue } from './request_flyout_context';
 import { TEST_CONTEXT } from './test_utils';
+import { useRequestFlyoutLatencyDistribution } from './latency_distribution/use_request_flyout_latency_distribution';
 import { useRequestFlyoutOperations } from './operations/use_request_flyout_operations';
 import { useRequestFlyoutRedMetrics } from './red_metrics/use_request_flyout_red_metrics';
 import { useRequestFlyoutResources } from './resources/use_request_flyout_resources';
@@ -239,6 +240,37 @@ describe('request flyout hooks', () => {
       });
 
       expect(result.current.items).toEqual([]);
+    });
+  });
+
+  describe('useRequestFlyoutLatencyDistribution', () => {
+    const longCallerList = Array.from({ length: 20 }, () => 's'.repeat(1024));
+
+    it('filters several callers with one kuery', () => {
+      const { result } = renderHook(() => useRequestFlyoutLatencyDistribution(), {
+        wrapper: wrapperWith({ serviceNames: ['checkout', 'cart'], sourceServiceName: 'checkout' }),
+      });
+
+      mockUseFetcher.mock.calls[0][0](mockCallApmApi);
+
+      const body = mockCallApmApi.mock.calls[0][1].params.body;
+      expect(body.serviceName).toBeUndefined();
+      expect(body.kuery).toContain('"checkout"');
+      expect(body.kuery).toContain('"cart"');
+      expect(result.current.unavailable).toBe(false);
+    });
+
+    it('does not query the first caller when the kuery is too long', () => {
+      const { result } = renderHook(() => useRequestFlyoutLatencyDistribution(), {
+        wrapper: wrapperWith({
+          serviceNames: longCallerList,
+          sourceServiceName: longCallerList[0],
+        }),
+      });
+
+      expect(mockUseFetcher.mock.calls[0][0](mockCallApmApi)).toBeUndefined();
+      expect(mockCallApmApi).not.toHaveBeenCalled();
+      expect(result.current.unavailable).toBe(true);
     });
   });
 });
