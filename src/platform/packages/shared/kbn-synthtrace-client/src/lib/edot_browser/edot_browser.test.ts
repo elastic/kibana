@@ -720,6 +720,46 @@ describe('edotBrowser', () => {
       );
     });
 
+    it('stamps custom attributes on logs and spans like setAttributes(), signed in or not', () => {
+      const signals = (attributesClient: ReturnType<typeof createClient>) => [
+        ...attributesClient
+          .exception({ type: 'Error', message: 'boom', stacktrace: '' })
+          .serialize(),
+        ...attributesClient
+          .httpRequest({ method: 'GET', url: 'https://api.example.com/', statusCode: 200 })
+          .serialize(),
+      ];
+      const tagged = edotBrowser
+        .app({ serviceName: 'storefront-web', serviceVersion: '1.2.3', environment: 'production' })
+        .client(BROWSER_PROFILES.chromeMacos, {
+          sessionId: 'session-1',
+          attributes: { brand: 'acme-outlet', beta: true, seats: 3 },
+        });
+
+      signals(tagged).forEach(({ attributes }) => {
+        expect(attributes).toMatchObject({
+          'elastic.attributes.brand': 'acme-outlet',
+          'elastic.attributes.beta': true,
+          'elastic.attributes.seats': 3,
+        });
+        expect(attributes).not.toHaveProperty(['user.id']);
+      });
+      // They come with the user's own attributes, under their own prefix
+      signals(tagged.withUser({ id: 'usr_1', attributes: { plan: 'pro' } })).forEach(
+        ({ attributes }) =>
+          expect(attributes).toMatchObject({
+            'user.id': 'usr_1',
+            'elastic.user.attributes.plan': 'pro',
+            'elastic.attributes.brand': 'acme-outlet',
+          })
+      );
+      signals(createClient('session-1')).forEach(({ attributes }) =>
+        expect(
+          Object.keys(attributes ?? {}).some((key) => key.startsWith('elastic.attributes.'))
+        ).toBe(false)
+      );
+    });
+
     it('stamps the location of the visitor on logs and spans, like the GeoIP processor', () => {
       const geo = {
         countryIsoCode: 'DE',

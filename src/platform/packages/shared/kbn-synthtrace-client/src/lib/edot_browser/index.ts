@@ -34,7 +34,11 @@ import { replaySession, REPLAY_SIZES } from './replay/edot_browser_replay';
 export type { BotProfile, BotProfileId, BrowserProfileId } from './browser_profiles';
 export type { EdotBrowserGeo, GeoAudience, GeoProfile } from './geo_profiles';
 export type { HealthProfileName } from './health_profiles';
-export type { EdotBrowserClientOptions, EdotBrowserUser } from './edot_browser_client';
+export type {
+  EdotBrowserClientOptions,
+  EdotBrowserCustomAttributes,
+  EdotBrowserUser,
+} from './edot_browser_client';
 export type { EdotBackendSpanDocument } from './edot_backend_span';
 export type { EdotBrowserSpanDocument } from './edot_browser_span';
 export type {

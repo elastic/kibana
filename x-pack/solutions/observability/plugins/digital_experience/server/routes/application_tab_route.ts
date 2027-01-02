@@ -20,6 +20,7 @@ import { getIndices } from '../lib/helpers/get_indices';
 import { kueryToQuery } from '../lib/helpers/kuery';
 import type { DigitalExperienceRouteHandlerResources } from './create_digital_experience_server_route';
 import {
+  attributesTimeRangeQuery,
   documentFilteredTimeRangeQuery,
   errorsTimeRangeQuery,
   filteredTimeRangeQuery,
@@ -94,6 +95,11 @@ export const errorsApplicationTabRouteParams = lazySchema(() =>
 );
 
 /** The params of the Journeys tab's anchor picker: the filters but those on a page. */
+/** The params of the route that lists the attributes an application sets on its sessions. */
+export const attributesApplicationTabRouteParams = lazySchema(() =>
+  filteredApplicationTabRouteParams.extend({ query: attributesTimeRangeQuery() })
+);
+
 export const journeyStepsApplicationTabRouteParams = lazySchema(() =>
   filteredApplicationTabRouteParams.extend({ query: journeyStepsTimeRangeQuery() })
 );
