@@ -1309,7 +1309,7 @@ export class ActionsPlugin implements Plugin<
         if (!setupContract) {
           throw new Error('The actions plugin setup contract is not available.');
         }
-        return buildTypeFromStoredSpec(definition, setupContract);
+        return buildTypeFromStoredSpec(definition, setupContract, logger);
       },
       logger,
     });

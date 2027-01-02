@@ -158,7 +158,7 @@ describe('loadCatalogConnectorTypes', () => {
       storage,
       actionTypeRegistry: registry,
       iconStore,
-      buildType: (definition) => buildTypeFromStoredSpec(definition, actions),
+      buildType: (definition) => buildTypeFromStoredSpec(definition, actions, logger),
       logger,
       signal,
     });
@@ -331,7 +331,7 @@ describe('loadCatalogConnectorTypes', () => {
     'registers one versioned type serving both stored versions in order: %s, %s',
     async (firstVersion, secondVersion) => {
       const buildType = jest.fn((definition: StoredCatalogDefinition) =>
-        buildTypeFromStoredSpec(definition, actions)
+        buildTypeFromStoredSpec(definition, actions, logger)
       );
       const definitions = [
         createDefinition('.declarative-a', firstVersion),
@@ -402,7 +402,7 @@ describe('loadCatalogConnectorTypes', () => {
 
   it('skips a duplicate version row in the same load with a warning', async () => {
     const buildType = jest.fn((definition: StoredCatalogDefinition) =>
-      buildTypeFromStoredSpec(definition, actions)
+      buildTypeFromStoredSpec(definition, actions, logger)
     );
     const definition = createDefinition('.declarative-a', '1.0');
     const storage = createStorage({
@@ -545,6 +545,76 @@ describe('loadCatalogConnectorTypes', () => {
     expect(result.message).toContain(KIBANA_VERSION);
   });
 
+  describe('unsupported auth types', () => {
+    const withUnknownAuthType = (yaml: string): string =>
+      yaml.replace(
+        '    - type: api_key_header\n',
+        '    - not_a_type\n    - type: api_key_header\n'
+      );
+    const withOnlyUnknownAuthTypes = (yaml: string): string =>
+      yaml.replace(
+        /auth:\n {2}types:\n(?: {4}.*\n| {6}.*\n| {8}.*\n| {10}.*\n| {12}.*\n)+/,
+        'auth:\n  types:\n    - not_a_type\n    - ears\n'
+      );
+
+    it('registers a version with the supported auth types and warns for the dropped one', async () => {
+      const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+      const storage = createStorage({
+        manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),
+        definitions: [
+          createDefinition(
+            '.declarative-a',
+            '1.0',
+            withUnknownAuthType(createYaml('.declarative-a', '1.0'))
+          ),
+        ],
+      });
+
+      await expect(load(storage)).resolves.toBe(1);
+
+      expect(registry.get('.declarative-a', '1.0')).toBeDefined();
+      expect(registry.getSpec('.declarative-a', '1.0')?.auth?.types).toEqual([
+        expect.objectContaining({ type: 'api_key_header' }),
+      ]);
+      expect(markUnbuildableVersion).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('".declarative-a"'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('version 1.0'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('"not_a_type"'));
+    });
+
+    it('skips a version with only unsupported auth types and keeps loading the others', async () => {
+      const storage = createStorage({
+        manifest: createManifest([
+          { id: '.declarative-a', version: '1.0' },
+          { id: '.declarative-a', version: '1.1' },
+        ]),
+        definitions: [
+          createDefinition('.declarative-a', '1.0'),
+          createDefinition(
+            '.declarative-a',
+            '1.1',
+            withOnlyUnknownAuthTypes(createYaml('.declarative-a', '1.1'))
+          ),
+        ],
+      });
+
+      await expect(load(storage)).resolves.toBe(1);
+
+      expect(registry.get('.declarative-a', '1.0')).toBeDefined();
+      expect(registry.hasVersion('.declarative-a', '1.1')).toBe(false);
+      expect(() => registry.get('.declarative-a', '1.1')).toThrow(
+        expect.objectContaining({
+          constructor: SpecVersionUnavailableError,
+          reason: 'cannot_build',
+        })
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('has no auth type that this Kibana version supports')
+      );
+    });
+  });
+
   it('warns about manifest rows with an invalid or major 0 version and does not mark them', async () => {
     const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
     const storage = createStorage({
@@ -574,7 +644,7 @@ describe('loadCatalogConnectorTypes', () => {
   it('warns about a stored definition with an invalid or major 0 version and does not mark it', async () => {
     const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
     const buildType = jest.fn((definition: StoredCatalogDefinition) =>
-      buildTypeFromStoredSpec(definition, actions)
+      buildTypeFromStoredSpec(definition, actions, logger)
     );
     const storage = createStorage({
       manifest: createManifest([{ id: '.declarative-a', version: '1.0' }]),

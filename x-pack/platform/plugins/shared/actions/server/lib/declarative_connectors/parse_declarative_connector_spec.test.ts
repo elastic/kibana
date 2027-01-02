@@ -378,6 +378,92 @@ describe('parseDeclarativeConnectorSpec', () => {
     }
   );
 
+  describe('dropUnsupportedAuthTypes', () => {
+    const requestYaml = `      method: GET
+      url: https://example.com`;
+    const withAuthTypes = (authTypesYaml: string): string =>
+      minimalSpec(requestYaml).replace('    - none', authTypesYaml);
+    const createLogger = () => ({ warn: jest.fn() });
+
+    it('drops an unknown auth type next to a supported one and warns once', () => {
+      const logger = createLogger();
+      const parsed = parseDeclarativeConnectorSpec(withAuthTypes('    - basic\n    - not_a_type'), {
+        dropUnsupportedAuthTypes: { logger },
+      });
+
+      expect(parsed.auth.types).toEqual([{ type: 'basic', defaults: {} }]);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('".test"'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('version 1.0'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('"not_a_type"'));
+    });
+
+    it.each(['ears', 'oauth_authorization_code', 'relay', 'not_a_type'])(
+      'drops unsupported auth type %s and names it in the warning',
+      (authTypeId) => {
+        const logger = createLogger();
+        const parsed = parseDeclarativeConnectorSpec(
+          withAuthTypes(`    - none\n    - ${authTypeId}`),
+          { dropUnsupportedAuthTypes: { logger } }
+        );
+
+        expect(parsed.auth.types).toEqual([{ type: 'none', defaults: {} }]);
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(`"${authTypeId}"`));
+      }
+    );
+
+    it('keeps order and metadata of the remaining entries', () => {
+      const logger = createLogger();
+      const parsed = parseDeclarativeConnectorSpec(
+        withAuthTypes(`    - not_a_type
+    - type: bearer
+      isRecommended: true
+      defaults:
+        foo: bar
+      overrides:
+        label: Token
+    - none`),
+        { dropUnsupportedAuthTypes: { logger } }
+      );
+
+      expect(parsed.auth.types).toEqual([
+        {
+          type: 'bearer',
+          isRecommended: true,
+          defaults: { foo: 'bar' },
+          overrides: { label: 'Token' },
+        },
+        { type: 'none', defaults: {} },
+      ]);
+    });
+
+    it('throws when no auth type is supported and warns for each dropped entry', () => {
+      const logger = createLogger();
+      const raw = withAuthTypes('    - not_a_type\n    - ears');
+
+      expect(() =>
+        parseDeclarativeConnectorSpec(raw, { dropUnsupportedAuthTypes: { logger } })
+      ).toThrow(DeclarativeConnectorSpecError);
+      expect(() =>
+        parseDeclarativeConnectorSpec(raw, { dropUnsupportedAuthTypes: { logger } })
+      ).toThrow(
+        /Connector ".test" version 1\.0 has no auth type that this Kibana version supports/
+      );
+      expect(logger.warn).toHaveBeenCalledTimes(4);
+    });
+
+    it('does not warn when all auth types are supported', () => {
+      const logger = createLogger();
+      const parsed = parseDeclarativeConnectorSpec(withAuthTypes('    - basic\n    - bearer'), {
+        dropUnsupportedAuthTypes: { logger },
+      });
+
+      expect(parsed.auth.types.map(({ type }) => type)).toEqual(['basic', 'bearer']);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+  });
+
   it.each(['basic', 'bearer', 'none'])('accepts shared auth type %s', (authTypeId) => {
     const raw = minimalSpec(`      method: GET
       url: https://example.com`).replace('    - none', `    - ${authTypeId}`);

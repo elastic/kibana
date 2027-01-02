@@ -72,6 +72,36 @@ describe('spec connector edit flyout Test tab', () => {
     secrets: {},
   });
 
+  // The spec response after the server dropped an auth type it does not support:
+  // 2 options remain and none is flagged as recommended.
+  const droppedAuthTypeSpecResponse = () => {
+    const spec = mockSpecResponse(true);
+    return {
+      ...spec,
+      schema: {
+        ...spec.schema,
+        properties: {
+          ...spec.schema.properties,
+          secrets: {
+            anyOf: [
+              ...spec.schema.properties.secrets.anyOf,
+              {
+                type: 'object',
+                properties: {
+                  authType: { const: 'bearer', type: 'string' },
+                  token: { type: 'string', minLength: 1, label: 'Bearer token', sensitive: true },
+                },
+                required: ['authType', 'token'],
+                label: 'Bearer authentication',
+              },
+            ],
+            label: 'Authentication',
+          },
+        },
+      },
+    };
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     appMockRenderer = createAppMockRenderer();
@@ -86,6 +116,43 @@ describe('spec connector edit flyout Test tab', () => {
         return true;
       }
       return undefined;
+    });
+  });
+
+  describe('auth types left after the server dropped an unsupported one', () => {
+    it('renders without crashing and checks no auth card when the saved auth type was dropped', async () => {
+      const droppedAuthConnector = createMockActionConnector({
+        ...specConnector,
+        config: { authType: 'not_a_type' },
+      });
+      appMockRenderer.coreStart.http.get = jest
+        .fn()
+        .mockResolvedValue(droppedAuthTypeSpecResponse());
+
+      appMockRenderer.render(
+        <EditConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          connector={droppedAuthConnector}
+          onClose={onClose}
+          onConnectorUpdated={onConnectorUpdated}
+        />
+      );
+
+      expect(
+        await screen.findByTestId('form-generator-field-secrets-api_key_header')
+      ).toBeVisible();
+      expect(screen.getByTestId('form-generator-field-secrets-bearer')).toBeVisible();
+      expect(
+        (
+          screen.getByLabelText('API key header authentication', {
+            selector: 'input',
+          }) as HTMLInputElement
+        ).checked
+      ).toBe(false);
+      expect(
+        (screen.getByLabelText('Bearer authentication', { selector: 'input' }) as HTMLInputElement)
+          .checked
+      ).toBe(false);
     });
   });
 

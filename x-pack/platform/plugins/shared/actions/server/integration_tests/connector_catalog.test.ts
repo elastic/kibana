@@ -41,6 +41,9 @@ jest.mock('../plugin', () => {
 });
 
 const CATALOG_TYPE_ID = '.declarative-abuseipdb';
+const MIXED_AUTH_TYPE_ID = '.declarative-mixed-auth';
+const UNSUPPORTED_AUTH_TYPE_ID = '.declarative-unsupported-auth';
+const UNKNOWN_AUTH_TYPE = 'not_a_type';
 const CONNECTOR_ID = 'catalog-spec-connector';
 const PINNED_CONNECTOR_KEY = 'pinned-key';
 const EVENT_LOG_INDEX = '.kibana-event-log-*';
@@ -159,11 +162,38 @@ describe('Connector catalog at start', () => {
             contentHash: 'sha256:abuseipdb-1.1',
             catalogVersion: '2026.11.1',
           });
+          // A newer Kibana can publish auth types this version does not know.
+          await storage.createDefinition({
+            connectorId: MIXED_AUTH_TYPE_ID,
+            version: '1.1',
+            yaml: yaml11
+              .replace(`id: ${CATALOG_TYPE_ID}`, `id: ${MIXED_AUTH_TYPE_ID}`)
+              .replace(
+                '    - type: api_key_header\n',
+                `    - ${UNKNOWN_AUTH_TYPE}\n    - type: api_key_header\n`
+              ),
+            contentHash: 'sha256:mixed-auth-1.1',
+            catalogVersion: '2026.11.1',
+          });
+          await storage.createDefinition({
+            connectorId: UNSUPPORTED_AUTH_TYPE_ID,
+            version: '1.1',
+            yaml: yaml11
+              .replace(`id: ${CATALOG_TYPE_ID}`, `id: ${UNSUPPORTED_AUTH_TYPE_ID}`)
+              .replace(
+                /auth:\n {2}types:\n(?: {4,12}.*\n)+/,
+                `auth:\n  types:\n    - ${UNKNOWN_AUTH_TYPE}\n`
+              ),
+            contentHash: 'sha256:unsupported-auth-1.1',
+            catalogVersion: '2026.11.1',
+          });
           await storage.replaceManifest({
             raw: JSON.stringify({
               connectors: [
                 { id: CATALOG_TYPE_ID, version: '1.0' },
                 { id: CATALOG_TYPE_ID, version: '1.1' },
+                { id: MIXED_AUTH_TYPE_ID, version: '1.1' },
+                { id: UNSUPPORTED_AUTH_TYPE_ID, version: '1.1' },
               ],
             }),
           });
@@ -264,5 +294,58 @@ describe('Connector catalog at start', () => {
         method === 'GET' && path === '/api/v1/check' && headers.key === PINNED_CONNECTOR_KEY
     );
     expect(pinnedRequests.length).toBeGreaterThan(0);
+  });
+
+  it('rejects a dropped auth type on create and update and accepts a remaining one', async () => {
+    await actionsStart.whenCatalogReady();
+
+    const { port } = mockApi.address() as AddressInfo;
+    const config = { baseUrl: `http://127.0.0.1:${port}` };
+
+    await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'Dropped auth type connector',
+        connector_type_id: MIXED_AUTH_TYPE_ID,
+        config,
+        secrets: { authType: UNKNOWN_AUTH_TYPE },
+      })
+      .expect(400);
+
+    const createResponse = await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'Remaining auth type connector',
+        connector_type_id: MIXED_AUTH_TYPE_ID,
+        config,
+        secrets: { authType: 'api_key_header', Key: 'test-key' },
+      })
+      .expect(200);
+
+    await getSupertest(kibanaServer.root, 'put', `/api/actions/connector/${createResponse.body.id}`)
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'Remaining auth type connector',
+        config,
+        secrets: { authType: UNKNOWN_AUTH_TYPE },
+      })
+      .expect(400);
+  });
+
+  it('does not register a type whose auth types are all unsupported', async () => {
+    await actionsStart.whenCatalogReady();
+
+    expect(actionsStart.getAllTypes()).not.toContain(UNSUPPORTED_AUTH_TYPE_ID);
+
+    const { port } = mockApi.address() as AddressInfo;
+    await getSupertest(kibanaServer.root, 'post', '/api/actions/connector')
+      .set('kbn-xsrf', 'kibana')
+      .send({
+        name: 'Unsupported auth type connector',
+        connector_type_id: UNSUPPORTED_AUTH_TYPE_ID,
+        config: { baseUrl: `http://127.0.0.1:${port}` },
+        secrets: { authType: UNKNOWN_AUTH_TYPE },
+      })
+      .expect(400);
   });
 });

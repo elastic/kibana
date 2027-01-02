@@ -6,6 +6,7 @@
  */
 
 import type { Document } from 'yaml';
+import type { Logger } from '@kbn/core/server';
 import { isAlias, isScalar, parseDocument, Scalar } from 'yaml';
 import type { AuthTypeDef } from '@kbn/connector-specs';
 import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
@@ -227,24 +228,24 @@ const connectorSpecAuthSchema = lazySchema(() =>
 
 type ParsedAuthTypeDef = z.infer<typeof authTypeDefinitionSchema>;
 
-const assertSupportedAuthType = (typeId: string): void => {
+const getUnsupportedAuthTypeReason = (typeId: string): string | undefined => {
   const spec = Object.values(authTypeSpecs).find((candidate) => candidate.id === typeId);
   if (!spec) {
-    throw new DeclarativeConnectorSpecError(
-      `Auth type "${typeId}" is not registered in this Kibana version.`
-    );
+    return `Auth type "${typeId}" is not registered in this Kibana version.`;
   }
   if (getAuthModeForAuthTypeId(typeId) !== 'shared') {
-    throw new DeclarativeConnectorSpecError(
-      `Auth type "${typeId}" is not supported. Declarative connectors only accept shared auth types.`
-    );
+    return `Auth type "${typeId}" is not supported. Declarative connectors only accept shared auth types.`;
   }
   if (spec.usesRelayTransport) {
-    throw new DeclarativeConnectorSpecError(
-      `Auth type "${typeId}" is not supported. Declarative connectors cannot use relay transport.`
-    );
+    return `Auth type "${typeId}" is not supported. Declarative connectors cannot use relay transport.`;
   }
+  return undefined;
 };
+
+export interface ParseDeclarativeConnectorSpecOptions {
+  /** Catalog load only: drops auth types this Kibana version does not support and logs a warning for each. */
+  dropUnsupportedAuthTypes?: { logger: Pick<Logger, 'warn'> };
+}
 
 const toAuthTypeDef = (authType: string | ParsedAuthTypeDef): AuthTypeDef => {
   if (typeof authType === 'string') {
@@ -438,8 +439,14 @@ const withVersionAsWritten = (document: Document, parsed: unknown): unknown => {
   return { ...parsed, version: versionNode.source };
 };
 
-/** Parses a schemaVersion 1 YAML catalog contract into a declarative connector spec. */
-export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnectorSpec => {
+/**
+ * Parses a schemaVersion 1 YAML catalog contract into a declarative connector spec.
+ * Unsupported auth types are rejected, unless the caller opts in to dropping them.
+ */
+export const parseDeclarativeConnectorSpec = (
+  raw: string,
+  options: ParseDeclarativeConnectorSpecOptions = {}
+): DeclarativeConnectorSpec => {
   let parsed: unknown;
   try {
     const document = parseDocument(raw);
@@ -457,9 +464,25 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
 
   try {
     const connector = connectorSpecSchema.parse(parsed);
-    const authTypes = normalizeAuth(connector.auth);
-    for (const authType of authTypes) {
-      assertSupportedAuthType(authType.type);
+    const declaredAuthTypes = normalizeAuth(connector.auth);
+    const { dropUnsupportedAuthTypes } = options;
+    const authTypes = declaredAuthTypes.filter((authType) => {
+      const reason = getUnsupportedAuthTypeReason(authType.type);
+      if (reason === undefined) {
+        return true;
+      }
+      if (!dropUnsupportedAuthTypes) {
+        throw new DeclarativeConnectorSpecError(reason);
+      }
+      dropUnsupportedAuthTypes.logger.warn(
+        `Catalog connector "${connector.id}" version ${connector.version}: ignoring auth type "${authType.type}". ${reason}`
+      );
+      return false;
+    });
+    if (authTypes.length === 0) {
+      throw new DeclarativeConnectorSpecError(
+        `Connector "${connector.id}" version ${connector.version} has no auth type that this Kibana version supports.`
+      );
     }
     for (const [actionName, action] of Object.entries(connector.actions)) {
       assertTemplateRoots(actionName, action.request);

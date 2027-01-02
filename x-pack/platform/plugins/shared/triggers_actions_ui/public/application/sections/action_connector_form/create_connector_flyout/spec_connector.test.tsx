@@ -81,6 +81,41 @@ describe('spec connector with API fetch', () => {
     },
   };
 
+  // The spec response after the server dropped an auth type it does not support:
+  // 2 options remain and none is flagged as recommended.
+  const droppedAuthTypeSpecResponse = {
+    ...mockSpecResponse,
+    schema: {
+      ...mockSpecResponse.schema,
+      properties: {
+        ...mockSpecResponse.schema.properties,
+        secrets: {
+          anyOf: [
+            {
+              type: 'object',
+              properties: {
+                authType: { const: 'api_key_header', type: 'string' },
+                apiKey: { type: 'string', minLength: 1, label: 'API key', sensitive: true },
+              },
+              required: ['authType', 'apiKey'],
+              label: 'API key header authentication',
+            },
+            {
+              type: 'object',
+              properties: {
+                authType: { const: 'bearer', type: 'string' },
+                token: { type: 'string', minLength: 1, label: 'Bearer token', sensitive: true },
+              },
+              required: ['authType', 'token'],
+              label: 'Bearer authentication',
+            },
+          ],
+          label: 'Authentication',
+        },
+      },
+    },
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     appMockRenderer = createAppMockRenderer();
@@ -384,6 +419,63 @@ describe('spec connector with API fetch', () => {
       });
       const [, { body }] = (appMockRenderer.coreStart.http.post as jest.Mock).mock.calls[0];
       expect(JSON.parse(body)).not.toHaveProperty('spec_version');
+    });
+  });
+
+  describe('auth types left after the server dropped an unsupported one', () => {
+    it('selects the first remaining auth type and posts it on save', async () => {
+      appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue(droppedAuthTypeSpecResponse);
+      appMockRenderer.coreStart.http.post = jest.fn().mockResolvedValue({
+        id: 'created-connector-id',
+        name: 'My spec connector',
+        connector_type_id: 'spec-connector-test',
+        config: {},
+        is_preconfigured: false,
+        is_deprecated: false,
+        is_missing_secrets: false,
+        is_system_action: false,
+      });
+
+      appMockRenderer.render(
+        <CreateConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          onConnectorCreated={onConnectorCreated}
+        />
+      );
+
+      await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
+
+      expect(
+        await screen.findByTestId('form-generator-field-secrets-api_key_header')
+      ).toBeVisible();
+      expect(screen.getByTestId('form-generator-field-secrets-bearer')).toBeVisible();
+      expect(
+        (
+          screen.getByLabelText('API key header authentication', {
+            selector: 'input',
+          }) as HTMLInputElement
+        ).checked
+      ).toBe(true);
+      expect(
+        (screen.getByLabelText('Bearer authentication', { selector: 'input' }) as HTMLInputElement)
+          .checked
+      ).toBe(false);
+
+      await userEvent.type(await screen.findByTestId('nameInput'), 'My spec connector');
+      await userEvent.type(
+        await screen.findByTestId('generator-field-secrets-apiKey'),
+        'my-api-key'
+      );
+      await userEvent.click(screen.getByTestId('create-connector-flyout-save-btn'));
+
+      await waitFor(() => {
+        expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1);
+      });
+      const [, { body }] = (appMockRenderer.coreStart.http.post as jest.Mock).mock.calls[0];
+      expect(JSON.parse(body).secrets).toEqual(
+        expect.objectContaining({ authType: 'api_key_header', apiKey: 'my-api-key' })
+      );
     });
   });
 
