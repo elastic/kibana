@@ -38,10 +38,15 @@ export const getBandName = (index: number, count: number) => BAND_NAMES[count]?.
 
 const getErrorRate = (band: DurationBand) => (band.count ? band.errors / band.count : 0);
 
-const getBandTooltip = (band: DurationBand, name: string, operation: LatencyMapOperation) =>
+const getBandTooltip = (
+  band: DurationBand,
+  name: string,
+  operation: LatencyMapOperation,
+  canSelect: boolean
+) =>
   i18n.translate('traceLatencyMap.band.tooltip', {
     defaultMessage:
-      '{name} group of {service} {operation}: {share} of its spans, {minDuration} to {maxDuration}, {errorRate} failed. Click to select it.',
+      '{name} group of {service} {operation}: {share} of its spans, {minDuration} to {maxDuration}, {errorRate} failed.{canSelect, select, true { Click to select it.} other {}}',
     values: {
       name,
       service: operation.service,
@@ -50,6 +55,7 @@ const getBandTooltip = (band: DurationBand, name: string, operation: LatencyMapO
       minDuration: formatDuration(band.minDuration),
       maxDuration: formatDuration(band.maxDuration),
       errorRate: formatShare(getErrorRate(band)),
+      canSelect: String(canSelect),
     },
   });
 
@@ -98,8 +104,8 @@ export function BandMarkers({
   colors: LatencyMapColors;
   width: number;
   height: number;
-  /** With the label the selection shows. */
-  onSelectBand: (band: DurationBand, label: string) => void;
+  /** With the label the selection shows. The bands are only labels when absent. */
+  onSelectBand?: (band: DurationBand, label: string) => void;
 }) {
   const { euiTheme } = useEuiTheme();
   const x = geometry.plotRight + 4;
@@ -129,8 +135,9 @@ export function BandMarkers({
         const top = geometry.edgeToY(band.highRow + 1);
         const bottom = geometry.edgeToY(band.lowRow);
         const middle = labelYs[index];
+        const tooltip = getBandTooltip(band, name, operation, Boolean(onSelectBand));
         const select = () =>
-          onSelectBand(
+          onSelectBand?.(
             band,
             i18n.translate('traceLatencyMap.band.groupSelectionLabel', {
               defaultMessage: '{name} group',
@@ -141,17 +148,18 @@ export function BandMarkers({
           <g
             key={band.lowRow}
             pointerEvents="all"
-            role="button"
-            tabIndex={0}
-            aria-label={getBandTooltip(band, name, operation)}
+            role={onSelectBand ? 'button' : 'img'}
+            tabIndex={onSelectBand ? 0 : undefined}
+            aria-label={tooltip}
             css={css`
-              cursor: pointer;
+              cursor: ${onSelectBand ? 'pointer' : 'default'};
               &:focus-visible {
                 outline: ${euiTheme.focus.width} solid ${euiTheme.colors.primary};
               }
             `}
             onClick={select}
             onKeyDown={(event) => {
+              if (!onSelectBand) return;
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 select();
@@ -160,7 +168,7 @@ export function BandMarkers({
             {...{ [OVERLAY_CONTROL_ATTRIBUTE]: '' }}
             data-test-subj={`traceLatencyMapBand-${index + 1}`}
           >
-            <title>{getBandTooltip(band, name, operation)}</title>
+            <title>{tooltip}</title>
             <path d={`M ${x} ${top} h 4 V ${bottom} h -4`} stroke={colors.axisText} fill="none" />
             <text
               x={x + 8}

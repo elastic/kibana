@@ -42,10 +42,51 @@ export const getSlowestLabel = (unit: LatencyMapUnit, percentile: number) =>
         values: { percentile },
       });
 
-/** The tooltip's hint at what the pointer can do. */
-export const getInteractionHint = (unit: LatencyMapUnit, canClick: boolean) => {
-  if (!canClick)
-    return i18n.translate('traceLatencyMap.hint.drag', { defaultMessage: 'Drag to select.' });
+interface EnabledInteractions {
+  canDrag: boolean;
+  canClick: boolean;
+}
+
+/** What a screen reader hears of the keys the map takes. Undefined when it takes none. */
+export const getLayerLabel = ({ canDrag, canClick }: EnabledInteractions) => {
+  if (canDrag && canClick) {
+    return i18n.translate('traceLatencyMap.interactiveLabel', {
+      defaultMessage:
+        'Latency map. Arrow keys move between cells, Enter opens the cell, Shift and arrow keys select a region, Enter commits it, Escape clears.',
+    });
+  }
+  if (canDrag) {
+    return i18n.translate('traceLatencyMap.interactiveLabel.drag', {
+      defaultMessage:
+        'Latency map. Arrow keys move between cells, Shift and arrow keys select a region, Enter commits it, Escape clears.',
+    });
+  }
+  return canClick
+    ? i18n.translate('traceLatencyMap.interactiveLabel.click', {
+        defaultMessage: 'Latency map. Arrow keys move between cells, Enter opens the cell.',
+      })
+    : undefined;
+};
+
+/** The tooltip's hint at what the pointer can do. Undefined when it can do nothing. */
+export const getInteractionHint = (
+  unit: LatencyMapUnit,
+  { canDrag, canClick }: EnabledInteractions
+) => {
+  if (!canClick) {
+    return canDrag
+      ? i18n.translate('traceLatencyMap.hint.drag', { defaultMessage: 'Drag to select.' })
+      : undefined;
+  }
+  if (!canDrag) {
+    return unit === 'traces'
+      ? i18n.translate('traceLatencyMap.hint.clickTraceOnly', {
+          defaultMessage: 'Click for an example trace.',
+        })
+      : i18n.translate('traceLatencyMap.hint.clickSpanOnly', {
+          defaultMessage: 'Click for an example span.',
+        });
+  }
   return unit === 'traces'
     ? i18n.translate('traceLatencyMap.hint.clickTrace', {
         defaultMessage: 'Click for an example trace. Drag to select.',

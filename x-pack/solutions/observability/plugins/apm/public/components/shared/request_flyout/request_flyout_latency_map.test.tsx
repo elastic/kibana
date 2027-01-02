@@ -64,4 +64,10 @@ describe('RequestFlyoutLatencyMap', () => {
     expect(before.contextKey).toBe('0');
     expect(after.contextKey).toBe('1');
   });
+
+  it('keeps the drag, which narrows the tables, and turns the click off', () => {
+    render(<Harness timeRangeId={0} />);
+
+    expect(mockMap.mock.calls[0][0].interactions).toEqual({ click: false, drag: true });
+  });
 });

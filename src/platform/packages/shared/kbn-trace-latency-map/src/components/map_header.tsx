@@ -117,7 +117,8 @@ export function MapHeader({
   failedCount?: number;
   failedOnly: boolean;
   onFailedOnlyChange: (failedOnly: boolean) => void;
-  onSelectSlowest: (percentile: SlowestPercentile) => void;
+  /** Offers the slowest shortcuts, which select. No menu when absent. */
+  onSelectSlowest?: (percentile: SlowestPercentile) => void;
   /** The slowest shortcut the selection currently matches, shown on the menu's button. */
   activeSlowest?: SlowestPercentile;
   /** How a large range is sampled; undefined when every span is read. */
@@ -197,57 +198,59 @@ export function MapHeader({
           />
         </EuiFlexItem>
       ) : null}
-      <EuiPopover
-        button={
-          <EuiButtonEmpty
-            size="xs"
-            iconType="chevronSingleDown"
-            iconSide="right"
-            isDisabled={isDisabled || !stats}
-            onClick={() => setIsSlowestOpen((open) => !open)}
-            data-test-subj="traceLatencyMapSelectSlowest"
-          >
-            {activeSlowest
-              ? // The active shortcut shows on the button, as the errors switch is checked.
-                i18n.translate('traceLatencyMap.header.selectSlowestActive', {
-                  defaultMessage: 'Select slowest (p{percentile})',
-                  values: { percentile: activeSlowest },
-                })
-              : i18n.translate('traceLatencyMap.header.selectSlowest', {
-                  defaultMessage: 'Select slowest',
-                })}
-          </EuiButtonEmpty>
-        }
-        aria-label={i18n.translate('traceLatencyMap.header.selectSlowestAriaLabel', {
-          defaultMessage: 'Select the slowest spans, from a percentile up',
-        })}
-        isOpen={isSlowestOpen}
-        closePopover={() => setIsSlowestOpen(false)}
-        panelPaddingSize="none"
-        anchorPosition="downLeft"
-      >
-        <EuiContextMenuPanel
-          items={SLOWEST_PERCENTILES.map((percentile) => (
-            <EuiContextMenuItem
-              key={percentile}
-              icon={activeSlowest === percentile ? 'check' : 'empty'}
-              onClick={() => {
-                setIsSlowestOpen(false);
-                onSelectSlowest(percentile);
-              }}
-              data-test-subj={`traceLatencyMapSlowest${percentile}`}
+      {onSelectSlowest && (
+        <EuiPopover
+          button={
+            <EuiButtonEmpty
+              size="xs"
+              iconType="chevronSingleDown"
+              iconSide="right"
+              isDisabled={isDisabled || !stats}
+              onClick={() => setIsSlowestOpen((open) => !open)}
+              data-test-subj="traceLatencyMapSelectSlowest"
             >
-              {i18n.translate('traceLatencyMap.header.abovePercentile', {
-                defaultMessage: 'Above p{percentile} ({duration})',
-                values: {
-                  percentile,
-                  duration: stats ? formatDuration(percentileDuration(stats, percentile)) : '',
-                },
-              })}
-            </EuiContextMenuItem>
-          ))}
-        />
-      </EuiPopover>
+              {activeSlowest
+                ? // The active shortcut shows on the button, as the errors switch is checked.
+                  i18n.translate('traceLatencyMap.header.selectSlowestActive', {
+                    defaultMessage: 'Select slowest (p{percentile})',
+                    values: { percentile: activeSlowest },
+                  })
+                : i18n.translate('traceLatencyMap.header.selectSlowest', {
+                    defaultMessage: 'Select slowest',
+                  })}
+            </EuiButtonEmpty>
+          }
+          aria-label={i18n.translate('traceLatencyMap.header.selectSlowestAriaLabel', {
+            defaultMessage: 'Select the slowest spans, from a percentile up',
+          })}
+          isOpen={isSlowestOpen}
+          closePopover={() => setIsSlowestOpen(false)}
+          panelPaddingSize="none"
+          anchorPosition="downLeft"
+        >
+          <EuiContextMenuPanel
+            items={SLOWEST_PERCENTILES.map((percentile) => (
+              <EuiContextMenuItem
+                key={percentile}
+                icon={activeSlowest === percentile ? 'check' : 'empty'}
+                onClick={() => {
+                  setIsSlowestOpen(false);
+                  onSelectSlowest(percentile);
+                }}
+                data-test-subj={`traceLatencyMapSlowest${percentile}`}
+              >
+                {i18n.translate('traceLatencyMap.header.abovePercentile', {
+                  defaultMessage: 'Above p{percentile} ({duration})',
+                  values: {
+                    percentile,
+                    duration: stats ? formatDuration(percentileDuration(stats, percentile)) : '',
+                  },
+                })}
+              </EuiContextMenuItem>
+            ))}
+          />
+        </EuiPopover>
+      )}
       <EuiFlexItem grow={false}>
         <ErrorsSwitch
           failedOnly={failedOnly}

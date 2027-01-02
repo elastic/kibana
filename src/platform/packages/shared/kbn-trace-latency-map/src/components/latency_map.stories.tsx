@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
 import { EuiCodeBlock, EuiSpacer } from '@elastic/eui';
 import type { Meta, StoryFn } from '@storybook/react';
 import { HostLoadedLatencyMap, LatencyMap } from './latency_map';
@@ -32,10 +32,32 @@ const SOURCE = {
 /** What a host loader reads is its own: the context key names it, so a change loads again. */
 const LOADER_SOURCE = { ...SOURCE, contextKey: 'storybook-host-loaded' };
 
+/** The `drag` and `click` controls, for the host of every story. */
+const InteractionsContext = createContext<LatencyMapProps['interactions']>(undefined);
+
 export default {
   title: 'shared/TraceLatencyMap',
   component: LatencyMap,
+  args: { drag: true, click: true },
+  argTypes: {
+    drag: { control: 'boolean', description: '`interactions.drag`: draw a region to select it' },
+    click: { control: 'boolean', description: '`interactions.click`: click a cell to open it' },
+  },
+  decorators: [
+    (Story, { args: { drag, click } }) => (
+      <InteractionsContext.Provider value={{ drag, click }}>
+        <Story />
+      </InteractionsContext.Provider>
+    ),
+  ],
 } as Meta;
+
+/** The controls' setting, and a click with a visible result: the clicked cell stays outlined. */
+const useInteractionProps = () => {
+  const interactions = useContext(InteractionsContext);
+  const [activeCell, setActiveCell] = useState<LatencyMapSelection>();
+  return { interactions, activeCell, onCellClick: setActiveCell };
+};
 
 /** The map is controlled: the host keeps the selection and shows what it did with it. */
 function Host({
@@ -50,6 +72,7 @@ function Host({
     () => createFakeRunEsql({ pattern, ...runEsqlOptions }),
     [pattern, runEsqlOptions]
   );
+  const interactionProps = useInteractionProps();
   const [selection, setSelection] = useState<LatencyMapSelection>();
   const [condition, setCondition] = useState<string>();
   return (
@@ -63,6 +86,7 @@ function Host({
           setCondition(esql);
         }}
         timeZone="UTC"
+        {...interactionProps}
         {...props}
       />
       <EuiSpacer />
@@ -94,6 +118,7 @@ function OperationsHost({
     { operation: LatencyMapOperation; condition?: string } | undefined
   >(initialFocus && { operation: initialFocus });
   const runEsql = useMemo(() => createFakeRunEsql({ pattern: bimodal, operations }), [operations]);
+  const interactionProps = useInteractionProps();
   const [selection, setSelection] = useState<LatencyMapSelection>();
   const [condition, setCondition] = useState<string>();
   const source = useMemo(
@@ -116,6 +141,7 @@ function OperationsHost({
         focusedOperation={focused?.operation}
         onClearOperation={() => setFocused(undefined)}
         timeZone="UTC"
+        {...interactionProps}
       />
       <EuiSpacer />
       <EuiCodeBlock language="esql" fontSize="s" paddingSize="s" isCopyable>
@@ -140,6 +166,7 @@ function LoaderHost({
     () => createFakeLoader({ pattern, ...loaderOptions }),
     [pattern, loaderOptions]
   );
+  const interactionProps = useInteractionProps();
   const [selection, setSelection] = useState<LatencyMapSelection>();
   return (
     <div style={{ maxWidth: 960 }}>
@@ -151,6 +178,7 @@ function LoaderHost({
         selection={selection}
         onSelectionCommit={setSelection}
         timeZone="UTC"
+        {...interactionProps}
       />
       <EuiSpacer />
       <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable>
@@ -190,3 +218,10 @@ export const FocusedOperation: StoryFn = () => (
     initialFocus={{ service: 'cart', name: 'GET /cart' }}
   />
 );
+
+export const DragAndDropOnly: StoryFn = () => <Host pattern={bimodal} />;
+DragAndDropOnly.args = { click: false };
+export const ClickOnly: StoryFn = () => <Host pattern={bimodal} />;
+ClickOnly.args = { drag: false };
+export const HoverOnly: StoryFn = () => <Host pattern={bimodal} />;
+HoverOnly.args = { drag: false, click: false };

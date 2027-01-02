@@ -179,6 +179,9 @@ export const connectionMapFilters = (environment: string): string[] => {
   return filters;
 };
 
+/** A selection narrows the flyout's tables; a click has nowhere to go until Trace Prism. */
+const MAP_INTERACTIONS = { click: false, drag: true };
+
 /** The latency map of one service-map edge: that connection's exit spans. */
 export function RequestFlyoutLatencyMap() {
   const { connection, filters } = useRequestFlyoutContext();
@@ -232,6 +235,7 @@ export function RequestFlyoutLatencyMap() {
       failedOnly={mapSelection?.failedOnly ?? false}
       onFailedOnlyChange={(next) => mapSelection?.setFailedOnly(next)}
       onSelectionCommit={(next) => mapSelection?.setSelection(next)}
+      interactions={MAP_INTERACTIONS}
       timeZone={timeZone === 'local' ? undefined : timeZone}
       data-test-subj="requestFlyoutLatencyMap"
     />
