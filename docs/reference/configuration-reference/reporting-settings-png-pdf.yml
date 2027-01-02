@@ -177,6 +177,14 @@ groups:
         description: |
           A policy is specified as an array of objects that describe what to allow or deny based on a host or protocol. If a host or protocol is not specified, the rule matches any host or protocol.
 
+          By default, the rules allow the following protocols:
+
+          - `http:` and `https:` for loading web pages and remote web assets.
+          - `ws:` and `wss:` for WebSocket connections.
+          - `data:` for inline resources encoded in data URLs, such as images embedded directly in a page. A rule for this protocol does not require a `host`.
+
+          When you define custom rules, they replace the default rules. Include every protocol and host that your reports need to access.
+
           The rule objects are evaluated sequentially from the beginning to the end of the array, and continue until there is a matching rule. If no rules allow a request, the request is denied.
         datatype: string
         applies_to:
@@ -202,10 +210,12 @@ groups:
 
           ```yaml
           xpack.screenshotting.networkPolicy:
-            rules: [ { allow: true, host: "localhost:5601", protocol: "http:" } ]
+            rules:
+              - { allow: true, host: "localhost:5601", protocol: "http:" }
+              - { allow: true, protocol: "data:" }
           ```
 
-          Typically, Chromium will connect to {{kib}} on a local interface, but this may be different based on the environment and specific [headless browser connection settings](#reporting-kibana-server-settings).
+          Typically, Chromium will connect to {{kib}} on a local interface, but this may be different based on the environment and specific [headless browser connection settings](#reporting-kibana-server-settings). Dashboards with map panels can also require the `data:` rule for inline map images. Because custom rules replace the defaults, include this rule when your reports need to load data URLs.
 
           A final `allow` rule with no host or protocol allows all requests that are not explicitly denied:
 
