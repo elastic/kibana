@@ -12,6 +12,7 @@
     "../../../../../typings/**/*"
   ],
   "kbn_references": [
+    "@kbn/ui-callout",
     "@kbn/core",
     "@kbn/scout",
     // optionalPlugins from ./kibana.json
