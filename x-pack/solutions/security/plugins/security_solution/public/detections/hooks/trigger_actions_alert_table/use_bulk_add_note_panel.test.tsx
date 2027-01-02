@@ -24,10 +24,20 @@ const toasts = { addSuccess: jest.fn(), addWarning: jest.fn(), addError: jest.fn
 
 const alertItems = [{ _id: 'a' }, { _id: 'b' }] as unknown as TimelineItem[];
 
-const renderPanel = () => {
-  const { result } = renderHook(() => useBulkAddNotePanel(), { wrapper: TestProviders });
+const tableQuery = { bool: { filter: [{ term: { 'host.name': 'h1' } }] } };
+const runtimeMappings = {
+  'dv.field': { type: 'keyword' as const, script: { source: 'emit("x")' } },
+};
+const renderBulkAddNotePanel = () =>
+  renderHook(() => useBulkAddNotePanel({ tableQuery, runtimeMappings }), {
+    wrapper: TestProviders,
+  });
+
+const renderPanel = ({ isAllSelected = false } = {}) => {
+  const { result } = renderBulkAddNotePanel();
   const panelProps = {
     alertItems,
+    isAllSelected,
     setIsBulkActionsLoading: jest.fn(),
     clearSelection: jest.fn(),
     refresh: jest.fn(),
@@ -62,18 +72,18 @@ describe('useBulkAddNotePanel', () => {
       timelinePrivileges: { read: true },
     });
 
-    const { result } = renderHook(() => useBulkAddNotePanel(), { wrapper: TestProviders });
+    const { result } = renderBulkAddNotePanel();
 
     expect(result.current.addNoteItems).toEqual([]);
     expect(result.current.addNotePanels).toEqual([]);
   });
 
-  it('is disabled for select all and capped at the selection limit', () => {
-    const { result } = renderHook(() => useBulkAddNotePanel(), { wrapper: TestProviders });
+  it('is available for select all and capped at the selection limit', () => {
+    const { result } = renderBulkAddNotePanel();
 
     expect(result.current.addNoteItems[0]).toEqual(
       expect.objectContaining({
-        disableOnQuery: true,
+        disableOnQuery: false,
         selectionLimit: expect.objectContaining({ max: BULK_CREATE_ALERT_NOTES_LIMIT }),
       })
     );
@@ -100,6 +110,26 @@ describe('useBulkAddNotePanel', () => {
     });
     expect(toasts.addSuccess).toHaveBeenCalledWith('Added the note to 2 alerts.');
     expect(panelProps.clearSelection).toHaveBeenCalled();
+  });
+
+  it('sends the table query instead of ids when all matching alerts are selected', async () => {
+    bulkCreateAlertNotesMock.mockResolvedValue({
+      created: [createdNote('a'), createdNote('b'), createdNote('c')],
+      errors: [],
+    });
+    const panelProps = renderPanel({ isAllSelected: true });
+
+    await submitNote('Seen on host');
+
+    await waitFor(() => expect(panelProps.refresh).toHaveBeenCalled());
+    expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith({
+      query: tableQuery,
+      runtime_mappings: {
+        'dv.field': { type: 'keyword', script: { source: 'emit("x")' } },
+      },
+      note: 'Seen on host',
+    });
+    expect(toasts.addSuccess).toHaveBeenCalledWith('Added the note to 3 alerts.');
   });
 
   it('reports a partial failure with the failed alerts', async () => {
