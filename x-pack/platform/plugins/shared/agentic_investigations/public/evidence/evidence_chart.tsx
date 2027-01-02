@@ -37,8 +37,23 @@ import moment from 'moment-timezone';
 import type { EvidenceChart as EvidenceChartSpec } from '../../common/evidence';
 
 const CHART_HEIGHT = 140;
-/** Room above the plot for point annotation markers, which are drawn above its top edge. */
+/** Room beside the plot for point annotation markers, which are drawn outside its edge. */
 const ANNOTATION_MARKER_MARGIN = 16;
+/** Height of one category in a horizontal bar chart: room for a label wrapped on two lines. */
+const CATEGORY_ROW_HEIGHT = 32;
+/** Height of one bar when a category holds a bar per series. */
+const GROUPED_BAR_HEIGHT = 16;
+/** Room below the plot of a horizontal bar chart for the value axis ticks and title. */
+const VALUE_AXIS_HEIGHT = 40;
+/**
+ * Category labels wrap onto a second line, and take at most this share of the width, so long
+ * labels never squeeze the bars in a narrow flyout. A label that still does not fit is truncated;
+ * the tooltip shows it in full.
+ */
+const CATEGORY_AXIS_STYLE = {
+  maxExtent: '40%',
+  tickLabel: { wrapLines: 2, truncate: 'end' },
+} as const;
 
 type YAxisUnit = NonNullable<EvidenceChartSpec['y_axis']['unit']>;
 
@@ -114,6 +129,9 @@ export const EvidenceChart: React.FC<EvidenceChartProps> = ({ chart }) => {
   const baseTheme = useElasticChartsTheme();
   const { timeZone, dateFormat } = useChartTimeSettings();
   const isTime = chart.x_axis.type === 'time';
+  // Category bars run left to right with their label on the left, so every bar keeps its label
+  // however many there are; side by side, labels that would overlap are dropped.
+  const isHorizontal = chart.type === 'bar' && !isTime;
   const yFormatter = Y_AXIS_FORMATTERS[chart.y_axis.unit ?? 'number'];
 
   const series = useMemo(
@@ -168,20 +186,32 @@ export const EvidenceChart: React.FC<EvidenceChartProps> = ({ chart }) => {
   }, [chart.annotations, isTime, timeZone, dateFormat]);
 
   const hasAnnotations = pointAnnotations.length > 0 || rangeAnnotations.length > 0;
-  // Point annotation markers are drawn above the plot, so reserve room for them there.
+  // Point annotation markers are drawn at the start of the x axis side of the plot: above it, or
+  // left of it when the bars are horizontal. Reserve room for them there.
   const hasPointAnnotations = pointAnnotations.length > 0;
+  const markerSide = isHorizontal ? 'left' : 'top';
   const chartTheme = useMemo(
     () =>
       hasPointAnnotations
         ? {
             chartMargins: {
               ...baseTheme.chartMargins,
-              top: baseTheme.chartMargins.top + ANNOTATION_MARKER_MARGIN,
+              [markerSide]: baseTheme.chartMargins[markerSide] + ANNOTATION_MARKER_MARGIN,
             },
           }
         : undefined,
-    [baseTheme.chartMargins, hasPointAnnotations]
+    [baseTheme.chartMargins, hasPointAnnotations, markerSide]
   );
+
+  const chartHeight = useMemo(() => {
+    if (!isHorizontal) {
+      return CHART_HEIGHT;
+    }
+    const categoryCount = new Set(series.flatMap(({ data }) => data.map(({ x }) => x))).size;
+    const barsPerCategory = chart.stacked ? 1 : series.length;
+    const rowHeight = Math.max(CATEGORY_ROW_HEIGHT, barsPerCategory * GROUPED_BAR_HEIGHT);
+    return Math.max(CHART_HEIGHT, categoryCount * rowHeight + VALUE_AXIS_HEIGHT);
+  }, [isHorizontal, series, chart.stacked]);
 
   const xScaleType = isTime ? ScaleType.Time : ScaleType.Ordinal;
   const hasData = series.some(({ data }) => data.length > 0);
@@ -198,17 +228,23 @@ export const EvidenceChart: React.FC<EvidenceChartProps> = ({ chart }) => {
       {hasData && (
         <>
           <EuiSpacer size="xs" />
-          <Chart size={{ height: CHART_HEIGHT }}>
-            <Settings baseTheme={baseTheme} theme={chartTheme} showLegend={false} />
+          <Chart size={{ height: chartHeight }}>
+            <Settings
+              baseTheme={baseTheme}
+              theme={chartTheme}
+              showLegend={false}
+              rotation={isHorizontal ? 90 : 0}
+            />
             <Axis
               id="x"
-              position={Position.Bottom}
+              position={isHorizontal ? Position.Left : Position.Bottom}
               title={chart.x_axis.label}
               tickFormat={xFormatter}
+              style={isHorizontal ? CATEGORY_AXIS_STYLE : undefined}
             />
             <Axis
               id="y"
-              position={Position.Left}
+              position={isHorizontal ? Position.Bottom : Position.Left}
               title={chart.y_axis.label}
               tickFormat={yFormatter}
               ticks={3}
@@ -250,7 +286,7 @@ export const EvidenceChart: React.FC<EvidenceChartProps> = ({ chart }) => {
                 domainType={AnnotationDomainType.XDomain}
                 dataValues={pointAnnotations}
                 marker={<EuiIcon type="dot" color={euiTheme.colors.accent} aria-hidden={true} />}
-                markerPosition={Position.Top}
+                markerPosition={isHorizontal ? Position.Left : Position.Top}
                 style={{ line: { strokeWidth: 1, stroke: euiTheme.colors.accent, opacity: 1 } }}
               />
             )}

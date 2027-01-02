@@ -15,6 +15,9 @@ import { EvidenceChart } from './evidence_chart';
 
 const mockSeriesProps = jest.fn();
 const mockLineAnnotationProps = jest.fn();
+const mockChartProps = jest.fn();
+const mockSettingsProps = jest.fn();
+const mockAxisProps = jest.fn();
 
 jest.mock('@elastic/charts', () => {
   const actual = jest.requireActual('@elastic/charts');
@@ -24,9 +27,18 @@ jest.mock('@elastic/charts', () => {
   };
   return {
     ...actual,
-    Chart: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    Settings: () => null,
-    Axis: () => null,
+    Chart: ({ children, ...props }: { children: React.ReactNode }) => {
+      mockChartProps(props);
+      return <>{children}</>;
+    },
+    Settings: (props: Record<string, unknown>) => {
+      mockSettingsProps(props);
+      return null;
+    },
+    Axis: (props: Record<string, unknown>) => {
+      mockAxisProps(props);
+      return null;
+    },
     LineSeries: MockSeries,
     BarSeries: MockSeries,
     LineAnnotation: (props: Record<string, unknown>) => {
@@ -67,6 +79,9 @@ describe('EvidenceChart', () => {
   beforeEach(() => {
     mockSeriesProps.mockClear();
     mockLineAnnotationProps.mockClear();
+    mockChartProps.mockClear();
+    mockSettingsProps.mockClear();
+    mockAxisProps.mockClear();
   });
 
   it('renders series in the time zone configured by dateFormat:tz', () => {
@@ -168,5 +183,32 @@ describe('EvidenceChart', () => {
         dataValues: [{ dataValue: 'checkout', details: 'Worst service', header: 'checkout' }],
       })
     );
+  });
+
+  it('lays category bars out horizontally, labeled on the left, one row per category', () => {
+    const categoryBars = (categories: string[]): EvidenceChartSpec => ({
+      ...chart,
+      type: 'bar',
+      x_axis: { type: 'category' },
+      series: [{ name: 'errors', points: categories.map((x, y) => ({ x, y })) }],
+    });
+    const lastHeight = () => mockChartProps.mock.lastCall?.[0].size.height;
+    const axisPosition = (id: string) =>
+      mockAxisProps.mock.calls.findLast(([props]) => props.id === id)?.[0].position;
+
+    render(<EvidenceChart chart={categoryBars(['PlaceOrder (checkout)', 'EmptyCart (cart)'])} />);
+    const twoCategoriesHeight = lastHeight();
+
+    expect(mockSettingsProps.mock.lastCall?.[0].rotation).toBe(90);
+    expect(axisPosition('x')).toBe('left');
+    expect(axisPosition('y')).toBe('bottom');
+
+    render(<EvidenceChart chart={categoryBars(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])} />);
+    expect(lastHeight()).toBeGreaterThan(twoCategoriesHeight);
+
+    // Bars over time keep time running left to right.
+    render(<EvidenceChart chart={{ ...chart, type: 'bar' }} />);
+    expect(mockSettingsProps.mock.lastCall?.[0].rotation).toBe(0);
+    expect(axisPosition('x')).toBe('bottom');
   });
 });

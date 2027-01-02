@@ -22,7 +22,7 @@ redirect to the Observability overview.
 
 ## Seeding investigations for local development
 
-`scripts/seed_nightshift_investigations.ts` fills the landing page with 14 investigations: every
+`scripts/seed_nightshift_investigations.ts` fills the landing page with 15 investigations: every
 severity, open and closed, investigations without findings yet, and alert, significant event,
 question, and Slack thread subjects. Run it from the repo root against a running stack with
 `agenticInvestigations`, `proposals`, `nightshiftInvestigations` and the `nightshift.enabled`

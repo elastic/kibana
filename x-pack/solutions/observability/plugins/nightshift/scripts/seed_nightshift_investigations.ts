@@ -996,6 +996,90 @@ const SCENARIOS: Scenario[] = [
       ),
     },
   }),
+  // Impact and entity evidence as bar charts with a category axis: one bar per operation, each
+  // label as long as the ones an investigation writes from span names.
+  completed({
+    severity: 'medium',
+    title: 'Checkout span failures across PlaceOrder, EmptyCart and Charge',
+    subject: {
+      type: 'manual',
+      id: 'manual-checkout-span-failures',
+      summary: 'Why do checkout spans fail in production?',
+    },
+    minutesAgo: 2,
+    durationMinutes: 6,
+    triggerType: 'manual',
+    summary:
+      'Checkout spans failed in PlaceOrder, EmptyCart and Charge over the last 24 hours, in short bursts rather than continuously.',
+    verdict:
+      'Cause not confirmed: the failures share no deployment or host. The leading hypothesis is payment-service timeouts that checkout retries and then gives up on.',
+    hypotheses: [
+      hypothesis(
+        'payment-service timeouts cascade to checkout',
+        0.6,
+        'investigating',
+        'Charge failures on the server and client sides rise together with PlaceOrder failures.'
+      ),
+    ],
+    recommendations: [
+      recommendation(
+        'Compare Charge latency with the checkout retry timeout',
+        0.65,
+        'Shows whether checkout gives up before payment-service answers.'
+      ),
+    ],
+    impact: {
+      summary:
+        'About one in nine checkouts failed, and a smaller share of cart-clearing and payment calls failed, in short bursts rather than continuously.',
+      evidence: chartEvidence(
+        categoryChart({
+          title: 'Failure rate per checkout operation, last 24 hours',
+          xLabel: 'Operation',
+          yLabel: 'Failed spans',
+          unit: 'percent',
+          seriesName: 'Failed spans',
+          values: {
+            'PlaceOrder (checkout)': 10.9,
+            'EmptyCart (cart)': 10.2,
+            'Charge (payment server)': 4.4,
+            'Charge (payment client)': 6.7,
+          },
+        })
+      ),
+      entities: [
+        entity(
+          'checkout',
+          'service',
+          'logs.checkout',
+          'checkout',
+          evidence(
+            'PlaceOrder fails most where it calls out to other services.',
+            categoryChart({
+              title: 'Failed PlaceOrder calls per downstream operation, last 24 hours',
+              xLabel: 'Downstream operation',
+              yLabel: 'Failed calls',
+              unit: 'number',
+              seriesName: 'Failed calls',
+              values: {
+                'Charge (payment client)': 133,
+                'EmptyCart (cart client)': 41,
+                'GetQuote (shipping client)': 18,
+                'ShipOrder (shipping client)': 15,
+                'SendOrderConfirmation (email client)': 9,
+              },
+            })
+          )
+        ),
+        entity(
+          'payment',
+          'service',
+          'logs.payment',
+          'payment',
+          evidence('Charge fails on about 4% of calls, mostly with deadline exceeded.')
+        ),
+      ],
+    },
+  }),
   // Just started: the agent has recorded nothing yet.
   unfinished({
     title: 'DNS resolution failures in us-east-1 AZ-b',
