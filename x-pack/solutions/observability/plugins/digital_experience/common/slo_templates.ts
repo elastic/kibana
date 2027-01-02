@@ -88,11 +88,11 @@ export const SLO_MAX_NAME_LENGTH = 256;
 
 /**
  * The session summaries are rewritten as a session goes on, and their `start_time` stays put. The
- * SLO's transform finds changed documents by `end_time`, which moves, and so counts each session
- * once, as it last was, in the minute it started. Waiting a few minutes keeps it from reading a
- * summary the task is about to rewrite.
+ * SLO's transform finds changed documents by `updated_at`, which every rewrite moves, a late crash
+ * report's included, and so counts each session once, as it last was, in the minute it started.
+ * Waiting a few minutes keeps it from reading a summary the task is about to rewrite.
  */
-const SESSION_SLO_SETTINGS = { syncField: 'end_time', syncDelay: '5m' } as const;
+const SESSION_SLO_SETTINGS = { syncField: 'updated_at', syncDelay: '5m' } as const;
 const SESSION_TIMESTAMP_FIELD = 'start_time';
 const SESSION_SERVICE_NAME_FIELD = 'service.name';
 const SESSION_ENTRY_PAGE_FIELD = 'entry_page';

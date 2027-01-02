@@ -51,6 +51,7 @@ const fullDocument: SessionDocument = {
   service: { name: 'storefront-web', version: '2.4.0' },
   start_time: '2026-10-27T10:00:00.000Z',
   end_time: '2026-10-27T10:05:00.000Z',
+  updated_at: '2026-10-27T10:06:00.000Z',
   duration_ms: 300_000,
   event_count: 20,
   page_view_count: 3,
