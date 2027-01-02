@@ -60,6 +60,41 @@ describe('<RestoreSnapshotForm />', () => {
         expect(screen.getByTestId('nextButton')).toBeDisabled();
       });
     });
+
+    it('does not allow navigation through the step names when the step is invalid', async () => {
+      const user = userEvent.setup();
+      setupPage();
+
+      await screen.findByTestId('nextButton');
+      await user.click(screen.getByTestId('nextButton'));
+      await screen.findByTestId('indexSettingsTitle');
+
+      // By default, a completed step can be reached through its name.
+      expect(screen.getByRole('button', { name: /Logistics/ })).not.toBeDisabled();
+
+      // Enabling "Modify index settings" sets indexSettings to '{}', which is invalid (needs at least one setting).
+      await user.click(screen.getByTestId('modifyIndexSettingsSwitch'));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Logistics/ })).toBeDisabled();
+      });
+
+      await user.click(screen.getByRole('button', { name: /Logistics/ }));
+
+      expect(screen.getByTestId('indexSettingsTitle')).toBeInTheDocument();
+      expect(screen.queryByTestId('snapshotRestoreStepLogistics')).not.toBeInTheDocument();
+
+      // Once the step is valid again, the step name works as before.
+      await user.click(screen.getByTestId('modifyIndexSettingsSwitch'));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Logistics/ })).not.toBeDisabled();
+      });
+
+      await user.click(screen.getByRole('button', { name: /Logistics/ }));
+
+      expect(await screen.findByTestId('snapshotRestoreStepLogistics')).toBeInTheDocument();
+    });
   });
 
   describe('with data streams', () => {

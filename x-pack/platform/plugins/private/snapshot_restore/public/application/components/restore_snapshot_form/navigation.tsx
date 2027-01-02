@@ -14,12 +14,14 @@ interface Props {
   currentStep: number;
   maxCompletedStep: number;
   updateCurrentStep: (step: number) => void;
+  isFormValid: boolean;
 }
 
 export const RestoreSnapshotNavigation: React.FunctionComponent<Props> = ({
   currentStep,
   maxCompletedStep,
   updateCurrentStep,
+  isFormValid,
 }) => {
   const { i18n } = useServices();
 
@@ -33,6 +35,7 @@ export const RestoreSnapshotNavigation: React.FunctionComponent<Props> = ({
         : maxCompletedStep >= 1
           ? 'complete'
           : 'incomplete') as EuiStepStatus,
+      disabled: !isFormValid && currentStep !== 1,
       onClick: () => updateCurrentStep(1),
     },
     {
@@ -44,7 +47,7 @@ export const RestoreSnapshotNavigation: React.FunctionComponent<Props> = ({
         : maxCompletedStep >= 2
           ? 'complete'
           : 'incomplete') as EuiStepStatus,
-      disabled: maxCompletedStep < 1,
+      disabled: maxCompletedStep < 1 || (!isFormValid && currentStep !== 2),
       onClick: () => updateCurrentStep(2),
     },
     {
@@ -56,7 +59,7 @@ export const RestoreSnapshotNavigation: React.FunctionComponent<Props> = ({
         : maxCompletedStep >= 2
           ? 'complete'
           : 'incomplete') as EuiStepStatus,
-      disabled: maxCompletedStep < 2,
+      disabled: maxCompletedStep < 2 || (!isFormValid && currentStep !== 3),
       onClick: () => updateCurrentStep(3),
     },
   ];
