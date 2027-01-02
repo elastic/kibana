@@ -7,14 +7,29 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { EuiButton, EuiText } from '@elastic/eui';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import { stubLogstashDataView as dataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { FieldPopover } from './field_popover';
 import { FieldPopoverHeader } from './field_popover_header';
+
+const ViewportPopover = ({ onClose }: { onClose?: () => void }) => {
+  const [isOpen, setIsOpen] = useState(true);
+  return (
+    <FieldPopover
+      isOpen={isOpen}
+      closePopover={() => {
+        setIsOpen(false);
+        onClose?.();
+      }}
+      button={<EuiButton title="test" />}
+      renderHeader={() => <EuiText>{'header'}</EuiText>}
+    />
+  );
+};
 
 describe('UnifiedFieldList <FieldPopover />', () => {
   it('should render correctly header only', async () => {
@@ -93,5 +108,51 @@ describe('UnifiedFieldList <FieldPopover />', () => {
 
     expect(mockClose).toHaveBeenCalled();
     expect(mockEdit).toHaveBeenCalledWith(fieldName);
+  });
+
+  describe('when the field row leaves the viewport', () => {
+    const originalIntersectionObserver = global.IntersectionObserver;
+    let onIntersect: IntersectionObserverCallback;
+    const disconnect = jest.fn();
+
+    beforeEach(() => {
+      disconnect.mockClear();
+      global.IntersectionObserver = jest.fn((callback: IntersectionObserverCallback) => {
+        onIntersect = callback;
+        return { observe: jest.fn(), disconnect };
+      }) as unknown as typeof IntersectionObserver;
+    });
+
+    afterEach(() => {
+      global.IntersectionObserver = originalIntersectionObserver;
+    });
+
+    const emitIntersection = (isIntersecting: boolean) => {
+      act(() => {
+        onIntersect([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+    };
+
+    it('closes the popover only when the row is fully clipped', () => {
+      const onClose = jest.fn();
+      renderWithKibanaRenderContext(<ViewportPopover onClose={onClose} />);
+
+      emitIntersection(true);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByText('header')).toBeInTheDocument();
+
+      emitIntersection(false);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('header')).not.toBeInTheDocument();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it('disconnects the observer when the popover unmounts', () => {
+      const { unmount } = renderWithKibanaRenderContext(<ViewportPopover />);
+
+      unmount();
+
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    });
   });
 });
