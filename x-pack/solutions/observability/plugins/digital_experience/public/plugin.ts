@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { Suspense, createElement, lazy } from 'react';
 import { BehaviorSubject, ReplaySubject, map, take } from 'rxjs';
+import type { EpisodeDetailsExtensionProps } from '@kbn/alerting-v2-episodes-ui/episode_details_extensions';
 import type {
   AppMountParameters,
   AppUpdater,
@@ -18,9 +20,25 @@ import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../common/feature';
 import { DIGITAL_EXPERIENCE_ENABLED_FLAG } from '../common/feature_flags';
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
+import { DIGITAL_EXPERIENCE_VIEW_ARTIFACT_TYPE } from '../common/types/alerts';
 import { hasDigitalExperienceAccess } from './capabilities';
 import { APPLICATIONS_LABEL, DIGITAL_EXPERIENCE_LABEL } from './labels';
 import type { DigitalExperienceSetupDeps, DigitalExperienceStartDeps } from './types';
+
+const LazyDigitalExperienceEpisodeExtension = lazy(() =>
+  import('./pages/alerts/digital_experience_episode_extension').then(
+    ({ DigitalExperienceEpisodeExtension }) => ({
+      default: DigitalExperienceEpisodeExtension,
+    })
+  )
+);
+
+const DigitalExperienceEpisodeExtensionEntry = (props: EpisodeDetailsExtensionProps) =>
+  createElement(
+    Suspense,
+    { fallback: null },
+    createElement(LazyDigitalExperienceEpisodeExtension, props)
+  );
 
 export class DigitalExperiencePlugin implements Plugin<
   void,
@@ -35,6 +53,12 @@ export class DigitalExperiencePlugin implements Plugin<
   public setup(core: CoreSetup<DigitalExperienceStartDeps>, plugins: DigitalExperienceSetupDeps) {
     // Also registered on the server, which creates the short URLs that name it.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
+
+    plugins.alertingVTwo?.registerEpisodeDetailsExtension({
+      id: 'digital-experience-view',
+      artifactType: DIGITAL_EXPERIENCE_VIEW_ARTIFACT_TYPE,
+      render: DigitalExperienceEpisodeExtensionEntry,
+    });
 
     // The loader keeps the step, and zod with it, out of the plugin's main bundle.
     plugins.workflowsExtensions?.registerStepDefinition(() =>

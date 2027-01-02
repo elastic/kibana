@@ -108,12 +108,10 @@ export const releaseRegressionQuery = (
     threshold,
     version,
     environment,
-    viewUrl,
   }: {
     threshold: number;
     version: string;
     environment: string;
-    viewUrl: string;
   }
 ): string =>
   [
@@ -127,6 +125,6 @@ export const releaseRegressionQuery = (
     // Retired pairs must remain present to resolve. Under-sampled active pairs must not recover.
     `| WHERE retired OR (samples >= ${RELEASE_REGRESSION_DEFAULTS.minSamples} AND previous_value > 0 AND current_value >= 0)`,
     `| EVAL value = CASE(NOT retired, ROUND((current_value - previous_value) / previous_value, 12), null), threshold = ${threshold}, release_metric = "${input.metric}"`,
-    `| EVAL change_pct = ROUND(value * 100, 2), range_from = TO_STRING(TO_DATETIME(?_tend) - 24 hours), range_to = TO_STRING(?_tend), view_url = ${viewUrl}`,
-    '| KEEP application, environment, current_version, previous_version, current_sessions, previous_sessions, current_value, previous_value, release_metric, samples, value, threshold, change_pct, range_from, range_to, view_url',
+    `| EVAL change_pct = ROUND(value * 100, 2), range_from = TO_STRING(TO_DATETIME(?_tend) - 24 hours), range_to = TO_STRING(?_tend)`,
+    '| KEEP application, environment, current_version, previous_version, current_sessions, previous_sessions, current_value, previous_value, release_metric, samples, value, threshold, change_pct, range_from, range_to',
   ].join('\n');
