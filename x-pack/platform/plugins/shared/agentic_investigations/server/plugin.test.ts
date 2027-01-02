@@ -8,6 +8,7 @@
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import { isAllowedCycleHook } from '@kbn/agent-builder-server/allow_lists';
 import { AGENTIC_INVESTIGATIONS_PLUGIN_ID } from '../common/constants';
 import {
   ESCALATIONS_UI_CAPABILITY_MANAGE,
@@ -32,6 +33,7 @@ import {
 } from './investigations/constants';
 import { registerEscalationRoutes } from './escalations/routes/register_routes';
 import { registerInvestigationRoutes } from './investigations/routes/register_routes';
+import { UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID } from './subjects/services/unavailable_investigation_notice';
 import { AgenticInvestigationsPlugin } from './plugin';
 
 jest.mock('./impact/routes/register_routes', () => ({
@@ -64,10 +66,11 @@ const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = 
     attachments: { registerType: jest.fn() },
     callbacks: { registerConversationResolver: jest.fn() },
     conversationEvents: { register: jest.fn() },
+    hooks: { registerCycleHook: jest.fn() },
     tools: { register: jest.fn() },
   };
 
-  plugin.setup(
+  const setupContract = plugin.setup(
     coreSetup as never,
     {
       features,
@@ -78,7 +81,7 @@ const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = 
     } as never
   );
 
-  return { plugin, coreSetup, features, agentBuilder, workflowsExtensions };
+  return { plugin, setupContract, coreSetup, features, agentBuilder, workflowsExtensions };
 };
 
 const startPlugin = (plugin: AgenticInvestigationsPlugin) => {
@@ -244,6 +247,28 @@ describe('AgenticInvestigationsPlugin', () => {
       expect(agentBuilder.callbacks.registerConversationResolver).toHaveBeenCalledWith(
         expect.any(Function)
       );
+    });
+
+    it('leaves the unavailable investigation notice to the plugin that owns the Slack agents', () => {
+      const { agentBuilder } = setupPlugin();
+
+      expect(agentBuilder.hooks.registerCycleHook).not.toHaveBeenCalled();
+    });
+
+    it('registers the unavailable investigation notice for the given agents', () => {
+      const { agentBuilder, setupContract } = setupPlugin();
+
+      setupContract.registerUnavailableInvestigationNotice({ boundAgents: ['agent-1', 'agent-2'] });
+
+      expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledTimes(1);
+      expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID,
+          when: 'first',
+          boundAgents: ['agent-1', 'agent-2'],
+        })
+      );
+      expect(isAllowedCycleHook(UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID)).toBe(true);
     });
 
     it('does not resolve the authorization service until a step actually runs', () => {

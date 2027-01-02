@@ -14,6 +14,7 @@ import type {
   AgentConfiguration,
   AssistantResponse,
   CompactionSummary,
+  ConversationOrigin,
   ConversationRoundStep,
   InjectedContextStepData,
   SerializedExecutionError,
@@ -80,6 +81,8 @@ export interface CycleHookExecutionContext {
   readonly conversation: {
     /** Absent for one-shot runs. */
     readonly id?: string;
+    /** The external conversation it continues, such as a Slack thread; absent for Kibana chats. */
+    readonly origin?: ConversationOrigin;
     /** `readOnly` when the run must not change the conversation or anything stored for it. */
     readonly access: ExecutionConversationAccess;
     /** The context timeline before this execution. */

@@ -155,7 +155,10 @@ import {
 import { createCustomContextClient } from './custom_context';
 import { createSandboxAllowlistClient } from './sandbox_allowlist';
 import { createInvestigationQuotaClient } from './lib/investigation_quotas';
-import { createSlackTurnAdmissionCheck } from './lib/slack_turn_admission';
+import {
+  createSlackTurnAdmissionCheck,
+  NIGHTSHIFT_SLACK_AGENT_IDS,
+} from './lib/slack_turn_admission';
 import { getNightshiftSettingsUrl } from './lib/notifications/notify_investigation_not_started';
 import {
   createAlertContextProviderRegistry,
@@ -421,6 +424,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           logger: this.logger,
         })
       );
+      plugins.agenticInvestigations?.registerUnavailableInvestigationNotice({
+        boundAgents: NIGHTSHIFT_SLACK_AGENT_IDS,
+      });
       const config = this.ctx.config.get();
       const nightshiftAgentOptions: NightshiftAgentTypeOptions = {
         sandboxEnabled: plugins.sandbox?.isAvailable ?? false,
