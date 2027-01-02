@@ -28,6 +28,7 @@ import { withPromqlKeyword } from './promql_keyword';
 import { resolveQueryTarget } from './resolve_query_target';
 import { isSwitchRequested, listSourceNames, listSourcesForPrompt } from './source_list';
 import { resolveResourceForEsql } from '../utils/resources';
+import { GenerateEsqlError, type GenerateEsqlStage } from './errors';
 
 export const DEFAULT_EXECUTION_TIMEOUT_MS = 30_000;
 
@@ -37,6 +38,14 @@ export class GenerateEsqlNoDataError extends Error {
     super(message);
     this.name = 'GenerateEsqlNoDataError';
   }
+}
+
+/**
+ * Content-free numbers that describe how {@link generateEsql} produced its result.
+ */
+export interface GenerateEsqlPipelineDiagnostics {
+  /** How many times the graph generated a query, summed over every graph run of the call. */
+  attempts: number;
 }
 
 export interface GenerateEsqlResponse {
@@ -63,6 +72,10 @@ export interface GenerateEsqlResponse {
    * Error message if the query could not be executed
    */
   error?: string;
+  /**
+   * How the result was produced, for logging and telemetry.
+   */
+  pipelineDiagnostics?: GenerateEsqlPipelineDiagnostics;
 }
 
 /**
@@ -338,13 +351,18 @@ export const generateEsql = async ({
       });
   };
 
+  // The step a failure is reported in: every graph run is `generation`, picking a source
+  // `selection`. Resolving the current query's sources never throws, it falls back to the picker.
+  let stage: GenerateEsqlStage = 'selection';
+
   const invokeGraph = (
     graph: ReturnType<typeof createNlToEsqlGraph>,
     target: string,
     actions: RequestDocumentationAction[],
     tries: number = maxRetries
-  ) =>
-    graph.invoke(
+  ) => {
+    stage = 'generation';
+    return graph.invoke(
       {
         nlQuery,
         target,
@@ -367,6 +385,7 @@ export const generateEsql = async ({
         metadata: { graphName: 'generate_esql' },
       }
     );
+  };
 
   /**
    * The cascade path: when the current query has sources, generate a query pinned to them, or,
@@ -479,6 +498,7 @@ export const generateEsql = async ({
       answer: outState.answer,
       query: outState.query,
       results: outState.results,
+      pipelineDiagnostics: { attempts: usedTries },
     };
     const sourceCheck = outState.query
       ? checkSourcePin({ query: outState.query, target, sourcePin })
@@ -510,12 +530,15 @@ export const generateEsql = async ({
 
         // One generation budget per call: discovery gets what the cascade left, at least one.
         let tries = maxRetries;
+        let cascadeTries = 0;
         if (sourceResolution === 'cascade' && !index) {
           const outcome = await generateFromCurrentQuery();
           if ('response' in outcome) {
             return outcome.response;
           }
           tries = outcome.usedTries > 0 ? Math.max(1, maxRetries - outcome.usedTries) : maxRetries;
+          cascadeTries = outcome.usedTries;
+          stage = 'selection';
         }
 
         let selectedTarget = index;
@@ -564,12 +587,16 @@ export const generateEsql = async ({
           answer: outState.answer,
           query: outState.query,
           results: outState.results,
+          pipelineDiagnostics: { attempts: cascadeTries + outState.currentTry },
         };
       } catch (e) {
         if (e instanceof GenerateEsqlNoDataError) {
           throw e;
         }
-        throw new Error(`Could not generate ESQL query: ${e.message}`);
+        throw new GenerateEsqlError(`Could not generate ESQL query: ${e.message}`, {
+          stage,
+          cause: e,
+        });
       }
     }
   );

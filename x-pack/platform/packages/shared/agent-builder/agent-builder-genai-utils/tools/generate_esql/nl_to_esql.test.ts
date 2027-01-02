@@ -60,8 +60,9 @@ import { checkSourcePin, createNlToEsqlGraph } from './graph';
 import { resolveResourceForEsql } from '../utils/resources';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
-import { generateEsql, DEFAULT_EXECUTION_TIMEOUT_MS } from './nl_to_esql';
+import { generateEsql, DEFAULT_EXECUTION_TIMEOUT_MS, GenerateEsqlNoDataError } from './nl_to_esql';
 import { resolveQueryTarget } from './resolve_query_target';
+import { GenerateEsqlError } from './errors';
 
 const mockDocBase = { getDocumentation: jest.fn().mockReturnValue({}) };
 const mockGraphOutput = {
@@ -617,5 +618,138 @@ describe('generateEsql — source from the current query', () => {
     await generateEsql({ ...params, index: 'metrics-*', currentQuery: 'FROM logs-*' });
 
     expect(resolveQueryTarget).not.toHaveBeenCalled();
+  });
+});
+
+describe('generateEsql — stage and diagnostics', () => {
+  const logger = { debug: jest.fn() } as unknown as Logger;
+  const esClient = {} as ElasticsearchClient;
+  let mockGraphInvoke: jest.Mock;
+
+  beforeEach(() => {
+    mockGraphInvoke = jest.fn().mockResolvedValue(mockGraphOutput);
+    (EsqlDocumentBase.load as jest.Mock).mockResolvedValue(mockDocBase);
+    (createNlToEsqlGraph as jest.Mock).mockReturnValue({ invoke: mockGraphInvoke });
+    (indexExplorer as jest.Mock).mockResolvedValue({ resources: [{ name: 'logs-test' }] });
+    (loadDocumentation as jest.Mock).mockResolvedValue({
+      getDocContent: jest.fn().mockReturnValue(''),
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('reports the number of generations as attempts', async () => {
+    const { model } = createMockModel();
+    mockGraphInvoke.mockResolvedValue({ ...mockGraphOutput, currentTry: 3 });
+
+    const result = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger });
+
+    expect(result.pipelineDiagnostics).toEqual({ attempts: 3 });
+  });
+
+  it('keeps the message and adds the cause and the generation stage when the graph fails', async () => {
+    const { model } = createMockModel();
+    const cause = new Error('model unavailable');
+    mockGraphInvoke.mockRejectedValue(cause);
+
+    const error = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger }).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toBeInstanceOf(GenerateEsqlError);
+    expect(error).toMatchObject({
+      message: 'Could not generate ESQL query: model unavailable',
+      stage: 'generation',
+      cause,
+    });
+  });
+
+  it('reports the selection stage when the source picker fails', async () => {
+    const { model } = createMockModel();
+    const cause = new Error('picker failed');
+    (indexExplorer as jest.Mock).mockRejectedValue(cause);
+
+    const error = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger }).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toMatchObject({
+      message: 'Could not generate ESQL query: picker failed',
+      stage: 'selection',
+      cause,
+    });
+    expect(mockGraphInvoke).not.toHaveBeenCalled();
+  });
+
+  it('rethrows GenerateEsqlNoDataError unchanged when the picker chooses nothing', async () => {
+    const { model } = createMockModel();
+    (indexExplorer as jest.Mock).mockResolvedValue({ resources: [] });
+
+    const error = await generateEsql({ nlQuery: 'count log lines', model, esClient, logger }).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toBeInstanceOf(GenerateEsqlNoDataError);
+    expect(error).toMatchObject({ code: 'NO_DATA' });
+  });
+
+  describe('with the sources of the current query', () => {
+    const generate = () =>
+      generateEsql({
+        nlQuery: 'count log lines',
+        model: createMockModel().model,
+        esClient,
+        logger,
+        sourceResolution: 'cascade',
+        currentQuery: 'FROM logs-* | LIMIT 10',
+      });
+    // The current-query run uses up its tries on a query that reads other sources.
+    const breakPinOnce = () => {
+      mockGraphInvoke.mockResolvedValueOnce({ ...mockGraphOutput, currentTry: 3 });
+      (checkSourcePin as jest.Mock).mockReturnValueOnce({ status: 'invalid', error: 'pin' });
+    };
+
+    beforeEach(() => {
+      (resolveQueryTarget as jest.Mock).mockResolvedValue({
+        strategy: 'current_query',
+        resource: { name: 'logs-*', type: 'index_pattern', fields: [] },
+      });
+    });
+
+    it('reports the attempts of the current-query run', async () => {
+      mockGraphInvoke.mockResolvedValue({ ...mockGraphOutput, currentTry: 2 });
+
+      const result = await generate();
+
+      expect(indexExplorer).not.toHaveBeenCalled();
+      expect(result.pipelineDiagnostics).toEqual({ attempts: 2 });
+    });
+
+    it('sums the attempts over the current-query and picker runs', async () => {
+      breakPinOnce();
+      mockGraphInvoke.mockResolvedValueOnce({ ...mockGraphOutput, currentTry: 1 });
+
+      const result = await generate();
+
+      expect(indexExplorer).toHaveBeenCalledTimes(1);
+      expect(result.pipelineDiagnostics).toEqual({ attempts: 4 });
+    });
+
+    it('reports the generation stage when the current-query run fails', async () => {
+      mockGraphInvoke.mockRejectedValue(new Error('model unavailable'));
+
+      await expect(generate()).rejects.toMatchObject({ stage: 'generation' });
+      expect(indexExplorer).not.toHaveBeenCalled();
+    });
+
+    it('reports the selection stage when the picker fails after the current-query run', async () => {
+      breakPinOnce();
+      (indexExplorer as jest.Mock).mockRejectedValue(new Error('picker failed'));
+
+      await expect(generate()).rejects.toMatchObject({ stage: 'selection' });
+      expect(mockGraphInvoke).toHaveBeenCalledTimes(1);
+    });
   });
 });

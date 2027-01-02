@@ -31,6 +31,26 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | GET | `/internal/esql/ai_availability` | Whether the current user can use the editor's AI features: `{ available }`. Resolves the connector the AI routes would use. False without the inference plugin, without a connector or when it can't be read, and, for an inference endpoint, without the `monitor_inference` cluster privilege. True for a stack connector, and when the privilege can't be checked |
 | GET | `/internal/esql_registry/extensions/{solutionId}/{query}` | Registered extensions that match a query's index pattern |
 
+## NL to ES|QL and suggest fix
+
+`nl_to_esql` and `suggest_fix` generate queries with `generateEsql` from `@kbn/agent-builder-genai-utils`. Their response types are in `@kbn/esql-types` (`src/nl_to_esql_types.ts`).
+
+**Responses.** A 200 does not always carry a usable query:
+- `nl_to_esql` answers `{ content, status, pipeline: { attempts } }`. `content` is the query, missing when none was generated. `status` is `valid`, `invalid` (the last validation failed) or `no_query`. `attempts` counts the generations.
+- With `isCompletion` and a current query, `nl_to_esql` answers `{ content, replacesNext }` instead.
+- `suggest_fix` answers `{ content }`.
+
+**Errors.** Every error body has `attributes.code`, an `NlToEsqlCode`:
+- 503 `inference_unavailable`, without the inference plugin;
+- 400 `no_ai_connector`, without a connector. The editor recognizes this code;
+- 403 for a license error, including one that `generateEsql` wrapped, and 500 for anything else. Both add `attributes.stage`, the step the request failed in.
+
+**Logs.** Every request writes one record on the `plugins.esql` logger. Its meta holds no instruction, query or error text:
+- `event.action: esql_nl_request`, `event.outcome` (`success` only for the code `ok`, `unknown` when aborted), `event.duration` in nanoseconds, `http.response.status_code`, and `error.type` for failures;
+- `labels.esql_nl_route`, `esql_nl_mode`, `esql_nl_code`, `esql_nl_stage` and `esql_nl_current_query_has_source`, plus `esql_nl_status` and `esql_nl_attempts` for full generation.
+
+A failure is the `ES|QL <action> failed: <message>` line at error level. Everything else is `ES|QL <action> <code>` at info. That includes a request the user stopped, which is recorded as `aborted`, even when generation finished.
+
 ## Extensions registry
 
 Plugins register extensions on the server so the editor can offer context-aware suggestions. Two kinds are supported:

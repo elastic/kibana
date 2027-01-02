@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
+import type {
+  KibanaRequest,
+  KibanaResponseFactory,
+  Logger,
+  LogMeta,
+  ResponseErrorAttributes,
+} from '@kbn/core/server';
 import { NO_AI_CONNECTOR_ERROR_CODE } from '@kbn/esql-types';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { FastInferenceEndpointsProvider } from '../types';
@@ -30,10 +36,13 @@ export const getChatModelForRequest = async ({
 };
 
 /** The answer to a request that needs the inference plugin when it is not there. */
-export const inferenceUnavailableResponse = (response: KibanaResponseFactory) =>
+export const inferenceUnavailableResponse = (
+  response: KibanaResponseFactory,
+  attributes?: ResponseErrorAttributes
+) =>
   response.customError({
     statusCode: 503,
-    body: { message: 'Inference plugin is unavailable.' },
+    body: { message: 'Inference plugin is unavailable.', ...(attributes ? { attributes } : {}) },
   });
 
 /** The answer to a request that needs a connector when there is none. The UI knows it by its code. */
@@ -53,28 +62,81 @@ export const toUsableQuery = (suggested: string, original: string): string | nul
   return query.length > 0 && normalizeQuery(query) !== normalizeQuery(original) ? query : null;
 };
 
-const isLicenseError = (error: unknown): boolean =>
-  error instanceof Error &&
-  'reason' in error &&
-  typeof error.reason === 'string' &&
-  error.reason.startsWith('license_');
+const MAX_CAUSE_DEPTH = 5;
 
-/** Logs a failed request and answers it: 403 for a license problem, 500 for anything else. */
+/** An error and its causes, outermost first, at most five deep. */
+export const getCauseChain = (error: unknown): unknown[] => {
+  const chain: unknown[] = [];
+  let current = error;
+  while (current !== undefined && current !== null && chain.length < MAX_CAUSE_DEPTH) {
+    chain.push(current);
+    current = typeof current === 'object' && 'cause' in current ? current.cause : undefined;
+  }
+  return chain;
+};
+
+/**
+ * Whether an error, or one of its causes, is a license error, such as a connector the license
+ * doesn't allow. Causes count because `generateEsql` wraps what its model calls throw.
+ */
+export const isLicenseError = (error: unknown): boolean =>
+  getCauseChain(error).some(
+    (cause) =>
+      cause instanceof Error &&
+      'reason' in cause &&
+      typeof cause.reason === 'string' &&
+      cause.reason.startsWith('license_')
+  );
+
+/** The status a failed request is answered with: 403 for a license problem, 500 for anything else. */
+export const getFailureStatusCode = (error: unknown): 403 | 500 =>
+  isLicenseError(error) ? 403 : 500;
+
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/** Answers a failed request with {@link getFailureStatusCode}, without logging it. */
+export const errorResponse = ({
+  error,
+  response,
+  attributes,
+}: {
+  error: unknown;
+  response: KibanaResponseFactory;
+  /** Added to the error body, such as a code the client can recognize. */
+  attributes?: ResponseErrorAttributes;
+}) => {
+  const message = getErrorMessage(error);
+  const body = attributes ? { message, attributes } : { message };
+  return getFailureStatusCode(error) === 403
+    ? response.forbidden({ body })
+    : response.customError({ statusCode: 500, body });
+};
+
+/** Logs a failed request and answers it with {@link errorResponse}. */
 export const failureResponse = ({
   error,
   action,
   logger,
   response,
+  attributes,
+  logMeta,
 }: {
   error: unknown;
   /** What was being done, for the log, such as `error explanation`. */
   action: string;
   logger: Logger;
   response: KibanaResponseFactory;
+  /** Added to the error body, such as a code the client can recognize. */
+  attributes?: ResponseErrorAttributes;
+  /** Added to the log line. */
+  logMeta?: LogMeta;
 }) => {
-  const message = error instanceof Error ? error.message : String(error);
-  logger.error(`ES|QL ${action} failed: ${message}`);
-  return isLicenseError(error)
-    ? response.forbidden({ body: { message } })
-    : response.customError({ statusCode: 500, body: { message } });
+  const logLine = `ES|QL ${action} failed: ${getErrorMessage(error)}`;
+  if (logMeta) {
+    logger.error(logLine, logMeta);
+  } else {
+    logger.error(logLine);
+  }
+  return errorResponse({ error, response, attributes });
 };

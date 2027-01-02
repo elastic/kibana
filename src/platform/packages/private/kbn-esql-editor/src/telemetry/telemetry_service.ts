@@ -14,6 +14,8 @@ import type {
   ESQLVariableType,
   ControlTriggerSource,
   TelemetryLatencyProps,
+  NlToEsqlResultStatus,
+  NlToEsqlCode,
 } from '@kbn/esql-types';
 import { BasicPrettyPrinter, Parser } from '@elastic/esql';
 import {
@@ -62,6 +64,16 @@ const getQueryLengthWithoutComments = (query: string): number => {
 export enum AiReviewAction {
   ACCEPT = 'accept',
   REJECT = 'reject',
+}
+
+/** What the user got from a Visor submission. */
+export enum VisorNlOutcome {
+  GENERATED = 'generated',
+  UNCHANGED = 'unchanged',
+  EMPTY = 'empty',
+  FAILED = 'failed',
+  NETWORK_ERROR = 'network_error',
+  ABORTED = 'aborted',
 }
 
 export enum ResourceBrowserType {
@@ -322,23 +334,34 @@ export class ESQLEditorTelemetryService {
     );
   }
 
+  /** Reports one Visor submission; `success` is derived from `outcome`, so the two always agree. */
   public trackVisorNlSubmitted(params: {
     nlLength: number;
     contextQueryLength: number;
-    success: boolean;
+    outcome: VisorNlOutcome;
+    /** The HTTP status, as a string. */
     errorCode?: string;
     durationMs: number;
     generatedQueryLength?: number;
+    status?: NlToEsqlResultStatus;
+    attempts?: number;
+    /** The server's `attributes.code`. */
+    serverCode?: NlToEsqlCode;
   }) {
+    const { outcome } = params;
     this._reportEvent(ESQL_VISOR_NL_SUBMITTED, {
       nl_length: params.nlLength,
       context_query_length: params.contextQueryLength,
-      success: params.success,
+      success: outcome === VisorNlOutcome.GENERATED || outcome === VisorNlOutcome.UNCHANGED,
       duration_ms: params.durationMs,
+      outcome,
       ...(params.errorCode !== undefined ? { error_code: params.errorCode } : {}),
       ...(params.generatedQueryLength !== undefined
         ? { generated_query_length: params.generatedQueryLength }
         : {}),
+      ...(params.status !== undefined ? { status: params.status } : {}),
+      ...(params.attempts !== undefined ? { attempts: params.attempts } : {}),
+      ...(params.serverCode !== undefined ? { server_code: params.serverCode } : {}),
     });
   }
 

@@ -8,16 +8,19 @@
  */
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
-import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
+import { NL_TO_ESQL_ROUTE, NO_AI_CONNECTOR_ERROR_CODE } from '@kbn/esql-types';
+import type { NlToEsqlResponse, NlToEsqlStage } from '@kbn/esql-types';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { EsqlServerPluginStart } from '../types';
 import { createScopedModel, resolveConnectorId } from './helpers';
-import {
-  failureResponse,
-  inferenceUnavailableResponse,
-  noConnectorResponse,
-} from './ai_route_utils';
 import { routeSecurity } from './route_security';
+import {
+  getResultCode,
+  getResultStatus,
+  logNlOutcome,
+  respondAiUnavailable,
+  respondWithNlFailure,
+} from './nl_outcome';
 
 const MAX_NL_INSTRUCTION_LENGTH = 2000;
 
@@ -70,14 +73,25 @@ export const registerNLtoESQLRoute = (
     },
     async (requestHandlerContext, request, response) => {
       const logger = context.logger.get();
+      const { nlInstruction, currentQuery, isCompletion } = request.body;
+      const trimmedCurrent = currentQuery?.trim();
+      const isCompletionRequest = Boolean(isCompletion && trimmedCurrent);
+      const signal = getRequestAbortedSignal(request.events.aborted$);
+      const outcome = {
+        route: 'nl_to_esql',
+        mode: isCompletionRequest ? 'completion' : 'full',
+        startTime: Date.now(),
+        currentQuery: trimmedCurrent,
+        signal,
+      } as const;
+      let stage: NlToEsqlStage = 'connector';
       try {
-        const { nlInstruction, currentQuery, isCompletion } = request.body;
         const core = await requestHandlerContext.core;
         const client = core.elasticsearch.client.asCurrentUser;
         const [, { inference, searchInferenceEndpoints }] = await getStartServices();
 
         if (!inference) {
-          return inferenceUnavailableResponse(response);
+          return respondAiUnavailable({ code: 'inference_unavailable', outcome, logger, response });
         }
 
         // Load after the inference guard: @kbn/agent-builder-genai-utils pulls in
@@ -92,13 +106,16 @@ export const registerNLtoESQLRoute = (
         });
 
         if (!connectorId) {
-          return noConnectorResponse(response);
+          return respondAiUnavailable({
+            code: NO_AI_CONNECTOR_ERROR_CODE,
+            outcome,
+            logger,
+            response,
+          });
         }
 
         const model = await createScopedModel({ inference, request, connectorId });
-        const trimmedCurrent = currentQuery?.trim();
-        const isCompletionRequest = Boolean(isCompletion && trimmedCurrent);
-        const signal = getRequestAbortedSignal(request.events.aborted$);
+        stage = isCompletionRequest ? 'completion' : 'setup';
 
         if (isCompletionRequest) {
           const { content, replacesNext } = await generateEsqlCompletion({
@@ -108,6 +125,12 @@ export const registerNLtoESQLRoute = (
             nlInstruction,
             currentQuery: trimmedCurrent ?? '',
             signal,
+          });
+          logNlOutcome(logger, {
+            ...outcome,
+            code: content ? 'ok' : 'no_query',
+            stage,
+            statusCode: 200,
           });
           return response.ok({
             body: { content, replacesNext },
@@ -130,11 +153,24 @@ export const registerNLtoESQLRoute = (
           sourceResolution: 'cascade',
         });
 
-        return response.ok({
-          body: { content: result.query },
+        const status = getResultStatus(result);
+        const attempts = result.pipelineDiagnostics?.attempts;
+        logNlOutcome(logger, {
+          ...outcome,
+          code: getResultCode(status),
+          stage: 'generation',
+          statusCode: 200,
+          status,
+          attempts,
         });
+        const body: NlToEsqlResponse = {
+          content: result.query,
+          status,
+          ...(attempts !== undefined ? { pipeline: { attempts } } : {}),
+        };
+        return response.ok({ body });
       } catch (error) {
-        return failureResponse({ error, action: 'natural language to ES|QL', logger, response });
+        return respondWithNlFailure({ error, outcome, stage, logger, response });
       }
     }
   );

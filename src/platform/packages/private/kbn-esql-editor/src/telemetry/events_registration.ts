@@ -290,6 +290,8 @@ export const registerESQLEditorAnalyticsEvents = once((analytics: AnalyticsServi
     },
   });
 
+  // Sent once per Visor submission, whatever the result, including Stop and empty results.
+  // Older versions sent it only when a query or an error came back, without `outcome`.
   analytics.registerEventType({
     eventType: ESQL_VISOR_NL_SUBMITTED,
     schema: {
@@ -303,21 +305,53 @@ export const registerESQLEditorAnalyticsEvents = once((analytics: AnalyticsServi
       },
       success: {
         type: 'boolean',
-        _meta: { description: 'Whether the LLM returned a query successfully.' },
+        _meta: {
+          description:
+            'Whether a query came back: true for the generated and unchanged outcomes. Not whether it is valid, see status.',
+        },
       },
       error_code: {
         type: 'keyword',
-        _meta: { optional: true, description: 'HTTP status code as string on failure.' },
+        _meta: {
+          optional: true,
+          description: 'HTTP status code as string on failure, including proxy errors.',
+        },
       },
       duration_ms: {
         type: 'long',
-        _meta: { description: 'Milliseconds from submit to result.' },
+        _meta: { description: 'Milliseconds from submit to the response, the error or Stop.' },
       },
       generated_query_length: {
         type: 'long',
         _meta: {
           optional: true,
           description: 'Character count of the generated query on success.',
+        },
+      },
+      outcome: {
+        type: 'keyword',
+        _meta: {
+          description:
+            'What the user got. generated|unchanged|empty|failed|network_error|aborted. generated: a new query was shown for review or submitted; unchanged: it equals the current query.',
+        },
+      },
+      status: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description:
+            'Server validation status of the generated query on a 200. valid|invalid|no_query',
+        },
+      },
+      attempts: {
+        type: 'long',
+        _meta: { optional: true, description: 'Number of query generations on the server.' },
+      },
+      server_code: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description: 'Server error code from the error response, e.g. source_not_determined.',
         },
       },
     },
