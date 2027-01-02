@@ -70,12 +70,15 @@ const readAuthorizationHeader = (secretHeaders: unknown): string | undefined => 
   if (!record || typeof record !== 'object' || Array.isArray(record)) return undefined;
 
   const authorization = Object.entries(record).find(
-    ([key]) => key.toLowerCase() === 'authorization'
+    ([key]) => key.trim().toLowerCase() === 'authorization'
   )?.[1];
   return typeof authorization === 'string' ? authorization : undefined;
 };
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+// RFC 9110 HTTP field-name (token, 1..128 bytes); matches sandbox-service session.ValidHeaderName.
+const HTTP_HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,128}$/;
 
 const hasControlCharacter = (value: string): boolean =>
   [...value].some((char) => {
@@ -157,23 +160,34 @@ export const buildConnectorEnv = ({
     const envValue = toEnvValue(value);
     if (envValue !== undefined) env[`${CONNECTOR_ENV_PREFIX}CONFIG_${toEnvKey(key)}`] = envValue;
   }
+  // Map each header env key to the winning entry's header name (matching `env[envKey]`
+  // overwrite semantics) so distinct names that collide under `toEnvKey` cannot widen
+  // the winning secret's `allowed_headers` scope.
+  const headerNameByEnvKey = new Map<string, string>();
   for (const [key, value] of Object.entries(headers)) {
     const envValue = toEnvValue(value);
     if (envValue === undefined) continue;
-    env[`${CONNECTOR_ENV_PREFIX}HEADER_${toEnvKey(key)}`] = envValue;
+    // Always preserve defense-in-depth output redaction even if the header name is invalid.
     if (envValue.length >= MIN_REDACTABLE_SECRET_LENGTH) secretValues.push(envValue);
+    const headerName = key.trim();
+    if (!HTTP_HEADER_NAME_PATTERN.test(headerName) || headerName === '*') continue;
+    const envKey = `${CONNECTOR_ENV_PREFIX}HEADER_${toEnvKey(headerName)}`;
+    env[envKey] = envValue;
+    headerNameByEnvKey.set(envKey, headerName);
   }
 
   // Every case variant maps to the same env var, so derive values from all of them.
   for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === 'authorization') {
+    if (key.trim().toLowerCase() === 'authorization') {
       secretValues.push(...deriveAuthorizationSecretValues(value));
     }
   }
 
-  const secretEnvKeys = Object.keys(env)
-    .filter((key) => key.startsWith(`${CONNECTOR_ENV_PREFIX}HEADER_`))
-    .map((key) => ({ key, allowed_hosts: [...hosts] }));
+  const secretEnvKeys = [...headerNameByEnvKey.entries()].map(([key, headerName]) => ({
+    key,
+    allowed_hosts: [...hosts],
+    allowed_headers: [headerName],
+  }));
 
   return { env, secretValues: [...new Set(secretValues)], secretEnvKeys, allowedHosts: [...hosts] };
 };

@@ -46,6 +46,51 @@ describe('serializeRunCommandRequest', () => {
       ])
     );
   });
+
+  it('encodes allowed_headers in SecretEnvKey field 3 when present', () => {
+    const buffer = serializeRunCommandRequest({
+      ...baseRequest,
+      secret_env_keys: [
+        { key: 'K', allowed_hosts: ['a.b'], allowed_headers: ['Authorization', 'X-Api-Key'] },
+      ],
+    });
+
+    const authHex = Buffer.from('Authorization', 'utf8').toString('hex');
+    const apiKeyHex = Buffer.from('X-Api-Key', 'utf8').toString('hex');
+    const entry = Buffer.concat([
+      // field 1: key = "K"
+      Buffer.from('0a014b', 'hex'),
+      // field 2: allowed_hosts = "a.b"
+      Buffer.from('1203612e62', 'hex'),
+      // field 3: allowed_headers = "Authorization" (tag 0x1a, len 13 = 0x0d)
+      Buffer.from(`1a0d${authHex}`, 'hex'),
+      // field 3: allowed_headers = "X-Api-Key" (tag 0x1a, len 9 = 0x09)
+      Buffer.from(`1a09${apiKeyHex}`, 'hex'),
+    ]);
+
+    expect(buffer).toEqual(
+      Buffer.concat([
+        // field 1 (command) = "ls"
+        Buffer.from('0a026c73', 'hex'),
+        // field 6 (secret_env_keys)
+        Buffer.from([0x32, entry.length]),
+        entry,
+      ])
+    );
+  });
+
+  it('preserves empty string entries in allowed_headers so server validation fails closed', () => {
+    const buffer = serializeRunCommandRequest({
+      ...baseRequest,
+      secret_env_keys: [{ key: 'K', allowed_hosts: [], allowed_headers: [''] }],
+    });
+
+    // field 6: key="K" (0a 01 4b) + field 3 empty string (1a 00)
+    expect(buffer).toEqual(
+      Buffer.concat([Buffer.from('0a026c73', 'hex'), Buffer.from('32050a014b1a00', 'hex')])
+    );
+  });
+
   it('encodes session-level allowed_hosts / egress rules in field 7', () => {
     const buffer = serializeRunCommandRequest({
       ...baseRequest,
