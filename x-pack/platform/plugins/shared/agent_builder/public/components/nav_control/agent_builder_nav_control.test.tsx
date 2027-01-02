@@ -14,6 +14,7 @@ import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 
 import { useUiPrivileges } from '../../application/hooks/use_ui_privileges';
+import { AGENTBUILDER_APP_ID } from '../../../common/features';
 import { AgentBuilderNavControl } from './agent_builder_nav_control';
 
 const mockIsOpen$ = new BehaviorSubject(false);
@@ -94,6 +95,16 @@ describe('AgentBuilderNavControl', () => {
       </IntlProvider>
     );
 
+    // Ignore Shift+Cmd/Ctrl+; (reserved for toggling view mode)
+    fireEvent.keyDown(window, {
+      key: ':',
+      code: 'Semicolon',
+      ctrlKey: true,
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(toggleChat).not.toHaveBeenCalled();
+
     // Provide both ctrlKey and metaKey so the assertion is platform-independent
     fireEvent.keyDown(window, { key: ';', code: 'Semicolon', ctrlKey: true, metaKey: true });
     expect(toggleChat).toHaveBeenCalledTimes(1);
@@ -132,5 +143,55 @@ describe('AgentBuilderNavControl', () => {
 
     expect(openChat).toHaveBeenCalledTimes(1);
     expect(completeOpenChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the button active and toggles when already in the Agent Builder app', () => {
+    const toggleChat = jest.fn();
+    const openChat$ = new BehaviorSubject(AIChatExperience.Classic);
+    const currentAppId$ = new BehaviorSubject<string | undefined>(AGENTBUILDER_APP_ID);
+
+    mockUseUiPrivileges.mockReturnValue({ show: true } as any);
+    mockUseKibana.mockReturnValue({
+      services: {
+        agentBuilder: {
+          toggleChat,
+          openChat: jest.fn(),
+        },
+        aiAssistantManagementSelection: {
+          openChat$,
+          completeOpenChat: jest.fn(),
+        },
+        application: {
+          currentAppId$,
+          secondary: {
+            isOpen: () => false,
+            isOpen$: new BehaviorSubject(false),
+          },
+        },
+        chrome: {
+          ...mockChrome,
+          getChromeStyle: () => 'project',
+          getChromeStyle$: () => new BehaviorSubject('project'),
+          sideNav: {
+            getWidth: () => 48,
+            getWidth$: () => new BehaviorSubject(48),
+            getIsCollapsed: () => true,
+            getIsCollapsed$: () => new BehaviorSubject(true),
+          },
+        },
+      },
+    } as any);
+
+    render(
+      <IntlProvider locale="en">
+        <AgentBuilderNavControl />
+      </IntlProvider>
+    );
+
+    const button = screen.getByRole('button', { name: 'Agent Builder' });
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+    expect(toggleChat).toHaveBeenCalledTimes(1);
   });
 });

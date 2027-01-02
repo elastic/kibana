@@ -24,6 +24,7 @@ export const MockHistory = {
 };
 export const createBrowserHistoryMock = jest.fn().mockReturnValue(MockHistory);
 jest.doMock('history', () => ({
+  ...jest.requireActual('history'),
   createBrowserHistory: createBrowserHistoryMock,
 }));
 

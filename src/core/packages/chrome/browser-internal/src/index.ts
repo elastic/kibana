@@ -8,4 +8,5 @@
  */
 
 export { ChromeService } from './chrome_service';
+export { createPanelChrome } from './chrome_api';
 export type { InternalChromeSetup, InternalChromeStart } from './types';

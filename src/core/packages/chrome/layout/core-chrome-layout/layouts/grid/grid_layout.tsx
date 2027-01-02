@@ -35,6 +35,12 @@ import type { LayoutService, LayoutServiceStartDeps } from '../../layout_service
 import { AppWrapper } from '../../app_containers';
 import { APP_FIXED_VIEWPORT_ID } from '../../app_fixed_viewport';
 import { KibanaGridLayoutGlobalStyles } from './kibana_grid_global_styles';
+import {
+  SECONDARY_TOOLBAR_HEIGHT,
+  SecondaryPanel,
+  SecondaryPanelToolbar,
+  useSecondaryPanel,
+} from './secondary_panel';
 
 const PROJECT_APPLICATION_MARGIN = 8;
 
@@ -75,6 +81,8 @@ export class GridLayout implements LayoutService {
     const { application, overlays, http, docLinks, customBranding, notifications } = this.deps;
 
     const appComponent = application.getComponent();
+    const secondary = application.secondary;
+    const secondaryComponent = application.getSecondaryComponent?.() ?? null;
     const appBannerComponent = overlays.banners.getComponent();
 
     const componentDeps: ChromeComponentsDeps = {
@@ -94,6 +102,7 @@ export class GridLayout implements LayoutService {
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
+      const secondaryPanel = useSecondaryPanel(secondary, navigationWidth, sidebarWidth);
 
       // Assign main layout parts first
       let header: ReactNode;
@@ -121,17 +130,45 @@ export class GridLayout implements LayoutService {
       const layoutConfigKey = chromeStyle === 'classic' ? 'classic' : 'project';
       const frameMargin = chromeStyle === 'classic' ? 0 : PROJECT_APPLICATION_MARGIN;
 
+      const promotedToolbar =
+        secondary && secondaryPanel.canDock ? (
+          <SecondaryPanelToolbar
+            viewMode="full"
+            onSelectViewMode={(mode) => {
+              if (mode === 'sideBySide') {
+                void secondary.dock();
+              }
+            }}
+          />
+        ) : null;
+
+      const usePromotedTopBar = Boolean(promotedToolbar && !applicationTopBar);
+
       // Project chrome gets top/left spacing from the header and side nav; when either slot is
       // absent, keep the 8px frame margin on that exposed edge.
       const layoutConfig: ChromeLayoutConfig = {
         ...layoutConfigs[layoutConfigKey],
+        ...(usePromotedTopBar ? { applicationTopBarHeight: SECONDARY_TOOLBAR_HEIGHT } : {}),
         applicationMarginTop: header ? 0 : frameMargin,
         applicationMarginLeft: navigation ? 0 : frameMargin,
         applicationMarginRight: frameMargin,
         applicationMarginBottom: frameMargin,
+        secondaryWidth: secondaryPanel.isOpen ? secondaryPanel.width : 0,
         sidebarWidth,
         navigationWidth,
       };
+
+      const secondarySlot =
+        secondary && secondaryComponent && secondaryPanel.isOpen ? (
+          <SecondaryPanel
+            secondary={secondary}
+            gap={PROJECT_APPLICATION_MARGIN}
+            isResizing={secondaryPanel.isResizing}
+            onResizeStart={secondaryPanel.onResizeStart}
+          >
+            {secondaryComponent}
+          </SecondaryPanel>
+        ) : null;
 
       return (
         <>
@@ -139,16 +176,17 @@ export class GridLayout implements LayoutService {
           <ChromeLayoutConfigProvider value={layoutConfig}>
             <ChromeLayout
               header={header}
+              secondary={secondarySlot}
               sidebar={<Sidebar />}
               footer={footer}
               navigation={navigation}
               banner={banner}
-              applicationTopBar={applicationTopBar}
+              applicationTopBar={usePromotedTopBar ? promotedToolbar : applicationTopBar}
             >
               <>
                 {!chromeVisible && <ChromelessHeader />}
-
                 <div id="globalBannerList">{appBannerComponent}</div>
+                {promotedToolbar && !usePromotedTopBar && promotedToolbar}
                 <AppWrapper chromeVisible={chromeVisible}>
                   <div id={APP_FIXED_VIEWPORT_ID} />
                   {appComponent}

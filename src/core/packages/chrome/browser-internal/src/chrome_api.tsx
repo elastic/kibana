@@ -8,7 +8,7 @@
  */
 
 import React, { type ReactNode } from 'react';
-import { distinctUntilChanged, map, shareReplay } from 'rxjs';
+import { distinctUntilChanged, map, of, shareReplay } from 'rxjs';
 import type { RecentlyAccessedService } from '@kbn/recently-accessed';
 import type {
   AppHeaderTitle,
@@ -282,4 +282,40 @@ export function createChromeApi({
   };
 
   return chromeStart;
+}
+
+/**
+ * Returns a panel-scoped ChromeStart that no-ops page-level mutations
+ * (breadcrumbs, app header, inline header registration) and binds its own
+ * React context provider so components reading `useChromeService()` get this instance.
+ */
+export function createPanelChrome(chrome: InternalChromeStart): InternalChromeStart {
+  const panelChrome: InternalChromeStart = {
+    ...chrome,
+    componentDeps: {
+      ...chrome.componentDeps,
+      legacyActionMenu$: of(undefined),
+    },
+    withProvider: (children: ReactNode) => (
+      <ChromeServiceProvider value={{ chrome: panelChrome }}>
+        <SidebarServiceProvider value={{ sidebar: chrome.sidebar }}>
+          {children}
+        </SidebarServiceProvider>
+      </ChromeServiceProvider>
+    ),
+    setBreadcrumbs: () => {},
+    appHeader: {
+      ...chrome.appHeader,
+      set: () => () => {},
+    },
+    inlineAppHeader: {
+      ...chrome.inlineAppHeader,
+      register: () => ({
+        update: () => {},
+        unregister: () => {},
+      }),
+    },
+  };
+
+  return panelChrome;
 }

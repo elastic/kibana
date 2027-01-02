@@ -9,7 +9,8 @@
 
 import type { ThemeServiceSetup } from '@kbn/core-theme-browser';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
-import type { ChromeSetup } from '@kbn/core-chrome-browser';
+import type { ChromeSetup, ChromeStart } from '@kbn/core-chrome-browser';
+import type { RenderingService } from '@kbn/core-rendering-browser';
 import type { CoreDiServiceSetup } from '@kbn/core-di';
 import type { ExecutionContextSetup } from '@kbn/core-execution-context-browser';
 import type { FeatureFlagsSetup } from '@kbn/core-feature-flags-browser';
@@ -43,7 +44,7 @@ export interface CoreSetup<TPluginsStart extends Record<string, any> = {}, TStar
   /** {@link AnalyticsServiceSetup} */
   analytics: AnalyticsServiceSetup;
   /** {@link ApplicationSetup} */
-  application: ApplicationSetup;
+  application: ApplicationSetup<ChromeStart, RenderingService>;
   /** {@link ChromeSetup} */
   chrome: ChromeSetup;
   /** {@link CustomBrandingSetup} */

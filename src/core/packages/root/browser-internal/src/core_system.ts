@@ -33,7 +33,7 @@ import { reportPerformanceMetricEvent } from '@kbn/ebt-tools';
 import { OverlayService } from '@kbn/core-overlays-browser-internal';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import { NotificationsService } from '@kbn/core-notifications-browser-internal';
-import { ChromeService } from '@kbn/core-chrome-browser-internal';
+import { ChromeService, createPanelChrome } from '@kbn/core-chrome-browser-internal';
 import { ApplicationService } from '@kbn/core-application-browser-internal';
 import { RenderingService } from '@kbn/core-rendering-browser-internal';
 import { CoreAppsService } from '@kbn/core-apps-browser-internal';
@@ -403,6 +403,13 @@ export class CoreSystem {
         authc: security.authc,
         coreEnv: this.coreContext.env,
         chrome,
+      });
+
+      const panelChrome = createPanelChrome(chrome);
+      const panelRendering = rendering.createWithChrome(panelChrome);
+      this.application.setSecondaryHostServices({
+        chrome: panelChrome,
+        rendering: panelRendering,
       });
 
       const notifications = this.notifications.start({

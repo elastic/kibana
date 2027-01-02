@@ -40,9 +40,9 @@ export interface InternalApplicationSetup extends Pick<ApplicationSetup, 'regist
    * @param plugin - opaque ID of the plugin that registers this application
    * @param app
    */
-  register<HistoryLocationState = unknown>(
+  register<HistoryLocationState = unknown, TChrome = any, TRendering = any>(
     plugin: PluginOpaqueId,
-    app: App<HistoryLocationState>
+    app: App<HistoryLocationState, TChrome, TRendering>
   ): void;
 }
 
@@ -66,6 +66,7 @@ export interface RegisteredAppInfo {
 export interface InternalApplicationStart extends ApplicationStart {
   // Internal APIs
   getComponent(): JSX.Element | null;
+  getSecondaryComponent?(): JSX.Element | null;
 
   /**
    * Returns ownership and deep-link metadata for every registered application, unfiltered by

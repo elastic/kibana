@@ -27,6 +27,7 @@ export const LayoutGlobalCSS = () => {
     footerHeight,
     headerHeight,
     navigationWidth,
+    secondaryWidth,
     sidebarWidth,
     applicationTopBarHeight,
     applicationBottomBarHeight,
@@ -40,9 +41,12 @@ export const LayoutGlobalCSS = () => {
   const headerAndBannerHeight = bannerHeight + headerHeight;
   const applicationTop = headerAndBannerHeight + applicationMarginTop;
   const applicationBottom = footerHeight + applicationMarginBottom;
-  const applicationRight = applicationMarginRight + sidebarWidth;
+  const applicationRight = applicationMarginRight + secondaryWidth + sidebarWidth;
   const applicationLeft = navigationWidth + applicationMarginLeft;
   const applicationHorizontalOffset = applicationLeft + applicationRight;
+  const secondaryContentWidth =
+    secondaryWidth > 0 ? Math.max(0, secondaryWidth - applicationMarginRight) : 0;
+  const secondaryRight = secondaryWidth > 0 ? sidebarWidth + applicationMarginRight : sidebarWidth;
   const contentTop = applicationTop + applicationTopBarHeight;
   const contentBottom = applicationBottom + applicationBottomBarHeight;
 
@@ -141,11 +145,21 @@ export const LayoutGlobalCSS = () => {
     ${layoutVarName('application.content.width')}: calc(100vw - ${applicationHorizontalOffset}px);
   `;
 
+  const secondary = css`
+    ${layoutVarName('secondary.top')}: ${applicationTop}px;
+    ${layoutVarName('secondary.bottom')}: ${applicationBottom}px;
+    ${layoutVarName('secondary.left')}: calc(100vw - ${sidebarWidth + secondaryWidth}px);
+    ${layoutVarName('secondary.right')}: ${secondaryRight}px;
+    ${layoutVarName('secondary.height')}: calc(100vh - ${applicationTop + applicationBottom}px);
+    ${layoutVarName('secondary.width')}: ${secondaryContentWidth}px;
+  `;
+
   const styles = css`
     :root {
       ${banner}
       ${header}
       ${navigation}
+      ${secondary}
       ${sidebar}
       ${application}
       ${applicationTopBar}

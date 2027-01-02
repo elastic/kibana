@@ -250,6 +250,22 @@ export class AgentBuilderPlugin implements Plugin<
       let config: OpenSidebarInternalOptions =
         Object.keys(openOptions).length > 0 ? openOptions : this.conversationActiveConfig;
 
+      if (core.application.secondary) {
+        if (conversationId) {
+          const path = config.agentId
+            ? getConversationPath({
+                conversationId,
+                agentId: config.agentId,
+                collapseSidebar: true,
+              })
+            : `${appPaths.legacy.conversation({ conversationId })}?${searchParamNames.sidebarCollapsed}=true`;
+          core.application.secondary.open(AGENTBUILDER_APP_ID, { path });
+        } else {
+          core.application.secondary.open(AGENTBUILDER_APP_ID);
+        }
+        return { chatRef: { close: core.application.secondary.close } };
+      }
+
       if (conversationId) {
         const { sessionTag, agentId } = this.conversationActiveConfig;
         config = {
@@ -456,6 +472,17 @@ export class AgentBuilderPlugin implements Plugin<
         return openSidebarInternal(options);
       },
       toggleChat: (options?: OpenConversationSidebarOptions) => {
+        if (core.application.secondary) {
+          if (core.application.secondary.isOpen()) {
+            core.application.secondary.close();
+          } else if (core.application.secondary.canDock()) {
+            // POC: assumes Agent Builder is the only dockable app; Milestone 2 should match AGENTBUILDER_APP_ID.
+            return;
+          } else {
+            openSidebarInternal(options);
+          }
+          return;
+        }
         if (agentBuilderSidebar.isOpen()) {
           agentBuilderSidebar.close();
           return;
