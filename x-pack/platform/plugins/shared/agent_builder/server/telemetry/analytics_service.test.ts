@@ -1326,7 +1326,88 @@ describe('AnalyticsService', () => {
     });
   });
 
+  describe('reportConversationSnapshot', () => {
+    const snapshot = {
+      agentId: 'my_custom_agent',
+      conversationId: 'conv-1',
+      executionId: 'exec-1',
+      outcome: 'failed' as const,
+      roundCount: 3,
+      eventCount: 12,
+      attachmentVersionCount: 7,
+      toolResults: { callCount: 5, truncatedCount: 1, totalBytes: 90, maxBytes: 60 },
+      size: { rounds: 100, events: 200, attachments: 30, state: 4, total: 334 },
+    };
+
+    it('reports the ConversationSnapshot event with correct field mapping', () => {
+      service.reportConversationSnapshot(snapshot);
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
+        {
+          agent_id: 'custom-da3031a511e7fadf',
+          conversation_id: 'conv-1',
+          conversation_kind: 'parent',
+          execution_id: 'exec-1',
+          outcome: 'failed',
+          round_count: 3,
+          event_count: 12,
+          attachment_version_count: 7,
+          tool_call_count: 5,
+          truncated_tool_result_count: 1,
+          tool_results_bytes: 90,
+          max_tool_result_bytes: 60,
+          rounds_bytes: 100,
+          events_bytes: 200,
+          attachments_bytes: 30,
+          state_bytes: 4,
+          total_bytes: 334,
+        }
+      );
+    });
+
+    it('reports the parent of a thread', () => {
+      service.reportConversationSnapshot({
+        ...snapshot,
+        parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
+        expect.objectContaining({
+          conversation_kind: 'thread',
+          parent_conversation_id: 'parent-1',
+        })
+      );
+    });
+
+    it('does not throw when reporting throws', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('boom');
+      });
+
+      expect(() => service.reportConversationSnapshot(snapshot)).not.toThrow();
+    });
+  });
+
   describe('reportToolCallSuccess', () => {
+    it('reports the size of the results when it was measured', () => {
+      service.reportToolCallSuccess({
+        toolId: 'my_custom_tool',
+        toolCallId: 'tc-1',
+        source: 'agent',
+        resultTypes: ['other'],
+        duration: 150,
+        resultBytes: 300_000,
+        resultTruncated: true,
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess,
+        expect.objectContaining({ result_bytes: 300_000, result_truncated: true })
+      );
+    });
+
     it('reports the ToolCallSuccess event with normalized IDs', () => {
       service.reportToolCallSuccess({
         agentId: agentBuilderDefaultAgentId,

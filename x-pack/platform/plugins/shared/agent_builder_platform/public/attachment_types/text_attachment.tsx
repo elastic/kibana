@@ -7,10 +7,10 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiCodeBlock } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { downloadFileAs } from '@kbn/share-plugin/public';
 import type { TextAttachment } from '@kbn/agent-builder-common/attachments';
+import { PlainCodeBlock } from '@kbn/agent-builder-browser';
 import {
   ActionButtonType,
   type AttachmentUIDefinition,
@@ -26,9 +26,9 @@ const codeBlockStyles = css`
 `;
 
 const TextInlineContent: React.FC<AttachmentRenderProps<TextAttachment>> = ({ attachment }) => (
-  <EuiCodeBlock language="text" fontSize="s" overflowHeight={300} css={codeBlockStyles}>
+  <PlainCodeBlock language="text" fontSize="s" overflowHeight={300} css={codeBlockStyles}>
     {attachment.data.content}
-  </EuiCodeBlock>
+  </PlainCodeBlock>
 );
 
 /**

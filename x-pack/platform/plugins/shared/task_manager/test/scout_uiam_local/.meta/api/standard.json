@@ -1,5 +1,5 @@
 {
-  "sha1": "669242a317edb0523841e566ef9203c8d804a616",
+  "sha1": "1da9d1637dbf2146789ab8db909653c16e813954",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
-        "line": 172,
-        "column": 13
+        "line": 229,
+        "column": 14
       }
     },
     {
@@ -26,8 +26,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
-        "line": 182,
-        "column": 47
+        "line": 249,
+        "column": 42
       }
     },
     {
@@ -39,8 +39,34 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
-        "line": 213,
-        "column": 16
+        "line": 276,
+        "column": 7
+      }
+    },
+    {
+      "id": "8e7e3361a67881a-1652a28b83229ae",
+      "title": "[NON-MKI] Task Manager API key invalidation queues the API keys shared by tasks removed together once",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
+        "line": 316,
+        "column": 24
+      }
+    },
+    {
+      "id": "8e7e3361a67881a-be055e8acd2d20f",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates API keys that are queued once for each task that shared them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
+        "line": 341,
+        "column": 17
       }
     },
     {

@@ -114,9 +114,7 @@ test('fails without the markers', () => {
   assert.throws(() => replaceBlock('network: {}', ['a.example.com']), /Missing/);
 });
 
-test('the update-connector-fixer workflow lists the current hosts', () => {
-  const file = path.join(__dirname, '..', 'workflows', 'update-connector-fixer.md');
-  const source = fs.readFileSync(file, 'utf8');
-
-  assert.equal(replaceBlock(source, allowedHosts()), source);
-});
+// Whether update-connector-fixer.md lists the current hosts is not tested here: this file runs on
+// every PR the lock validation runs on, so a list gone stale on main would fail them all. The
+// validation workflow runs `connector_spec_hosts.js --check` instead, only on PRs that change the
+// list's inputs, and the weekly drift refresh regenerates it.

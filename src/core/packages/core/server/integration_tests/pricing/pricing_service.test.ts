@@ -13,16 +13,16 @@ import { Env } from '@kbn/config';
 import { getEnvOptions } from '@kbn/config-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { createConfigService } from '@kbn/core-http-server-mocks';
 import type {
   HttpService,
   InternalHttpServicePreboot,
   InternalHttpServiceSetup,
 } from '@kbn/core-http-server-internal';
-import { PricingService } from '@kbn/core-pricing-server-internal';
+import { PricingService } from '@kbn/core-pricing-server/internal';
 import type { PricingProductFeature, IPricingProduct } from '@kbn/core-pricing-common';
 import { createInternalHttpService } from '../utilities';
 

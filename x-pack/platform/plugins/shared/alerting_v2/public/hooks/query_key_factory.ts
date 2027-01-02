@@ -86,7 +86,7 @@ export const executionHistoryKeys = {
     search?: string;
     ruleIds?: string[];
     outcomes?: PolicyExecutionOutcomeFilter;
-    episodeIds?: string[];
+    alertIds?: string[];
     from?: string;
     to?: string;
     sortField?: 'dispatchedAt';

@@ -15,6 +15,7 @@ import type {
   AttachmentVersionRef,
 } from '@kbn/agent-builder-common/attachments';
 import { ChatMessageText } from '../../response/chat_message_text';
+import type { CodeBlockBackground } from '../../response/markdown_plugins';
 
 interface InterimAnswerStepProps {
   step: InterimAnswerStepData;
@@ -22,6 +23,7 @@ interface InterimAnswerStepProps {
   conversationAttachments?: VersionedAttachment[];
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
+  codeBlockBackground?: CodeBlockBackground;
 }
 
 export const InterimAnswerStep: React.FC<InterimAnswerStepProps> = ({
@@ -30,6 +32,7 @@ export const InterimAnswerStep: React.FC<InterimAnswerStepProps> = ({
   conversationAttachments,
   attachmentRefs,
   conversationId,
+  codeBlockBackground,
 }) => (
   <div data-test-subj="agentBuilderInterimAnswerStep">
     <ChatMessageText
@@ -38,6 +41,7 @@ export const InterimAnswerStep: React.FC<InterimAnswerStepProps> = ({
       conversationAttachments={conversationAttachments}
       attachmentRefs={attachmentRefs}
       conversationId={conversationId}
+      codeBlockBackground={codeBlockBackground}
     />
   </div>
 );

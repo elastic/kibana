@@ -9,7 +9,7 @@ import type { TaskStore } from '@a2a-js/sdk/server';
 import type { Task, TaskState } from '@a2a-js/sdk';
 import { v4 as uuidv4 } from 'uuid';
 import type { KibanaRequest } from '@kbn/core/server';
-import { ExecutionStatus, isRoundCompleteEvent } from '@kbn/agent-builder-common';
+import { ExecutionStatus } from '@kbn/agent-builder-common';
 import type { AgentExecution } from '@kbn/agent-builder-server/execution';
 import type { InternalStartServices } from '../../services';
 import { getCurrentSpaceId } from '../spaces';
@@ -24,10 +24,7 @@ const EXECUTION_STATUS_TO_TASK_STATE: Record<ExecutionStatus, TaskState> = {
   [ExecutionStatus.aborted]: 'canceled',
 };
 
-const getFinalMessageText = (execution: AgentExecution): string | undefined => {
-  const roundCompleteEvent = execution.events.find(isRoundCompleteEvent);
-  return roundCompleteEvent?.data.round.response.message;
-};
+const getFinalMessageText = ({ response }: AgentExecution): string | undefined => response?.message;
 
 const toA2ATask = (execution: AgentExecution): Task => {
   const state = EXECUTION_STATUS_TO_TASK_STATE[execution.status];

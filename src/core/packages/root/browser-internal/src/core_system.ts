@@ -9,14 +9,14 @@
 
 import { css } from '@emotion/css';
 import { type Subscription, filter, firstValueFrom, pairwise } from 'rxjs';
-import type { CoreContext } from '@kbn/core-base-browser-internal';
+import type { CoreContext } from '@kbn/core-base-browser/internal';
 import {
   InjectedMetadataService,
   type InjectedMetadataParams,
 } from '@kbn/core-injected-metadata-browser-internal';
 import { BrowserLoggingSystem } from '@kbn/core-logging-browser-internal';
-import { DocLinksService } from '@kbn/core-doc-links-browser-internal';
-import { ThemeService } from '@kbn/core-theme-browser-internal';
+import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
+import { ThemeService } from '@kbn/core-theme-browser/internal';
 import type { AnalyticsServiceSetup, AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import { AnalyticsService } from '@kbn/core-analytics-browser-internal';
 import { I18nService } from '@kbn/core-i18n-browser-internal';
@@ -28,7 +28,7 @@ import { HttpService } from '@kbn/core-http-browser-internal';
 import { HttpRateLimiterService } from '@kbn/core-http-rate-limiter-browser-internal';
 import { SettingsService, UiSettingsService } from '@kbn/core-ui-settings-browser-internal';
 import { DeprecationsService } from '@kbn/core-deprecations-browser-internal';
-import { IntegrationsService } from '@kbn/core-integrations-browser-internal';
+import { IntegrationsService } from '@kbn/core-integrations-browser/internal';
 import { reportPerformanceMetricEvent } from '@kbn/ebt-tools';
 import { OverlayService } from '@kbn/core-overlays-browser-internal';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
@@ -39,7 +39,7 @@ import { RenderingService } from '@kbn/core-rendering-browser-internal';
 import { CoreAppsService } from '@kbn/core-apps-browser-internal';
 import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-browser-internal';
 import { PluginsService } from '@kbn/core-plugins-browser-internal';
-import { PricingService } from '@kbn/core-pricing-browser-internal';
+import { PricingService } from '@kbn/core-pricing-browser/internal';
 import { CustomBrandingService } from '@kbn/core-custom-branding-browser-internal';
 import { SecurityService } from '@kbn/core-security-browser-internal';
 import { UserProfileService } from '@kbn/core-user-profile-browser-internal';

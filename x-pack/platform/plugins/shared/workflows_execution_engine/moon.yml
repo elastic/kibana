@@ -30,6 +30,8 @@ dependsOn:
   - '@kbn/workflows-topics'
   - '@kbn/core-pubsub-server-mocks'
   - '@kbn/entity-access-control'
+  - '@kbn/security-plugin-types-server'
+  - '@kbn/security-plugin'
   - '@kbn/task-manager-plugin'
   - '@kbn/es-query'
   - '@kbn/eval-kql'

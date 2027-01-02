@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreService } from '@kbn/core-base-browser/internal';
 import type { DeprecationsServiceStart } from '@kbn/core-deprecations-browser';
 import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
 import { DeprecationsClient } from './deprecations_client';

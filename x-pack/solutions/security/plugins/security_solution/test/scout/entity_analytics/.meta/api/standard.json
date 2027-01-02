@@ -1,5 +1,5 @@
 {
-  "sha1": "0e2bdc87a0be4a4cae579d03f3ad512e29491701",
+  "sha1": "979aec2fe68dbdfe5e139e0126c1313d3c824734",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -457,6 +457,20 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/alert_entity_id_backfill/target_indices.spec.ts",
         "line": 73,
         "column": 40
+      }
+    },
+    {
+      "id": "6e540fa42c87326-97cfadcf973e62e",
+      "title": "Asset criticality distribution counts each entity group once, at the highest criticality among its members and at the group risk level",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/asset_criticality/asset_criticality_distribution.spec.ts",
+        "line": 106,
+        "column": 85
       }
     },
     {

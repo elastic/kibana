@@ -15,3 +15,4 @@ export {
   createConversationMarkdownComponents,
   MARKDOWN_BLOCK_SPACER_CLASS_NAME,
 } from './conversation_markdown_components';
+export type { CodeBlockBackground } from './conversation_markdown_components';
