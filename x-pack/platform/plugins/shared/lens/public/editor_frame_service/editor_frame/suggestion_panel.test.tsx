@@ -59,7 +59,7 @@ jest.mock('@elastic/eui', () => {
 
 const getSuggestionsMock = getSuggestions as jest.Mock;
 const getSuggestionTile = (name: string) =>
-  within(screen.getByTestId(SELECTORS.SUGGESTIONS_PANEL)).getByRole('listitem', { name });
+  within(screen.getByTestId(SELECTORS.SUGGESTIONS_PANEL)).getByRole('button', { name });
 
 describe('suggestion_panel', () => {
   let mockVisualization: Visualization;
@@ -204,7 +204,7 @@ describe('suggestion_panel', () => {
     expect(screen.getAllByTestId(SELECTORS.SUGGESTION_TILE_BUTTON).length).toBeGreaterThan(0);
   });
 
-  it('should list passed in suggestions', async () => {
+  it('renders each suggestion as a named button inside a list item', () => {
     renderWithReduxStore(
       <EditorFrameServiceProvider
         visualizationMap={defaultVisualizationMap}
@@ -218,11 +218,14 @@ describe('suggestion_panel', () => {
       }
     );
 
-    expect(
-      within(screen.getByTestId(SELECTORS.SUGGESTIONS_PANEL))
-        .getAllByTestId(SELECTORS.SUGGESTION_TILE_BUTTON)
-        .map((tile) => tile.getAttribute('aria-label'))
-    ).toEqual(['Current visualization', 'Suggestion1', 'Suggestion2']);
+    const panel = screen.getByTestId(SELECTORS.SUGGESTIONS_PANEL);
+    expect(panel).toHaveAttribute('role', 'list');
+    const items = within(panel).getAllByRole('listitem');
+    const names = ['Current visualization', 'Suggestion1', 'Suggestion2'];
+    expect(items).toHaveLength(names.length);
+    items.forEach((item, index) => {
+      expect(within(item).getByRole('button')).toHaveAccessibleName(names[index]);
+    });
   });
 
   describe('uncommitted suggestions', () => {
@@ -308,7 +311,9 @@ describe('suggestion_panel', () => {
         }
       );
       expect(getSuggestionByName('Current visualization')).toHaveAttribute('aria-current', 'true');
+      expect(getSuggestionByName('Suggestion1')).toHaveAttribute('aria-current', 'false');
       await userEvent.click(getSuggestionByName('Suggestion1'));
+      expect(getSuggestionByName('Current visualization')).toHaveAttribute('aria-current', 'false');
       expect(getSuggestionByName('Suggestion1')).toHaveAttribute('aria-current', 'true');
     });
 
