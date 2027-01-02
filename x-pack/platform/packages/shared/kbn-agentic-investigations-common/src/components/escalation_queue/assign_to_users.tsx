@@ -10,7 +10,7 @@ import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/e
 import { UserProfilesPopover } from '@kbn/user-profile-components';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { ESCALATION_QUEUE_LABELS } from './translations';
-import { AssigneeAvatarStack } from './assignee_avatar_stack';
+import { AssigneeAvatarStack, type AssigneeClickProps } from './assignee_avatar_stack';
 
 interface AssignToUsersProps {
   conversationId: string;
@@ -48,6 +48,8 @@ interface AssignToUsersProps {
    * pass `text` so the control matches the neighboring chat / overflow icons.
    */
   buttonIconColor?: 'primary' | 'text';
+  /** Makes each assignee avatar a button, for example to filter a list by that assignee. */
+  assigneeClick?: AssigneeClickProps;
 }
 
 /**
@@ -75,6 +77,7 @@ export const AssignToUsers = memo<AssignToUsersProps>(
     onChange,
     buttonIconSize = 'xs',
     buttonIconColor,
+    assigneeClick,
   }) => {
     const [isPopoverOpen, setIsPopoverOpen] = useState(false);
 
@@ -89,7 +92,7 @@ export const AssignToUsers = memo<AssignToUsersProps>(
     );
 
     if (!canManage) {
-      return <AssigneeAvatarStack profiles={selected} />;
+      return <AssigneeAvatarStack profiles={selected} assigneeClick={assigneeClick} />;
     }
 
     const button = (
@@ -109,7 +112,7 @@ export const AssignToUsers = memo<AssignToUsersProps>(
     return (
       <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
         <EuiFlexItem grow={false}>
-          <AssigneeAvatarStack profiles={selected} />
+          <AssigneeAvatarStack profiles={selected} assigneeClick={assigneeClick} />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <UserProfilesPopover

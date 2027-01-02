@@ -7,6 +7,7 @@
 
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { AppStatus, type AppUpdater } from '@kbn/core/public';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -137,6 +138,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
       coreStart as never,
       {
         licensing: createLicensing(),
+        data: dataPluginMock.createStartContract(),
         spaces: createSpaces('security'),
         agenticInvestigations: {},
         proposals: {},
@@ -166,7 +168,11 @@ describe('AlertZeroPublicPlugin app registration', () => {
       const { updater$ } = coreSetup.application.register.mock.calls[0][0];
       if (!updater$) throw new Error('Missing application updater');
       const nextUpdate = firstValueFrom(updater$.pipe(map((update) => update({} as never))));
-      plugin.start(coreStart, { licensing: createLicensing(), spaces: createSpaces('security') });
+      plugin.start(coreStart, {
+        licensing: createLicensing(),
+        data: dataPluginMock.createStartContract(),
+        spaces: createSpaces('security'),
+      });
       const update = await nextUpdate;
       expect(update?.status).toBe(AppStatus.accessible);
       expect(update?.visibleIn).toEqual(canRead ? ['projectSideNav', 'globalSearch'] : []);
@@ -184,6 +190,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
     const license$ = new Subject<ReturnType<typeof licensingMock.createLicense>>();
     plugin.start(coreStart, {
       licensing: { ...createLicensing(), license$ },
+      data: dataPluginMock.createStartContract(),
       spaces: createSpaces('security'),
     });
     await flushPromises();
@@ -224,6 +231,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
     const subscription = updater$.pipe(map((update) => update({} as never))).subscribe(onUpdate);
     const contract = plugin.start(coreStart, {
       licensing: createLicensing(),
+      data: dataPluginMock.createStartContract(),
       spaces: createSpaces('security'),
     });
 
@@ -262,6 +270,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
       coreStart as never,
       {
         licensing: createLicensing(),
+        data: dataPluginMock.createStartContract(),
         spaces: createSpaces('security'),
         agenticInvestigations: {},
         proposals: {},
@@ -281,7 +290,11 @@ describe('AlertZeroPublicPlugin app registration', () => {
     if (!updater$) throw new Error('Missing application updater');
     const onUpdate = jest.fn();
     const subscription = updater$.pipe(map((update) => update({} as never))).subscribe(onUpdate);
-    plugin.start(coreStart, { licensing: createLicensing(), spaces });
+    plugin.start(coreStart, {
+      licensing: createLicensing(),
+      data: dataPluginMock.createStartContract(),
+      spaces,
+    });
     await flushPromises();
     return { onUpdate, plugin, subscription };
   };
@@ -350,6 +363,7 @@ describe('AlertZeroPublicPlugin app registration', () => {
 
       plugin.start(withSetting(coreMock.createStart(), new BehaviorSubject(true)), {
         licensing: createLicensing(),
+        data: dataPluginMock.createStartContract(),
         spaces: createSpaces('oblt'),
         agenticInvestigations: {},
         proposals: {},
@@ -454,6 +468,7 @@ describe('AlertZeroPublicPlugin conversation template UI registration', () => {
 
     plugin.start(withSetting(coreMock.createStart(), new BehaviorSubject(true)), {
       licensing: createLicensing(),
+      data: dataPluginMock.createStartContract(),
       spaces: createSpaces('security'),
       agenticInvestigations: {},
       proposals: {},
@@ -480,6 +495,7 @@ describe('AlertZeroPublicPlugin Serverless entitlement', () => {
       const agentBuilder = agentBuilderMocks.createStart();
       const contract = plugin.start(core, {
         licensing: hasLicense ? createLicensing() : { ...createLicensing(), license$: EMPTY },
+        data: dataPluginMock.createStartContract(),
         agentBuilder,
         agenticInvestigations: {
           registerImpactEntityOpener: jest.fn(),
@@ -527,6 +543,7 @@ describe('AlertZeroPublicPlugin attachment UI registration', () => {
 
     plugin.start(core, {
       licensing: createLicensing(),
+      data: dataPluginMock.createStartContract(),
       spaces: createSpaces('security'),
       agenticInvestigations: {},
       proposals: {},

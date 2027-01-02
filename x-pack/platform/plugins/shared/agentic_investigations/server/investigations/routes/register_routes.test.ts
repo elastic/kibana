@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
 import { createConversationNotFoundError } from '@kbn/agent-builder-common';
 import {
   INVESTIGATION_ASSIGN_URL,
   INVESTIGATION_BY_ID_URL,
+  INVESTIGATION_RETRY_URL,
   INVESTIGATION_SEVERITY_URL,
   INVESTIGATIONS_INTERNAL_URL,
   INVESTIGATIONS_PRIVILEGES_URL,
@@ -23,6 +25,7 @@ import {
   INVESTIGATIONS_API_PRIVILEGE_MANAGE,
   INVESTIGATIONS_API_PRIVILEGE_READ,
 } from '../constants';
+import type { InvestigationRetryService } from '../services/investigation_retry_service';
 import type { InvestigationsQueryService } from '../services/investigations_query_service';
 import type { InvestigationRouteDependencies } from '../types';
 import { registerInvestigationRoutes } from './register_routes';
@@ -227,7 +230,7 @@ describe('investigation routes', () => {
 });
 
 interface QueryRoute {
-  method: 'get' | 'post' | 'put';
+  method: 'get' | 'post' | 'put' | 'delete';
   config: {
     path: string;
     security?: { authz?: { requiredPrivileges?: unknown[]; enabled?: boolean } };
@@ -241,12 +244,14 @@ const READ_AUTHZ = [
 
 const register = ({
   queryService = {},
+  retryService = {},
 }: {
   queryService?: Partial<Record<keyof InvestigationsQueryService, jest.Mock>>;
+  retryService?: Partial<Record<keyof InvestigationRetryService, jest.Mock>>;
 } = {}) => {
   const router = httpServiceMock.createRouter();
   const routes: QueryRoute[] = [];
-  for (const method of ['get', 'post', 'put'] as const) {
+  for (const method of ['get', 'post', 'put', 'delete'] as const) {
     (router.versioned[method] as jest.Mock).mockImplementation((config) => ({
       addVersion: (_version: unknown, handler: Handler) => routes.push({ method, config, handler }),
     }));
@@ -256,9 +261,13 @@ const register = ({
     logger: loggingSystemMock.createLogger(),
     getAssignmentsService: jest.fn(),
     getInvestigationStatusService: jest.fn(),
+    getInvestigationRetryService: () => retryService as unknown as InvestigationRetryService,
     getInvestigationsQueryService: () => queryService as unknown as InvestigationsQueryService,
     privileges: { getPrivileges: jest.fn() },
-  } as InvestigationRouteDependencies);
+    getViewsService: jest.fn(),
+    getSpaceId: () => 'default',
+    resolveUser: jest.fn(),
+  } as unknown as InvestigationRouteDependencies);
 
   const find = (method: QueryRoute['method'], path: string) => {
     const route = routes.find((entry) => entry.method === method && entry.config.path === path);
@@ -269,6 +278,52 @@ const register = ({
   };
   return { routes, find };
 };
+
+describe('retry route', () => {
+  it('gates the retry on the manage privilege', () => {
+    const { find } = register();
+
+    expect(
+      find('post', INVESTIGATION_RETRY_URL).config.security?.authz?.requiredPrivileges
+    ).toEqual([INVESTIGATIONS_API_PRIVILEGE_MANAGE]);
+  });
+
+  it('retries the investigation and returns the new run', async () => {
+    const retry = jest
+      .fn()
+      .mockResolvedValue({ conversation_id: 'conv-1', workflow_execution_id: 'exec-2' });
+    const { find } = register({ retryService: { retry } });
+    const response = httpServerMock.createResponseFactory();
+
+    await find('post', INVESTIGATION_RETRY_URL).handler(
+      {},
+      httpServerMock.createKibanaRequest({ params: { id: 'conv-1' } }),
+      response
+    );
+
+    expect(retry).toHaveBeenCalledWith(expect.anything(), 'conv-1');
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { conversation_id: 'conv-1', workflow_execution_id: 'exec-2' },
+    });
+  });
+
+  it('maps a retry that is not allowed to 409', async () => {
+    const retry = jest.fn().mockRejectedValue(Boom.conflict('Only a failed one can be retried'));
+    const { find } = register({ retryService: { retry } });
+    const response = httpServerMock.createResponseFactory();
+
+    await find('post', INVESTIGATION_RETRY_URL).handler(
+      {},
+      httpServerMock.createKibanaRequest({ params: { id: 'conv-1' } }),
+      response
+    );
+
+    expect(response.customError).toHaveBeenCalledWith({
+      statusCode: 409,
+      body: { message: 'Only a failed one can be retried' },
+    });
+  });
+});
 
 describe('investigation query routes', () => {
   it('gates reads on the read or the manage privilege', () => {

@@ -220,24 +220,6 @@ export const INTRO_PREVIEW_HEADING = i18n.translate(
   { defaultMessage: 'Once your data is in, AlertZero will:' }
 );
 
-export const INTRO_SET_UP_DATA_TITLE = i18n.translate(
-  'xpack.alertzero.onboarding.intro.setUpDataTitle',
-  { defaultMessage: 'Bring in your data' }
-);
-
-export const INTRO_SET_UP_DATA_BODY = i18n.translate(
-  'xpack.alertzero.onboarding.intro.setUpDataBody',
-  {
-    defaultMessage:
-      'Start with endpoint, identity, cloud, and network data. Any Elastic integration works, and the more you connect, the more AlertZero can see.',
-  }
-);
-
-export const INTRO_SET_UP_DATA_LINK = i18n.translate(
-  'xpack.alertzero.onboarding.intro.setUpDataLink',
-  { defaultMessage: 'Add data' }
-);
-
 export const CONTINUE = i18n.translate('xpack.alertzero.onboarding.continue', {
   defaultMessage: 'Continue',
 });

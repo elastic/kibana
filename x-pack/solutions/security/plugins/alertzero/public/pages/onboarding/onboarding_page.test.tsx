@@ -23,7 +23,6 @@ import {
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
   type WorkerBlockingReason,
 } from '@kbn/alertzero-common';
-import { SECURITY_APP_ID, SecurityPageName } from '@kbn/deeplinks-security';
 import { queryKeys } from '../../query_keys';
 import { ONBOARDING_READ_MORE_URL } from './constants';
 import { OnboardingPage } from './onboarding_page';
@@ -232,14 +231,12 @@ describe('OnboardingPage', () => {
       );
     });
 
-    it('navigates to the Security Get Started page from the set up data link', () => {
-      const { application } = renderPage({ canWrite: true, skipIntro: false });
+    it('offers the integrations catalog to add data', () => {
+      renderPage({ canWrite: true, skipIntro: false });
 
-      fireEvent.click(screen.getByTestId('alertZeroOnboardingSetUpDataLink'));
-
-      expect(application.navigateToApp).toHaveBeenCalledWith(SECURITY_APP_ID, {
-        deepLinkId: SecurityPageName.landing,
-      });
+      expect(screen.getByTestId('alertZeroIntegrationsPanel')).toHaveTextContent('Integrations');
+      // The mocked capabilities grant no Fleet access, so the catalog explains that instead.
+      expect(screen.getByTestId('alertZeroAddDataNoAccess')).toBeInTheDocument();
     });
 
     it('moves to worker selection when Continue is clicked', () => {

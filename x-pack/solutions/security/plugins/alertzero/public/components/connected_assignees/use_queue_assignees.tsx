@@ -11,6 +11,7 @@ import { useQueryClient } from '@kbn/react-query';
 import { AssignToUsers } from '@kbn/agentic-investigations-common';
 import {
   useAssigneePickers,
+  type AssigneePickerProps,
   type UseAssigneePickersOptions,
 } from '@kbn/agentic-investigations-plugin/public';
 
@@ -22,6 +23,8 @@ export interface UseQueueAssigneesOptions<T> extends Omit<UseAssigneePickersOpti
    * bump for a visible item.
    */
   queryKey: QueryKey;
+  /** Makes each assignee avatar a button, for example to filter the queue by that assignee. */
+  assigneeClick?: AssigneePickerProps['assigneeClick'];
 }
 
 /**
@@ -32,6 +35,7 @@ export interface UseQueueAssigneesOptions<T> extends Omit<UseAssigneePickersOpti
  */
 export function useQueueAssignees<T>({
   queryKey,
+  assigneeClick,
   ...rest
 }: UseQueueAssigneesOptions<T>): (item: T) => React.ReactNode {
   const queryClient = useQueryClient();
@@ -46,7 +50,9 @@ export function useQueueAssignees<T>({
   const getPickerProps = useAssigneePickers({ ...rest, refresh });
 
   return useCallback(
-    (item: T): React.ReactNode => <AssignToUsers {...getPickerProps(item)} />,
-    [getPickerProps]
+    (item: T): React.ReactNode => (
+      <AssignToUsers {...getPickerProps(item)} assigneeClick={assigneeClick} />
+    ),
+    [assigneeClick, getPickerProps]
   );
 }

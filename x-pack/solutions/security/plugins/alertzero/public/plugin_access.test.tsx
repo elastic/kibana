@@ -11,6 +11,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@kbn/react-query';
 import { coreMock } from '@kbn/core/public/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/public/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { spacesPluginMock } from '@kbn/spaces-plugin/public/mocks';
@@ -69,6 +70,7 @@ const setup = (serverless: boolean) => {
   });
   const contract = plugin.start(core, {
     licensing: { ...licensingMock.createStart(), license$ },
+    data: dataPluginMock.createStartContract(),
     spaces,
     agentBuilder,
     proposals: {},

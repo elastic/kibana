@@ -18,6 +18,7 @@ export const INVESTIGATIONS_UI_CAPABILITY_SHOW = 'showInvestigations' as const;
 export const INVESTIGATIONS_UI_CAPABILITY_MANAGE = 'manageInvestigations' as const;
 
 export const INVESTIGATION_STATUS_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}/status` as const;
+export const INVESTIGATION_RETRY_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}/retry` as const;
 /** Lets a user set an investigation's severity. */
 export const INVESTIGATION_SEVERITY_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}/severity` as const;
 export const INVESTIGATION_CLOSE_PREVIEW_URL =
@@ -33,6 +34,22 @@ export const INVESTIGATION_BY_ID_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}` as 
 /** Counts of the filtered investigations per severity. Registered before `{id}`. */
 export const INVESTIGATIONS_SEVERITY_COUNTS_URL =
   `${INVESTIGATIONS_INTERNAL_URL}/_severity_counts` as const;
+
+/** Facet counts for the filtered investigations, per filter value. Registered before `{id}`. */
+export const INVESTIGATIONS_FACETS_URL = `${INVESTIGATIONS_INTERNAL_URL}/_facets` as const;
+
+/** Investigations per severity and creation-time bucket, for the queue's count chart. */
+export const INVESTIGATIONS_HISTOGRAM_URL = `${INVESTIGATIONS_INTERNAL_URL}/_histogram` as const;
+
+export const DEFAULT_INVESTIGATIONS_HISTOGRAM_BUCKETS = 48;
+export const MAX_INVESTIGATIONS_HISTOGRAM_BUCKETS = 120;
+
+/** Per-user saved views of the investigations queue (search, filters, sort). */
+export const INVESTIGATION_VIEWS_URL =
+  `${AGENTIC_INVESTIGATIONS_INTERNAL_URL}/investigation_views` as const;
+export const INVESTIGATION_VIEW_BY_ID_URL = `${INVESTIGATION_VIEWS_URL}/{id}` as const;
+
+export const MAX_INVESTIGATION_VIEWS_PER_USER = 100;
 
 export const INVESTIGATION_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
@@ -68,3 +85,6 @@ export const MAX_INVESTIGATION_FILTER_VALUES = 20;
 
 /** Bound on the investigation ids one list call reads, so one call can hydrate a page of cards. */
 export const MAX_INVESTIGATION_ID_FILTER_VALUES = MAX_INVESTIGATIONS_PAGE_SIZE;
+
+/** A run that did not finish: nothing came of it (`failed`), or only part of it did (`incomplete`). */
+export const INVESTIGATION_RUN_STATUSES = ['failed', 'incomplete'] as const;

@@ -10,6 +10,7 @@ export * from './status';
 export * from './severity_change';
 export * from './step_types';
 export * from './investigation';
+export * from './saved_view';
 export * from './title';
 export {
   INVESTIGATION_RUN_FAILED_EVENT_TYPE,
@@ -18,3 +19,4 @@ export {
   investigationRunFailedEventSchema,
 } from './run_failure';
 export type { InvestigationRunFailedEventData } from './run_failure';
+export type { RetryInvestigationResponse } from './retry';

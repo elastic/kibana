@@ -9,6 +9,7 @@ import type { AgenticInvestigationsPublicPluginStart } from '@kbn/agentic-invest
 import type { ProposalsPublicPluginStart } from '@kbn/proposals-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { SecurityPluginStart } from '@kbn/security-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -27,6 +28,7 @@ export interface AlertZeroSetupDependencies {
 
 export interface AlertZeroStartDependencies {
   licensing: LicensingPluginStart;
+  data: DataPublicPluginStart;
   cloud?: CloudStart;
   agentBuilder?: AgentBuilderPluginStart;
   agenticInvestigations?: AgenticInvestigationsPublicPluginStart;

@@ -15,6 +15,10 @@
     "@kbn/config-schema",
     "@kbn/safer-lodash-set",
     "@kbn/datemath",
+    "@kbn/date-range-picker",
+    "@kbn/date-range-picker-presets",
+    "@kbn/data-plugin",
+    "@kbn/use-observable",
     "@kbn/logging",
     "@kbn/features-plugin",
     "@kbn/licensing-plugin",
@@ -86,6 +90,7 @@
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/discover-plugin",
     "@kbn/workflows-execution-engine",
+    "@kbn/user-profile-components",
     "@kbn/kibana-utils-browser",
     "@kbn/inference-langchain"
   ]
