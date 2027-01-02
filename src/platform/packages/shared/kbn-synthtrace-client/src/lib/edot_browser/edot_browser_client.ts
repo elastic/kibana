@@ -52,6 +52,8 @@ export interface EdotBrowserUser {
   fullName?: string;
   /** The user's organization or tenant, written as `elastic.user.account`. */
   account?: string;
+  /** Custom user attributes, written as `elastic.user.attributes.<key>`, like `setUser()`'s `attributes`. */
+  attributes?: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface EdotBrowserClientOptions {
@@ -74,6 +76,11 @@ export interface EdotBrowserClientOptions {
    * isn't tied to the session, so a tab whose session expired keeps it.
    */
   user?: EdotBrowserUser;
+  /**
+   * Custom attributes of the page, written as `elastic.attributes.<key>` on every log and span, like
+   * EDOT Browser's `setAttributes()`.
+   */
+  attributes?: Readonly<Record<string, string | number | boolean>>;
   /**
    * Written as `attributes.client.geo.*` on every log and span, like the GeoIP ingest processor does
    * from the client address, or as `resource.attributes.geo.*` with `geoFieldNames: 'otel'`, like the
@@ -158,6 +165,14 @@ const toTimingAttributes = (
   );
 
 /** A single browser running an EDOT Browser-instrumented app; one builder per signal. */
+const prefixed = (
+  prefix: string,
+  attributes: Readonly<Record<string, string | number | boolean>> | undefined
+): Record<string, string | number | boolean> =>
+  Object.fromEntries(
+    Object.entries(attributes ?? {}).map(([key, value]) => [`${prefix}${key}`, value])
+  );
+
 export class EdotBrowserClient {
   constructor(
     private readonly resourceAttributes: Readonly<Record<string, unknown>>,
@@ -212,8 +227,16 @@ export class EdotBrowserClient {
    * the location that the GeoIP processor adds on ingest.
    */
   private get processorAttributes(): Record<string, unknown> {
-    const { sessionId, sessionSamplingRate, previousSessionId, tabId, user, geo, geoFieldNames } =
-      this.options;
+    const {
+      sessionId,
+      sessionSamplingRate,
+      previousSessionId,
+      tabId,
+      user,
+      attributes,
+      geo,
+      geoFieldNames,
+    } = this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
       ...(sessionId && sessionSamplingRate !== undefined && sessionSamplingRate < 1
@@ -227,8 +250,10 @@ export class EdotBrowserClient {
             ...(user.email ? { 'user.email': user.email } : {}),
             ...(user.fullName ? { 'user.full_name': user.fullName } : {}),
             ...(user.account ? { 'elastic.user.account': user.account } : {}),
+            ...prefixed('elastic.user.attributes.', user.attributes),
           }
         : {}),
+      ...prefixed('elastic.attributes.', attributes),
       ...(geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {}),
     };
   }
