@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem, EuiPortal } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiPortal } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { Agent, AgentPolicy } from '../../../../types';
@@ -282,18 +282,11 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             {
               id: 'restart',
               name: (
-                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.restartAgents"
-                      defaultMessage="Restart {agentCount, plural, one {# agent} other {# agents}}"
-                      values={{ agentCount }}
-                    />
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiBetaBadge label="Beta" size="s" />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
+                <FormattedMessage
+                  id="xpack.fleet.agentBulkActions.restartAgents"
+                  defaultMessage="Restart {agentCount, plural, one {# agent} other {# agents}}"
+                  values={{ agentCount }}
+                />
               ),
               icon: 'refresh',
               disabled: !authz.fleet.allAgents,

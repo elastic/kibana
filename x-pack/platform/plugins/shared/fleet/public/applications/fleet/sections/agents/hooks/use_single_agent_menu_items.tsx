@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import React from 'react';
-import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem, EuiIcon } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIcon } from '@elastic/eui';
 import { FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
 
 import {
@@ -206,17 +206,10 @@ export function useSingleAgentMenuItems({
               {
                 id: 'restart',
                 name: (
-                  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                    <EuiFlexItem grow={false}>
-                      <FormattedMessage
-                        id="xpack.fleet.agentList.restartOneButton"
-                        defaultMessage="Restart agent"
-                      />
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiBetaBadge label="Beta" size="s" />
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
+                  <FormattedMessage
+                    id="xpack.fleet.agentList.restartOneButton"
+                    defaultMessage="Restart agent"
+                  />
                 ),
                 icon: 'refresh',
                 disabled: !isAgentRestartSupported(agent) || !!agent.pending_restart,
