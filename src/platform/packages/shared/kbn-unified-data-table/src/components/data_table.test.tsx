@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import '@kbn/code-editor-mock/jest_helper';
 import type { DataTableRecord, EsHitRecord } from '@kbn/discover-utils/types';
 import type {
   EuiDataGridCellValueElementProps,
@@ -15,18 +16,12 @@ import type {
 } from '@elastic/eui';
 import type { EuiDataGridRefProps } from '@elastic/eui';
 import type { RestorableStateProviderApi } from '@kbn/restorable-state';
-import type { Storage } from '@kbn/kibana-utils-browser';
 import type { UnifiedDataTableProps } from './data_table';
 import React, { useCallback, useState } from 'react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { buildDataTableRecord, getDocId } from '@kbn/discover-utils';
 import { EsqlSource } from '@kbn/data-source';
-import {
-  buildDataViewMock,
-  deepMockedFields,
-  esHitsMock,
-  generateEsHits,
-} from '@kbn/discover-utils/src/__mocks__';
+import { esHitsMock, generateEsHits } from '@kbn/discover-utils/src/__mocks__';
 import {
   BUTTON_NEXT_TEST_SUBJ,
   BUTTON_PREV_TEST_SUBJ,
@@ -37,19 +32,25 @@ import {
 } from '@kbn/data-grid-in-table-search';
 import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser/mocks';
 import { CELL_CLASS } from '../utils/get_render_cell_value';
-import { DataLoadingState, UnifiedDataTable } from './data_table';
+import { UnifiedDataTable } from './data_table';
+import {
+  DataTable,
+  DataTableWithI18n,
+  dataViewMock,
+  getDisplayedDocNr,
+  getProps,
+  getSelectedDocNr,
+} from './test_utils';
 import { ColumnControlWithSummary } from './column_control_with_summary';
 import { renderCustomToolbar } from './custom_toolbar/render_custom_toolbar';
 import { dataViewsMock } from '../../__mocks__/data_views';
 import { defaultTimeColumnWidth } from '../constants';
 import { EuiButton, EuiThemeProvider } from '@elastic/eui';
-import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import {
   mockRowAdditionalLeadingControls,
   testTrailingControlColumns,
 } from '../../__mocks__/external_control_columns';
 import { render, screen, waitFor } from '@testing-library/react';
-import { servicesMock } from '../../__mocks__/services';
 import { useColumns } from '../hooks/use_data_grid_columns';
 import { UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS } from '../hooks/use_full_screen_watcher';
 import { waitForEuiPopoverClose, waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
@@ -82,62 +83,6 @@ const EXTENDED_JEST_TIMEOUT = 10000;
 
 const capabilities = capabilitiesServiceMock.createStartContract().capabilities;
 
-const dataViewMock = buildDataViewMock({
-  fields: deepMockedFields,
-  name: 'the-data-view',
-  timeFieldName: '@timestamp',
-});
-
-const getProps = (): UnifiedDataTableProps => {
-  const services = servicesMock;
-  services.dataViewFieldEditor.userPermissions.editIndexPattern = jest.fn().mockReturnValue(true);
-
-  return {
-    ariaLabelledBy: '',
-    cellActionsMetadata: {
-      someKey: 'someValue',
-    },
-    columns: [],
-    dataView: dataViewMock,
-    expandedDoc: undefined,
-    loadingState: DataLoadingState.loaded,
-    onFilter: jest.fn(),
-    onResize: jest.fn(),
-    onSetColumns: jest.fn(),
-    onSort: jest.fn(),
-    rows: esHitsMock.map((hit) => buildDataTableRecord(hit, dataViewMock)),
-    sampleSizeState: 30,
-    searchDescription: '',
-    searchTitle: '',
-    services: {
-      fieldFormats: services.fieldFormats,
-      uiSettings: services.uiSettings,
-      dataViewFieldEditor: services.dataViewFieldEditor,
-      toastNotifications: services.toastNotifications,
-      storage: services.storage as unknown as Storage,
-      data: services.data,
-      theme: services.theme,
-      uiActions: services.uiActions,
-    },
-    setExpandedDoc: jest.fn(),
-    settings: {},
-    showTimeCol: true,
-    sort: [],
-  };
-};
-
-const DataTable = (props: Partial<UnifiedDataTableProps>) => (
-  <KibanaContextProvider services={servicesMock}>
-    <UnifiedDataTable {...getProps()} {...props} />
-  </KibanaContextProvider>
-);
-
-const DataTableWithI18n = (props: UnifiedDataTableProps) => (
-  <IntlProvider locale="en">
-    <DataTable {...props} />
-  </IntlProvider>
-);
-
 const clickSelectedDocumentsMenuAction = async (testSubj: string) => {
   await userEvent.click(screen.getByTestId(testSubj), {
     pointerEventsCheck: PointerEventsCheckLevel.Never,
@@ -145,27 +90,7 @@ const clickSelectedDocumentsMenuAction = async (testSubj: string) => {
   await waitForEuiPopoverClose();
 };
 
-const getDisplayedDocNr = () => {
-  const gridSelectionBtn = screen.queryByTestId('discoverDocTable');
-
-  if (!gridSelectionBtn) return 0;
-
-  const selectedNr = gridSelectionBtn.getAttribute('data-document-number');
-
-  return Number(selectedNr);
-};
-
 const getLastEuiDataGridProps = () => mockEuiDataGrid.mock.calls.at(-1)?.[0] as EuiDataGridProps;
-
-const getSelectedDocNr = () => {
-  const gridSelectionBtn = screen.queryByTestId('unifiedDataTableSelectionBtn');
-
-  if (!gridSelectionBtn) return 0;
-
-  const selectedNr = gridSelectionBtn.getAttribute('data-selected-documents');
-
-  return Number(selectedNr);
-};
 
 const openSelectedDocumentsMenu = async () => {
   await userEvent.click(screen.getByTestId('unifiedDataTableSelectionBtn'));

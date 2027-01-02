@@ -53,6 +53,14 @@ const getField = (fieldName: string): DataViewField => {
 
 describe('Default cell actions ', () => {
   const execCommandMock = (global.document.execCommand = jest.fn());
+  const dataGridRef = {
+    current: {
+      setIsFullScreen: jest.fn(),
+      setFocusedCell: jest.fn(),
+      openCellPopover: jest.fn(),
+      closeCellPopover: jest.fn(),
+    },
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -134,13 +142,40 @@ describe('Default cell actions ', () => {
 
     expect(
       screen.getByRole('button', { name: 'Filter for this bytesDisplayName' })
-    ).toBeInTheDocument();
+    ).toHaveTextContent(/^Filter for$/);
     expect(
       screen.getByRole('button', { name: 'Filter out this bytesDisplayName' })
-    ).toBeInTheDocument();
+    ).toHaveTextContent(/^Filter out$/);
     expect(
       screen.getByRole('button', { name: 'Copy value of bytesDisplayName' })
-    ).toBeInTheDocument();
+    ).toHaveTextContent(/^Copy value$/);
+  });
+
+  it('keeps the EUI popover open after copying and closes it after filtering', async () => {
+    execCommandMock.mockReturnValueOnce(true);
+    const cellActions = buildCellActions(
+      extensionField,
+      servicesMock.toastNotifications,
+      dataTableContextMock.valueToStringConverter,
+      'table',
+      dataTableContextMock.onFilter,
+      dataGridRef
+    );
+
+    renderWithI18n(
+      <UnifiedDataTableContext.Provider value={dataTableContextMock}>
+        {cellActions.map((CellAction, index) => (
+          <CellAction key={index} {...createCellActionProps({ rowIndex: 1, isExpanded: true })} />
+        ))}
+      </UnifiedDataTableContext.Provider>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy value of extension' }));
+    expect(execCommandMock).toHaveBeenCalledWith('copy');
+    expect(dataGridRef.current.closeCellPopover).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filter for this extension' }));
+    expect(dataGridRef.current.closeCellPopover).toHaveBeenCalledTimes(1);
   });
 
   it('triggers filter function when FilterInBtn is clicked', async () => {
@@ -284,6 +319,7 @@ describe('Default cell actions ', () => {
           <ReverseCategorizeBtn
             cellActionProps={createCellActionProps({ columnId: 'message' })}
             field={textField}
+            dataGridRef={dataGridRef}
             uiActions={
               { executeTriggerActions, hasAction: () => true } as unknown as UiActionsStart
             }
@@ -293,6 +329,7 @@ describe('Default cell actions ', () => {
 
       await userEvent.click(screen.getByTestId('reverseCategorizeButton'));
 
+      expect(dataGridRef.current.closeCellPopover).toHaveBeenCalledTimes(1);
       expect(executeTriggerActions).toHaveBeenCalledWith(
         'REVERSE_CATEGORIZE_FIELD_TRIGGER',
         expect.objectContaining({

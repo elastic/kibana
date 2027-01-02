@@ -17,7 +17,7 @@ import {
   type EuiDataGridControlColumn,
   type EuiDataGridColumnSortingConfig,
 } from '@elastic/eui';
-import type { DataView } from '@kbn/data-views-plugin/public';
+import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
 import type { ToastsStart, IUiSettingsClient } from '@kbn/core/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { DataTableRecord } from '@kbn/discover-utils';
@@ -79,6 +79,83 @@ const DataTableColumnHeaderMemoized = React.memo(DataTableColumnHeader);
 const DataTableTimeColumnHeaderMemoized = React.memo(DataTableTimeColumnHeader);
 const DataTableScoreColumnHeaderMemoized = React.memo(DataTableScoreColumnHeader);
 const DataTableSourceColumnHeaderMemoized = React.memo(UnifiedDataTableSourceColumnHeader);
+
+export function getColumnHeader({
+  columnName,
+  columnDisplay,
+  dataView,
+  dataViewField,
+  dataSource,
+  documentsDisplayMode,
+  isInteractive,
+  showColumnTokens,
+  headerRowHeight,
+  sortedColumns,
+}: {
+  columnName: string;
+  columnDisplay?: string;
+  dataView: DataView;
+  dataViewField?: DataViewField;
+  dataSource?: DataSource;
+  documentsDisplayMode: DocumentsDisplayMode;
+  isInteractive: boolean;
+  showColumnTokens?: boolean;
+  headerRowHeight?: number;
+  sortedColumns?: Array<{ id: string }>;
+}) {
+  const displayAsText = getColumnDisplayName(
+    columnName,
+    dataViewField?.displayName,
+    columnDisplay,
+    documentsDisplayMode
+  );
+  // A configured time field that no longer exists behaves like any other missing field.
+  const isTimeFieldColumn = columnName === dataView.timeFieldName && Boolean(dataViewField);
+  let display;
+  if (columnName === SCORE_COLUMN_NAME && dataSource?.kind !== 'esql') {
+    display = (
+      <DataTableScoreColumnHeaderMemoized
+        columnDisplayName={displayAsText}
+        isSorted={sortedColumns?.some((column) => column.id === columnName)}
+        showColumnTokens={showColumnTokens}
+        dataView={dataView}
+        headerRowHeight={headerRowHeight}
+        columnName={columnName}
+        dataSource={dataSource}
+      />
+    );
+  } else if (isTimeFieldColumn) {
+    display = (
+      <DataTableTimeColumnHeaderMemoized
+        dataView={dataView}
+        dataViewField={dataViewField}
+        headerRowHeight={headerRowHeight}
+        columnLabel={columnDisplay}
+      />
+    );
+  } else if (columnName === SOURCE_COLUMN) {
+    display = (
+      <DataTableSourceColumnHeaderMemoized
+        columnDisplayName={displayAsText}
+        headerRowHeight={headerRowHeight}
+        tooltipContent={documentsDisplayMode === 'json' || !isInteractive ? null : undefined}
+      />
+    );
+  } else if (showColumnTokens || headerRowHeight !== 1) {
+    display = (
+      <DataTableColumnHeaderMemoized
+        dataView={dataView}
+        columnName={columnName}
+        columnDisplayName={displayAsText}
+        dataSource={dataSource}
+        showColumnTokens={showColumnTokens}
+        headerRowHeight={headerRowHeight}
+      />
+    );
+  }
+
+  return { display, displayAsText, isTimeFieldColumn };
+}
 
 const EMPTY_CELL_ACTIONS: EuiDataGridColumnCellAction[] = [];
 
@@ -173,8 +250,22 @@ function buildEuiGridColumn({
     dataSource,
     fieldName: columnName,
   });
-  // A configured time field which doesn't match any field is a regular column, like other missing fields
-  const isTimeFieldColumn = columnName === dataView.timeFieldName && Boolean(dataViewField);
+  const {
+    display,
+    displayAsText: columnDisplayName,
+    isTimeFieldColumn,
+  } = getColumnHeader({
+    columnName,
+    columnDisplay,
+    dataView,
+    dataViewField,
+    dataSource,
+    documentsDisplayMode,
+    isInteractive,
+    showColumnTokens,
+    headerRowHeight,
+    sortedColumns,
+  });
   const editFieldButton =
     editField &&
     dataViewField &&
@@ -198,15 +289,6 @@ function buildEuiGridColumn({
           'data-test-subj': 'unifiedDataTableResetColumnWidth',
         }
       : undefined;
-
-  const columnDisplayName = getColumnDisplayName(
-    columnName,
-    dataViewField?.displayName,
-    columnDisplay,
-    documentsDisplayMode
-  );
-
-  const isSorted = sortedColumns?.some((column) => column.id === columnName);
 
   let cellActions: EuiDataGridColumnCellAction[];
 
@@ -259,17 +341,7 @@ function buildEuiGridColumn({
     isResizable,
     isSortable:
       isSortEnabled && isSortable({ dataSource, columnName, columnSchema, dataViewField }),
-    display:
-      showColumnTokens || headerRowHeight !== 1 ? (
-        <DataTableColumnHeaderMemoized
-          dataView={dataView}
-          columnName={columnName}
-          columnDisplayName={columnDisplayName}
-          dataSource={dataSource}
-          showColumnTokens={showColumnTokens}
-          headerRowHeight={headerRowHeight}
-        />
-      ) : undefined,
+    display,
     displayAsText: columnDisplayName,
     actions: !isInteractive
       ? false
@@ -311,47 +383,13 @@ function buildEuiGridColumn({
     displayHeaderCellProps: { className: 'unifiedDataTable__headerCell' },
   };
 
-  if (column.id === SOURCE_COLUMN) {
-    column.display = (
-      <DataTableSourceColumnHeaderMemoized
-        columnDisplayName={columnDisplayName}
-        headerRowHeight={headerRowHeight}
-        // JSON mode and non-interactive modes (e.g. print) do not display a tooltip, Summary mode sets undefined so the default one is displayed.
-        tooltipContent={documentsDisplayMode === 'json' || !isInteractive ? null : undefined}
-      />
-    );
-    if (documentsDisplayMode === 'json') {
-      column.isExpandable = false;
-      column.cellActions = EMPTY_CELL_ACTIONS;
-    }
+  if (column.id === SOURCE_COLUMN && documentsDisplayMode === 'json') {
+    column.isExpandable = false;
+    column.cellActions = EMPTY_CELL_ACTIONS;
   }
 
-  if (isTimeFieldColumn) {
-    column.display = (
-      <DataTableTimeColumnHeaderMemoized
-        dataView={dataView}
-        dataViewField={dataViewField}
-        headerRowHeight={headerRowHeight}
-        columnLabel={columnDisplay}
-      />
-    );
-    if (numberOfColumns > 1) {
-      column.initialWidth = defaultTimeColumnWidth;
-    }
-  }
-
-  if (column.id === SCORE_COLUMN_NAME && dataSource?.kind !== 'esql') {
-    column.display = (
-      <DataTableScoreColumnHeaderMemoized
-        columnDisplayName={columnDisplayName}
-        isSorted={isSorted}
-        showColumnTokens={showColumnTokens}
-        dataView={dataView}
-        headerRowHeight={headerRowHeight}
-        columnName={columnName}
-        dataSource={dataSource}
-      />
-    );
+  if (isTimeFieldColumn && numberOfColumns > 1) {
+    column.initialWidth = defaultTimeColumnWidth;
   }
 
   if (columnWidth > 0) {

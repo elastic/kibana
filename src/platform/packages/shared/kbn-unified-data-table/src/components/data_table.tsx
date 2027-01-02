@@ -124,6 +124,7 @@ import { WithNewIndicator } from './custom_toolbar/with_new_indicator';
 import { useViewModeNewBadge } from '../hooks/use_view_mode_new_badge';
 import { RowHeightType, useRowHeight } from '../hooks/use_row_height';
 import { CompareDocuments } from './compare_documents';
+import { DiscoverDataGrid } from './discover_data_grid';
 import type { UnifiedDataTableRenderCustomComparisonToolbar } from './compare_documents/types';
 import { useFullScreenWatcher } from '../hooks/use_full_screen_watcher';
 import type { UnifiedDataTableRenderCustomToolbar } from './custom_toolbar/render_custom_toolbar';
@@ -170,6 +171,8 @@ export interface RenderDocumentViewMeta {
  * Unified Data Table props
  */
 interface InternalUnifiedDataTableProps {
+  /** WIP - DO NOT USE! - Temporary opt-in for flat results with ordinary fields. Defaults to EUI. */
+  useDiscoverDataGrid?: boolean;
   /**
    * Determines which element labels the grid for ARIA
    */
@@ -598,6 +601,7 @@ const InternalUnifiedDataTable = React.forwardRef<
 >(
   (
     {
+      useDiscoverDataGrid = false,
       ariaLabelledBy,
       columns,
       dataSource,
@@ -1063,7 +1067,7 @@ const InternalUnifiedDataTable = React.forwardRef<
     }, [dataGridWrapper, onDataGridFullScreenChange]);
 
     useScrollToExpandedDoc({
-      expandedDoc,
+      expandedDoc: useDiscoverDataGrid ? undefined : expandedDoc,
       displayedRows,
       paginationMode,
       isPaginationEnabled,
@@ -1091,7 +1095,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       cellContextWithInTableSearchSupport,
       renderCellValueWithInTableSearchSupport,
     } = useDataGridInTableSearch({
-      enableInTableSearch: enableInTableSearch && isInteractive,
+      enableInTableSearch: !useDiscoverDataGrid && enableInTableSearch && isInteractive,
       additionalSearchScopeElements,
       dataGridWrapper,
       dataGridRef,
@@ -1162,7 +1166,7 @@ const InternalUnifiedDataTable = React.forwardRef<
     );
 
     const cellActionsFields = useMemo<UseDataGridColumnsCellActionsProps['fields']>(() => {
-      if (!cellActionsTriggerId) {
+      if (useDiscoverDataGrid || !cellActionsTriggerId) {
         return undefined;
       }
 
@@ -1181,7 +1185,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           }
         );
       });
-    }, [cellActionsTriggerId, visibleColumns, dataView, dataSource]);
+    }, [useDiscoverDataGrid, cellActionsTriggerId, visibleColumns, dataView, dataSource]);
 
     const allCellActionsMetadata = useMemo(
       () => ({ dataViewId: dataView.id, ...(cellActionsMetadata ?? {}) }),
@@ -1241,7 +1245,7 @@ const InternalUnifiedDataTable = React.forwardRef<
     const euiGridColumns = useMemo(
       () =>
         getEuiGridColumns({
-          columns: visibleColumns,
+          columns: useDiscoverDataGrid ? [] : visibleColumns,
           columnsCellActions,
           cellActionsHandling,
           rowsCount: displayedRows.length,
@@ -1272,6 +1276,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           isInteractive,
         }),
       [
+        useDiscoverDataGrid,
         cellActionsHandling,
         dataSource,
         columnsCellActions,
@@ -1324,6 +1329,10 @@ const InternalUnifiedDataTable = React.forwardRef<
     const canSetExpandedDoc = Boolean(setExpandedDoc && !!renderDocumentView);
 
     const leadingControlColumns: EuiDataGridControlColumn[] = useMemo(() => {
+      if (useDiscoverDataGrid) {
+        return [];
+      }
+
       const { leadColumns, leadColumnsExtraContent } = getLeadControlColumns({
         rows: displayedRows,
         canSetExpandedDoc,
@@ -1353,6 +1362,7 @@ const InternalUnifiedDataTable = React.forwardRef<
 
       return filteredLeadColumns;
     }, [
+      useDiscoverDataGrid,
       canSetExpandedDoc,
       controlColumnIds,
       displayedRows,
@@ -1633,23 +1643,22 @@ const InternalUnifiedDataTable = React.forwardRef<
 
     const isLoaded = loadingState === DataLoadingState.loaded;
 
+    const renderLoadingResults = () => (
+      <div
+        className="euiDataGrid__loading"
+        css={styles.loadingAndEmpty}
+        data-test-subj="unifiedDataTableLoading"
+      >
+        <EuiText size="xs" color="subdued" textAlign="center">
+          <EuiLoadingSpinner />
+          <EuiSpacer size="s" />
+          <FormattedMessage id="unifiedDataTable.loadingResults" defaultMessage="Loading results" />
+        </EuiText>
+      </div>
+    );
+
     if (!rowCount && loadingState === DataLoadingState.loading) {
-      return (
-        <div
-          className="euiDataGrid__loading"
-          css={styles.loadingAndEmpty}
-          data-test-subj="unifiedDataTableLoading"
-        >
-          <EuiText size="xs" color="subdued" textAlign="center">
-            <EuiLoadingSpinner />
-            <EuiSpacer size="s" />
-            <FormattedMessage
-              id="unifiedDataTable.loadingResults"
-              defaultMessage="Loading results"
-            />
-          </EuiText>
-        </div>
-      );
+      return renderLoadingResults();
     }
 
     if (!rowCount) {
@@ -1672,27 +1681,60 @@ const InternalUnifiedDataTable = React.forwardRef<
       );
     }
 
+    const pagination = !isPrintMode && paginationMode === 'multiPage' ? paginationObj : undefined;
+    const showComparison = !useDiscoverDataGrid && isCompareActive;
     const showFooter =
       !isPrintMode &&
       loadingState !== DataLoadingState.loading &&
       isPaginationEnabled && // we hide the footer for Surrounding Documents page
       !isFilterActive && // hide footer when showing selected documents
-      !isCompareActive;
+      !showComparison;
 
-    return (
+    const table = (
       <UnifiedDataTableContext.Provider value={unifiedDataTableContextValue}>
         <span className="unifiedDataTable__inner" css={styles.dataTableInner}>
-          <Global styles={styles.dataTableGlobal} />
+          {!useDiscoverDataGrid && <Global styles={styles.dataTableGlobal} />}
           <div
-            ref={setDataGridWrapper}
-            key={isCompareActive ? 'comparisonTable' : 'docTable'}
+            ref={useDiscoverDataGrid ? undefined : setDataGridWrapper}
+            key={showComparison ? 'comparisonTable' : 'docTable'}
             data-test-subj="discoverDocTable"
             data-table-loaded={isLoaded}
             data-document-number={displayedRows.length}
             className={classnames(className, 'unifiedDataTable__table')}
             css={[styles.dataTable, inTableSearchTermCss]}
           >
-            {isCompareActive ? (
+            {useDiscoverDataGrid ? (
+              <DiscoverDataGrid
+                sourceRows={rows ?? displayedRows}
+                displayedRows={displayedRows}
+                visibleColumns={visibleColumns}
+                selectedColumns={columns}
+                shouldShowFieldHandler={shouldShowFieldHandler}
+                maxDocFieldsDisplayed={maxDocFieldsDisplayed}
+                jsonModeSettings={jsonModeSettings}
+                settings={settings}
+                services={services}
+                cellActionsTriggerId={cellActionsTriggerId}
+                cellActionsMetadata={allCellActionsMetadata}
+                cellActionsHandling={cellActionsHandling}
+                visibleCellActions={visibleCellActions}
+                externalCustomRenderers={externalCustomRenderers}
+                customGridColumnsConfiguration={customGridColumnsConfiguration}
+                headerRowHeightLines={headerRowHeightLines}
+                showColumnTokens={showColumnTokens}
+                sortedColumns={sortedColumns}
+                gridStyle={gridStyle}
+                rowLineHeight={rowHeightsOptions.lineHeight}
+                isCompressed={dataGridDensity === DataGridDensity.COMPACT}
+                isInteractive={isInteractive}
+                showSelection={isInteractive && controlColumnIds.includes(SELECT_ROW)}
+                showExpand={
+                  isInteractive && canSetExpandedDoc && controlColumnIds.includes(OPEN_DETAILS)
+                }
+                pagination={pagination}
+                pageCount={pageCount}
+              />
+            ) : showComparison ? (
               <CompareDocuments
                 ref={setDataGridRef}
                 id={dataGridId}
@@ -1729,9 +1771,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                 data-test-subj="docTable"
                 leadingControlColumns={leadingControlColumns}
                 onColumnResize={onResize}
-                pagination={
-                  !isPrintMode && paginationMode === 'multiPage' ? paginationObj : undefined
-                }
+                pagination={pagination}
                 renderCellValue={renderCellValueWithInTableSearchSupport}
                 ref={setDataGridRef}
                 rowCount={rowCount}
@@ -1790,6 +1830,12 @@ const InternalUnifiedDataTable = React.forwardRef<
             renderDocumentView(expandedDoc, displayedRows, displayedColumns, dataSource)}
         </span>
       </UnifiedDataTableContext.Provider>
+    );
+
+    return useDiscoverDataGrid ? (
+      <React.Suspense fallback={renderLoadingResults()}>{table}</React.Suspense>
+    ) : (
+      table
     );
   }
 );

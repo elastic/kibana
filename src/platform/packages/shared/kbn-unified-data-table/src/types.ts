@@ -49,6 +49,8 @@ export type DataGridCellValueElementProps = EuiDataGridCellValueElementProps & {
   dataView: DataView;
   fieldFormats: FieldFormatsStart;
   closePopover: () => void;
+  /** Whether the grid provides its own close button for the cell details. */
+  hasPopoverCloseButton?: boolean;
   isCompressed?: boolean;
   dataSource?: DataSource;
 };

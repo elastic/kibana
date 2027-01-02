@@ -17,12 +17,14 @@ import { getInnerColumns } from '../utils/columns';
 
 export const SourcePopoverContent = ({
   closeButton,
+  width = defaultMonacoEditorWidth,
   columnId,
   row,
   useTopLevelObjectColumns,
   dataTestSubj = 'dataTableExpandCellActionJsonPopover',
 }: {
-  closeButton: JSX.Element;
+  closeButton?: JSX.Element;
+  width?: string | number;
   columnId: string;
   row: DataTableRecord;
   useTopLevelObjectColumns: boolean;
@@ -37,15 +39,17 @@ export const SourcePopoverContent = ({
       css={styles.cellPopover}
       data-test-subj={dataTestSubj}
     >
-      <EuiFlexItem grow={false}>
-        <EuiFlexGroup justifyContent="flexEnd" gutterSize="none" responsive={false}>
-          <EuiFlexItem grow={false}>{closeButton}</EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlexItem>
+      {closeButton && (
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup justifyContent="flexEnd" gutterSize="none" responsive={false}>
+            <EuiFlexItem grow={false}>{closeButton}</EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      )}
       <EuiFlexItem>
         <JsonCodeEditor
           json={getJSON(columnId, row, useTopLevelObjectColumns)}
-          width={defaultMonacoEditorWidth}
+          width={width}
           height={200}
         />
       </EuiFlexItem>

@@ -28,6 +28,7 @@ export {
   createDataGridColumnHelper,
   type DataGridCellAction,
   type DataGridCellContext,
+  type DataGridCellRenderContext,
   type DataGridColumn,
   type DataGridColumnHelper,
   type DataGridColumnOptions,

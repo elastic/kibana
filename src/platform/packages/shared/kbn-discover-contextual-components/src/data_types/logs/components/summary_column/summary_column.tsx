@@ -135,8 +135,17 @@ const SummaryCell = ({
 };
 
 export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
-  const { row, dataView, fieldFormats, onFilter, closePopover, share, core, isTracesSummary } =
-    props;
+  const {
+    row,
+    dataView,
+    fieldFormats,
+    onFilter,
+    closePopover,
+    hasPopoverCloseButton,
+    share,
+    core,
+    isTracesSummary,
+  } = props;
 
   const filterAndClosePopover: AllSummaryColumnProps['onFilter'] = useMemo(() => {
     if (!onFilter) return undefined;
@@ -193,21 +202,26 @@ export const SummaryCellPopover = (props: AllSummaryColumnProps) => {
   const shouldRenderSource = !shouldRenderContent;
 
   return (
-    <EuiFlexGroup direction="column" css={{ position: 'relative', width: 580 }}>
-      <EuiToolTip
-        content={closeCellActionPopoverText}
-        disableScreenReaderOutput
-        anchorProps={{ css: { position: 'absolute', right: 0 } }}
-      >
-        <EuiButtonIcon
-          aria-label={closeCellActionPopoverText}
-          data-test-subj="docTableClosePopover"
-          iconSize="s"
-          iconType="cross"
-          size="xs"
-          onClick={closePopover}
-        />
-      </EuiToolTip>
+    <EuiFlexGroup
+      direction="column"
+      css={{ position: 'relative', width: 580, minWidth: '100%', maxWidth: '100%' }}
+    >
+      {!hasPopoverCloseButton && (
+        <EuiToolTip
+          content={closeCellActionPopoverText}
+          disableScreenReaderOutput
+          anchorProps={{ css: { position: 'absolute', insetInlineEnd: 0 } }}
+        >
+          <EuiButtonIcon
+            aria-label={closeCellActionPopoverText}
+            data-test-subj="docTableClosePopover"
+            iconSize="s"
+            iconType="cross"
+            size="xs"
+            onClick={closePopover}
+          />
+        </EuiToolTip>
+      )}
       {shouldRenderResource && (
         <EuiFlexGroup direction="column" gutterSize="s">
           <EuiTitle size="xxs">

@@ -14,7 +14,12 @@ import axe, { type AxeResults } from 'axe-core';
 
 import { DataGrid } from './data_grid';
 import type { DataGridAppearance } from './data_grid';
-import type { DataGridCellAction, DataGridCellContext, DataGridColumn } from './data_grid_column';
+import type {
+  DataGridCellAction,
+  DataGridCellContext,
+  DataGridCellRenderContext,
+  DataGridColumn,
+} from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 import { mockDataGridLayout } from './data_grid_layout_mock';
 import {
@@ -36,6 +41,7 @@ interface FieldRow {
 }
 
 type ValueContext = DataGridCellContext<FieldRow, string>;
+type RenderContext = DataGridCellRenderContext<FieldRow, string>;
 
 const VIEWPORT_HEIGHT = 340;
 const ROW_HEIGHT = 34;
@@ -61,8 +67,8 @@ const fieldColumn = columnHelper.accessor({
 interface ValueColumnOptions {
   readonly getActions?: (context: ValueContext) => readonly DataGridCellAction[];
   readonly visibleActions?: number;
-  readonly renderDetails?: (context: ValueContext) => React.ReactNode;
-  readonly renderCell?: (context: ValueContext) => React.ReactNode;
+  readonly renderDetails?: (context: RenderContext) => React.ReactNode;
+  readonly renderCell?: (context: RenderContext) => React.ReactNode;
 }
 
 const createColumns = ({
@@ -531,6 +537,35 @@ describe('DataGrid cell actions and details', () => {
   });
 
   describe('details', () => {
+    it('lets renderers close their own details and returns focus to the cell', async () => {
+      const renderCell = jest.fn(({ value, isExpanded }: RenderContext) =>
+        isExpanded ? `${value} expanded` : value
+      );
+      const { user } = renderGrid({
+        columns: createColumns({
+          renderCell,
+          renderDetails: ({ isExpanded, closePopover }) =>
+            isExpanded && <button onClick={closePopover}>Done</button>,
+        }),
+      });
+      const cell = getValueCell(0);
+      await openDetailsWithKeyboard(user, cell);
+      expect(cell).toHaveAccessibleName('value_0 expanded');
+      const details = within(getDetails());
+      const done = details.getByRole('button', { name: 'Done' });
+      expect(details.getByRole('button', { name: 'Close cell details' })).toBeVisible();
+
+      const other = renderCell.mock.calls.find(([context]) => context.displayIndex === 1);
+      expect(other?.[0].isExpanded).toBe(false);
+      act(() => other?.[0].closePopover());
+      expect(done).toBeVisible();
+
+      await user.click(done);
+      await waitFor(() => expect(cell).toHaveFocus());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(cell).toHaveAccessibleName('value_0');
+    });
+
     it('opens on Enter with focus on its scrolling body, and shows the content, Close, and every action', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);

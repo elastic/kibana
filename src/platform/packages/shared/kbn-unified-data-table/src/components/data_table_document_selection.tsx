@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useContext, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useId, useMemo, useState } from 'react';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import { ES_FIELD_TYPES, KBN_FIELD_TYPES } from '@kbn/field-types';
 import type { EuiDataGridCellValueElementProps } from '@elastic/eui';
@@ -40,7 +40,20 @@ import { CopyAsTextFormat } from '../utils/copy_value_to_clipboard';
 
 export const SelectButton = (props: EuiDataGridCellValueElementProps) => {
   const { record, rowIndex } = useControlColumn(props);
+  return <DocumentSelectionCheckbox id={record?.id} record={record} rowIndex={rowIndex} />;
+};
+
+export const DocumentSelectionCheckbox = ({
+  id,
+  record,
+  rowIndex,
+}: {
+  id?: string;
+  record?: DataTableRecord;
+  rowIndex: number;
+}) => {
   const { euiTheme } = useEuiTheme();
+  const generatedId = useId();
   const { selectedDocsState } = useContext(UnifiedDataTableContext);
   const { isDocSelected, toggleDocSelection, toggleMultipleDocsSelection } = selectedDocsState;
 
@@ -55,7 +68,7 @@ export const SelectButton = (props: EuiDataGridCellValueElementProps) => {
 
   return (
     <EuiCheckbox
-      id={record.id}
+      id={id ?? generatedId}
       aria-label={toggleDocumentSelectionLabel}
       checked={isDocSelected(record.id)}
       data-test-subj={`dscGridSelectDoc-${record.id}`}

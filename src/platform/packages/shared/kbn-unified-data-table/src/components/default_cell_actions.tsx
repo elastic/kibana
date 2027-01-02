@@ -15,121 +15,106 @@ import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
 import type { ToastsStart } from '@kbn/core/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import type { DataGridCellAction } from '@kbn/discover-data-grid';
+import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { shouldShowFieldFilterInOutActions } from '@kbn/unified-doc-viewer/utils/should_show_field_filter_actions';
-import {
-  getDataViewFieldFromDataSource,
-  getIgnoredReason,
-  getMessageFieldWithFallbacks,
-} from '@kbn/discover-utils';
-import { useFindSimilarValues } from '../hooks/use_find_similar_values';
-import type { DataTableContext } from '../table_context';
+import { getIgnoredReason } from '@kbn/discover-utils';
+import { useFindSimilarValuesAction, canFindSimilarValues } from '../hooks/use_find_similar_values';
 import { UnifiedDataTableContext } from '../table_context';
-import { SOURCE_COLUMN } from '../utils/columns';
 import { copyValueToClipboard } from '../utils/copy_value_to_clipboard';
 import type { DocumentsDisplayMode, ValueToStringConverter } from '../types';
 
-function onFilterCell(
-  context: DataTableContext,
-  rowIndex: EuiDataGridColumnCellActionProps['rowIndex'],
-  columnId: EuiDataGridColumnCellActionProps['columnId'],
+export const getFilterAction = (
   mode: '+' | '-',
   field: DataViewField,
-  dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>
-) {
-  const row = context.getRowByIndex(rowIndex);
-
-  if (row && field && context.onFilter) {
-    const value = row.flattened[columnId];
-    context.onFilter(field, value, mode);
-    dataGridRef?.current?.closeCellPopover();
+  columnId: string,
+  row: DataTableRecord | undefined,
+  onFilter?: DocViewFilterFn
+): DataGridCellAction | undefined => {
+  // Ignored values vary by document, even within a filterable column.
+  if (!row || !onFilter || getIgnoredReason(field, row.raw._ignored)) {
+    return;
   }
+  const include = mode === '+';
+  return {
+    id: include ? 'filterFor' : 'filterOut',
+    label: include
+      ? i18n.translate('unifiedDataTable.grid.filterFor', { defaultMessage: 'Filter for' })
+      : i18n.translate('unifiedDataTable.grid.filterOut', { defaultMessage: 'Filter out' }),
+    icon: include ? 'plusCircle' : 'minusCircle',
+    'data-test-subj': include ? 'filterForButton' : 'filterOutButton',
+    onExecute: () => onFilter(field, row.flattened[columnId], mode),
+  };
+};
+
+export const getCopyValueAction = (
+  options: Parameters<typeof copyValueToClipboard>[0]
+): DataGridCellAction => ({
+  id: 'copy',
+  label: i18n.translate('unifiedDataTable.grid.copyCellValueButton', {
+    defaultMessage: 'Copy value',
+  }),
+  icon: 'copy',
+  'data-test-subj': 'copyClipboardButton',
+  onExecute: () => {
+    copyValueToClipboard(options);
+  },
+});
+
+type DataGridRef = MutableRefObject<EuiDataGridRefProps | null>;
+
+const renderAction = (
+  Component: EuiDataGridColumnCellActionProps['Component'],
+  action: DataGridCellAction,
+  { ariaLabel = action.label, dataGridRef }: { ariaLabel?: string; dataGridRef?: DataGridRef } = {}
+) => (
+  <Component
+    onClick={() => {
+      action.onExecute();
+      dataGridRef?.current?.closeCellPopover();
+    }}
+    iconType={action.icon}
+    aria-label={ariaLabel}
+    title={ariaLabel}
+    data-test-subj={action['data-test-subj']}
+  >
+    {action.label}
+  </Component>
+);
+
+interface FilterButtonProps {
+  cellActionProps: EuiDataGridColumnCellActionProps;
+  field: DataViewField;
+  dataGridRef?: DataGridRef;
 }
 
-/**
- * Elasticsearch did not index this value, so a filter built from it would never
- * match. Whether that happened is per document, not per column, so it cannot be
- * decided in `buildCellActions` alongside the other filter checks.
- */
-function isCellValueIgnored(
-  context: DataTableContext,
-  rowIndex: EuiDataGridColumnCellActionProps['rowIndex'],
-  field: DataViewField
-): boolean {
-  const row = context.getRowByIndex(rowIndex);
-  return Boolean(row && getIgnoredReason(field, row.raw._ignored));
-}
-
-export const FilterInBtn = ({
+const FilterButton = ({
   cellActionProps: { Component, rowIndex, columnId },
   field,
   dataGridRef,
-}: {
-  cellActionProps: EuiDataGridColumnCellActionProps;
-  field: DataViewField;
-  dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
-}) => {
-  const context = useContext(UnifiedDataTableContext);
-  const buttonTitle = i18n.translate('unifiedDataTable.grid.filterForAria', {
-    defaultMessage: 'Filter for this {value}',
-    values: { value: field.displayName },
-  });
-
-  if (isCellValueIgnored(context, rowIndex, field)) {
+  mode,
+}: FilterButtonProps & { mode: '+' | '-' }) => {
+  const { getRowByIndex, onFilter } = useContext(UnifiedDataTableContext);
+  const action = getFilterAction(mode, field, columnId, getRowByIndex(rowIndex), onFilter);
+  if (!action) {
     return null;
   }
 
-  return (
-    <Component
-      onClick={() => {
-        onFilterCell(context, rowIndex, columnId, '+', field, dataGridRef);
-      }}
-      iconType="plusCircle"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="filterForButton"
-    >
-      {i18n.translate('unifiedDataTable.grid.filterFor', {
-        defaultMessage: 'Filter for',
-      })}
-    </Component>
-  );
+  const ariaLabel =
+    mode === '+'
+      ? i18n.translate('unifiedDataTable.grid.filterForAria', {
+          defaultMessage: 'Filter for this {value}',
+          values: { value: field.displayName },
+        })
+      : i18n.translate('unifiedDataTable.grid.filterOutAria', {
+          defaultMessage: 'Filter out this {value}',
+          values: { value: field.displayName },
+        });
+  return renderAction(Component, action, { ariaLabel, dataGridRef });
 };
 
-export const FilterOutBtn = ({
-  cellActionProps: { Component, rowIndex, columnId },
-  field,
-  dataGridRef,
-}: {
-  cellActionProps: EuiDataGridColumnCellActionProps;
-  field: DataViewField;
-  dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
-}) => {
-  const context = useContext(UnifiedDataTableContext);
-  const buttonTitle = i18n.translate('unifiedDataTable.grid.filterOutAria', {
-    defaultMessage: 'Filter out this {value}',
-    values: { value: field.displayName },
-  });
-
-  if (isCellValueIgnored(context, rowIndex, field)) {
-    return null;
-  }
-
-  return (
-    <Component
-      onClick={() => {
-        onFilterCell(context, rowIndex, columnId, '-', field, dataGridRef);
-      }}
-      iconType="minusCircle"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="filterOutButton"
-    >
-      {i18n.translate('unifiedDataTable.grid.filterOut', {
-        defaultMessage: 'Filter out',
-      })}
-    </Component>
-  );
-};
+export const FilterInBtn = (props: FilterButtonProps) => <FilterButton {...props} mode="+" />;
+export const FilterOutBtn = (props: FilterButtonProps) => <FilterButton {...props} mode="-" />;
 
 export const ReverseCategorizeBtn = ({
   cellActionProps: { Component, columnId, rowIndex },
@@ -138,62 +123,14 @@ export const ReverseCategorizeBtn = ({
   uiActions,
 }: {
   cellActionProps: EuiDataGridColumnCellActionProps;
-  /** The field of the column. Not needed for the summary column, which uses its message field. */
   field?: DataViewField;
-  dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
+  dataGridRef?: DataGridRef;
   uiActions?: UiActionsStart;
 }) => {
-  const context = useContext(UnifiedDataTableContext);
-  const row = context.getRowByIndex(rowIndex);
-
-  // The summary (_source) column shows the message of the document, so analyse the value of
-  // its message field rather than the column itself.
-  const { targetField, rawValue } = (() => {
-    if (columnId !== SOURCE_COLUMN) {
-      return { targetField: field, rawValue: row?.flattened[columnId] };
-    }
-    const { field: messageFieldName, value } = getMessageFieldWithFallbacks(row?.flattened ?? {});
-    return {
-      targetField: messageFieldName
-        ? getDataViewFieldFromDataSource({
-            dataView: context.dataView,
-            dataSource: context.dataSource,
-            fieldName: messageFieldName,
-          })
-        : undefined,
-      rawValue: value,
-    };
-  })();
-
-  const { isAvailable, findSimilarValues } = useFindSimilarValues({
-    uiActions,
-    dataView: context.dataView,
-    field: targetField,
-  });
-  const buttonTitle = i18n.translate('unifiedDataTable.grid.reverseCategorize', {
-    defaultMessage: 'Find similar values',
-  });
-
-  if (!isAvailable) {
-    return null;
-  }
-
-  return (
-    <Component
-      onClick={() => {
-        // Use the indexed/flattened value so category regex matching is not broken by
-        // field formatting or clipboard escaping from valueToStringConverter.
-        findSimilarValues(rawValue == null ? '' : String(rawValue));
-        dataGridRef?.current?.closeCellPopover();
-      }}
-      iconType="search"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="reverseCategorizeButton"
-    >
-      {buttonTitle}
-    </Component>
-  );
+  const { getRowByIndex } = useContext(UnifiedDataTableContext);
+  const getFindSimilarValuesAction = useFindSimilarValuesAction(uiActions);
+  const action = getFindSimilarValuesAction(getRowByIndex(rowIndex), columnId, field);
+  return action ? renderAction(Component, action, { dataGridRef }) : null;
 };
 
 export function buildCopyValueButton(
@@ -203,57 +140,47 @@ export function buildCopyValueButton(
   documentsDisplayMode: DocumentsDisplayMode,
   columnDisplayName?: string
 ) {
-  const buttonTitle = i18n.translate('unifiedDataTable.grid.copyClipboardButtonTitle', {
-    defaultMessage: 'Copy value of {column}',
-    values: { column: columnDisplayName ?? columnId },
+  const action = getCopyValueAction({
+    rowIndex,
+    columnId,
+    toastNotifications,
+    valueToStringConverter,
   });
-
-  return (
-    <Component
-      onClick={() => {
-        copyValueToClipboard({
-          rowIndex,
-          columnId,
-          valueToStringConverter,
-          toastNotifications,
-        });
-      }}
-      iconType="copy"
-      aria-label={buttonTitle}
-      title={buttonTitle}
-      data-test-subj="copyClipboardButton"
-    >
-      {i18n.translate('unifiedDataTable.grid.copyCellValueButton', {
-        defaultMessage: 'Copy value',
-      })}
-    </Component>
-  );
+  return renderAction(Component, action, {
+    ariaLabel: i18n.translate('unifiedDataTable.grid.copyClipboardButtonTitle', {
+      defaultMessage: 'Copy value of {column}',
+      values: { column: columnDisplayName ?? columnId },
+    }),
+  });
 }
 
 export function buildSummaryColumnCellActions(
   toastNotifications: ToastsStart,
   valueToStringConverter: ValueToStringConverter,
   documentsDisplayMode: DocumentsDisplayMode,
-  dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>,
+  dataGridRef?: DataGridRef,
   uiActions?: UiActionsStart,
   dataView?: DataView
 ) {
-  const showReverseCategorize =
-    uiActions?.hasAction('ACTION_REVERSE_CATEGORIZE_FIELD') === true &&
-    dataView?.isTimeBased() === true;
+  const showReverseCategorize = canFindSimilarValues(uiActions, dataView);
 
   return [
-    ({ Component, rowIndex, columnId }: EuiDataGridColumnCellActionProps) =>
+    (cellActionProps: EuiDataGridColumnCellActionProps) =>
       buildCopyValueButton(
-        { Component, rowIndex, columnId } as EuiDataGridColumnCellActionProps,
+        cellActionProps,
         toastNotifications,
         valueToStringConverter,
         documentsDisplayMode
       ),
     ...(showReverseCategorize
       ? [
-          (cellActionProps: EuiDataGridColumnCellActionProps) =>
-            ReverseCategorizeBtn({ cellActionProps, dataGridRef, uiActions }),
+          (cellActionProps: EuiDataGridColumnCellActionProps) => (
+            <ReverseCategorizeBtn
+              cellActionProps={cellActionProps}
+              dataGridRef={dataGridRef}
+              uiActions={uiActions}
+            />
+          ),
         ]
       : []),
   ];
@@ -265,7 +192,7 @@ export function buildCellActions(
   valueToStringConverter: ValueToStringConverter,
   documentsDisplayMode: DocumentsDisplayMode,
   onFilter?: DocViewFilterFn,
-  dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>,
+  dataGridRef?: DataGridRef,
   hideFilteringOnComputedColumns?: boolean,
   uiActions?: UiActionsStart,
   dataView?: DataView
@@ -277,30 +204,30 @@ export function buildCellActions(
   });
 
   const showReverseCategorize =
-    field.esTypes?.includes('text') === true &&
-    uiActions?.hasAction('ACTION_REVERSE_CATEGORIZE_FIELD') === true &&
-    dataView?.isTimeBased() === true;
+    field.esTypes?.includes('text') === true && canFindSimilarValues(uiActions, dataView);
 
   return [
     ...(shouldShowFilters
       ? [
-          (cellActionProps: EuiDataGridColumnCellActionProps) =>
-            FilterInBtn({
-              cellActionProps,
-              field,
-              dataGridRef,
-            }),
-          (cellActionProps: EuiDataGridColumnCellActionProps) =>
-            FilterOutBtn({
-              cellActionProps,
-              field,
-              dataGridRef,
-            }),
+          (cellActionProps: EuiDataGridColumnCellActionProps) => (
+            <FilterInBtn
+              cellActionProps={cellActionProps}
+              field={field}
+              dataGridRef={dataGridRef}
+            />
+          ),
+          (cellActionProps: EuiDataGridColumnCellActionProps) => (
+            <FilterOutBtn
+              cellActionProps={cellActionProps}
+              field={field}
+              dataGridRef={dataGridRef}
+            />
+          ),
         ]
       : []),
-    ({ Component, rowIndex, columnId }: EuiDataGridColumnCellActionProps) =>
+    (cellActionProps: EuiDataGridColumnCellActionProps) =>
       buildCopyValueButton(
-        { Component, rowIndex, columnId } as EuiDataGridColumnCellActionProps,
+        cellActionProps,
         toastNotifications,
         valueToStringConverter,
         documentsDisplayMode,
@@ -308,13 +235,14 @@ export function buildCellActions(
       ),
     ...(showReverseCategorize
       ? [
-          (cellActionProps: EuiDataGridColumnCellActionProps) =>
-            ReverseCategorizeBtn({
-              cellActionProps,
-              field,
-              dataGridRef,
-              uiActions,
-            }),
+          (cellActionProps: EuiDataGridColumnCellActionProps) => (
+            <ReverseCategorizeBtn
+              cellActionProps={cellActionProps}
+              field={field}
+              dataGridRef={dataGridRef}
+              uiActions={uiActions}
+            />
+          ),
         ]
       : []),
   ];

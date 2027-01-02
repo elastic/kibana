@@ -226,6 +226,8 @@ describe('Discover documents layout', () => {
     await mountComponent({ fetchStatus: FetchStatus.COMPLETE, hits: esHitsMock });
     expect(screen.queryByText('Loading documents')).not.toBeInTheDocument();
     expect(screen.getByTestId('discoverDocumentsTable')).toBeVisible();
+    expect(discoverGridMock.mock.lastCall?.[0].useDiscoverDataGrid).toBe(false);
+    expect(screen.getByTestId('docTable')).toBeVisible();
     expect(screen.getByTestId('unifiedDataTableToolbar')).toBeVisible();
     expect(screen.getByTestId('unifiedDataTableToolbarBottom')).toBeVisible();
     expect(screen.getByTestId('viewModeToggle')).toBeVisible();
