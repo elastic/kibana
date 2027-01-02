@@ -21,3 +21,4 @@ export { useDimensionsWipe } from './use_dimensions_wipe';
 export { useExitFullscreenOnEmptyResults } from './use_exit_fullscreen_on_empty_results';
 export { useResetPageOnDimensionsChange } from './use_reset_page_on_dimensions_change';
 export { useRecentlyExploredMetrics } from './use_recently_explored_metrics';
+export { useTimeRangeLimitNotice } from './use_time_range_limit_notice';

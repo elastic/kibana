@@ -10,6 +10,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 import { BehaviorSubject, ReplaySubject } from 'rxjs';
+import { FetchStatus } from '../../../../../application/types';
 import type { ExpressionRendererEvent } from '@kbn/expressions-plugin/public';
 import type {
   ChartSectionProps,
@@ -33,6 +34,15 @@ import { METRICS_DATA_SOURCE_PROFILE_ID } from '../profile';
 import type { ContextAwarenessToolkit, ContextAwarenessToolkitActions } from '../../../../toolkit';
 import { EMPTY_CONTEXT_AWARENESS_TOOLKIT } from '../../../../toolkit';
 
+const mockTotalHits = {
+  fetchStatus: FetchStatus.UNINITIALIZED as FetchStatus,
+  result: undefined as number | undefined,
+};
+
+jest.mock('../../../../../application/main/hooks/use_data_state', () => ({
+  useDataState: () => mockTotalHits,
+}));
+
 type UnifiedGridProps = ChartSectionProps & {
   actions: ContextAwarenessToolkitActions;
   breakdownField?: string;
@@ -51,6 +61,7 @@ type UnifiedGridProps = ChartSectionProps & {
   onMetricsSortChange?: (sort: MetricsSort) => void;
   getRecentlyExploredMetrics?: () => readonly string[];
   onMetricExplored?: (metricUniqueKey: string) => void;
+  hasSearchResults?: boolean;
 };
 
 let unifiedGridProps: UnifiedGridProps | undefined;
@@ -80,6 +91,7 @@ jest.mock('../../../../../application/main/state_management/redux', () => ({
   useAppStateSelector: jest.fn(),
   useInternalStateDispatch: () => mockDispatch,
   useCurrentTabAction: (action: unknown) => action,
+  useCurrentTabDataStateContainer: () => ({ data$: { totalHits$: undefined } }),
   internalStateActions: {
     updateAppState: (payload: unknown) => ({ type: 'updateAppState', payload }),
   },
@@ -190,6 +202,8 @@ describe('MetricsExperienceGridWrapper', () => {
   beforeEach(() => {
     unifiedGridProps = undefined;
     mockDispatch.mockClear();
+    mockTotalHits.fetchStatus = FetchStatus.UNINITIALIZED;
+    mockTotalHits.result = undefined;
     (useAppStateSelector as jest.Mock).mockImplementation((selector) =>
       selector({ breakdownField: 'host.name' })
     );
@@ -294,6 +308,22 @@ describe('MetricsExperienceGridWrapper', () => {
       sortDirection: 'desc',
     });
     expect(unifiedGridProps?.metricsSort).toEqual({ sortField: 'recency', sortDirection: 'desc' });
+  });
+
+  it('passes hasSearchResults only after the documents search finishes with rows', () => {
+    mockTotalHits.fetchStatus = FetchStatus.LOADING;
+    mockTotalHits.result = 4;
+    renderChartSection();
+    expect(unifiedGridProps?.hasSearchResults).toBe(false);
+
+    mockTotalHits.fetchStatus = FetchStatus.COMPLETE;
+    mockTotalHits.result = 0;
+    renderChartSection();
+    expect(unifiedGridProps?.hasSearchResults).toBe(false);
+
+    mockTotalHits.result = 4;
+    renderChartSection();
+    expect(unifiedGridProps?.hasSearchResults).toBe(true);
   });
 
   it('surfaces the persisted recently explored snapshot and records new interactions', () => {

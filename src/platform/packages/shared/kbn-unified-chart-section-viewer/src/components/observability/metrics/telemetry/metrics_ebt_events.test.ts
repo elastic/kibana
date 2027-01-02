@@ -8,7 +8,10 @@
  */
 
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
-import { METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE } from './constants';
+import {
+  METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE,
+  METRICS_TIME_RANGE_LIMIT_EVENT_TYPE,
+} from './constants';
 import { registerMetricsEbtEvents } from './metrics_ebt_events';
 
 describe('registerMetricsEbtEvents', () => {
@@ -60,6 +63,29 @@ describe('registerMetricsEbtEvents', () => {
           _meta: {
             description: 'Histogram chart after the change. Omitted for counter and gauge.',
             optional: true,
+          },
+        },
+      },
+    });
+  });
+
+  it('registers the time-range limit notice event', () => {
+    const analytics = registerEvents();
+
+    expect(analytics.registerEventType).toHaveBeenCalledWith({
+      eventType: METRICS_TIME_RANGE_LIMIT_EVENT_TYPE,
+      schema: {
+        notice: {
+          type: 'keyword',
+          _meta: {
+            description:
+              'icon when metrics were listed, message when none were and documents were found',
+          },
+        },
+        action: {
+          type: 'keyword',
+          _meta: {
+            description: 'shown when the notice is visible, learn_more when Learn more is opened',
           },
         },
       },

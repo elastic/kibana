@@ -13,6 +13,7 @@ import {
   METRIC_AGGREGATION_CONFIG_CHANGED_EVENT_TYPE,
   METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE,
   METRICS_INFO_EVENT_TYPE,
+  METRICS_TIME_RANGE_LIMIT_EVENT_TYPE,
 } from './constants';
 
 export const registerMetricsEbtEvents = (analytics: AnalyticsServiceSetup) => {
@@ -81,6 +82,25 @@ export const registerMetricsEbtEvents = (analytics: AnalyticsServiceSetup) => {
               description: 'Count of METRICS_INFO rows where unit had more than one value',
             },
           },
+        },
+      },
+    },
+  });
+
+  analytics.registerEventType({
+    eventType: METRICS_TIME_RANGE_LIMIT_EVENT_TYPE,
+    schema: {
+      notice: {
+        type: 'keyword',
+        _meta: {
+          description:
+            'icon when metrics were listed, message when none were and documents were found',
+        },
+      },
+      action: {
+        type: 'keyword',
+        _meta: {
+          description: 'shown when the notice is visible, learn_more when Learn more is opened',
         },
       },
     },

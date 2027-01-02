@@ -11,6 +11,7 @@ import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { act, fireEvent, render } from '@testing-library/react';
 import { MetricsExperienceGrid } from './metrics_experience_grid';
+import { MetricsExperienceGridContent } from './metrics_experience_grid_content';
 import * as hooks from './hooks';
 import { useFetchMetricsData } from './hooks/use_fetch_metrics_data';
 
@@ -199,6 +200,8 @@ const useDiscoverFieldForBreakdownMock = hooks.useDiscoverFieldForBreakdown as j
   typeof hooks.useDiscoverFieldForBreakdown
 >;
 
+const MetricsExperienceGridContentMock = MetricsExperienceGridContent as unknown as jest.Mock;
+
 const TestWrapper = ({
   children,
   externalServices,
@@ -340,6 +343,32 @@ describe('MetricsExperienceGrid', () => {
     expect(getByTestId('metricsExperienceBreakdownSelectorButton')).toBeInTheDocument();
     expect(getByTestId(METRICS_TOOLBAR_SEARCH_BUTTON_DATA_TEST_SUBJ)).toBeInTheDocument();
     expect(getByTestId('metricsExperienceToolbarFullScreen')).toBeInTheDocument();
+  });
+
+  it('passes the unfiltered metrics presence when a toolbar filter leaves nothing', () => {
+    useFetchMetricsDataMock.mockReturnValue({
+      metricItems,
+      allDimensions: dimensions,
+      activeDimensions: [],
+      loading: false,
+      error: null,
+      timeRangeLimitPeriod: '1d',
+    });
+    useMetricFieldsFilterMock.mockReturnValue({ filteredMetricItems: [] });
+
+    render(<MetricsExperienceGrid {...defaultProps} hasSearchResults />, {
+      wrapper: TestWrapper,
+    });
+
+    expect(MetricsExperienceGridContentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metricItems: [],
+        hasFetchedMetrics: true,
+        timeRangeLimitPeriod: '1d',
+        hasSearchResults: true,
+      }),
+      expect.anything()
+    );
   });
 
   it('reports the dimensions as the only breakdown fields and clears them on unmount', () => {

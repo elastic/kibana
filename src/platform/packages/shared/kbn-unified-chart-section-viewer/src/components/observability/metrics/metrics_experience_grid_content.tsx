@@ -13,7 +13,6 @@ import { css } from '@emotion/react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
-  EuiText,
   euiScrollBarStyles,
   useEuiTheme,
   type EuiFlexGridProps,
@@ -22,6 +21,9 @@ import { isHistogramHeatmapVisualization } from '@kbn/discover-utils';
 import type { AggregateQuery, Query } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import type { Dimension, ParsedMetricItem, UnifiedMetricsGridProps } from '../../../types';
+import { useEsqlQueryInfo } from '../../../hooks';
+import { extractUsedMetadataFields } from '../../../utils/extract_used_metadata_fields';
+import { extractWhereCommand } from '../../../utils/extract_where_command';
 import { getEsqlQuery } from './utils/get_esql_query';
 import { PAGE_SIZE } from '../../../common/constants';
 import { isLegacyHistogram } from '../../../common/utils/histogram_metric';
@@ -29,13 +31,13 @@ import { LEGACY_HISTOGRAM_USER_MESSAGES } from '../../../common/utils/user_messa
 import { MetricsGrid } from './metrics_grid';
 import { Pagination } from '../../pagination';
 import { useFetchHistogramBounds, usePagination } from './hooks';
+import { useTimeRangeLimitNotice } from './hooks/use_time_range_limit_notice';
 import { MetricsGridLoadingProgress } from '../../empty_state/empty_state';
 import { useMetricsExperienceState } from './context/metrics_experience_state_provider';
 import { firstNonNullable } from '../../../common/utils';
-import { extractWhereCommand } from '../../../utils/extract_where_command';
-import { extractUsedMetadataFields } from '../../../utils/extract_used_metadata_fields';
-import { useEsqlQueryInfo } from '../../../hooks';
 import { getDuplicateMetricNames } from './utils/get_duplicate_metric_names';
+import { TimeRangeLimitCount } from './time_range_limit/time_range_limit_count';
+import { TimeRangeLimitMessage } from './time_range_limit/time_range_limit_message';
 
 export interface MetricsExperienceGridContentProps extends Pick<
   UnifiedMetricsGridProps,
@@ -52,6 +54,15 @@ export interface MetricsExperienceGridContentProps extends Pick<
   isDiscoverLoading?: boolean;
   isTabSelected: boolean;
   isComponentVisible: boolean;
+  /** Interval Elasticsearch narrowed the METRICS_INFO lookup to, such as "1d". */
+  timeRangeLimitPeriod?: string;
+  /** True when the host search finished with rows. Gates the centered time-range message. */
+  hasSearchResults?: boolean;
+  /**
+   * True when the unfiltered METRICS_INFO response contains metrics. Toolbar search must not
+   * change the notice.
+   */
+  hasFetchedMetrics?: boolean;
 }
 
 const useEsqlQueryParts = (query: Query | AggregateQuery | undefined) => {
@@ -87,6 +98,9 @@ export const MetricsExperienceGridContent = ({
   isDiscoverLoading = false,
   isTabSelected,
   isComponentVisible,
+  timeRangeLimitPeriod,
+  hasSearchResults = false,
+  hasFetchedMetrics = false,
 }: MetricsExperienceGridContentProps) => {
   const { query } = fetchParams;
   const euiThemeContext = useEuiTheme();
@@ -154,30 +168,50 @@ export const MetricsExperienceGridContent = ({
     [duplicateMetricNames]
   );
 
+  const { notice, learnMoreHref, onLearnMoreClick } = useTimeRangeLimitNotice({
+    timeRangeLimitPeriod,
+    hasMetrics: hasFetchedMetrics,
+    hasSearchResults,
+    isComponentVisible,
+    isTabSelected,
+    loadedFetchParams,
+  });
+
+  const sectionCss = css`
+    ${histogramCss || ''}
+    height: 100%;
+    overflow: auto;
+    padding: ${euiTheme.size.s} ${euiTheme.size.s} 0;
+    margin-block: ${euiTheme.size.xs};
+    ${euiScrollBarStyles(euiThemeContext)}
+  `;
+
+  if (notice === 'message' && timeRangeLimitPeriod) {
+    return (
+      <TimeRangeLimitMessage
+        sectionCss={sectionCss}
+        period={timeRangeLimitPeriod}
+        learnMoreHref={learnMoreHref}
+        onLearnMoreClick={onLearnMoreClick}
+      />
+    );
+  }
+
   return (
     <EuiFlexGroup
       direction="column"
       gutterSize="s"
       tabIndex={-1}
       data-test-subj="metricsExperienceRendered"
-      css={css`
-        ${histogramCss || ''}
-        height: 100%;
-        overflow: auto;
-        padding: ${euiTheme.size.s} ${euiTheme.size.s} 0;
-        margin-block: ${euiTheme.size.xs};
-        ${euiScrollBarStyles(euiThemeContext)}
-      `}
+      css={sectionCss}
     >
       <EuiFlexItem grow={false}>
-        <EuiText size="s">
-          <strong>
-            {i18n.translate('metricsExperience.grid.metricsCount.label', {
-              defaultMessage: '{count} {count, plural, one {metric} other {metrics}}',
-              values: { count: filteredFieldsCount },
-            })}
-          </strong>
-        </EuiText>
+        <TimeRangeLimitCount
+          count={filteredFieldsCount}
+          period={notice === 'icon' ? timeRangeLimitPeriod : undefined}
+          learnMoreHref={learnMoreHref}
+          onLearnMoreClick={onLearnMoreClick}
+        />
       </EuiFlexItem>
       <EuiFlexItem grow>
         {isDiscoverLoading && <MetricsGridLoadingProgress />}

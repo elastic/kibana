@@ -27,6 +27,11 @@ export interface MetricsEsqlQueryFailureEvent {
   profile: string;
 }
 
+export interface MetricsTimeRangeLimitEvent {
+  notice: 'icon' | 'message';
+  action: 'shown' | 'learn_more';
+}
+
 export interface MetricAggregationConfigChangedEvent {
   metric_type: MetricAggregationConfigMetricType;
   previous_aggregation: SimpleAggregation | HistogramPercentile;

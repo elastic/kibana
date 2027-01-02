@@ -17,6 +17,7 @@ import {
   internalStateActions,
   useAppStateSelector,
   useCurrentTabAction,
+  useCurrentTabDataStateContainer,
   useInternalStateDispatch,
 } from '../../../../../application/main/state_management/redux';
 import { useDiscoverServices } from '../../../../../hooks/use_discover_services';
@@ -27,6 +28,9 @@ import type { ProfileStateAdapter } from '../../../..';
 import { METRICS_STATE_DEF, type MetricsState } from '../../../../../../common/context_awareness';
 import { METRICS_DATA_SOURCE_PROFILE_ID } from '../profile';
 import { RecentMetricsStorage } from './recent_metrics_storage';
+import { useDataState } from '../../../../../application/main/hooks/use_data_state';
+import { FetchStatus } from '../../../../../application/types';
+
 /**
  * Wrapper component that reads breakdownField from Discover's app state
  * and passes it to UnifiedMetricsExperienceGrid for syncing with dimensions selector.
@@ -114,6 +118,11 @@ const MetricsExperienceGridWrapper = (
     [recentMetricsStorage]
   );
 
+  const dataStateContainer = useCurrentTabDataStateContainer();
+  const totalHits = useDataState(dataStateContainer.data$.totalHits$);
+  const hasSearchResults =
+    totalHits.fetchStatus === FetchStatus.COMPLETE && (totalHits.result ?? 0) > 0;
+
   const externalServices = useMemo(
     () => ({
       discoverShared,
@@ -141,6 +150,7 @@ const MetricsExperienceGridWrapper = (
       onMetricsSortChange={onMetricsSortChange}
       getRecentlyExploredMetrics={getRecentlyExploredMetrics}
       onMetricExplored={onMetricExplored}
+      hasSearchResults={hasSearchResults}
     />
   );
 };

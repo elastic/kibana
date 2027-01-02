@@ -34,6 +34,7 @@ export {
   appendStatsByToQuery,
   appendLimitToQuery,
   buildMetricsInfoQuery,
+  getTimeRangeLimitPeriod,
   getESQLQueryColumns,
   getESQLQueryColumnsRaw,
   formatESQLColumns,

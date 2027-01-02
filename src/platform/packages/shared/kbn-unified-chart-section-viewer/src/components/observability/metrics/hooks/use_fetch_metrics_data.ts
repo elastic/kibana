@@ -11,7 +11,12 @@ import useAsyncFn from 'react-use/lib/useAsyncFn';
 import useLatest from 'react-use/lib/useLatest';
 import { useEffect, useMemo } from 'react';
 import type { ChartSectionProps } from '@kbn/unified-histogram/types';
-import { buildJoinedFilter, buildMetricsInfoQuery, escapeStringValue } from '@kbn/esql-utils';
+import {
+  buildJoinedFilter,
+  buildMetricsInfoQuery,
+  escapeStringValue,
+  getTimeRangeLimitPeriod,
+} from '@kbn/esql-utils';
 import { getFieldIconType } from '@kbn/field-utils';
 import type { Dimension, MetricsESQLResponse, MetricsInfo, ParsedMetrics } from '../../../../types';
 import { useTelemetry } from '../../../../context/ebt_telemetry_context';
@@ -96,12 +101,13 @@ export function useFetchMetricsData({
       | (ParsedMetrics & {
           activeDimensions: Dimension[];
           loadedFetchParams: ChartSectionProps['fetchParams'];
+          timeRangeLimitPeriod?: string;
         })
       | null
     > => {
       const loadedFetchParams = fetchParamsRef.current;
       requestAdapter.reset();
-      const { documents } = await executeEsqlQuery<MetricsESQLResponse>({
+      const { documents, warning } = await executeEsqlQuery<MetricsESQLResponse>({
         esqlQuery: metricsInfoQuery,
         search: services.data.search,
         sessionId: fetchParams.searchSessionId,
@@ -125,6 +131,7 @@ export function useFetchMetricsData({
       };
 
       const parsed = parseMetricsWithTelemetry(documents, getFieldType);
+      const timeRangeLimitPeriod = getTimeRangeLimitPeriod(warning);
 
       if (!signal.aborted) {
         trackMetricsInfo(parsed.telemetry);
@@ -135,6 +142,7 @@ export function useFetchMetricsData({
         allDimensions: [...parsed.allDimensions].sort((a, b) => a.name.localeCompare(b.name)),
         activeDimensions: appliedDimensions ?? [],
         loadedFetchParams,
+        timeRangeLimitPeriod,
       };
     },
     [
@@ -214,5 +222,6 @@ export function useFetchMetricsData({
     allDimensions: value?.allDimensions ?? [],
     activeDimensions: value?.activeDimensions ?? [],
     loadedFetchParams: value?.loadedFetchParams,
+    timeRangeLimitPeriod: value?.timeRangeLimitPeriod,
   };
 }

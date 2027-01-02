@@ -16,4 +16,5 @@ export type {
   MetricAggregationConfigMetricType,
   MetricsEsqlQueryFailureEvent,
   MetricsEsqlQueryType,
+  MetricsTimeRangeLimitEvent,
 } from './types';

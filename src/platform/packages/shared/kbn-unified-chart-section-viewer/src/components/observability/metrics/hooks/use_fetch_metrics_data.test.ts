@@ -25,6 +25,8 @@ jest.mock('../utils/get_esql_query', () => ({
   getEsqlQuery: jest.fn((query: { esql?: string } | undefined) => query?.esql),
 }));
 jest.mock('@kbn/esql-utils', () => ({
+  getTimeRangeLimitPeriod: (warning?: string) =>
+    warning?.match(/METRICS_INFO and TS_INFO are limited to the most recent \[([^\]]+)\]/)?.[1],
   buildMetricsInfoQuery: jest.fn((esql: string, dims?: string[], postFilter?: string) => {
     if (!esql?.trim()) return '';
     const preFilter = dims?.length ? ' | WHERE dim IS NOT NULL' : '';
@@ -947,6 +949,25 @@ describe('useFetchMetricsData', () => {
           total_number_of_metrics: 1,
         })
       );
+      expect(result.current.timeRangeLimitPeriod).toBeUndefined();
+    });
+
+    it('marks the lookup as limited only for the METRICS_INFO time-range warning', async () => {
+      mockExecuteEsqlQuery.mockResolvedValue({
+        documents: [],
+        rawResponse: { columns: [], values: [] },
+        warning:
+          '299 Elasticsearch-9.3.0 "No limit defined, adding default limit of [1000]", "METRICS_INFO and TS_INFO are limited to the most recent [1d]"',
+      });
+
+      const params = createDefaultParams();
+      const { result } = renderHook(() => useFetchMetricsData(params));
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(result.current.timeRangeLimitPeriod).toBe('1d');
     });
 
     it('forwards profileId to executeEsqlQuery so the request executionContext carries it as meta', async () => {

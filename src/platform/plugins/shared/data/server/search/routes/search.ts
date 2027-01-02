@@ -139,6 +139,7 @@ export function registerSearchRoute(
                 headers: {
                   'kbn-search-is-restored': response.isRestored ? '?1' : '?0',
                   'kbn-search-request-params': JSON.stringify(response.requestParams),
+                  ...(response.warning ? { warning: response.warning } : {}),
                 },
               });
             } else {

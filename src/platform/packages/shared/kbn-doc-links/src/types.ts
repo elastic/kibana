@@ -443,6 +443,7 @@ export interface DocLinks {
     readonly queryESQLVariableControls: string;
     readonly queryESQLMvIntersects: string;
     readonly queryESQLViews: string;
+    readonly queryESQLMetricsInfoMaxTimeRange: string;
   };
   readonly date: {
     readonly dateMath: string;

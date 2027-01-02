@@ -85,6 +85,8 @@ export interface UnifiedMetricsGridProps extends ChartSectionProps {
    * Called when the user interacts with a metric chart. Recorded on click action, hover is ignored.
    */
   onMetricExplored?: (metricUniqueKey: string) => void;
+  /** True when the host search finished with rows. Gates the time-range limit message. */
+  hasSearchResults?: boolean;
 }
 
 export interface Dimension {
@@ -167,6 +169,8 @@ export interface MetricsInfo extends ParsedMetrics {
   activeDimensions: Dimension[];
   /** Fetch params captured when the current `metricItems` landed. */
   loadedFetchParams?: ChartSectionProps['fetchParams'];
+  /** Interval Elasticsearch narrowed the METRICS_INFO lookup to, such as "1d". Absent when it was not narrowed. */
+  timeRangeLimitPeriod?: string;
 }
 
 export interface ParsedMetricsWithTelemetry extends ParsedMetrics {
