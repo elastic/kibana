@@ -57601,7 +57601,7 @@ paths:
       summary: Rollback a package to previous version
       tags:
         - Elastic Package Manager (EPM)
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/epm/packages/{pkgName}/stats:
     get:
       description: |-

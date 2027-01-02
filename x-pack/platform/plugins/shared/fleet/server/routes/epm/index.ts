@@ -1756,7 +1756,7 @@ If any required privilege is missing, the request returns 403, the response list
           tags: ['oas-tag:Elastic Package Manager (EPM)'],
           availability: {
             since: '9.1.0',
-            stability: 'experimental',
+            stability: 'stable',
           },
         },
       })
