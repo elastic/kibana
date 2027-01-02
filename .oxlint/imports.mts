@@ -159,6 +159,7 @@ const importsRules: DummyRuleMap = {
   '@kbn/imports/no_boundary_crossing': 'error',
   '@kbn/imports/no_group_crossing_manifests': 'error',
   '@kbn/imports/no_group_crossing_imports': 'error',
+  '@kbn/imports/no_dev_only_imports': 'error',
   '@kbn/imports/no_direct_handlebars_import': 'error',
   '@kbn/imports/no_undeclared_plugin_target': 'error',
 };
@@ -299,6 +300,33 @@ export const importsOverrides: OxlintOverride[] = [
     files: REDUX_TOOLKIT_V1_DIRS.map((dir) => `${dir}/${ESLINT_LINTED_FILES}`),
     rules: {
       '@kbn/imports/no_redux_toolkit_v2_imports': 'error',
+    },
+  },
+  {
+    // Dev-only Node bootstrap entry point (dist uses `dist.js` and omits `index.js`).
+    files: ['src/setup_node_env/index.js'],
+    rules: {
+      '@kbn/imports/no_dev_only_imports': 'off',
+    },
+  },
+  {
+    // Test plugins are excluded from production builds and may import devOnly packages.
+    files: ['{src,x-pack}/**/test_plugins/**'],
+    rules: {
+      '@kbn/imports/no_dev_only_imports': 'off',
+    },
+  },
+  {
+    // Legacy endpoint test/script helpers placed under `common/endpoint/` that value-import
+    // devOnly packages (`@kbn/test`, `@kbn/tooling-log`). Only imported by scripts, cypress, and
+    // tests. TODO(@elastic/security-solution): move these helpers out of `common/` and remove
+    // this override.
+    files: [
+      'x-pack/solutions/security/plugins/security_solution/common/endpoint/utils/kibana_status.ts',
+      'x-pack/solutions/security/plugins/security_solution/common/endpoint/data_loaders/utils.ts',
+    ],
+    rules: {
+      '@kbn/imports/no_dev_only_imports': 'off',
     },
   },
   {

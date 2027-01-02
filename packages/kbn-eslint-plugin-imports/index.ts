@@ -19,6 +19,7 @@ import { NoUnusedImportsRule } from './src/rules/no_unused_imports';
 import { NoBoundaryCrossingRule } from './src/rules/no_boundary_crossing';
 import { NoGroupCrossingImportsRule } from './src/rules/no_group_crossing_imports';
 import { NoGroupCrossingManifestsRule } from './src/rules/no_group_crossing_manifests';
+import { NoDevOnlyImportsRule } from './src/rules/no_dev_only_imports';
 import { RequireImportRule } from './src/rules/require_import';
 import { NoDirectHandlebarsImportRule } from './src/rules/no_direct_handlebars_import';
 import { NoUndeclaredPluginTargetRule } from './src/rules/no_undeclared_plugin_target';
@@ -39,6 +40,7 @@ const plugin = eslintCompatPlugin({
     no_boundary_crossing: NoBoundaryCrossingRule,
     no_group_crossing_imports: NoGroupCrossingImportsRule,
     no_group_crossing_manifests: NoGroupCrossingManifestsRule,
+    no_dev_only_imports: NoDevOnlyImportsRule,
     require_import: RequireImportRule,
     no_direct_handlebars_import: NoDirectHandlebarsImportRule,
     no_undeclared_plugin_target: NoUndeclaredPluginTargetRule,

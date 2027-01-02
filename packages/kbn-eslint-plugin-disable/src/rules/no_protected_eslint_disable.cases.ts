@@ -572,5 +572,22 @@ export const noProtectedESLintDisableCases = {
         const a = 1;
       `,
     },
+    {
+      filename: 'foo.ts',
+      code: dedent`
+        // eslint-disable-next-line @kbn/imports/no_dev_only_imports
+        import '@kbn/dev-utils';
+      `,
+      errors: [
+        {
+          line: 1,
+          messageId: PROTECTED_DISABLE_MSG_ID,
+          data: {
+            disabledRuleName: '@kbn/imports/no_dev_only_imports',
+          },
+        },
+      ],
+      output: `\nimport '@kbn/dev-utils';`,
+    },
   ],
 };
