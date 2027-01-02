@@ -6,6 +6,7 @@
  */
 
 import type {
+  DecisionEdgeView,
   DecisionTreeCounts,
   DecisionTreeDiff,
   LearningRecord,
@@ -125,6 +126,8 @@ export interface DecisionTreeVersionDetail extends DecisionTreeVersionSummary {
   learnings: LearningRecord[];
   /** Counts as they stood when this version was committed. */
   counts: DecisionTreeCounts;
+  /** Edges this version's reinforcement confirmed as causal: their reinforced count grew. */
+  edges_reinforced: DecisionEdgeView[];
   /** Against the previous version. Absent for v1, which has no predecessor. */
   diff?: DecisionTreeDiff;
 }

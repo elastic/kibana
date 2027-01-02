@@ -179,6 +179,7 @@ export function TreeView({ symptom }: TreeViewProps) {
             mermaid={displayed.mermaid}
             nodes={parsed?.nodes ?? []}
             edges={parsed?.edges ?? []}
+            counts={displayed.counts}
           />
         ) : isVersionError ? (
           <EuiText color="danger" size="s" data-test-subj="nightshiftDecisionTreeVersionError">
@@ -200,7 +201,11 @@ export function TreeView({ symptom }: TreeViewProps) {
             values: { version: activeVersion },
           })}
         >
-          <ChangesPanel symptom={symptom} version={activeVersion} />
+          <ChangesPanel
+            key={`${symptom}-${activeVersion}`}
+            symptom={symptom}
+            version={activeVersion}
+          />
         </Section>
       )}
 
@@ -228,7 +233,7 @@ export function TreeView({ symptom }: TreeViewProps) {
           defaultMessage: 'Edges',
         })}
       >
-        <EdgesTable edges={parsed?.edges ?? []} />
+        <EdgesTable edges={parsed?.edges ?? []} counts={displayed?.counts} />
       </Section>
     </div>
   );

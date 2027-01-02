@@ -108,7 +108,7 @@ export const buildDecisionTreePlanSystemPrompt = (mode: 'extract' | 'reinforce')
       ? `You extract a reusable investigation decision tree from a completed investigation.
 
 The tree captures the methodology that proved effective so it can be reapplied to a similar problem later. It must NOT record this investigation's specific findings or outcomes.`
-      : `You maintain investigation decision trees. You are given an existing tree and a causal analysis describing a confirmed root cause, and must update the tree to mark the verified causal path and apply any structural edits the analysis calls for.`;
+      : `You maintain investigation decision trees. You are given an existing tree and a causal analysis describing a confirmed root cause, and must update the tree so it reaches the verified cause, applying any structural edits the analysis calls for.`;
 
   return `${intro}
 

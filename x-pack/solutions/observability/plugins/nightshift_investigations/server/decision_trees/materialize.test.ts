@@ -80,6 +80,20 @@ describe('materializeDecisionTrees', () => {
     expect(materialized).toHaveLength(1);
   });
 
+  it('drops legacy ✅ marks from edge labels so the agent never reads them as causal', async () => {
+    const session = createSession();
+    const legacy = { ...TREE, markdown: TREE.markdown.replace('-->', '-->|✅ yes|') };
+
+    await materializeDecisionTrees({
+      session: session as never,
+      store: createStore([legacy]),
+      logger: loggerMock.create(),
+    });
+
+    const written = session.writeFiles.mock.calls[0][0][1].content.toString('utf8');
+    expect(written).toBe(TREE.markdown.replace('-->', '-->|yes|'));
+  });
+
   it('lists each tree by filename and symptom in the index table', async () => {
     const session = createSession();
 

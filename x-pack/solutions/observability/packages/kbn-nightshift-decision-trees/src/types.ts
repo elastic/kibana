@@ -20,7 +20,6 @@ export interface DecisionEdgeView {
   source_node_id: string;
   target_node_id: string;
   condition: string;
-  is_taken: boolean;
 }
 
 export interface DecisionTreeView {

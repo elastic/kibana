@@ -18,18 +18,12 @@ export interface DecisionNodeChange {
   changed_fields: DecisionNodeField[];
 }
 
-export interface DecisionEdgeChange {
-  before: DecisionEdgeView;
-  after: DecisionEdgeView;
-}
-
 export interface DecisionTreeDiff {
   nodes_added: DecisionNodeView[];
   nodes_removed: DecisionNodeView[];
   nodes_modified: DecisionNodeChange[];
   edges_added: DecisionEdgeView[];
   edges_removed: DecisionEdgeView[];
-  edges_modified: DecisionEdgeChange[];
 }
 
 const nodeMetadataEqual = (
@@ -55,9 +49,9 @@ const nodeChangedFields = (
 };
 
 /**
- * Compares two parsed decision trees and returns the nodes and edges that were added, removed or
- * modified. Nodes are matched by `node_id`, edges by source/target/condition; an edge that only
- * flipped `is_taken` is reported as modified.
+ * Compares two parsed decision trees and returns the nodes that were added, removed or modified
+ * and the edges that were added or removed. Nodes are matched by `node_id`, edges by
+ * source/target/condition, so an edge has nothing left to modify.
  */
 export const diffDecisionTrees = (
   before: DecisionTreeView,
@@ -98,16 +92,10 @@ export const diffDecisionTrees = (
 
   const edgesAdded: DecisionEdgeView[] = [];
   const edgesRemoved: DecisionEdgeView[] = [];
-  const edgesModified: DecisionEdgeChange[] = [];
 
   for (const [key, afterEdge] of afterEdges) {
-    const beforeEdge = beforeEdges.get(key);
-    if (!beforeEdge) {
+    if (!beforeEdges.has(key)) {
       edgesAdded.push(afterEdge);
-      continue;
-    }
-    if (beforeEdge.is_taken !== afterEdge.is_taken) {
-      edgesModified.push({ before: beforeEdge, after: afterEdge });
     }
   }
 
@@ -123,6 +111,5 @@ export const diffDecisionTrees = (
     nodes_modified: nodesModified,
     edges_added: edgesAdded,
     edges_removed: edgesRemoved,
-    edges_modified: edgesModified,
   };
 };

@@ -11,6 +11,7 @@ import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
+import { REPLAY_CONVERSATION_ID_PREFIX } from '@kbn/nightshift-decision-trees';
 import { NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID } from '@kbn/nightshift-shared';
 import { usesDecisionTrees } from '../agents/agent_policy';
 import {
@@ -120,6 +121,8 @@ export const decisionTreePrepareStepDefinition = ({
         response,
         connector_id: requestedConnectorId,
         round_connector_id: roundConnectorId,
+        replay,
+        replay_causal_confirmed: replayCausalConfirmed,
       } = context.input;
       const skippedOutput = {
         output: {
@@ -150,6 +153,25 @@ export const decisionTreePrepareStepDefinition = ({
           'Skipped decision tree reinforcement: without the conversation and round ids there is no telling a first round from a follow-up'
         );
         return skippedOutput;
+      }
+
+      // A replay has no conversation to tell a follow-up by, so it may name the turn and its
+      // verdict. Only an eval replay id qualifies, so a real investigation never skips its check.
+      const replayVerdict: CausalCheckResult | undefined =
+        replay === true &&
+        conversationId.startsWith(REPLAY_CONVERSATION_ID_PREFIX) &&
+        typeof replayCausalConfirmed === 'boolean'
+          ? {
+              isFeedback: true,
+              causalConfirmed: replayCausalConfirmed,
+              causalSummary: 'Supplied by the replay.',
+              learning: '',
+            }
+          : undefined;
+      if (typeof replayCausalConfirmed === 'boolean' && !replayVerdict) {
+        context.logger.warn(
+          `Ignored replay_causal_confirmed for "${conversationId}": it needs replay: true and a conversation_id starting with ${REPLAY_CONVERSATION_ID_PREFIX}`
+        );
       }
 
       const agentBuilder = getAgentBuilder();
@@ -346,7 +368,8 @@ export const decisionTreePrepareStepDefinition = ({
         },
         async (span) => {
           const res = await prepareReinforcementTurn({
-            turnKind: isFollowUp ? 'feedback_reinforcement' : 'initial_investigation',
+            turnKind:
+              replayVerdict || isFollowUp ? 'feedback_reinforcement' : 'initial_investigation',
             investigationId: conversationId,
             roundId,
             earlierAccessedTreeIds: extractAccessedTreeIdsFromRounds(earlierRounds),
@@ -355,7 +378,7 @@ export const decisionTreePrepareStepDefinition = ({
             logger,
             spaceId,
             toolCalls: roundToolCalls,
-            checkCausal,
+            checkCausal: replayVerdict ? async () => replayVerdict : checkCausal,
           });
           if (res.skipped) {
             span?.setAttribute('nightshift.skipped', true);

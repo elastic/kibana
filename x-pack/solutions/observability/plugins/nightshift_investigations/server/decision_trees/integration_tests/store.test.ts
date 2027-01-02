@@ -26,7 +26,7 @@ const TREE_ID = 'symptom:checkout-high-latency';
 const MERMAID = `flowchart TD
     S1([Checkout latency]) --> E1[Query logs]
     E1 --> D1{{Pool exhausted?}}
-    D1 -->|✅ yes| X1((Connection leak))
+    D1 -->|yes| X1((Connection leak))
     D1 -->|no| X2((Slow query))`;
 
 const MARKDOWN = `# Checkout high latency\n\n\`\`\`mermaid\n${MERMAID}\n\`\`\`\n`;

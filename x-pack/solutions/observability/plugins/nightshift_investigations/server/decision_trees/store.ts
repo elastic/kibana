@@ -11,6 +11,7 @@ import {
   countsForTree,
   extractMermaid,
   parseStoredDecisionTree,
+  stripCheckmarks,
   symptomSlugFromTreeId,
   symptomTreeId,
   type DecisionTreeCounts,
@@ -34,6 +35,12 @@ export type {
   DecisionTreeVersionDetail,
   DecisionTreeVersionSummary,
 } from '../../common/decision_trees';
+
+/** A version as stored; the version route adds what it computes against the previous version. */
+export type StoredDecisionTreeVersion = Omit<
+  DecisionTreeVersionDetail,
+  'edges_reinforced' | 'diff'
+>;
 
 const MAX_TREES = 500;
 const MAX_VERSIONS = 500;
@@ -181,7 +188,7 @@ export interface DecisionTreeStore {
     conversationId?: string;
   }) => Promise<DecisionTreeDetail | undefined>;
   listVersions: (treeId: string) => Promise<DecisionTreeVersionSummary[]>;
-  getVersion: (treeId: string, version: number) => Promise<DecisionTreeVersionDetail | undefined>;
+  getVersion: (treeId: string, version: number) => Promise<StoredDecisionTreeVersion | undefined>;
   archive: (treeId: string) => Promise<void>;
 }
 
@@ -314,7 +321,7 @@ const versionToSummary = (source: DecisionTreeVersionSource): DecisionTreeVersio
     : {}),
 });
 
-const versionToDetail = (source: DecisionTreeVersionSource): DecisionTreeVersionDetail => ({
+const versionToDetail = (source: DecisionTreeVersionSource): StoredDecisionTreeVersion => ({
   ...versionToSummary(source),
   tree_id: source.attributes?.tree_id ?? '',
   markdown: source.content,
@@ -342,7 +349,8 @@ const writePrecondition = (
 
 /**
  * The content a commit writes: its explicit edit, or what this attempt's head read holds, so a
- * retry after a lost race keeps the newer head's content rather than an older snapshot.
+ * retry after a lost race keeps the newer head's content rather than an older snapshot. Kept
+ * content drops legacy ✅ like an edit does; edges ignore ✅, so the tree and its counts stay.
  */
 const commitContent = (
   content: DecisionTreeCommitContent,
@@ -357,7 +365,7 @@ const commitContent = (
     throw new Error(`Cannot keep the content of ${fullTreeId}: it does not exist`);
   }
   return {
-    markdown: existing.source.content,
+    markdown: stripCheckmarks(existing.source.content),
     tree: storedTreeCounts(existing.source).tree,
     evidenceGathererMetadata: existing.source.evidence_gatherer_metadata ?? [],
   };

@@ -21,11 +21,14 @@ import {
 import '@xyflow/react/dist/style.css';
 import { EuiText, useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
 import { css } from '@emotion/css';
-import type {
-  DecisionEdgeView,
-  DecisionNodeType,
-  DecisionNodeView,
+import {
+  decisionEdgeKey,
+  type DecisionEdgeView,
+  type DecisionNodeType,
+  type DecisionNodeView,
+  type DecisionTreeCounts,
 } from '@kbn/nightshift-decision-trees';
+import { edgeCountsByKey } from './edge_counts';
 
 const NODE_WIDTH = 240;
 const CHARS_PER_LINE = 30;
@@ -147,36 +150,36 @@ const layoutDecisionTree = (
 interface DecisionTreeGraphProps {
   nodes: DecisionNodeView[];
   edges: DecisionEdgeView[];
+  counts?: DecisionTreeCounts;
 }
 
-/** Renders a parsed decision tree as a top-down flowchart, highlighting the taken path. */
-export function DecisionTreeGraph({ nodes, edges }: DecisionTreeGraphProps) {
+/** Renders a parsed decision tree as a top-down flowchart, highlighting edges confirmed as causal. */
+export function DecisionTreeGraph({ nodes, edges, counts }: DecisionTreeGraphProps) {
   const { euiTheme } = useEuiTheme();
 
   const flowNodes = useMemo(() => layoutDecisionTree(nodes, edges), [nodes, edges]);
 
-  const flowEdges = useMemo<Edge[]>(
-    () =>
-      edges.map(
-        ({ source_node_id: source, target_node_id: target, condition, is_taken: taken }, index) => {
-          const color = taken
-            ? euiTheme.colors.borderStrongSuccess
-            : euiTheme.colors.borderBasePlain;
-          return {
-            id: `${source}-${target}-${index}`,
-            source,
-            target,
-            label: condition || undefined,
-            style: { stroke: color, strokeWidth: taken ? 2 : 1 },
-            markerEnd: { type: MarkerType.ArrowClosed, color },
-            labelStyle: { fontSize: 11, fill: euiTheme.colors.textParagraph },
-            labelBgStyle: { fill: euiTheme.colors.backgroundBasePlain },
-            labelBgPadding: [4, 2] as [number, number],
-          };
-        }
-      ),
-    [edges, euiTheme]
-  );
+  const flowEdges = useMemo<Edge[]>(() => {
+    const countsByKey = edgeCountsByKey(counts);
+    return edges.map((edge, index) => {
+      const { source_node_id: source, target_node_id: target, condition } = edge;
+      const reinforced = (countsByKey.get(decisionEdgeKey(edge))?.reinforced_count ?? 0) > 0;
+      const color = reinforced
+        ? euiTheme.colors.borderStrongSuccess
+        : euiTheme.colors.borderBasePlain;
+      return {
+        id: `${source}-${target}-${index}`,
+        source,
+        target,
+        label: condition || undefined,
+        style: { stroke: color, strokeWidth: reinforced ? 2 : 1 },
+        markerEnd: { type: MarkerType.ArrowClosed, color },
+        labelStyle: { fontSize: 11, fill: euiTheme.colors.textParagraph },
+        labelBgStyle: { fill: euiTheme.colors.backgroundBasePlain },
+        labelBgPadding: [4, 2] as [number, number],
+      };
+    });
+  }, [edges, counts, euiTheme]);
 
   return (
     <div

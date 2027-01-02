@@ -14,12 +14,11 @@ const V1 = `flowchart TD
     D1 -->|yes| X1((Connection leak))
     D1 -->|no| X2((Slow query))`;
 
-// Adds an evidence node E2 off E1, drops the "no" branch, and marks the "yes" edge as taken while
-// keeping its identity (same source, target and condition).
+// Adds an evidence node E2 off E1 and drops the "no" branch.
 const V2 = `flowchart TD
     S1([Checkout latency]) --> E1[Query logs]
     E1 --> D1{{Pool exhausted?}}
-    D1 -->|✅ yes| X1((Connection leak))
+    D1 -->|yes| X1((Connection leak))
     E1 --> E2[Check deploys]`;
 
 describe('diffDecisionTrees', () => {
@@ -44,18 +43,6 @@ describe('diffDecisionTrees', () => {
     ).toBe(true);
   });
 
-  it('reports a taken edge as modified rather than churned', () => {
-    const diff = diffDecisionTrees(parseMermaidDecisionTree(V1), parseMermaidDecisionTree(V2));
-
-    // The D1 -->|yes| edge kept its identity but became causal.
-    const modified = diff.edges_modified.find(
-      (change) => change.after.source_node_id === 'D1' && change.after.condition === 'yes'
-    );
-    expect(modified).toBeDefined();
-    expect(modified?.before.is_taken).toBe(false);
-    expect(modified?.after.is_taken).toBe(true);
-  });
-
   it('reports a relabeled node as modified with the changed field', () => {
     const before = parseMermaidDecisionTree(V1);
     const relabeled = `flowchart TD
@@ -78,6 +65,5 @@ describe('diffDecisionTrees', () => {
     expect(diff.nodes_modified).toHaveLength(0);
     expect(diff.edges_added).toHaveLength(0);
     expect(diff.edges_removed).toHaveLength(0);
-    expect(diff.edges_modified).toHaveLength(0);
   });
 });
