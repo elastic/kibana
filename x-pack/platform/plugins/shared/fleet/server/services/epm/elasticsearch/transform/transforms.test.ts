@@ -1770,6 +1770,60 @@ _meta:
     );
   });
 
+  // An uninstall used to leave a kept destination index with `index.default_pipeline: ""`, which
+  // makes every write of the reinstalled transform fail.
+  describe('repairing an empty default pipeline on the destination index', () => {
+    const emptyDefaultPipeline = {
+      attacker_readable_index: { settings: { 'index.default_pipeline': '' } },
+    };
+
+    it('repairs it with the installing user privileges for an uploaded package', async () => {
+      const scopedClient = appContextMock.elasticsearch.client.asScoped().asCurrentUser;
+      scopedClient.indices.getSettings.mockResolvedValue(emptyDefaultPipeline);
+
+      await installUploadedTransform('upload');
+
+      expect(scopedClient.indices.putSettings).toHaveBeenCalledWith({
+        index: 'attacker_readable_index',
+        settings: { 'index.default_pipeline': null },
+      });
+      expect(esClient.indices.getSettings).not.toHaveBeenCalled();
+      expect(esClient.indices.putSettings).not.toHaveBeenCalled();
+    });
+
+    it('repairs it before the transform is created', async () => {
+      const scopedClient = appContextMock.elasticsearch.client.asScoped().asCurrentUser;
+      scopedClient.indices.getSettings.mockResolvedValue(emptyDefaultPipeline);
+
+      await installUploadedTransform('upload');
+
+      expect(scopedClient.indices.putSettings.mock.invocationCallOrder[0]).toBeLessThan(
+        esClient.transform.putTransform.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('repairs it with the internal client for a registry package', async () => {
+      esClient.indices.getSettings.mockResolvedValue(emptyDefaultPipeline);
+
+      await installUploadedTransform('registry');
+
+      expect(esClient.indices.putSettings).toHaveBeenCalledWith({
+        index: 'attacker_readable_index',
+        settings: { 'index.default_pipeline': null },
+      });
+    });
+
+    it('leaves a valid default pipeline alone', async () => {
+      esClient.indices.getSettings.mockResolvedValue({
+        attacker_readable_index: { settings: { 'index.default_pipeline': 'a-pipeline' } },
+      });
+
+      await installUploadedTransform('registry');
+
+      expect(esClient.indices.putSettings).not.toHaveBeenCalled();
+    });
+  });
+
   describe('deleting the previous installation', () => {
     const legacyPath = 'my_upload-1.0.0/elasticsearch/transform/policy_discovery/default.json';
 

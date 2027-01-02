@@ -63,6 +63,7 @@ import { reconcileTransforms } from './reconcile';
 import { getDestinationIndexAliases, isTransform } from './transform_utils';
 import { loadMappingForTransform } from './mappings';
 import { removeRemoteClusterSourceIndicesOnServerless } from './ccs_transform_source';
+import { repairDestinationIndexDefaultPipeline } from './destination_index_pipeline';
 
 const DEFAULT_TRANSFORM_TEMPLATES_PRIORITY = 250;
 enum TRANSFORM_SPECS_TYPES {
@@ -737,6 +738,37 @@ const installTransformsAssets = async (
         })
         .filter((p) => p !== undefined)
     );
+
+    // A destination index kept from an earlier install may carry `index.default_pipeline: ""`,
+    // which rejects every transform write. `dest.index` is caller-chosen for an untrusted
+    // package, so the repair runs with the installing user's privileges, never Kibana's.
+    const repairClient = isTrustedInstallSource(installSource)
+      ? esClient
+      : request
+        ? appContextService.getScopedESClient(request)
+        : undefined;
+    if (repairClient) {
+      const destinationIndices = new Map<string, string | undefined>();
+      for (const { transformModuleId } of transforms) {
+        const destination = transformsSpecifications
+          .get(transformModuleId)
+          ?.get('destinationIndex');
+        if (destination?.index) {
+          destinationIndices.set(destination.index, destination.pipeline);
+        }
+      }
+      await pMap(
+        destinationIndices,
+        ([index, pipeline]) =>
+          repairDestinationIndexDefaultPipeline({
+            esClient: repairClient,
+            logger,
+            index,
+            pipeline,
+          }),
+        { concurrency: MAX_CONCURRENT_TRANSFORMS_OPERATIONS }
+      );
+    }
 
     // If the transforms have specific installation order, install & optionally start transforms sequentially
     const shouldInstallSequentially =

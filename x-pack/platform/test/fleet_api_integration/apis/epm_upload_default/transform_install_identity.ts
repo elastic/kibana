@@ -39,6 +39,7 @@ export default function (providerContext: FtrProviderContext) {
   // Legacy JSON specs are named `<pkg>.<folder>-<file>-<version>`; the folder is `transform`.
   const legacyTransformFile = 'legacy';
   const legacyTransformId = `${pkgName}.transform-${legacyTransformFile}-${pkgVersion}`;
+  const destIndex = `${pkgName}_dest`;
 
   // `start: false` keeps the assertions on the created transform rather than on whether
   // Elasticsearch could start it against a source index this test never creates.
@@ -79,7 +80,7 @@ export default function (providerContext: FtrProviderContext) {
         `${key}/elasticsearch/transform/${legacyTransformFile}.json`,
         JSON.stringify({
           source: { index: [sourceIndex] },
-          dest: { index: `${pkgName}_dest` },
+          dest: { index: destIndex },
           latest: { unique_key: ['id'], sort: '@timestamp' },
           frequency: '1m',
         })
@@ -96,7 +97,7 @@ export default function (providerContext: FtrProviderContext) {
         `source:`,
         `  index: ["${sourceIndex}"]`,
         `dest:`,
-        `  index: "${pkgName}_dest"`,
+        `  index: "${destIndex}"`,
         `latest:`,
         `  unique_key: ["id"]`,
         `  sort: "@timestamp"`,
@@ -162,6 +163,7 @@ export default function (providerContext: FtrProviderContext) {
           { ignore: [404] }
         );
       }
+      await esClient.indices.delete({ index: destIndex }, { ignore: [404] });
     });
 
     it('creates an uploaded transform with the installing user credentials, not kibana_system', async () => {
@@ -272,6 +274,66 @@ export default function (providerContext: FtrProviderContext) {
         allow_no_match: true,
       });
       expect(count).to.be(0);
+    });
+
+    const getDefaultPipeline = async (): Promise<string | undefined> => {
+      const settings = await esClient.indices.getSettings({
+        index: destIndex,
+        name: 'index.default_pipeline',
+        flat_settings: true,
+      });
+      return settings[destIndex]?.settings?.['index.default_pipeline'];
+    };
+
+    // An uninstall keeps an uploaded package's destination index. Setting its default pipeline to
+    // an empty string would make every write of a reinstalled transform fail with
+    // "pipeline with id [] does not exist", so the setting must be removed instead.
+    it('removes the default pipeline of a kept destination index on uninstall', async () => {
+      await uploadPackage(
+        await buildPackageZip({ sourceIndex: 'logs-transform_identity_test-*' })
+      ).expect(200);
+      await esClient.indices.create({ index: destIndex });
+
+      await supertest
+        .delete(`/api/fleet/epm/packages/${pkgName}/${pkgVersion}`)
+        .set('kbn-xsrf', 'xxxx')
+        .expect(200);
+
+      expect(await esClient.indices.exists({ index: destIndex })).to.be(true);
+      expect(await getDefaultPipeline()).to.be(undefined);
+    });
+
+    // Earlier uninstalls left `index.default_pipeline: ""` behind; reinstalling repairs it.
+    it('repairs an empty default pipeline on the destination index when reinstalling', async () => {
+      await esClient.indices.create({
+        index: destIndex,
+        settings: { 'index.default_pipeline': '' },
+      });
+
+      await supertest
+        .post(`/api/fleet/epm/packages`)
+        .set('kbn-xsrf', 'xxxx')
+        .type('application/zip')
+        .send(await buildPackageZip({ sourceIndex: 'logs-transform_identity_test-*' }))
+        .expect(200);
+
+      expect(await getDefaultPipeline()).to.be(undefined);
+    });
+
+    // `dest.index` is chosen by the uploader, so the repair runs with their privileges. This
+    // uploader holds no index privileges, so the setting must stay untouched rather than be
+    // changed with Kibana's own.
+    it("does not repair the destination index with Kibana's privileges", async () => {
+      await esClient.indices.create({
+        index: destIndex,
+        settings: { 'index.default_pipeline': '' },
+      });
+
+      await uploadPackage(
+        await buildPackageZip({ sourceIndex: 'logs-transform_identity_test-*' })
+      ).expect(200);
+
+      expect(await getDefaultPipeline()).to.be('');
     });
 
     it('replaces the transform when a newer fleet_transform_version is uploaded', async () => {

@@ -773,6 +773,26 @@ describe('deletePrerequisiteAssets - transform destination indices', () => {
 
     expect(deleteTransforms).toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
   });
+
+  // A kept destination index must stay writable for a later reinstall: an empty string would
+  // make every write fail with "pipeline with id [] does not exist".
+  it('removes the default pipeline setting from indices instead of setting it to an empty string', async () => {
+    const esClient = elasticsearchServiceMock.createInternalClient();
+    await deletePrerequisiteAssets(
+      {
+        indexAssets: [{ id: 'logs-my_package.probe-default', type: ElasticsearchAssetType.index }],
+        transformAssets,
+        indexTemplatesAndPipelines: [],
+        installSource: 'upload',
+      },
+      esClient
+    );
+
+    expect(esClient.indices.putSettings).toHaveBeenCalledWith({
+      index: 'logs-my_package.probe-default',
+      settings: { 'index.default_pipeline': null },
+    });
+  });
 });
 
 describe('cleanupAssets', () => {
