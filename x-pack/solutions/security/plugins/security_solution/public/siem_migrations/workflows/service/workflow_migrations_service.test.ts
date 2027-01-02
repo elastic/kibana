@@ -244,7 +244,7 @@ describe('SiemWorkflowMigrationsService', () => {
     });
 
     it('should add the workflows in batches to stay below the payload limit', async () => {
-      mockApi.addTinesWorkflowsToMigration.mockResolvedValue(undefined);
+      mockApi.addTinesWorkflowsToMigration.mockResolvedValue([]);
 
       await service.addWorkflowsToMigration(
         'migration-1',
@@ -266,7 +266,7 @@ describe('SiemWorkflowMigrationsService', () => {
   describe('createWorkflowMigration', () => {
     it('should create the migration, add the stories and return the migration id', async () => {
       mockApi.createWorkflowMigration.mockResolvedValue({ migration_id: 'migration-1' });
-      mockApi.addTinesWorkflowsToMigration.mockResolvedValue(undefined);
+      mockApi.addTinesWorkflowsToMigration.mockResolvedValue([]);
 
       const migrationId = await service.createWorkflowMigration(getStories(2), 'My migration');
 

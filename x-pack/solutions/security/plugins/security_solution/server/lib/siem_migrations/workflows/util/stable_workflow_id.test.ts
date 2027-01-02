@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getStableWorkflowId } from './stable_workflow_id';
+import { StableWorkflowIdError, getStableWorkflowId } from './stable_workflow_id';
 
 describe('getStableWorkflowId', () => {
   it('should build the id from vendor, space and story name', () => {
@@ -29,33 +29,16 @@ describe('getStableWorkflowId', () => {
     );
   });
 
-  it('should append the guid when asked to disambiguate a slug collision', () => {
-    expect(
-      getStableWorkflowId({
-        vendor: 'tines',
-        spaceId: 'default',
-        storyName: 'Triage',
-        guid: 'AbC123',
-        withGuid: true,
-      })
-    ).toBe('tines-default-triage-abc123');
-  });
-
-  it('should fall back to the guid when the story name has no slug characters', () => {
-    expect(
-      getStableWorkflowId({
-        vendor: 'tines',
-        spaceId: 'default',
-        storyName: '分析',
-        guid: 'abc123',
-      })
-    ).toBe('tines-default-abc123');
-  });
-
   it('should stay within the workflow id length limit', () => {
     expect(
       getStableWorkflowId({ vendor: 'tines', spaceId: 'default', storyName: 'a'.repeat(600) })
         .length
     ).toBeLessThanOrEqual(255);
+  });
+
+  it('should reject a story name that cannot form a slug', () => {
+    expect(() =>
+      getStableWorkflowId({ vendor: 'tines', spaceId: 'default', storyName: '分析' })
+    ).toThrow(StableWorkflowIdError);
   });
 });

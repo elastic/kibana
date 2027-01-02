@@ -18,7 +18,12 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { ArrayFromString, BooleanFromString } from '@kbn/zod-helpers/v4';
 
 import { NonEmptyString } from '../../../../api/model/primitives.gen';
-import { MigrationTaskStats, MigrationTranslationStats, LangSmithOptions } from '../../common.gen';
+import {
+  MigrationTaskStats,
+  SiemMigrationResourceBase,
+  MigrationTranslationStats,
+  LangSmithOptions,
+} from '../../common.gen';
 import {
   WorkflowMigration,
   WorkflowMigrationWorkflow,
@@ -46,6 +51,16 @@ export type CreateTinesWorkflowMigrationWorkflowsRequestBody = z.infer<
 >;
 export type CreateTinesWorkflowMigrationWorkflowsRequestBodyInput = z.input<
   typeof CreateTinesWorkflowMigrationWorkflowsRequestBody
+>;
+
+/**
+ * Resources for this migration that still have no content.
+ */
+export const CreateTinesWorkflowMigrationWorkflowsResponse = lazySchema(() =>
+  z.array(SiemMigrationResourceBase)
+);
+export type CreateTinesWorkflowMigrationWorkflowsResponse = z.infer<
+  typeof CreateTinesWorkflowMigrationWorkflowsResponse
 >;
 
 export const CreateWorkflowMigrationRequestBody = lazySchema(() =>

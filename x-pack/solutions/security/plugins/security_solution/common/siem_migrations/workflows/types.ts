@@ -17,6 +17,7 @@ export {
 export {
   CreateTinesWorkflowMigrationWorkflowsRequestBody,
   CreateTinesWorkflowMigrationWorkflowsRequestParams,
+  CreateTinesWorkflowMigrationWorkflowsResponse,
   CreateWorkflowMigrationRequestBody,
   CreateWorkflowMigrationResponse,
   DeleteWorkflowMigrationRequestParams,

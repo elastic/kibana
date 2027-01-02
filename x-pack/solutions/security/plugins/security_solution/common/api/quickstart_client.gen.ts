@@ -566,6 +566,7 @@ import type {
 import type {
   CreateTinesWorkflowMigrationWorkflowsRequestParamsInput,
   CreateTinesWorkflowMigrationWorkflowsRequestBodyInput,
+  CreateTinesWorkflowMigrationWorkflowsResponse,
   CreateWorkflowMigrationRequestBodyInput,
   CreateWorkflowMigrationResponse,
   DeleteWorkflowMigrationRequestParamsInput,
@@ -1106,13 +1107,13 @@ For detailed information on Kibana actions and alerting, and additional API call
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Parses Tines story exports and stores each story as an original workflow with vendor tines and format json. Embedded send_to_stories are stored as their own workflows. Use this for a raw Tines story export. An empty list stores nothing. A body that is not a Tines story is rejected and stores nothing. A missing migration id returns 404.
+    * Parses a Tines story export, stores each story and embedded sub-story as its own workflow, records each referenced Tines resource without content, and returns the resources that still have no content for this migration. Use this when uploading a raw Tines story export. Each story is stored under its Tines guid when the export includes one, and under the story name otherwise. Two copies of the same id in one upload become one item, and the last copy is stored. An empty list returns 204 and stores nothing. A body that is not a Tines story is rejected and stores nothing. A missing migration id returns 404.
 
     */
   async createTinesWorkflowMigrationWorkflows(props: CreateTinesWorkflowMigrationWorkflowsProps) {
     this.log.info(`${new Date().toISOString()} Calling API CreateTinesWorkflowMigrationWorkflows`);
     return this.kbnClient
-      .request({
+      .request<CreateTinesWorkflowMigrationWorkflowsResponse>({
         path: replaceParams(
           '/internal/siem_migrations/workflows/{migration_id}/tines/workflows',
           props.params

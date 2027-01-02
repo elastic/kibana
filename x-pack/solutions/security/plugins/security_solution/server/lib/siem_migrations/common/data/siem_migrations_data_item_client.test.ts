@@ -10,7 +10,10 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import type { AuthenticatedUser } from '@kbn/security-plugin-types-common';
 import type SearchApi from '@elastic/elasticsearch/lib/api/api/search';
 import type { SiemMigrationsClientDependencies, ItemDocument } from '../types';
-import { SiemMigrationsDataItemClient } from './siem_migrations_data_item_client';
+import {
+  SiemMigrationsDataItemClient,
+  type CreateMigrationItemInput,
+} from './siem_migrations_data_item_client';
 import { dsl } from './dsl_queries';
 import type { SiemMigrationSort } from './types';
 
@@ -51,6 +54,22 @@ describe('SiemMigrationsDataItemClient', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('create', () => {
+    it('rejects when the bulk response reports item errors', async () => {
+      (esClient.asInternalUser.bulk as jest.Mock).mockResolvedValueOnce({
+        errors: true,
+        items: [{ create: { error: { reason: 'index write blocked' } } }],
+      });
+
+      await expect(
+        client.create([{ migration_id: 'mig-1' } as CreateMigrationItemInput<ItemDocument>])
+      ).rejects.toThrow('index write blocked');
+      expect(logger.error).toHaveBeenCalledWith(
+        'Error creating migration rule: index write blocked'
+      );
+    });
   });
 
   describe('getStats', () => {
