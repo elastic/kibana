@@ -17,6 +17,17 @@ import {
 
 export const LOG_ALERTS_CHART_PREVIEW_DATA_PATH = '/api/infra/log_alerts/chart_preview_data';
 
+// The number of groups a grouped chart preview returns and displays.
+export const LOG_ALERTS_CHART_PREVIEW_GROUP_LIMIT = 5;
+
+// Whether a grouped chart preview returns the groups with the most or the fewest log entries.
+export const chartPreviewGroupSortRT = rt.keyof({
+  highest: null,
+  lowest: null,
+});
+
+export type ChartPreviewGroupSort = rt.TypeOf<typeof chartPreviewGroupSortRT>;
+
 const pointRT = rt.type({
   timestamp: rt.number,
   value: rt.number,
@@ -81,18 +92,23 @@ export type GetLogAlertsChartPreviewDataAlertParamsSubset = rt.TypeOf<
 >;
 
 export const getLogAlertsChartPreviewDataRequestPayloadRT = rt.type({
-  data: rt.type({
-    logView: persistedLogViewReferenceRT,
-    alertParams: getLogAlertsChartPreviewDataAlertParamsSubsetRT,
-    buckets: rt.number,
-    executionTimeRange: rt.union([
-      rt.undefined,
-      rt.type({
-        gte: rt.number,
-        lte: rt.number,
-      }),
-    ]),
-  }),
+  data: rt.intersection([
+    rt.type({
+      logView: persistedLogViewReferenceRT,
+      alertParams: getLogAlertsChartPreviewDataAlertParamsSubsetRT,
+      buckets: rt.number,
+      executionTimeRange: rt.union([
+        rt.undefined,
+        rt.type({
+          gte: rt.number,
+          lte: rt.number,
+        }),
+      ]),
+    }),
+    rt.partial({
+      groupSort: chartPreviewGroupSortRT,
+    }),
+  ]),
 });
 
 export type GetLogAlertsChartPreviewDataRequestPayload = rt.TypeOf<

@@ -37347,7 +37347,6 @@
     "xpack.infra.logs.alerting.threshold.viewInAppUrlActionVariableDescription": "アラートソースにリンク",
     "xpack.infra.logs.alertName": "ログしきい値",
     "xpack.infra.logs.alerts.dataTimeRangeLabel": "過去{lookback} {timeLabel}のデータ",
-    "xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping": "{groupByLabel}でグループ化された、過去{lookback} {timeLabel}のデータ（{displayedGroups}/{totalGroups}個のグループを表示）",
     "xpack.infra.logs.analsysisSetup.indexQualityWarningTooltipMessage": "これらのインデックスからのログメッセージの分析中に、結果の品質を低下させる可能性がある一部の問題が検出されました。これらのインデックスや問題のあるデータセットを分析から除外することを検討してください。",
     "xpack.infra.logs.analysis.analyzeInMlButtonLabel": "ML で分析",
     "xpack.infra.logs.analysis.anomaliesExpandedRowActualRateDescription": "実際",

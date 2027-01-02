@@ -37260,7 +37260,6 @@
     "xpack.infra.logs.alerting.threshold.viewInAppUrlActionVariableDescription": "Link zur Quelle des Alarms",
     "xpack.infra.logs.alertName": "Log-Schwellenwert",
     "xpack.infra.logs.alerts.dataTimeRangeLabel": "Letzte {lookback} {timeLabel} der Daten",
-    "xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping": "Letzte {lookback} {timeLabel} der Daten, gruppiert nach {groupByLabel} (zeigt {displayedGroups}/{totalGroups} Gruppen)",
     "xpack.infra.logs.analsysisSetup.indexQualityWarningTooltipMessage": "Bei der Analyse der Log-Nachrichten dieser Indizes haben wir einige Probleme festgestellt, die auf eine verringerte Qualität der Ergebnisse hinweisen könnten. Erwägen Sie, diese Indizes oder problematische Datensätze von der Analyse auszuschließen.",
     "xpack.infra.logs.analysis.analyzeInMlButtonLabel": "In ML analysieren",
     "xpack.infra.logs.analysis.anomaliesExpandedRowActualRateDescription": "Tatsächlich",

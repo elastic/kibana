@@ -37335,7 +37335,6 @@
     "xpack.infra.logs.alerting.threshold.viewInAppUrlActionVariableDescription": "链接到告警源",
     "xpack.infra.logs.alertName": "日志阈值",
     "xpack.infra.logs.alerts.dataTimeRangeLabel": "过去 {lookback} {timeLabel}的数据",
-    "xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping": "过去 {lookback} {timeLabel}的数据，按 {groupByLabel} 进行分组（显示{displayedGroups}/{totalGroups} 个组）",
     "xpack.infra.logs.analsysisSetup.indexQualityWarningTooltipMessage": "分析这些索引中的日志消息时，我们检测到一些问题，这可能表明结果质量降低。考虑将这些索引或有问题的数据集排除在分析之外。",
     "xpack.infra.logs.analysis.analyzeInMlButtonLabel": "在 ML 中分析",
     "xpack.infra.logs.analysis.anomaliesExpandedRowActualRateDescription": "实际",

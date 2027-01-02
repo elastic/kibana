@@ -37365,7 +37365,6 @@
     "xpack.infra.logs.alerting.threshold.viewInAppUrlActionVariableDescription": "Link da origem do alerta",
     "xpack.infra.logs.alertName": "Limiar de log",
     "xpack.infra.logs.alerts.dataTimeRangeLabel": "Últimos {lookback} {timeLabel} de dados",
-    "xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping": "Últimos {lookback} {timeLabel} de dados, agrupados por {groupByLabel} (mostrando {displayedGroups}/{totalGroups} grupos)",
     "xpack.infra.logs.analsysisSetup.indexQualityWarningTooltipMessage": "Ao analisar as mensagens de log desses índices, detectamos alguns problemas que podem indicar uma redução na qualidade dos resultados. Considere excluir os índices ou conjuntos de dados problemáticos da análise.",
     "xpack.infra.logs.analysis.analyzeInMlButtonLabel": "Analisar em ML",
     "xpack.infra.logs.analysis.anomaliesExpandedRowActualRateDescription": "Atual",

@@ -12,6 +12,7 @@ import type { PersistedLogViewReference } from '@kbn/logs-shared-plugin/common';
 import { decodeOrThrow } from '@kbn/io-ts-utils';
 import { isRatioRule } from '../../../../../../common/alerting/logs/log_threshold';
 import type {
+  ChartPreviewGroupSort,
   GetLogAlertsChartPreviewDataAlertParamsSubset,
   GetLogAlertsChartPreviewDataSuccessResponsePayload,
 } from '../../../../../../common/http_api';
@@ -29,6 +30,7 @@ interface Options {
   buckets: number;
   executionTimeRange?: ExecutionTimeRange;
   filterSeriesByGroupName?: string;
+  groupSort?: ChartPreviewGroupSort;
 }
 
 export const useChartPreviewData = ({
@@ -37,6 +39,7 @@ export const useChartPreviewData = ({
   buckets,
   executionTimeRange,
   filterSeriesByGroupName,
+  groupSort,
 }: Options) => {
   const { http } = useKibana().services;
   const [chartPreviewData, setChartPreviewData] = useState<
@@ -103,7 +106,8 @@ export const useChartPreviewData = ({
           http!.fetch,
           ruleParams,
           buckets,
-          executionTimeRange
+          executionTimeRange,
+          groupSort
         );
       },
       onResolve: ({ data: { series } }) => {
@@ -114,7 +118,7 @@ export const useChartPreviewData = ({
         setHasError(true);
       },
     },
-    [logViewReference, http, ruleParams, buckets]
+    [logViewReference, http, ruleParams, buckets, groupSort]
   );
 
   const isLoading = useMemo(
@@ -135,7 +139,8 @@ export const callGetChartPreviewDataAPI = async (
   fetch: HttpHandler,
   alertParams: GetLogAlertsChartPreviewDataAlertParamsSubset,
   buckets: number,
-  executionTimeRange?: ExecutionTimeRange
+  executionTimeRange?: ExecutionTimeRange,
+  groupSort?: ChartPreviewGroupSort
 ) => {
   const response = await fetch(LOG_ALERTS_CHART_PREVIEW_DATA_PATH, {
     method: 'POST',
@@ -146,6 +151,7 @@ export const callGetChartPreviewDataAPI = async (
           alertParams,
           buckets,
           executionTimeRange,
+          ...(groupSort ? { groupSort } : {}),
         },
       })
     ),
