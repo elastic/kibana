@@ -39,14 +39,50 @@
                 "field": "@timestamp"
               }
             },
-            "bytes_in_max": {
-              "max": {
-                "field": "system.network.in.bytes"
+            "interfaces": {
+              "terms": {
+                "field": "system.network.name",
+                "size": 20,
+                "order": {
+                  "_key": "asc"
+                },
+                "exclude": "lo[0-9]*|veth.*|cali.*|cilium.*|lxc.*|docker.*|br-.*|virbr.*|cni.*|flannel.*|vxlan.*|genev.*|tunl.*|kube-.*|tap.*|vnet.*|tun.*|wg.*"
+              },
+              "aggregations": {
+                "in_last": {
+                  "top_metrics": {
+                    "metrics": {
+                      "field": "system.network.in.bytes"
+                    },
+                    "sort": {
+                      "@timestamp": "desc"
+                    }
+                  }
+                },
+                "in_first": {
+                  "top_metrics": {
+                    "metrics": {
+                      "field": "system.network.in.bytes"
+                    },
+                    "sort": {
+                      "@timestamp": "asc"
+                    }
+                  }
+                },
+                "in_delta": {
+                  "bucket_script": {
+                    "buckets_path": {
+                      "last": "in_last[system.network.in.bytes]",
+                      "first": "in_first[system.network.in.bytes]"
+                    },
+                    "script": "Math.max(0.0, params.last - params.first)"
+                  }
+                }
               }
             },
             "bytes_in_derivative": {
-              "derivative": {
-                "buckets_path": "bytes_in_max"
+              "sum_bucket": {
+                "buckets_path": "interfaces>in_delta"
               }
             },
             "positive_only": {
