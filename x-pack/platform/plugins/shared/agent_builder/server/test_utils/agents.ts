@@ -83,5 +83,6 @@ export const createAgentsServiceStartMock = (): AgentsServiceStartMock => {
     removeSkillRefsFromAgents: jest.fn(),
     getAgentsUsingSkills: jest.fn(),
     getAiIndexResolver: jest.fn().mockReturnValue(undefined),
+    getAgentTypeSubagentMode: jest.fn().mockReturnValue(undefined),
   };
 };

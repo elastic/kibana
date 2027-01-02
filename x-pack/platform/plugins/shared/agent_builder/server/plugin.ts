@@ -356,6 +356,9 @@ export class AgentBuilderPlugin implements Plugin<
         registerAiIndexResolver: serviceSetups.agents.registerAiIndexResolver.bind(
           serviceSetups.agents
         ),
+        registerDefaultAgentSubagent: serviceSetups.agents.registerDefaultAgentSubagent.bind(
+          serviceSetups.agents
+        ),
       },
       attachments: {
         registerType: serviceSetups.attachments.registerType.bind(serviceSetups.attachments),

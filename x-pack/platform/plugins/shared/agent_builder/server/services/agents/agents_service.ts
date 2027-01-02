@@ -19,7 +19,7 @@ import type {
   AgentTypeRegistry,
   AiIndexResolver,
 } from '@kbn/agent-builder-server/agents';
-import { chatAgentTypeId } from '@kbn/agent-builder-common';
+import { agentBuilderDefaultAgentId, chatAgentTypeId } from '@kbn/agent-builder-common';
 import { createConfigurationResolver } from './resolve_configuration';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type {
@@ -65,6 +65,8 @@ export class AgentsService {
   /** In-memory UI visibility overrides for persisted agents, keyed by agent id. Filled by `ensure`. */
   private readonly hiddenByAgentId = new Map<string, boolean>();
   private aiIndexResolver?: AiIndexResolver;
+  /** Agents other plugins offer to the default agent as sub-agents. */
+  private readonly defaultAgentSubagentIds = new Set<string>();
 
   private setupDeps?: AgentsServiceSetupDeps;
 
@@ -94,6 +96,12 @@ export class AgentsService {
           throw new Error('An AI index resolver is already registered');
         }
         this.aiIndexResolver = resolver;
+      },
+      registerDefaultAgentSubagent: (agentId) => {
+        if (agentId === agentBuilderDefaultAgentId) {
+          throw new Error('The default agent cannot be registered as its own sub-agent');
+        }
+        this.defaultAgentSubagentIds.add(agentId);
       },
     };
   }
@@ -193,16 +201,26 @@ export class AgentsService {
       await systemClient.ensureAgent(agent);
     };
 
-    const resolveAgentConfiguration: AgentsServiceStart['resolveAgentConfiguration'] = ({
+    const resolveAgentConfiguration: AgentsServiceStart['resolveAgentConfiguration'] = async ({
       agent,
       request,
     }) => {
       const spaceId = getCurrentSpaceId({ request });
-      return configurationResolver.resolveConfig({
+      const configuration = await configurationResolver.resolveConfig({
         agentType: agent.type,
         configuration: agent.configuration,
         ctx: { request, spaceId },
       });
+      if (agent.id !== agentBuilderDefaultAgentId || this.defaultAgentSubagentIds.size === 0) {
+        return configuration;
+      }
+      // Registered sub-agents are unioned in; the run drops the ones the user cannot use.
+      return {
+        ...configuration,
+        subagent_ids: [
+          ...new Set([...(configuration.subagent_ids ?? []), ...this.defaultAgentSubagentIds]),
+        ],
+      };
     };
 
     const resolveAgentBaseConfiguration: AgentsServiceStart['resolveAgentBaseConfiguration'] = ({
@@ -273,6 +291,7 @@ export class AgentsService {
       removeSkillRefsFromAgents,
       getAgentsUsingSkills,
       getAiIndexResolver: () => this.aiIndexResolver,
+      getAgentTypeSubagentMode: (agentType) => this.typeRegistry.get(agentType)?.subagentMode,
     };
   }
 }

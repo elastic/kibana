@@ -137,6 +137,7 @@ export const registerInternalTools = async ({
     parentExecutionId,
     conversationAccess,
     contextEngine,
+    getAgentTypeSubagentMode,
   } = context;
 
   // Sub-agent spawning is reserved for top-level, non-standalone runs outside threads
@@ -174,6 +175,7 @@ export const registerInternalTools = async ({
     const allowedSubagents = await resolveAllowedSubagents({
       configuredIds: agentConfiguration.subagent_ids ?? [],
       agentRegistry,
+      getAgentTypeSubagentMode,
       logger,
     });
 
