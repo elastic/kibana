@@ -6,26 +6,78 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiSpacer } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderMenu } from '@kbn/app-header';
+import {
+  ContentList,
+  ContentListFooter,
+  ContentListProvider,
+  ContentListToolbar,
+  type ContentListFeatures,
+} from '@kbn/content-list';
 import { i18n } from '@kbn/i18n';
 import { experimentalBadge } from '../../components/experimental_badge';
 import { ExternalSourceFlyout } from '../../components/external_source_form/external_source_flyout';
 import { ExternalSourcesTable } from '../../components/external_sources/external_sources_table';
+import { EXTERNAL_SOURCES_CONTENT_LIST_ID } from '../../constants';
 import {
   ALERTS_PRIVILEGE_LABEL,
   CONNECTORS_PRIVILEGE_LABEL,
   useCanCreateExternalSource,
   type ExternalSourceCreatePrivileges,
 } from '../../hooks/use_can_create_external_source';
-import { useFetchExternalSources } from '../../hooks/use_fetch_external_sources';
 import { useFetchExternalSourceTypes } from '../../hooks/use_fetch_external_source_types';
 import { hasAvailableExternalSourceType } from '../../lib/external_sources/get_available_external_source_types';
+import { useExternalSourcesDataSource } from './external_sources_data_source';
 
 const EXTERNAL_SOURCES_PAGE_TITLE = i18n.translate('xpack.alertingV2.externalSources.pageTitle', {
   defaultMessage: 'External sources',
 });
+
+const EXTERNAL_SOURCES_FEATURES: ContentListFeatures = {
+  sorting: {
+    initialSort: { field: 'name', direction: 'asc' },
+    fields: [
+      {
+        field: 'name',
+        name: i18n.translate('xpack.alertingV2.externalSources.list.sort.name', {
+          defaultMessage: 'Name',
+        }),
+      },
+    ],
+  },
+  pagination: { initialPageSize: 25 },
+  search: true,
+  selection: false,
+};
+
+const EXTERNAL_SOURCES_LABELS = {
+  entity: i18n.translate('xpack.alertingV2.externalSources.list.entity', {
+    defaultMessage: 'external source',
+  }),
+  entityPlural: i18n.translate('xpack.alertingV2.externalSources.list.entityPlural', {
+    defaultMessage: 'external sources',
+  }),
+  searchPlaceholder: i18n.translate('xpack.alertingV2.externalSources.list.searchPlaceholder', {
+    defaultMessage: 'Search sources',
+  }),
+};
+
+const EMPTY_STATE = (
+  <EuiEmptyPrompt
+    data-test-subj="externalSourcesEmptyPrompt"
+    iconType="plugs"
+    body={
+      <p>
+        {i18n.translate('xpack.alertingV2.externalSources.list.noItems', {
+          defaultMessage:
+            'No external sources yet. Add an external source to start receiving alerts.',
+        })}
+      </p>
+    }
+  />
+);
 
 const getMissingPrivilegesTooltip = ({
   canWriteAlerts,
@@ -95,7 +147,7 @@ const getExternalSourcesMenu = ({
 
 /** Lists the external sources of the current space and opens the flyout that connects a new one. */
 export const ExternalSourcesPage = () => {
-  const { data: sources = [], isLoading, error } = useFetchExternalSources();
+  const dataSource = useExternalSourcesDataSource();
   const { data: typeAvailability } = useFetchExternalSourceTypes();
   const { canWriteAlerts, canCreateConnectors } = useCanCreateExternalSource();
   const hasAvailableType = hasAvailableExternalSourceType(typeAvailability);
@@ -126,7 +178,19 @@ export const ExternalSourcesPage = () => {
         menu={menu}
       />
       <EuiSpacer size="m" />
-      <ExternalSourcesTable items={sources} isLoading={isLoading} error={error} />
+      <ContentListProvider
+        id={EXTERNAL_SOURCES_CONTENT_LIST_ID}
+        queryKeyScope={EXTERNAL_SOURCES_CONTENT_LIST_ID}
+        labels={EXTERNAL_SOURCES_LABELS}
+        dataSource={dataSource}
+        features={EXTERNAL_SOURCES_FEATURES}
+      >
+        <ContentList emptyState={EMPTY_STATE} data-test-subj="externalSourcesList">
+          <ContentListToolbar />
+          <ExternalSourcesTable />
+          <ContentListFooter />
+        </ContentList>
+      </ContentListProvider>
       {isFlyoutOpen && <ExternalSourceFlyout onClose={closeFlyout} onDone={closeFlyout} />}
     </div>
   );

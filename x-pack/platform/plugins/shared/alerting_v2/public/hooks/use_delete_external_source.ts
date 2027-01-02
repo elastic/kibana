@@ -10,6 +10,7 @@ import { CoreStart, useService } from '@kbn/core-di-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
+import { invalidateExternalSourcesContentList } from './invalidate_external_sources_content_list';
 import { externalSourceKeys } from './query_key_factory';
 
 /** Deletes an external source. Its connector is kept, as other flows may use it. */
@@ -27,6 +28,7 @@ export const useDeleteExternalSource = () => {
     mutationFn: (id) => deleteExternalSource(http, id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: externalSourceKeys.all });
+      invalidateExternalSourcesContentList();
       toasts.addSuccess(
         i18n.translate('xpack.alertingV2.externalSources.delete.success', {
           defaultMessage: 'External source deleted successfully',

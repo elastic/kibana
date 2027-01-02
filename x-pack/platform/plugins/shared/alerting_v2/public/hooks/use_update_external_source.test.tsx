@@ -11,11 +11,16 @@ import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { createDiTestWrapper } from '../test_utils/di_test_wrapper';
+import { invalidateExternalSourcesContentList } from './invalidate_external_sources_content_list';
 import { externalSourceKeys } from './query_key_factory';
 import {
   useUpdateExternalSource,
   type UpdateExternalSourceVariables,
 } from './use_update_external_source';
+
+jest.mock('./invalidate_external_sources_content_list', () => ({
+  invalidateExternalSourcesContentList: jest.fn(),
+}));
 
 const variables: UpdateExternalSourceVariables = {
   id: 'source/1',
@@ -38,6 +43,10 @@ const createHttpFetchError = (status: number, body?: { message: string }) =>
   });
 
 describe('useUpdateExternalSource', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   const renderUseUpdateExternalSource = () => {
     const http = httpServiceMock.createStartContract();
     const notifications = notificationServiceMock.createStartContract();
@@ -78,6 +87,7 @@ describe('useUpdateExternalSource', () => {
       'Updated external source "Datadog EU"'
     );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: externalSourceKeys.all });
+    expect(invalidateExternalSourcesContentList).toHaveBeenCalledTimes(1);
   });
 
   it('neither shows a success toast nor refreshes the list when the update fails', async () => {
@@ -90,6 +100,7 @@ describe('useUpdateExternalSource', () => {
 
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
     expect(invalidateQueries).not.toHaveBeenCalled();
+    expect(invalidateExternalSourcesContentList).not.toHaveBeenCalled();
   });
 
   it('names the alerts privilege in the toast when the request is forbidden', async () => {

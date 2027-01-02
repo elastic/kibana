@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
+import type { ExternalSourceListItem } from '../../lib/external_sources/external_source_list_item';
 import { DEFAULT_EXTERNAL_SOURCE_FORM_STATE, hasSourceType, toFormState } from './form_utils';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
 
