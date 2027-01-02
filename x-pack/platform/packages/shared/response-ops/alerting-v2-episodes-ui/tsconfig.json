@@ -22,7 +22,6 @@
     "@kbn/core-overlays-browser-mocks",
     "@kbn/core-rendering-browser-mocks",
     "@kbn/core-user-profile-browser",
-    "@kbn/core-user-profile-browser-mocks",
     "@kbn/data-views-plugin",
     "@kbn/field-formats-plugin",
     "@kbn/i18n",

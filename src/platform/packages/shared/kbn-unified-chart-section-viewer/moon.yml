@@ -54,7 +54,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/std'
   - '@kbn/test-eui-helpers'
-  - '@kbn/core-feature-flags-browser-mocks'
+  - '@kbn/core-feature-flags-browser'
   - '@kbn/ebt-click'
   - '@kbn/data-source'
   - '@kbn/trace-latency-map'

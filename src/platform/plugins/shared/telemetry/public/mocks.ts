@@ -15,7 +15,7 @@ import {
   notificationServiceMock,
   themeServiceMock,
 } from '@kbn/core/public/mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import type { TelemetryConstants } from '.';
 import type { TelemetryPluginStart, TelemetryPluginSetup, TelemetryPluginConfig } from './plugin';
 import { TelemetryService, TelemetryNotifications } from './services';

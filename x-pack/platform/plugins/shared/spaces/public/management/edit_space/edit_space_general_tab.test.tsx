@@ -22,7 +22,7 @@ import {
 } from '@kbn/core/public/mocks';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core-application-common';
 import { asSpaceId, type SpaceId } from '@kbn/core-spaces-common';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { KibanaFeature } from '@kbn/features-plugin/common';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';

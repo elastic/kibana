@@ -22,9 +22,9 @@ import { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
-import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
+import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 
 export const mockHttpService = httpServiceMock.create();
@@ -80,7 +80,7 @@ jest.doMock('@kbn/core-custom-branding-server-internal', () => ({
 }));
 
 export const mockUserSettingsService = userSettingsServiceMock.create();
-jest.doMock('@kbn/core-user-settings-server-internal', () => ({
+jest.doMock('@kbn/core-user-settings-server/internal', () => ({
   UserSettingsService: jest.fn(() => mockUserSettingsService),
 }));
 
@@ -154,7 +154,7 @@ jest.doMock('@kbn/core-security-server-internal', () => ({
 }));
 
 export const mockUserProfileService = userProfileServiceMock.create();
-jest.doMock('@kbn/core-user-profile-server-internal', () => ({
+jest.doMock('@kbn/core-user-profile-server/internal', () => ({
   UserProfileService: jest.fn(() => mockUserProfileService),
 }));
 

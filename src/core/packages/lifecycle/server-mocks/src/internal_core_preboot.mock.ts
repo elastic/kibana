@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';

@@ -9,7 +9,7 @@
 
 import { renderHook } from '@testing-library/react';
 import { buildDataTableRecord } from '@kbn/discover-utils';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { DOC_VIEWER_VIEWED_EVENT_TYPE, DOC_VIEWER_VIEWED_ROOT_CONTENT_ID } from './constants';
 import {

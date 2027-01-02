@@ -29,7 +29,7 @@
     "@kbn/core-http-browser-internal",
     "@kbn/core-execution-context-browser-internal",
     "@kbn/core-fatal-errors-browser-internal",
-    "@kbn/core-analytics-browser-internal",
+    "@kbn/core-analytics-browser",
     "@kbn/core-theme-browser",
     "@kbn/core-i18n-browser-internal",
     "@kbn/monaco",

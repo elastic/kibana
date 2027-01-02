@@ -17,7 +17,7 @@ import { BehaviorSubject } from 'rxjs';
 import { mountWithIntl } from '@kbn/test-jest-helpers';
 
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 
 import type { KibanaTheme } from '@kbn/react-kibana-context-common';
 import { KibanaThemeProvider } from './theme_provider';

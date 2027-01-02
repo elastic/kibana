@@ -22,7 +22,6 @@
     "@kbn/core-injected-metadata-browser-mocks",
     "@kbn/test-jest-helpers",
     "@kbn/react-kibana-context-root",
-    "@kbn/core-analytics-browser-mocks",
     "@kbn/core-analytics-browser",
   ],
   "exclude": [

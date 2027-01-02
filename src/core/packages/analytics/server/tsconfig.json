@@ -10,8 +10,14 @@
   "include": [
     "**/*.ts"
   ],
-  "kbn_references": [],
+  "kbn_references": [
+    "@kbn/ebt-tools",
+    "@kbn/core-base-server",
+    "@kbn/config-mocks",
+    "@kbn/lazy-object",
+    "@kbn/utility-types",
+  ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

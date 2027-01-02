@@ -15,7 +15,7 @@ import { DocViewer, INITIAL_TAB } from './doc_viewer';
 import type { DocViewRenderProps } from '../../types';
 import { DocViewsRegistry } from '../..';
 import { dataViewMock, esHitsMockWithSort } from '@kbn/discover-utils/src/__mocks__';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { KibanaErrorBoundaryProvider } from '@kbn/shared-ux-error-boundary';
 import userEvent from '@testing-library/user-event';
 import { z } from '@kbn/zod';

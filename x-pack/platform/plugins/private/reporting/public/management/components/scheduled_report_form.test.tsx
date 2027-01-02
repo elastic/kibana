@@ -11,7 +11,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { applicationServiceMock, httpServiceMock } from '@kbn/core/public/mocks';
 import { useKibana } from '@kbn/reporting-public';
 import { mockScheduledReports } from '../../../common/test/fixtures';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import type { ScheduledReportFormProps } from './scheduled_report_form';
 import { ScheduledReportForm } from './scheduled_report_form';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';

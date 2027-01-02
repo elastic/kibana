@@ -41,7 +41,7 @@ import type { SettingsApplicationServices } from './services';
 import { SettingsApplicationKibanaProvider, SettingsApplicationProvider } from './services';
 import { DATA_TEST_SUBJ_SETTING_DEFINITIONS_RETRY } from '@kbn/management-settings-hooks';
 import { KibanaRootContextProvider } from '@kbn/react-kibana-context-root';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import type { SolutionView, Space } from '@kbn/spaces-plugin/common';
 import {
   analyticsServiceMock,

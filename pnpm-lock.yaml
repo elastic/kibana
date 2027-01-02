@@ -1142,15 +1142,9 @@ importers:
       '@kbn/core-analytics-browser':
         specifier: workspace:*
         version: link:src/core/packages/analytics/browser
-      '@kbn/core-analytics-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/analytics/browser-internal
       '@kbn/core-analytics-server':
         specifier: workspace:*
         version: link:src/core/packages/analytics/server
-      '@kbn/core-analytics-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/analytics/server-internal
       '@kbn/core-app-status-plugin':
         specifier: workspace:*
         version: link:src/platform/test_plugins/plugin_functional/core_app_status
@@ -1340,21 +1334,12 @@ importers:
       '@kbn/core-feature-flags-browser':
         specifier: workspace:*
         version: link:src/core/packages/feature-flags/browser
-      '@kbn/core-feature-flags-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/feature-flags/browser-internal
-      '@kbn/core-feature-flags-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/feature-flags/browser-mocks
       '@kbn/core-feature-flags-server':
         specifier: workspace:*
         version: link:src/core/packages/feature-flags/server
       '@kbn/core-feature-flags-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/feature-flags/server-internal
-      '@kbn/core-feature-flags-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/feature-flags/server-mocks
       '@kbn/core-history-block-plugin':
         specifier: workspace:*
         version: link:src/platform/test_plugins/plugin_functional/core_history_block
@@ -1685,33 +1670,15 @@ importers:
       '@kbn/core-user-profile-browser-hooks':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/browser-hooks
-      '@kbn/core-user-profile-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-profile/browser-internal
-      '@kbn/core-user-profile-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-profile/browser-mocks
       '@kbn/core-user-profile-common':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/common
       '@kbn/core-user-profile-server':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/server
-      '@kbn/core-user-profile-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-profile/server-internal
-      '@kbn/core-user-profile-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-profile/server-mocks
       '@kbn/core-user-settings-server':
         specifier: workspace:*
         version: link:src/core/packages/user-settings/server
-      '@kbn/core-user-settings-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-settings/server-internal
-      '@kbn/core-user-settings-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-settings/server-mocks
       '@kbn/core-user-settings-types':
         specifier: workspace:*
         version: link:src/core/packages/user-settings/types
@@ -5397,12 +5364,6 @@ importers:
       '@kbn/content-management-storybook':
         specifier: workspace:*
         version: link:src/platform/packages/shared/content-management/kbn-content-management-storybook
-      '@kbn/core-analytics-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/analytics/browser-mocks
-      '@kbn/core-analytics-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/analytics/server-mocks
       '@kbn/core-application-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/application/browser-mocks
@@ -7219,15 +7180,11 @@ importers:
 
   src/core/packages/analytics/browser: {}
 
-  src/core/packages/analytics/browser-internal: {}
 
-  src/core/packages/analytics/browser-mocks: {}
 
   src/core/packages/analytics/server: {}
 
-  src/core/packages/analytics/server-internal: {}
 
-  src/core/packages/analytics/server-mocks: {}
 
   src/core/packages/application/browser: {}
 
@@ -7400,15 +7357,12 @@ importers:
 
   src/core/packages/feature-flags/browser: {}
 
-  src/core/packages/feature-flags/browser-internal: {}
 
-  src/core/packages/feature-flags/browser-mocks: {}
 
   src/core/packages/feature-flags/server: {}
 
   src/core/packages/feature-flags/server-internal: {}
 
-  src/core/packages/feature-flags/server-mocks: {}
 
   src/core/packages/http/browser: {}
 
@@ -7671,23 +7625,16 @@ importers:
 
   src/core/packages/user-profile/browser-hooks: {}
 
-  src/core/packages/user-profile/browser-internal: {}
-
-  src/core/packages/user-profile/browser-mocks: {}
 
   src/core/packages/user-profile/common: {}
 
   src/core/packages/user-profile/server: {}
 
-  src/core/packages/user-profile/server-internal: {}
 
-  src/core/packages/user-profile/server-mocks: {}
 
   src/core/packages/user-settings/server: {}
 
-  src/core/packages/user-settings/server-internal: {}
 
-  src/core/packages/user-settings/server-mocks: {}
 
   src/core/packages/user-settings/types: {}
 

@@ -7,7 +7,7 @@
 
 import type { CoreSetup } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import type { TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import { TaskManagerService } from './task_manager_service';
 import { AutomaticImportTelemetryEventType } from '../../../common';

@@ -12,7 +12,7 @@ import { BehaviorSubject } from 'rxjs';
 import type { History } from 'history';
 import { createMemoryHistory, createHashHistory } from 'history';
 
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { AppStatus } from '@kbn/core-application-browser';
 

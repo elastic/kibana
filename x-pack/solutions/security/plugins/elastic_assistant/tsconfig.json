@@ -91,7 +91,6 @@
     "@kbn/licensing-types",
     "@kbn/user-profile-components",
     "@kbn/core-user-profile-common",
-    "@kbn/core-analytics-server-mocks",
     "@kbn/core-security-server",
     "@kbn/index-adapter",
     "@kbn/langgraph-checkpoint-saver",

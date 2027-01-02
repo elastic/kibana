@@ -8,7 +8,7 @@
  */
 
 import { firstValueFrom, of } from 'rxjs';
-import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-server';
 import { registerAnalyticsContextProvider } from './register_analytics_context_provider';
 

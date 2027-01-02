@@ -39,7 +39,7 @@ import type { CoreContext } from '@kbn/core-base-browser/internal';
 import { HttpService } from '@kbn/core-http-browser-internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-browser-internal';
 import { FatalErrorsService } from '@kbn/core-fatal-errors-browser-internal';
-import { AnalyticsService } from '@kbn/core-analytics-browser-internal';
+import { AnalyticsService } from '@kbn/core-analytics-browser/internal';
 import { ThemeService } from '@kbn/core-theme-browser/internal';
 import { I18nService } from '@kbn/core-i18n-browser-internal';
 import { i18n } from '@kbn/i18n';

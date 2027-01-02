@@ -20,7 +20,7 @@ import { executionContextServiceMock } from '@kbn/core-execution-context-browser
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
 import type { I18nStart } from '@kbn/core-i18n-browser';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { KibanaRootContextProvider } from './root_provider';
 
 describe('KibanaRootContextProvider', () => {

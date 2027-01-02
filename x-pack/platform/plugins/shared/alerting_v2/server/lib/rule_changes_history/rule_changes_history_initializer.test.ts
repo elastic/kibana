@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import type { ChangeHistoryClient } from '@kbn/change-history';
 import { RuleChangesHistoryInitializer } from './rule_changes_history_initializer';
 

@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/intercepts-plugin'
   - '@kbn/i18n-react'
   - '@kbn/cloud-plugin'
-  - '@kbn/core-analytics-browser-mocks'
 tags:
   - plugin
   - prod

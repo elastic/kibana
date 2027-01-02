@@ -28,7 +28,7 @@ import {
   getChunkFilenamesForPlugins,
   normalizeChunkPreloadManifest,
 } from './bootstrap_renderer';
-import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
+import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
 import type { ThemeName } from '@kbn/core-ui-settings-common';
 import { DEFAULT_THEME_NAME } from '@kbn/core-ui-settings-common';
 
