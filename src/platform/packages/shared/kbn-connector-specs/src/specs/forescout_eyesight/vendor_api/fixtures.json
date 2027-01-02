@@ -1,0 +1,64 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "source": "docs",
+        "method": "POST",
+        "path": "/api/login"
+      }
+    ]
+  },
+  "getHost": {
+    "input": [
+      {
+        "ip": "192.0.2.10"
+      },
+      {
+        "mac": "00:50:56:A1:3C:20"
+      },
+      {
+        "id": "170525084"
+      }
+    ],
+    "queries": [
+      {
+        "source": "docs",
+        "method": "POST",
+        "path": "/api/login"
+      }
+    ],
+    "looseInputs": {
+      "reason": "ip is trimmed and then parsed with z.ipv4() (see GetHostInputSchema in types.ts), so it takes only what the vendor's ipv4 path parameter does. The input's JSON Schema shows the string before the pipe, without the format.",
+      "inputs": [
+        "ip"
+      ]
+    }
+  },
+  "listHostFields": {
+    "queries": [
+      {
+        "source": "docs",
+        "method": "POST",
+        "path": "/api/login"
+      }
+    ]
+  },
+  "listHosts": {
+    "queries": [
+      {
+        "source": "docs",
+        "method": "POST",
+        "path": "/api/login"
+      }
+    ]
+  },
+  "listPolicies": {
+    "queries": [
+      {
+        "source": "docs",
+        "method": "POST",
+        "path": "/api/login"
+      }
+    ]
+  }
+}

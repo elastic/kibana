@@ -1,0 +1,88 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/hostfields",
+        "source": "docs"
+      },
+      {
+        "method": "post",
+        "path": "/api/login",
+        "source": "docs"
+      }
+    ],
+    "getHost": [
+      {
+        "method": "get",
+        "path": "/api/hosts/id/{obj_ID}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/hosts/ip/{ipv4}",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/hosts/mac/{mac}",
+        "source": "docs"
+      },
+      {
+        "method": "post",
+        "path": "/api/login",
+        "source": "docs"
+      }
+    ],
+    "listHostFields": [
+      {
+        "method": "get",
+        "path": "/api/hostfields",
+        "source": "docs"
+      },
+      {
+        "method": "post",
+        "path": "/api/login",
+        "source": "docs"
+      }
+    ],
+    "listHosts": [
+      {
+        "method": "get",
+        "path": "/api/hosts",
+        "source": "docs"
+      },
+      {
+        "method": "post",
+        "path": "/api/login",
+        "source": "docs"
+      }
+    ],
+    "listPolicies": [
+      {
+        "method": "post",
+        "path": "/api/login",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "path": "/api/policies",
+        "source": "docs"
+      }
+    ]
+  },
+  "sources": {
+    "docs": {
+      "fetchedAt": "2027-01-01T10:07:38.606Z",
+      "format": "forescout-webapi-html",
+      "pages": [
+        "restful-web-service-interaction.htm",
+        "endpoints.htm",
+        "web-service-retrieve.htm",
+        "web-service-retrieve-policy.htm",
+        "retrieve-indexs.htm"
+      ],
+      "url": "https://docs.forescout.com/eyeextend/eyeextend-web-api-plugin/eyeextend-web-api-plugin/"
+    }
+  }
+}

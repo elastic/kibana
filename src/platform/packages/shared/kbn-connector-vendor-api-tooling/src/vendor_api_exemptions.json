@@ -50,11 +50,6 @@
     "apiType": "no_public_spec",
     "reason": "Forescout publishes no OpenAPI or Swagger spec for the Data Exchange (DEX) web service. Its FSAPI XML requests and answers are documented in HTML only (https://docs.forescout.com/eyeextend/eyeextend-dex-plugin/eyeextend-dex-plugin/about-dex.htm), so there is no vendor spec file to record against."
   },
-  ".forescout_eyesight": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Forescout publishes no OpenAPI or Swagger description of its Web API plugin: the only official machine-readable artifact is a Postman collection (https://github.com/Forescout/examples/tree/master/web-api/postman), which the vendor API tooling cannot read and which has no request for the MAC and object id host routes. The rest is documented in HTML pages and a login-gated configuration guide."
-  },
   ".fortigate": {
     "category": "permanent",
     "apiType": "no_public_spec",

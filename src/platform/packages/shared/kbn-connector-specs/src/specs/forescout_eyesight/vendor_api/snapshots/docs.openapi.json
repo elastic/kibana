@@ -1,0 +1,601 @@
+{
+  "components": {
+    "securitySchemes": {
+      "Token": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Forescout eyeExtend Web API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/hostfields": {
+      "get": {
+        "operationId": "listHostFields",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "properties": {
+                    "hostFields": {
+                      "items": {
+                        "properties": {
+                          "description": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {}
+        }
+      }
+    },
+    "/api/hosts": {
+      "get": {
+        "operationId": "listHosts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "matchRuleId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "hostProperties",
+            "required": false,
+            "schema": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "properties": {
+                    "hosts": {
+                      "items": {
+                        "properties": {
+                          "_links": {
+                            "properties": {
+                              "self": {
+                                "properties": {
+                                  "href": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "hostId": {
+                            "type": "integer"
+                          },
+                          "ip": {
+                            "type": "string"
+                          },
+                          "mac": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {}
+        }
+      }
+    },
+    "/api/hosts/id/{obj_ID}": {
+      "get": {
+        "operationId": "getHostByObjectId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "obj_ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "properties": {
+                        "fields": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "timestamp": {
+                                    "type": "integer"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "items": {
+                                  "properties": {
+                                    "timestamp": {
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "items": {
+                                  "properties": {
+                                    "timestamp": {
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "properties": {
+                                        "app_name": {
+                                          "type": "string"
+                                        },
+                                        "app_user": {
+                                          "type": "string"
+                                        },
+                                        "app_version": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            ]
+                          },
+                          "properties": {},
+                          "type": "object"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "links": {
+                          "properties": {
+                            "href": {
+                              "type": "string"
+                            },
+                            "rel": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "mac": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {},
+          "404": {},
+          "500": {}
+        }
+      }
+    },
+    "/api/hosts/ip/{ipv4}": {
+      "get": {
+        "operationId": "getHostByIp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ipv4",
+            "required": true,
+            "schema": {
+              "format": "ipv4",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "properties": {
+                        "fields": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "timestamp": {
+                                    "type": "integer"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "items": {
+                                  "properties": {
+                                    "timestamp": {
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "items": {
+                                  "properties": {
+                                    "timestamp": {
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "properties": {
+                                        "app_name": {
+                                          "type": "string"
+                                        },
+                                        "app_user": {
+                                          "type": "string"
+                                        },
+                                        "app_version": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            ]
+                          },
+                          "properties": {},
+                          "type": "object"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "links": {
+                          "properties": {
+                            "href": {
+                              "type": "string"
+                            },
+                            "rel": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "mac": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {},
+          "404": {},
+          "500": {}
+        }
+      }
+    },
+    "/api/hosts/mac/{mac}": {
+      "get": {
+        "operationId": "getHostByMac",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mac",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "properties": {
+                    "host": {
+                      "properties": {
+                        "fields": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "timestamp": {
+                                    "type": "integer"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "items": {
+                                  "properties": {
+                                    "timestamp": {
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "items": {
+                                  "properties": {
+                                    "timestamp": {
+                                      "type": "integer"
+                                    },
+                                    "value": {
+                                      "properties": {
+                                        "app_name": {
+                                          "type": "string"
+                                        },
+                                        "app_user": {
+                                          "type": "string"
+                                        },
+                                        "app_version": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            ]
+                          },
+                          "properties": {},
+                          "type": "object"
+                        },
+                        "ip": {
+                          "type": "string"
+                        },
+                        "links": {
+                          "properties": {
+                            "href": {
+                              "type": "string"
+                            },
+                            "rel": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "mac": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {},
+          "404": {},
+          "500": {}
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "operationId": "login",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {},
+          "500": {},
+          "503": {}
+        },
+        "security": []
+      }
+    },
+    "/api/policies": {
+      "get": {
+        "operationId": "listPolicies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/hal+json": {
+                "schema": {
+                  "properties": {
+                    "policies": {
+                      "items": {
+                        "properties": {
+                          "description": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "policyId": {
+                            "type": "integer"
+                          },
+                          "rules": {
+                            "items": {
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "ruleId": {
+                                  "type": "integer"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {}
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "Token": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{host}",
+      "variables": {
+        "host": {
+          "default": "forescout-em.example.com"
+        }
+      }
+    }
+  ]
+}
