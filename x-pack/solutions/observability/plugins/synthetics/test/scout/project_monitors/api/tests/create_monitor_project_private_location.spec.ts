@@ -1058,6 +1058,63 @@ apiTest.describe(
     );
 
     apiTest(
+      'project monitors - moves a monitor between an interval and a cron schedule',
+      async ({ apiClient }) => {
+        const project = `test-project-${uuidv4()}`;
+        const monitor: ProjectMonitor = {
+          ...makeMonitors(projectHttpMonitorFixture)[1],
+          password: 'cron-secret',
+        };
+
+        const pushSchedule = async (schedule: unknown) => {
+          const { body } = await pushProjectMonitors(apiClient, editorHeaders, project, [
+            { ...monitor, schedule },
+          ]);
+          expect(body.failedMonitors).toStrictEqual([]);
+
+          const [found] = await findByJourneyId(apiClient, monitor.id);
+          // Secrets are encrypted against the schedule, so this also checks they still decrypt.
+          const { rawBody } = await getMonitor(apiClient, editorHeaders, found.config_id, {
+            internal: true,
+          });
+          expect(rawBody[ConfigKey.PASSWORD]).toBe('cron-secret');
+
+          const packagePolicy = await findPackagePolicy(
+            apiClient,
+            `${found[ConfigKey.CUSTOM_HEARTBEAT_ID]}-${testPolicyId}`
+          );
+          const httpInput = packagePolicy?.inputs.find(
+            (input: { type: string }) => input.type === 'synthetics/http'
+          );
+          return {
+            schedule: rawBody[ConfigKey.SCHEDULE],
+            deployed: httpInput?.streams[0].vars?.schedule.value,
+          };
+        };
+
+        expect(await pushSchedule(5)).toStrictEqual({
+          schedule: { number: '5', unit: 'm' },
+          deployed: '"@every 5m"',
+        });
+        expect(
+          await pushSchedule({ cron: '30 9 * * 1-5', timezone: 'Asia/Kolkata' })
+        ).toStrictEqual({
+          schedule: {
+            number: '4320',
+            unit: 'm',
+            cron: '30 9 * * 1-5',
+            timezone: 'Asia/Kolkata',
+          },
+          deployed: '"0 4 * * 1-5"',
+        });
+        expect(await pushSchedule(5)).toStrictEqual({
+          schedule: { number: '5', unit: 'm' },
+          deployed: '"@every 5m"',
+        });
+      }
+    );
+
+    apiTest(
       'deletes integration policies for project monitors when private location is removed from the monitor - lightweight',
       async ({ apiClient, apiServices }) => {
         const project = `test-project-${uuidv4()}`;

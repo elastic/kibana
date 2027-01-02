@@ -8,8 +8,18 @@
 import { z, lazySchema } from '@kbn/zod';
 import { AlertConfigsCodec } from './alert_config';
 import { ScreenshotOptionCodec } from './monitor_configs';
+import { MAX_CRON_LENGTH, MAX_TIMEZONE_LENGTH } from '../../lib/cron_schedule';
 
-const projectMonitorSchedule = () => z.union([z.number(), z.literal('10s'), z.literal('30s')]);
+const projectMonitorSchedule = () =>
+  z.union([
+    z.number(),
+    z.literal('10s'),
+    z.literal('30s'),
+    z.strictObject({
+      cron: z.string().max(MAX_CRON_LENGTH),
+      timezone: z.string().max(MAX_TIMEZONE_LENGTH).optional(),
+    }),
+  ]);
 
 export const ProjectMonitorThrottlingConfigCodec = lazySchema(() =>
   z.union([

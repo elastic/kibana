@@ -87,7 +87,11 @@ export const getNormalizeCommonFields = ({
     [ConfigKey.JOURNEY_ID]: monitor.id || defaultFields[ConfigKey.JOURNEY_ID],
     [ConfigKey.MONITOR_SOURCE_TYPE]: SourceType.PROJECT,
     [ConfigKey.NAME]: monitor.name || '',
-    [ConfigKey.SCHEDULE]: getMonitorSchedule(monitor.schedule, defaultFields[ConfigKey.SCHEDULE]),
+    [ConfigKey.SCHEDULE]:
+      typeof monitor.schedule === 'object'
+        ? // `validateMonitor` replaces number and unit with the cadence of the cron expression.
+          { ...defaultFields[ConfigKey.SCHEDULE], ...monitor.schedule }
+        : getMonitorSchedule(monitor.schedule, defaultFields[ConfigKey.SCHEDULE]),
     [ConfigKey.PROJECT_ID]: projectId,
     [ConfigKey.LOCATIONS]: monLocations,
     [ConfigKey.TAGS]: getOptionalListField(monitor.tags) || defaultFields[ConfigKey.TAGS],
