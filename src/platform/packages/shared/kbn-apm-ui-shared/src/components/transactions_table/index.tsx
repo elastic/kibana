@@ -57,6 +57,8 @@ interface TransactionsTableProps {
   remainingTransactionsCellTooltipContent?: React.ReactNode;
   showSparklines?: boolean;
   isSparklineLoading?: boolean;
+  /** The latency of each group is estimated, as a tooltip on the column says. */
+  isLatencyEstimated?: boolean;
   errorMessage?: string;
   'data-test-subj': string;
 }
@@ -89,6 +91,7 @@ export function TransactionsTable({
   remainingTransactionsCellTooltipContent,
   showSparklines: showSparklinesProp,
   isSparklineLoading,
+  isLatencyEstimated,
   errorMessage,
   'data-test-subj': dataTestSubj,
 }: TransactionsTableProps) {
@@ -117,6 +120,7 @@ export function TransactionsTable({
       alertsInteraction: columnInteractions?.alerts,
       showSparklines: resolvedShowSparklines,
       isSparklineLoading,
+      isLatencyEstimated,
       remainingTransactionsCellTooltipContent,
     });
     return (columns ?? DEFAULT_COLUMNS).map((col) =>
@@ -127,6 +131,7 @@ export function TransactionsTable({
     columnInteractions,
     resolvedShowSparklines,
     isSparklineLoading,
+    isLatencyEstimated,
     columns,
     remainingTransactionsCellTooltipContent,
   ]);

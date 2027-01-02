@@ -14,6 +14,7 @@ import {
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIconTip,
   EuiLink,
   EuiPopover,
   EuiProgress,
@@ -186,12 +187,21 @@ function RemainingTransactionsRow({ tooltipContent }: { tooltipContent?: ReactNo
   );
 }
 
+const ESTIMATED_LATENCY_DESCRIPTION = i18n.translate(
+  'apmUiShared.transactionsTable.estimatedLatencyColumnDescription',
+  {
+    defaultMessage:
+      'Estimated from the duration histograms of the transactions inside the selected region.',
+  }
+);
+
 export function getBuiltInColumns({
   latencyAggregationType,
   nameInteraction,
   alertsInteraction,
   showSparklines = true,
   isSparklineLoading = false,
+  isLatencyEstimated = false,
   remainingTransactionsCellTooltipContent,
 }: {
   latencyAggregationType?: LatencyAggregationType;
@@ -199,6 +209,7 @@ export function getBuiltInColumns({
   alertsInteraction?: TransactionGroupInteraction;
   showSparklines?: boolean;
   isSparklineLoading?: boolean;
+  isLatencyEstimated?: boolean;
   remainingTransactionsCellTooltipContent?: ReactNode;
 }): Record<ColumnId, EuiBasicTableColumn<TransactionGroup>> {
   return {
@@ -340,7 +351,20 @@ export function getBuiltInColumns({
     latency: {
       field: 'latency',
       sortable: ({ latency }: TransactionGroup) => latency.value ?? -Infinity,
-      name: getLatencyColumnLabel(latencyAggregationType),
+      name: isLatencyEstimated ? (
+        <>
+          {getLatencyColumnLabel(latencyAggregationType)}{' '}
+          <EuiIconTip
+            content={ESTIMATED_LATENCY_DESCRIPTION}
+            aria-label={ESTIMATED_LATENCY_DESCRIPTION}
+            size="s"
+            type="info"
+            data-test-subj="transactionsTableEstimatedLatency"
+          />
+        </>
+      ) : (
+        getLatencyColumnLabel(latencyAggregationType)
+      ),
       align: RIGHT_ALIGNMENT,
       width: showSparklines ? '13em' : '8em',
       maxWidth: showSparklines ? '13em' : '8em',

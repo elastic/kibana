@@ -17,7 +17,6 @@ import type {
   PartialTheme,
 } from '@elastic/charts';
 import { EuiPanel } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
 import type { DurationStats, LatencyMapUnit } from '../types';
 import { LATENCY_MAP_ROWS, rowToDuration } from '../query/duration_rows';
@@ -34,7 +33,7 @@ import type { ChartCell } from '../geometry/plot_calibration';
 import type { PlotArea } from '../geometry/map_geometry';
 import type { LatencyMapColors } from '../hooks/use_latency_map_colors';
 import { CellDetails } from './cell_details';
-import { getInteractionHint } from './unit_text';
+import { getInteractionHint, getUnitLabel } from './unit_text';
 
 /** Room, in pixels, a label of the duration axis needs, to leave blanks between them. */
 const Y_LABEL_PX = 18;
@@ -248,11 +247,7 @@ export const LatencyHeatmap = React.memo(function LatencyHeatmap({
         />
         <Heatmap
           id="traceLatencyMap"
-          name={
-            unit === 'traces'
-              ? i18n.translate('traceLatencyMap.chart.tracesName', { defaultMessage: 'Traces' })
-              : i18n.translate('traceLatencyMap.chart.spansName', { defaultMessage: 'Spans' })
-          }
+          name={getUnitLabel(unit)}
           data={data}
           xAccessor="x"
           yAccessor="y"

@@ -34,6 +34,7 @@ interface MainStatisticsResponse {
   }>;
   maxCountExceeded: boolean;
   hasActiveAlerts: boolean;
+  isLatencyEstimated?: boolean;
 }
 
 /** Main stats plus the server search query that produced this retained value. */
@@ -59,6 +60,17 @@ function toPoints(coords: Array<{ x: number; y: number | null | undefined }>) {
   return coords.map(({ x, y }) => ({ x, y: y ?? null }));
 }
 
+/**
+ * A region of the latency map the transaction groups are narrowed to, besides the time
+ * window that `start` and `end` carry: a duration range in microseconds, `minDuration`
+ * inclusive and `maxDuration` exclusive, and whether only the failed transactions count.
+ */
+export interface TransactionsSelection {
+  minDuration?: number;
+  maxDuration?: number;
+  failedOnly?: boolean;
+}
+
 export function useServiceFlyoutTransactionData({
   http,
   notifications,
@@ -72,6 +84,7 @@ export function useServiceFlyoutTransactionData({
   refreshToken,
   offset,
   projectRouting,
+  selection,
 }: {
   http: HttpStart;
   notifications: NotificationsStart;
@@ -85,6 +98,7 @@ export function useServiceFlyoutTransactionData({
   refreshToken?: number;
   offset?: string;
   projectRouting?: string;
+  selection?: TransactionsSelection;
 }) {
   const enabled = !!transactionType && !!latencyAggregationType;
 
@@ -123,9 +137,21 @@ export function useServiceFlyoutTransactionData({
 
   const [maxCountExceeded, setMaxCountExceeded] = useState(false);
 
+  const { minDuration, maxDuration, failedOnly } = selection ?? {};
+
   useEffect(() => {
     setMaxCountExceeded(false);
-  }, [serviceName, environment, start, end, transactionType, projectRouting]);
+  }, [
+    serviceName,
+    environment,
+    start,
+    end,
+    transactionType,
+    projectRouting,
+    minDuration,
+    maxDuration,
+    failedOnly,
+  ]);
 
   const serverSearchQuery = maxCountExceeded ? searchQuery : '';
 
@@ -157,6 +183,9 @@ export function useServiceFlyoutTransactionData({
             documentType: dataSource.documentType,
             rollupInterval: dataSource.rollupInterval,
             searchQuery: serverSearchQuery,
+            ...(minDuration !== undefined ? { selectionMinDuration: minDuration } : {}),
+            ...(maxDuration !== undefined ? { selectionMaxDuration: maxDuration } : {}),
+            ...(failedOnly ? { selectionFailedOnly: true } : {}),
           },
         }
       );
@@ -176,6 +205,9 @@ export function useServiceFlyoutTransactionData({
       dataSource,
       refreshToken,
       projectRouting,
+      minDuration,
+      maxDuration,
+      failedOnly,
     ]
   );
 
@@ -201,9 +233,11 @@ export function useServiceFlyoutTransactionData({
 
   const transactionNames = useMemo(() => items.map(({ name }) => name), [items]);
 
+  // The series of a group are of all its transactions in the window: under a selection they
+  // would not be those the table counts, so there are none.
   const { value: detailedResponse, loading: isDetailedLoading } = useAbortableAsync(
     async ({ signal }) => {
-      if (!enabled || !dataSource || transactionNames.length === 0) return undefined;
+      if (!enabled || !dataSource || transactionNames.length === 0 || selection) return undefined;
 
       const rawBucketSize = Math.ceil(
         (new Date(end).getTime() - new Date(start).getTime()) / 1000 / NUM_BUCKETS
@@ -250,6 +284,7 @@ export function useServiceFlyoutTransactionData({
       enabled,
       dataSource,
       projectRouting,
+      selection,
     ]
   );
 
@@ -296,6 +331,7 @@ export function useServiceFlyoutTransactionData({
     isSparklineLoading: isDetailedLoading,
     maxCountExceeded,
     hasActiveAlerts: mainResponse?.hasActiveAlerts ?? false,
+    isLatencyEstimated: mainResponse?.isLatencyEstimated ?? false,
     error: dataSourceError,
     mainError: mainStatsError,
     /** Full list before client-side search. Server search still narrows this list. */

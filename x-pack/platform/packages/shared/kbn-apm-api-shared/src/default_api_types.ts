@@ -4,8 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { z } from '@kbn/zod/v4';
-import { isoToEpoch } from '@kbn/zod-helpers/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
+import { BooleanFromString, isoToEpoch } from '@kbn/zod-helpers/v4';
 import type { BoolQuery } from '@kbn/es-query';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
 
@@ -30,6 +30,29 @@ export const probabilitySchema = z.object({
 export const offsetSchema = z.object({
   offset: z.string().max(MAX_QUERY_PARAM_LENGTH).optional(),
 });
+
+/**
+ * A region of the latency map the transaction groups are narrowed to: a time window inside
+ * the range and a duration range in microseconds. Every part is optional and none changes
+ * the request without it.
+ */
+export const selectionSchema = lazySchema(() =>
+  z.object({
+    selectionStart: z.string().max(MAX_QUERY_PARAM_LENGTH).transform(isoToEpoch).optional(),
+    selectionEnd: z.string().max(MAX_QUERY_PARAM_LENGTH).transform(isoToEpoch).optional(),
+    selectionMinDuration: z.coerce.number().nonnegative().optional(),
+    selectionMaxDuration: z.coerce.number().nonnegative().optional(),
+    selectionFailedOnly: BooleanFromString.optional(),
+  })
+);
+
+/** The transactions of one service, in place of the root transactions of every service. */
+export const serviceTransactionsSchema = lazySchema(() =>
+  z.object({
+    serviceName: z.string().max(MAX_QUERY_PARAM_LENGTH).optional(),
+    transactionType: z.string().max(MAX_QUERY_PARAM_LENGTH).optional(),
+  })
+);
 
 export const serviceTransactionDataSourceSchema = z.object({
   documentType: z.union([

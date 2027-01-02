@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { EuiButtonGroup, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
-import type { EuiButtonGroupOptionProps } from '@elastic/eui';
+import { EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 import { OBSERVABILITY_TRACES_LATENCY_MAP_ENABLED_FEATURE_FLAG_KEY } from '../../../../common/apm_feature_flags';
@@ -17,6 +16,8 @@ import {
 import { getEnvironmentLabel } from '../../../../common/environment_filter_values';
 import { LatencyAggregationType } from '../../../../common/latency_aggregation_types';
 import { asAbsoluteDateTime } from '../../../../common/utils/formatters';
+import { LatencyMapViewToggle } from '../latency_map_view_toggle';
+import type { MetricsView } from '../latency_map_view_toggle';
 import { RequestFlyoutFailedCalls } from './failed_calls';
 import { RequestFlyoutLatencyDistribution } from './latency_distribution';
 import { RequestFlyoutLatencyMap, useRequestFlyoutMapSelection } from './latency_map';
@@ -25,27 +26,6 @@ import { RequestFlyoutRedMetrics } from './red_metrics';
 import { useRequestFlyoutContext } from './request_flyout_context';
 import { RequestFlyoutResources } from './resources';
 import { RequestFlyoutTransactions } from './transactions';
-
-type MetricsView = 'latencyMap' | 'metrics';
-
-const METRICS_VIEW_OPTIONS: Array<EuiButtonGroupOptionProps & { id: MetricsView }> = [
-  {
-    id: 'latencyMap',
-    label: i18n.translate('xpack.apm.latencyMap.latencyMapViewButtonLabel', {
-      defaultMessage: 'Latency map',
-    }),
-    iconType: 'chartHeatmap',
-    'data-test-subj': 'latencyMapLatencyMapToggle',
-  },
-  {
-    id: 'metrics',
-    label: i18n.translate('xpack.apm.latencyMap.keyMetricsViewButtonLabel', {
-      defaultMessage: 'Key metrics',
-    }),
-    iconType: 'chartLine',
-    'data-test-subj': 'latencyMapKeyMetricsToggle',
-  },
-];
 
 /**
  * Body shared by the flyout of an edge and the flyout of one resource of a grouped edge: the key
@@ -89,22 +69,14 @@ export function RequestFlyoutBody() {
       <EuiSpacer size="m" />
 
       {latencyMapEnabled && hasResources && !isGroupedEdge ? (
-        <EuiButtonGroup
-          legend={i18n.translate('xpack.apm.latencyMap.metricsViewGroupAriaLabel', {
-            defaultMessage: 'Key metrics or latency map',
-          })}
-          buttonSize="compressed"
-          isFullWidth
-          idSelected={view}
-          options={METRICS_VIEW_OPTIONS}
-          onChange={(id) => {
-            const next = id === 'latencyMap' ? 'latencyMap' : 'metrics';
+        <LatencyMapViewToggle
+          view={view}
+          onChange={(next) => {
             setView(next);
             if (next === 'metrics') {
               mapSelection?.clear();
             }
           }}
-          data-test-subj="latencyMapMetricsViewToggle"
         />
       ) : (
         <EuiTitle size="xs">

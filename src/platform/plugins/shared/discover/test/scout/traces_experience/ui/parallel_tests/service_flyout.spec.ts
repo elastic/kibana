@@ -14,6 +14,7 @@ import {
   TRACES,
   RICH_TRACE,
   OTEL_SERVICE,
+  LATENCY_TRACE,
   setupTracesExperience,
   teardownTracesExperience,
 } from '../fixtures';
@@ -47,6 +48,13 @@ async function openServiceFlyoutAndVerifyCharts({
   await spaceTest.step('open service flyout via service name link', async () => {
     await openServiceFlyoutFromAboutSection(tracesExperience.flyout);
   });
+
+  await spaceTest.step(
+    'switch from the latency map, the first view, to the key metrics',
+    async () => {
+      await tracesExperience.flyout.serviceFlyout.keyMetricsToggle.click();
+    }
+  );
 
   await spaceTest.step('verify charts render without error', async () => {
     for (const chartId of CHART_IDS) {
@@ -93,6 +101,48 @@ spaceTest.describe(
             await expect(tracesExperience.flyout.serviceFlyout.transactionsSection).toBeVisible();
           }
         );
+      }
+    );
+
+    spaceTest(
+      'shows the latency map of the service and narrows its transactions to a selection',
+      async ({ page, pageObjects }) => {
+        const { tracesExperience, discover } = pageObjects;
+        const { serviceFlyout } = tracesExperience.flyout;
+
+        await spaceTest.step('open the service flyout from a trace of the service', async () => {
+          await discover.goto({ queryMode: 'esql' });
+          await discover.writeAndSubmitEsqlQuery(LATENCY_TRACE.ESQL_QUERY);
+          await tracesExperience.openOverviewTab();
+          await openServiceFlyoutFromAboutSection(tracesExperience.flyout);
+        });
+
+        await spaceTest.step('the map is the first view, over the key metrics', async () => {
+          await expect(serviceFlyout.latencyMapToggle).toBeVisible();
+          await serviceFlyout.waitForLatencyMapReady();
+          await expect(serviceFlyout.chart('latency')).toBeHidden();
+          await expect(serviceFlyout.transactionsSection).toBeVisible();
+        });
+
+        await spaceTest.step('a drawn region narrows the transactions to it', async () => {
+          const narrowed = page.waitForRequest(
+            (request) =>
+              request.url().includes('/transactions/groups/main_statistics') &&
+              request.url().includes('selectionMinDuration=')
+          );
+          await serviceFlyout.dragLatencyMapSelection({ x: 0.25, y: 0.25 }, { x: 0.75, y: 0.75 });
+
+          await expect(serviceFlyout.latencyMapSelectionBar).toBeVisible();
+          await narrowed;
+          await expect(serviceFlyout.transactionsSection).toBeVisible();
+        });
+
+        await spaceTest.step('the key metrics are a switch away', async () => {
+          await serviceFlyout.keyMetricsToggle.click();
+
+          await expect(serviceFlyout.latencyMap).toBeHidden();
+          await expect(serviceFlyout.chart('latency')).toBeVisible();
+        });
       }
     );
 

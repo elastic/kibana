@@ -37,6 +37,11 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
       documentType?: ApmTransactionDocumentType;
       rollupInterval?: RollupInterval;
       useDurationSummary?: boolean;
+      selectionStart?: string;
+      selectionEnd?: string;
+      selectionMinDuration?: number;
+      selectionMaxDuration?: number;
+      selectionFailedOnly?: boolean;
     };
   }) {
     const response = await apmApiClient.readUser({
@@ -170,6 +175,140 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
 
         const firstItem = transactionsGroupsPrimaryStatistics.transactionGroups[0];
         expect(firstItem.latency).to.be(10000);
+      });
+
+      describe('narrowed to a selection of the latency map', () => {
+        const MS_TO_US = 1000;
+
+        it('keeps the groups whose transactions are inside the duration range, exactly', async () => {
+          const statistics = await callApi({
+            query: { selectionMinDuration: 50 * MS_TO_US, selectionMaxDuration: 500 * MS_TO_US },
+          });
+
+          expect(statistics.isLatencyEstimated).to.be(undefined);
+          expect(statistics.transactionGroups).to.eql([
+            {
+              name: 'GET /api/product/list2',
+              latency: 100000,
+              throughput: 100.00002777778549,
+              errorRate: 0.25,
+              impact: 100,
+              transactionType: 'request',
+              alertsCount: 0,
+            },
+          ]);
+        });
+
+        it('keeps the failed transactions alone', async () => {
+          const statistics = await callApi({ query: { selectionFailedOnly: true } });
+
+          expect(statistics.transactionGroups.length).to.be(3);
+          statistics.transactionGroups.forEach((group) => {
+            expect(group.errorRate).to.be(1);
+            expect(Math.round(group.throughput ?? 0)).to.be(GO_PROD_ERROR_RATE);
+          });
+        });
+
+        it('counts the throughput over the window of the selection', async () => {
+          const statistics = await callApi({
+            query: {
+              selectionStart: new Date(start).toISOString(),
+              selectionEnd: new Date(start + 30 * 60_000).toISOString(),
+            },
+          });
+
+          expect(statistics.transactionGroups.length).to.be(3);
+          statistics.transactionGroups.forEach((group) => {
+            expect(Math.round(group.throughput ?? 0)).to.be(GO_PROD_RATE + GO_PROD_ERROR_RATE);
+          });
+        });
+
+        it('has no group when nothing is inside the duration range', async () => {
+          const statistics = await callApi({
+            query: { selectionMinDuration: 60_000 * MS_TO_US },
+          });
+
+          expect(statistics.transactionGroups).to.eql([]);
+        });
+      });
+    });
+
+    describe('with a group whose transactions are partly inside a selection', () => {
+      const MS_TO_US = 1000;
+      const mixedServiceName = 'synth-mixed';
+      let apmSynthtraceEsClient: ApmSynthtraceEsClient;
+
+      before(async () => {
+        apmSynthtraceEsClient = await synthtrace.createApmSynthtraceEsClient();
+        const instance = apm
+          .service({ name: mixedServiceName, environment: 'production', agentName: 'go' })
+          .instance('instance-mixed');
+
+        // Two transactions a minute: one fast and one slow, the slow one failed.
+        await apmSynthtraceEsClient.index([
+          timerange(start, end)
+            .interval('1m')
+            .rate(2)
+            .generator((timestamp, index) => {
+              const transaction = instance
+                .transaction({ transactionName: 'GET /mixed' })
+                .timestamp(timestamp)
+                .duration(index % 2 === 0 ? 20 : 2000);
+              return index % 2 === 0 ? transaction.success() : transaction.failure();
+            }),
+        ]);
+      });
+      after(() => apmSynthtraceEsClient.clean());
+
+      const selection = {
+        selectionMinDuration: 1000 * MS_TO_US,
+        selectionMaxDuration: 10_000 * MS_TO_US,
+      };
+
+      it('estimates the latency and counts the transactions inside from the metrics', async () => {
+        const statistics = await callApi({
+          path: { serviceName: mixedServiceName },
+          query: selection,
+        });
+
+        expect(statistics.isLatencyEstimated).to.be(true);
+        expect(statistics.transactionGroups.length).to.be(1);
+        const [group] = statistics.transactionGroups;
+        // The slow half of the group: within a step of the log scale the histogram is read in.
+        expect(group.latency).to.be.within(1800 * MS_TO_US, 2200 * MS_TO_US);
+        expect(Math.round(group.throughput ?? 0)).to.be(1);
+        expect(group.errorRate).to.be(1);
+        expect(group.impact).to.be(100);
+      });
+
+      it('estimates a percentile the same way', async () => {
+        const statistics = await callApi({
+          path: { serviceName: mixedServiceName },
+          query: { ...selection, latencyAggregationType: LatencyAggregationType.p95 },
+        });
+
+        expect(statistics.isLatencyEstimated).to.be(true);
+        expect(statistics.transactionGroups[0].latency).to.be.within(
+          1800 * MS_TO_US,
+          2200 * MS_TO_US
+        );
+      });
+
+      it('reads the transaction events exactly', async () => {
+        const statistics = await callApi({
+          path: { serviceName: mixedServiceName },
+          query: {
+            ...selection,
+            documentType: ApmDocumentType.TransactionEvent,
+            rollupInterval: RollupInterval.None,
+          },
+        });
+
+        expect(statistics.isLatencyEstimated).to.be(undefined);
+        const [group] = statistics.transactionGroups;
+        expect(group.latency).to.be(2000 * MS_TO_US);
+        expect(Math.round(group.throughput ?? 0)).to.be(1);
+        expect(group.errorRate).to.be(1);
       });
     });
   });

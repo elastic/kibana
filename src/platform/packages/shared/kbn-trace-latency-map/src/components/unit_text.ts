@@ -18,10 +18,15 @@ export const getCountText = (unit: LatencyMapUnit, count: number, estimated = fa
           defaultMessage: '{count, plural, one {# trace} other {# traces}}',
           values: { count },
         })
-      : i18n.translate('traceLatencyMap.count.spans', {
-          defaultMessage: '{count, plural, one {# span} other {# spans}}',
-          values: { count },
-        });
+      : unit === 'transactions'
+        ? i18n.translate('traceLatencyMap.count.transactions', {
+            defaultMessage: '{count, plural, one {# transaction} other {# transactions}}',
+            values: { count },
+          })
+        : i18n.translate('traceLatencyMap.count.spans', {
+            defaultMessage: '{count, plural, one {# span} other {# spans}}',
+            values: { count },
+          });
   return estimated
     ? i18n.translate('traceLatencyMap.count.estimated', {
         defaultMessage: '~{count}',
@@ -30,6 +35,14 @@ export const getCountText = (unit: LatencyMapUnit, count: number, estimated = fa
     : text;
 };
 
+/** `Spans`, `Traces`: what the map counts, as the legend and the chart name it. */
+export const getUnitLabel = (unit: LatencyMapUnit) =>
+  unit === 'traces'
+    ? i18n.translate('traceLatencyMap.unit.traces', { defaultMessage: 'Traces' })
+    : unit === 'transactions'
+      ? i18n.translate('traceLatencyMap.unit.transactions', { defaultMessage: 'Transactions' })
+      : i18n.translate('traceLatencyMap.unit.spans', { defaultMessage: 'Spans' });
+
 /** `Slowest spans (> p95)`: the label of a slowest-shortcut selection, by the map's unit. */
 export const getSlowestLabel = (unit: LatencyMapUnit, percentile: number) =>
   unit === 'traces'
@@ -37,10 +50,15 @@ export const getSlowestLabel = (unit: LatencyMapUnit, percentile: number) =>
         defaultMessage: 'Slowest traces (> p{percentile})',
         values: { percentile },
       })
-    : i18n.translate('traceLatencyMap.slowestSpansLabel', {
-        defaultMessage: 'Slowest spans (> p{percentile})',
-        values: { percentile },
-      });
+    : unit === 'transactions'
+      ? i18n.translate('traceLatencyMap.slowestTransactionsLabel', {
+          defaultMessage: 'Slowest transactions (> p{percentile})',
+          values: { percentile },
+        })
+      : i18n.translate('traceLatencyMap.slowestSpansLabel', {
+          defaultMessage: 'Slowest spans (> p{percentile})',
+          values: { percentile },
+        });
 
 /** The tooltip's hint at what the pointer can do. */
 export const getInteractionHint = (unit: LatencyMapUnit, canClick: boolean) => {
@@ -50,10 +68,28 @@ export const getInteractionHint = (unit: LatencyMapUnit, canClick: boolean) => {
     ? i18n.translate('traceLatencyMap.hint.clickTrace', {
         defaultMessage: 'Click for an example trace. Drag to select.',
       })
-    : i18n.translate('traceLatencyMap.hint.clickSpan', {
-        defaultMessage: 'Click for an example span. Drag to select.',
-      });
+    : unit === 'transactions'
+      ? i18n.translate('traceLatencyMap.hint.clickTransaction', {
+          defaultMessage: 'Click for an example transaction. Drag to select.',
+        })
+      : i18n.translate('traceLatencyMap.hint.clickSpan', {
+          defaultMessage: 'Click for an example span. Drag to select.',
+        });
 };
+
+/** What the map shows when the range has nothing to map. */
+export const getEmptyText = (unit: LatencyMapUnit) =>
+  unit === 'traces'
+    ? i18n.translate('traceLatencyMap.emptyTraces', {
+        defaultMessage: 'No traces in this time range.',
+      })
+    : unit === 'transactions'
+      ? i18n.translate('traceLatencyMap.emptyTransactions', {
+          defaultMessage: 'No transactions in this time range.',
+        })
+      : i18n.translate('traceLatencyMap.emptySpans', {
+          defaultMessage: 'No spans with a duration in this time range.',
+        });
 
 export const getFailedText = (failed: number, spans: number) =>
   i18n.translate('traceLatencyMap.count.failed', {

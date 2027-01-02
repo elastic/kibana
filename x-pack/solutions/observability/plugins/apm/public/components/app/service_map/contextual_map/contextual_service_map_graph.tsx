@@ -124,7 +124,7 @@ function ContextualGraphInner({
 }: ContextualServiceMapGraphProps) {
   const { services } = useKibana<ApmPluginStartDeps & ApmServices>();
   const { telemetry } = services;
-  const { core, share, lens, dataViews, plugins } = useApmPluginContext();
+  const { core, share, lens, dataViews, data, plugins } = useApmPluginContext();
   const makeAlertsNavigateHandler = useServiceMapAlertsNavigateFactory();
   const { euiTheme } = useEuiTheme();
   const { fitView, zoomIn, zoomOut } = useReactFlow();
@@ -441,7 +441,7 @@ function ContextualGraphInner({
               <ServiceFlyout
                 key={flyoutProps.service.name}
                 service={flyoutProps.service}
-                deps={{ core, share, lens, dataViews, alerting: plugins.alerting }}
+                deps={{ core, share, lens, dataViews, data, alerting: plugins.alerting }}
                 filters={flyoutProps.filters}
                 telemetry={{ client: telemetry, source: flyoutSource }}
                 onClose={handlePopoverClose}

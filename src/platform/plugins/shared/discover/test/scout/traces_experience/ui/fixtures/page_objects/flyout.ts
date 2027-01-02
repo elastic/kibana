@@ -10,6 +10,9 @@
 import type { Locator, ScoutPage } from '@kbn/scout';
 import { getWaterfallItem } from './waterfall';
 
+/** How long the flyout's latency map gets to load and draw its cells. */
+const MAP_READY_TIMEOUT_MS = 15_000;
+
 export interface TracesFlyout {
   readonly overviewTab: Locator;
 
@@ -58,6 +61,17 @@ export interface TracesFlyout {
     chart(id: 'latency' | 'throughput' | 'failedTransactionRate'): Locator;
     readonly transactionTypeSelect: Locator;
     readonly transactionsSection: Locator;
+    readonly latencyMapToggle: Locator;
+    readonly keyMetricsToggle: Locator;
+    readonly latencyMap: Locator;
+    readonly latencyMapSelectionBar: Locator;
+    /** Waits until the flyout's map has drawn its cells and takes pointer input. */
+    waitForLatencyMapReady(): Promise<void>;
+    /** Draws a selection on the flyout's map, between two fractions of its plot area. */
+    dragLatencyMapSelection(
+      from: { x: number; y: number },
+      to: { x: number; y: number }
+    ): Promise<void>;
   };
 
   readonly waterfallFlyout: {
@@ -162,6 +176,9 @@ export function createTracesFlyout(page: ScoutPage): TracesFlyout {
 
     serviceFlyout: (() => {
       const container = page.testSubj.locator('serviceFlyout');
+      // Scoped to the flyout: the traces chart section shows a map of its own.
+      const latencyMap = container.locator('[data-test-subj="serviceFlyoutLatencyMap"]');
+      const latencyMapLayer = latencyMap.locator('[data-test-subj="traceLatencyMapLayer"]');
       return {
         container,
         backButton: container.locator('[data-test-subj="euiFlyoutMenuBackButton"]'),
@@ -169,6 +186,33 @@ export function createTracesFlyout(page: ScoutPage): TracesFlyout {
           page.testSubj.locator(`serviceFlyoutLensChart-${id}`),
         transactionTypeSelect: page.testSubj.locator('serviceFlyoutTransactionTypeSelect'),
         transactionsSection: page.testSubj.locator('serviceFlyoutSection-transactions'),
+        latencyMapToggle: container.locator('[data-test-subj="latencyMapLatencyMapToggle"]'),
+        keyMetricsToggle: container.locator('[data-test-subj="latencyMapKeyMetricsToggle"]'),
+        latencyMap,
+        latencyMapSelectionBar: latencyMap.locator(
+          '[data-test-subj="traceLatencyMapSelectionBar"]'
+        ),
+        waitForLatencyMapReady: async () => {
+          await latencyMapLayer.waitFor({ state: 'visible', timeout: MAP_READY_TIMEOUT_MS });
+          await latencyMap
+            .locator('[data-test-subj="traceLatencyMapLoading"]')
+            .waitFor({ state: 'hidden' });
+        },
+        dragLatencyMapSelection: async (from, to) => {
+          const box = await latencyMapLayer.boundingBox();
+          if (!box) throw new Error('The flyout latency map layer is not visible');
+          const at = ({ x, y }: { x: number; y: number }) => ({
+            x: box.x + box.width * x,
+            y: box.y + box.height * y,
+          });
+          const start = at(from);
+          const end = at(to);
+          await page.mouse.move(start.x, start.y);
+          await page.mouse.down();
+          // In steps, so the map sees the drag grow rather than one jump.
+          await page.mouse.move(end.x, end.y, { steps: 10 });
+          await page.mouse.up();
+        },
       };
     })(),
 

@@ -105,7 +105,7 @@ const tracesLatencyMapStatsRoute = createApmServerRoute({
   security: { authz: { requiredPrivileges: ['apm'] } },
   handler: async (resources): Promise<TracesLatencyMapStatsResponse> => {
     const { config, params } = resources;
-    const { environment, kuery, start, end } = params.query;
+    const { environment, kuery, start, end, serviceName, transactionType } = params.query;
     const apmEventClient = await getApmEventClient(resources);
     // Decided as the trace groups route decides it, so the map reads what the table reads.
     const searchAggregatedTransactions = await getSearchTransactionsEvents({
@@ -121,6 +121,8 @@ const tracesLatencyMapStatsRoute = createApmServerRoute({
       kuery,
       start,
       end,
+      serviceName,
+      transactionType,
       searchAggregatedTransactions,
       apmEventClient,
     });
@@ -133,7 +135,18 @@ const tracesLatencyMapCellsRoute = createApmServerRoute({
   security: { authz: { requiredPrivileges: ['apm'] } },
   handler: async (resources): Promise<TracesLatencyMapCellsResponse> => {
     const { config, params } = resources;
-    const { environment, kuery, start, end, fromMs, binMs, bins, rowEdges } = params.body;
+    const {
+      environment,
+      kuery,
+      start,
+      end,
+      serviceName,
+      transactionType,
+      fromMs,
+      binMs,
+      bins,
+      rowEdges,
+    } = params.body;
     const apmEventClient = await getApmEventClient(resources);
     const searchAggregatedTransactions = await getSearchTransactionsEvents({
       apmEventClient,
@@ -148,6 +161,8 @@ const tracesLatencyMapCellsRoute = createApmServerRoute({
       kuery,
       start,
       end,
+      serviceName,
+      transactionType,
       searchAggregatedTransactions,
       apmEventClient,
       fromMs,
