@@ -40,6 +40,19 @@ export const RULE_TUNING_CHANGE_TYPES = [
 
 export type RuleTuningChangeType = (typeof RULE_TUNING_CHANGE_TYPES)[number];
 
+export const EXCEPTION_COMMENT_FAILURES = ['none', 'permission', 'validation', 'other'] as const;
+
+const exceptionCommentOutcomeInputSchema = lazySchema(() =>
+  z.strictObject({
+    event: z.literal('rule_tuning_exception_comment_outcome'),
+    proposal_id: optionalProposalIdInput('The settled exception proposal'),
+    operation: z.literal('create'),
+    comment_written: flagInput('Whether the approved exception was created with the comment'),
+    comment_edited: flagInput('Whether the approved comment differed from the original'),
+    write_failure: oneOfInput(EXCEPTION_COMMENT_FAILURES, 'Why the final exception write failed'),
+  })
+);
+
 const ruleTuningReviewCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('rule_tuning_review_completed'),
@@ -74,5 +87,6 @@ export const RULE_TUNING_REPORTABLE_EVENTS = defineReportableEvents(
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
   {
     rule_tuning_review_completed: ruleTuningReviewCompletedInputSchema,
+    rule_tuning_exception_comment_outcome: exceptionCommentOutcomeInputSchema,
   }
 );

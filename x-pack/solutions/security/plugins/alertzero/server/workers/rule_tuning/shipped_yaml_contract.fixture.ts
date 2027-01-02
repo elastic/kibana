@@ -121,6 +121,20 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           },
         },
       },
+      {
+        steps: {
+          find_or_create_investigation: FOUND_INVESTIGATION,
+          read_exception_comment_outcome: {
+            output: {
+              id: '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a',
+              decision: 'approved',
+              status: 'succeeded',
+              actionInput: { comments: ['Analyst wording'] },
+            },
+          },
+          build_exception_comment: { output: { text: 'Initial wording' } },
+        },
+      },
       { steps: { fetch_rule: { error: { message: 'HTTP 404: not found' } } } },
     ],
     workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,

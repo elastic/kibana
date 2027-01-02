@@ -14,6 +14,12 @@ import type { RULE_TUNING_REPORTABLE_EVENTS } from './telemetry';
 export const RULE_TUNING_INPUT_FIXTURES: ReportableEventFixtures<
   typeof RULE_TUNING_REPORTABLE_EVENTS
 > = {
+  rule_tuning_exception_comment_outcome: {
+    operation: 'create',
+    comment_written: true,
+    comment_edited: true,
+    write_failure: 'none',
+  },
   rule_tuning_review_completed: {
     applied: true,
     approved_not_applied: false,

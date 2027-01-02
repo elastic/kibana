@@ -9,6 +9,15 @@ import { ENVELOPE_FIXTURE as envelope } from '../../telemetry/worker_event_field
 import { RULE_TUNING_TELEMETRY_EVENTS, type RuleTuningTelemetryEventPayloads } from './telemetry';
 
 export const RULE_TUNING_EVENT_FIXTURES: RuleTuningTelemetryEventPayloads = {
+  [RULE_TUNING_TELEMETRY_EVENTS.ExceptionCommentOutcome]: {
+    ...envelope,
+    watch_tag: 'watch-detection',
+    worker_id: 'system-security-detection-rule-tuning',
+    operation: 'create',
+    comment_written: true,
+    comment_edited: true,
+    write_failure: 'none',
+  },
   [RULE_TUNING_TELEMETRY_EVENTS.RuleTuningReviewCompleted]: {
     ...envelope,
     applied: true,

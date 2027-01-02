@@ -119,6 +119,98 @@ describe('tuning_review oversized exception handling', () => {
   });
 });
 
+describe('tuning_review exception comment', () => {
+  const investigationId = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
+  const investigation = `/s/tuning-test/app/alertzero?selectedConversationId=${investigationId}`;
+  const engine = createWorkflowLiquidEngine();
+  const draft = (
+    reasoning: string,
+    fpPattern: string,
+    spaceId = 'tuning-test',
+    name = 'Exclude scheduled backups',
+    summary = reasoning
+  ) =>
+    engine.parseAndRenderSync(stepByName('build_exception_comment')?.with?.text as string, {
+      consts: definition.consts,
+      workflow: { spaceId },
+      steps: {
+        diagnose_rule: {
+          output: { structured_output: { reasoning, fp_pattern: fpPattern, summary } },
+        },
+        build_exception_name: { output: { name } },
+        find_or_create_investigation: { output: { investigationConversationId: investigationId } },
+      },
+    });
+
+  it('previews and submits the same comment with only the investigation link', () => {
+    const text = draft('Scheduled backups are expected', 'Alerts match the backup job');
+    const preview = engine.parseAndRenderSync(
+      stepByName('compose_proposal')?.with?.comment as string,
+      { steps: { build_exception_comment: { output: { text } } }, inputs: { fp_count: 0 } }
+    );
+    const inputs = stepByName('propose_exception')?.with?.inputs as {
+      actionInput: { comments: string[] };
+    };
+
+    expect(text.split('\n')).toEqual([
+      'Proposed by Rule Tuning worker.',
+      'Exception: Exclude scheduled backups',
+      'Reason: Scheduled backups are expected',
+      'Pattern: Alerts match the backup job',
+      `Investigation: ${investigation}`,
+    ]);
+    expect(preview).toContain(text);
+    expect(
+      engine.parseAndRenderSync(inputs.actionInput.comments[0], {
+        steps: { build_exception_comment: { output: { text } } },
+      })
+    ).toBe(text);
+  });
+
+  it('preserves the investigation link when truncating long evidence in a long space ID', () => {
+    const spaceId = 's'.repeat(500);
+    const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100), spaceId, 'a'.repeat(256));
+    expect(text.length).toBeLessThanOrEqual(1024);
+    expect(text).not.toContain('~~~');
+    expect(text).toContain('\nPattern: Long evidence');
+    expect(text).toContain(`Investigation: ${investigation.replace('tuning-test', spaceId)}`);
+  });
+
+  it('cuts long excerpts at a word boundary and keeps the labels', () => {
+    const words = Array.from({ length: 60 }, (_, i) => `word${i}`);
+    const text = draft(
+      'unused',
+      words.join(' '),
+      'tuning-test',
+      'Exclude scheduled backups',
+      words.join(' ')
+    );
+    const kept = `${words.slice(0, 40).join(' ')}…`;
+
+    expect(text.split('\n')).toEqual([
+      'Proposed by Rule Tuning worker.',
+      'Exception: Exclude scheduled backups',
+      `Reason: ${kept}`,
+      `Pattern: ${kept}`,
+      `Investigation: ${investigation}`,
+    ]);
+  });
+
+  it('uses the short summary and removes markdown line breaks before truncating', () => {
+    const reasoning = 'A long multi-paragraph explanation.\n\n- First detail.\n- Second detail.';
+    const summary = 'The rule catches expected scheduled backups.';
+    const pattern = 'Known backup activity.\n\n- Same service account.\n- Same destination.';
+    const text = draft(reasoning, pattern, 'tuning-test', 'Exclude scheduled backups', summary);
+
+    expect(text).toContain(`Reason: ${summary}`);
+    expect(text).not.toContain(reasoning);
+    expect(text).toContain(
+      'Pattern: Known backup activity. - Same service account. - Same destination.'
+    );
+    expect(text).not.toContain('Known backup activity.\n');
+  });
+});
+
 /**
  * The exception name is built once in `build_exception_name` and read by both
  * the card (`attach_exception`) and the action input (`propose_exception`), so

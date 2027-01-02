@@ -5,17 +5,10 @@
  * 2.0.
  */
 
-import React from 'react';
-import type { EuiCommentProps } from '@elastic/eui';
-import { EuiText, EuiAvatar } from '@elastic/eui';
 import { capitalize, get, omit } from 'lodash';
 import type { Moment } from 'moment';
-import moment from 'moment';
-
-import { css } from '@emotion/react';
 
 import type {
-  CommentsArray,
   Comment,
   CreateComment,
   Entry,
@@ -51,10 +44,8 @@ import type {
 } from '@kbn/securitysolution-ecs';
 import type { EventSummaryField } from '../../../common/components/event_details/types';
 import { getHighlightedFieldsToDisplay } from '../../../common/components/event_details/get_alert_summary_rows';
-import * as i18n from './translations';
 import type { AlertData, Flattened, FlattenedCodeSignature } from './types';
 
-import { WithCopyToClipboard } from '../../../common/lib/clipboard/with_copy_to_clipboard';
 import { ALERT_ORIGINAL_EVENT } from '../../../../common/field_maps/field_names';
 import {
   EVENT_CODE,
@@ -82,35 +73,6 @@ export const formatOperatingSystems = (osTypes: string[]): string => {
     })
     .join(', ');
 };
-
-const commentCss = css`
-  white-space: pre-wrap;
-`;
-
-/**
- * Formats ExceptionItem.comments into EuiCommentList format
- *
- * @param comments ExceptionItem.comments
- */
-export const getFormattedComments = (comments: CommentsArray): EuiCommentProps[] =>
-  comments.map((commentItem) => ({
-    username: commentItem.created_by,
-    timestamp: moment(commentItem.created_at).format('on MMM Do YYYY @ HH:mm:ss'),
-    event: i18n.COMMENT_EVENT,
-    timelineAvatar: <EuiAvatar size="l" name={commentItem.created_by.toUpperCase()} />,
-    children: (
-      <EuiText size="s" css={commentCss}>
-        {commentItem.comment}
-      </EuiText>
-    ),
-    actions: (
-      <WithCopyToClipboard
-        data-test-subj="copy-to-clipboard"
-        text={commentItem.comment}
-        titleSummary={i18n.ADD_TO_CLIPBOARD}
-      />
-    ),
-  }));
 
 export const formatExceptionItemForUpdate = (
   exceptionItem: ExceptionListItemSchema

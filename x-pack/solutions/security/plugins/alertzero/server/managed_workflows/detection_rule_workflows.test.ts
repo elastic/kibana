@@ -1248,6 +1248,16 @@ describe('detection rule workflows', () => {
         expect(accepts([{ field: 'user.name', operator: 'is' }])).toBe(false);
         expect(accepts([{ field: 'user.name', operator: 'bogus', value: 'x' }])).toBe(false);
         expect(accepts([])).toBe(false);
+        const entries = [{ field: 'a.b', operator: 'exists' }];
+        const comments = ['Approved analyst wording, with a "quote".\nA second line.'];
+        expect(schema.safeParse({ ...base, entries, comments }).success).toBe(true);
+        expect(schema.safeParse({ ...base, entries, comments: ['  '] }).success).toBe(false);
+        expect(schema.safeParse({ ...base, entries, comments: ['a'.repeat(1025)] }).success).toBe(
+          false
+        );
+        expect(
+          resolveExpression(createStep.with?.comments, { inputs: { actionInput: { comments } } })
+        ).toEqual(comments);
         // Only `${{ }}` keeps objects; `{{ }}` renders a string.
         expect(
           accepts('${{ steps.bound_exception_entries.output.entries_json | json_parse }}')
@@ -1353,6 +1363,7 @@ describe('detection rule workflows', () => {
           rule_id: ruleId,
           expected_revision: expectedRevision,
           description: actionDescription,
+          comments,
           ...exceptionItem
         } = (propose.with?.inputs as { actionInput: Record<string, unknown> }).actionInput;
 
@@ -1368,6 +1379,7 @@ describe('detection rule workflows', () => {
         expect(actionDescription).toBe(
           'Added by the rule tuning workflow after {{ inputs.fp_count }} false positives were reviewed.'
         );
+        expect(comments).toEqual(['{{ steps.build_exception_comment.output.text }}']);
         expect(reviewSteps.indexOf(attach)).toBeLessThan(reviewSteps.indexOf(propose));
       });
 

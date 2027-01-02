@@ -16,9 +16,9 @@ import {
   runWorkerReviewCase,
   scriptedReview,
   STEP_TIMEOUT_MS,
+  type BeforeDecision,
   type PollHook,
   type ReviewCaseFixtures,
-  type ReviewGate,
   type ReviewScenario,
   type SpaceArgs,
 } from '../review_harness';
@@ -59,15 +59,15 @@ export interface ReviewCaseInput {
   setUpModel: (space: SpaceArgs) => Promise<(() => void) | undefined>;
   /** Runs before each poll of every wait. */
   onPoll?: PollHook;
-  /** Runs once the proposal at `gate` exists, before it is decided. */
-  beforeDecision?: (gate: ReviewGate) => void | Promise<void>;
+  /** Runs before the decision and can return a revised proposal's id. */
+  beforeDecision?: BeforeDecision;
   /** Checks the ended review, before its status is asserted. */
   verifyReview?: (review: WorkflowExecutionDto) => void;
 }
 
 export interface ScriptedReviewCaseInput extends Pick<
   ReviewCaseInput,
-  'name' | 'adminHeaders' | 'query' | 'scenario' | 'verifyReview'
+  'name' | 'adminHeaders' | 'query' | 'scenario' | 'verifyReview' | 'beforeDecision'
 > {
   proxy: LlmProxy;
   /** What the scripted model answers when the agent asks for a proposal. */
@@ -116,7 +116,7 @@ export const runReviewCase = async (
  */
 export const runScriptedReviewCase = async (
   fixtures: ReviewCaseFixtures,
-  { proxy, proposal, scenario, verifyReview, ...rest }: ScriptedReviewCaseInput,
+  { proxy, proposal, scenario, verifyReview, beforeDecision, ...rest }: ScriptedReviewCaseInput,
   check: (result: ReviewCaseResult) => Promise<void>
 ): Promise<void> => {
   const scripted = scriptedReview({ proxy, log: fixtures.log });
@@ -133,13 +133,14 @@ export const runScriptedReviewCase = async (
       },
       onPoll: scripted.onPoll,
       // The entry gate comes before the diagnosis, so the agent must not have been asked yet.
-      beforeDecision: (gate) => {
+      beforeDecision: (gate, pending, space) => {
         if (gate === 'entry_proposal') {
           expect(
             scripted.model().answeredToolCalls,
             'The review diagnosed the rule before its entry gate was decided'
           ).not.toContain('structured_answer');
         }
+        return beforeDecision?.(gate, pending, space);
       },
       verifyReview: (review) => {
         scripted.verifyModelCalls();

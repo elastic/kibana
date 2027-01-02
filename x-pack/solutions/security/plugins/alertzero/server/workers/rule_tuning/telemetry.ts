@@ -19,6 +19,7 @@ import {
   type WorkerReviewDecision,
 } from '../../../common/telemetry/constants';
 import {
+  EXCEPTION_COMMENT_FAILURES,
   RULE_TUNING_CHANGE_TYPES,
   type RuleTuningChangeType,
 } from '../../../common/workers/rule_tuning/telemetry';
@@ -34,6 +35,7 @@ import {
 } from '../../telemetry/worker_event_fields';
 
 export const RULE_TUNING_TELEMETRY_EVENTS = {
+  ExceptionCommentOutcome: `${ALERTZERO_TELEMETRY_PREFIX}_rule_tuning_exception_comment_outcome`,
   RuleTuningReviewCompleted: `${ALERTZERO_TELEMETRY_PREFIX}_rule_tuning_review_completed`,
 } as const;
 
@@ -53,7 +55,31 @@ export interface AlertZeroRuleTuningReviewCompletedPayload extends AlertZeroEnve
   rule_unavailable: boolean;
 }
 
+export interface ExceptionCommentOutcomePayload extends AlertZeroEnvelope {
+  proposal_id?: string;
+  operation: 'create';
+  comment_written: boolean;
+  comment_edited: boolean;
+  write_failure: (typeof EXCEPTION_COMMENT_FAILURES)[number];
+}
+
+const EXCEPTION_COMMENT_OUTCOME_EVENT: EventTypeOpts<ExceptionCommentOutcomePayload> = {
+  eventType: RULE_TUNING_TELEMETRY_EVENTS.ExceptionCommentOutcome,
+  schema: {
+    ...ENVELOPE_SCHEMA,
+    proposal_id: optionalProposalIdField('The settled exception proposal'),
+    operation: vocabularyField('The exception operation', ['create']),
+    comment_written: flagField('Whether the approved exception was created with the comment'),
+    comment_edited: flagField('Whether the approved comment differed from the original'),
+    write_failure: vocabularyField(
+      'Why the final exception write failed',
+      EXCEPTION_COMMENT_FAILURES
+    ),
+  },
+};
+
 export interface RuleTuningTelemetryEventPayloads {
+  [RULE_TUNING_TELEMETRY_EVENTS.ExceptionCommentOutcome]: ExceptionCommentOutcomePayload;
   [RULE_TUNING_TELEMETRY_EVENTS.RuleTuningReviewCompleted]: AlertZeroRuleTuningReviewCompletedPayload;
 }
 
@@ -109,4 +135,5 @@ export const ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZe
 
 export const RULE_TUNING_TELEMETRY_EVENT_TYPES = [
   ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT,
+  EXCEPTION_COMMENT_OUTCOME_EVENT,
 ] as const;

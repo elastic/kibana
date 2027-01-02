@@ -7,19 +7,47 @@
 
 import React from 'react';
 import type { EuiCommentProps } from '@elastic/eui';
-import { EuiText, EuiAvatar } from '@elastic/eui';
+import { EuiText, EuiAvatar, EuiLink } from '@elastic/eui';
 
 import type { CommentsArray } from '@kbn/securitysolution-io-ts-list-types';
 
 import { css } from '@emotion/react';
 
 import moment from 'moment';
+import { useKibana } from '../../common/lib/kibana';
 import * as i18n from './translations';
 import { WithCopyToClipboard } from '../../common/lib/clipboard/with_copy_to_clipboard';
 
 const commentCss = css`
   white-space: pre-wrap;
 `;
+
+const investigationLink =
+  /^(Investigation): (\/s\/[a-z0-9_-]+\/app\/alertzero\?selectedConversationId=[\w-]+)$/gm;
+
+const ExceptionComment = ({ comment }: { comment: string }) => {
+  const { http } = useKibana().services;
+  const links = [...comment.matchAll(investigationLink)];
+  let offset = 0;
+  const content = links.flatMap((match) => {
+    const [line, label, path] = match;
+    const start = match.index;
+    const lead = comment.slice(offset, start);
+    offset = start + line.length;
+    return [
+      lead,
+      <EuiLink key={start} href={`${http.basePath.serverBasePath}${path}`}>
+        {label}
+      </EuiLink>,
+    ];
+  });
+  return (
+    <EuiText size="s" css={commentCss}>
+      {content}
+      {comment.slice(offset)}
+    </EuiText>
+  );
+};
 
 /**
  * Formats ExceptionItem.comments into EuiCommentList format
@@ -32,11 +60,7 @@ export const getFormattedComments = (comments: CommentsArray): EuiCommentProps[]
     timestamp: moment(commentItem.created_at).format('on MMM Do YYYY @ HH:mm:ss'),
     event: i18n.COMMENT_EVENT,
     timelineAvatar: <EuiAvatar size="l" name={commentItem.created_by.toUpperCase()} />,
-    children: (
-      <EuiText size="s" css={commentCss}>
-        {commentItem.comment}
-      </EuiText>
-    ),
+    children: <ExceptionComment comment={commentItem.comment} />,
     actions: (
       <WithCopyToClipboard
         data-test-subj="copy-to-clipboard"

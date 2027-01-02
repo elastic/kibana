@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import type React from 'react';
-import { mount } from 'enzyme';
-import moment from 'moment-timezone';
-
 import {
-  getFormattedComments,
   formatOperatingSystems,
   formatExceptionItemForUpdate,
   enrichNewExceptionItemsWithComments,
@@ -57,14 +52,6 @@ jest.mock('uuid', () => ({
 }));
 
 describe('Exception helpers', () => {
-  beforeEach(() => {
-    moment.tz.setDefault('UTC');
-  });
-
-  afterEach(() => {
-    moment.tz.setDefault('Browser');
-  });
-
   describe('#formatOperatingSystems', () => {
     test('it returns null if no operating system tag specified', () => {
       const result = formatOperatingSystems(['some os', 'some other os']);
@@ -74,34 +61,6 @@ describe('Exception helpers', () => {
     test('it returns formatted operating systems if multiple specified', () => {
       const result = formatOperatingSystems(['some tag', 'macos', 'some other tag', 'windows']);
       expect(result).toEqual('macOS, Windows');
-    });
-  });
-
-  describe('#getFormattedComments', () => {
-    test('it returns formatted comment object with username and timestamp', () => {
-      const payload = getCommentsArrayMock();
-      const result = getFormattedComments(payload);
-
-      expect(result[0].username).toEqual('some user');
-      expect(result[0].timestamp).toEqual('on Apr 20th 2020 @ 15:25:31');
-    });
-
-    test('it returns formatted timeline icon with comment users initial', () => {
-      const payload = getCommentsArrayMock();
-      const result = getFormattedComments(payload);
-
-      const wrapper = mount<React.ReactElement>(result[0].timelineAvatar as React.ReactElement);
-
-      expect(wrapper.text()).toEqual('SU');
-    });
-
-    test('it returns comment text', () => {
-      const payload = getCommentsArrayMock();
-      const result = getFormattedComments(payload);
-
-      const wrapper = mount<React.ReactElement>(result[0].children as React.ReactElement);
-
-      expect(wrapper.text()).toEqual('some old comment');
     });
   });
 

@@ -27,6 +27,7 @@ export {
   waitForGateProposal,
   type GateDecision,
   type ReviewAction,
+  type BeforeDecision,
   type ReviewGate,
 } from './drive_review';
 export {

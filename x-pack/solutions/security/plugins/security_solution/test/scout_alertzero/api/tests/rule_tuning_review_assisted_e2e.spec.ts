@@ -6,6 +6,7 @@
  */
 
 import { expect } from '@kbn/scout-security/api';
+import { PROPOSALS_INTERNAL_URL } from '@kbn/proposals-common';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
 import {
   APPLIED_TAG,
@@ -17,6 +18,7 @@ import {
   FIXTURE_RISK_SCORE,
   getPlaywrightTagsFor,
   hasBacktestRun,
+  INTERNAL_V1_HEADERS,
   NARROWED_QUERY,
   OVERBROAD_QUERY,
   QUERY_PROPOSAL,
@@ -24,6 +26,7 @@ import {
   readRuleExceptionItems,
   RISK_SCORE_PROPOSAL,
   runScriptedReviewCase,
+  spaceUrl,
   startReviewHarness,
   TEST_TIMEOUT_MS,
   waitForAlertTag,
@@ -101,9 +104,10 @@ apiTest.describe(
     );
 
     apiTest(
-      'approving an exception proposal adds the exception to the rule and tags the alerts applied',
+      'approving a revised exception saves the edited comment and tags the alerts applied',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
+        let editedComment: string | undefined;
         await runScriptedReviewCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
@@ -112,6 +116,38 @@ apiTest.describe(
             proxy: startedProxy(),
             query: OVERBROAD_QUERY,
             proposal: EXCEPTION_PROPOSAL,
+            beforeDecision: async (gate, pending, { headers, spaceId }) => {
+              expect(gate).toBe('tuning_proposal');
+              const initial = Array.isArray(pending.actionInput?.comments)
+                ? pending.actionInput.comments[0]
+                : undefined;
+              if (typeof initial !== 'string') {
+                throw new Error('The exception proposal has no comment to revise');
+              }
+              expect(pending.comment).toContain(initial);
+              expect(initial).toContain(`Reason: ${EXCEPTION_PROPOSAL.summary}`);
+              expect(initial).toContain(`Pattern: ${EXCEPTION_PROPOSAL.fp_pattern}`);
+              expect(initial).toContain(`selectedConversationId=${pending.conversationId}`);
+              expect(initial).not.toContain('selectedProposalId=');
+
+              editedComment = `${initial}\nAnalyst confirmed this exception with the web team.`;
+              const response = await apiClient.post<{ proposalId: string }>(
+                spaceUrl(
+                  `${PROPOSALS_INTERNAL_URL}/${encodeURIComponent(pending.id)}/revisions`,
+                  spaceId
+                ),
+                {
+                  headers: { ...headers, ...INTERNAL_V1_HEADERS },
+                  responseType: 'json',
+                  body: {
+                    comment: pending.comment.replace(initial, editedComment),
+                    actionInput: { comments: [editedComment] },
+                  },
+                }
+              );
+              expect(response).toHaveStatusCode(200);
+              return response.body.proposalId;
+            },
             scenario: {
               autonomy: 'assisted',
               decisions: [{ gate: 'tuning_proposal', action: 'approve' }],
@@ -124,6 +160,7 @@ apiTest.describe(
             const items = await readRuleExceptionItems({ ...space, rule: ruleAfter });
             expect(items).toHaveLength(1);
             expect(items[0].name).toBe(EXCEPTION_PROPOSAL.exception_name);
+            expect(items[0].comments.map(({ comment }) => comment)).toStrictEqual([editedComment]);
             // The list stores an entry in its own terms, not the agent's `is`. A negated entry would
             // suppress the wrong events.
             expect(items[0].entries).toStrictEqual([
@@ -141,6 +178,23 @@ apiTest.describe(
               APPLIED_TAG
             );
             expect(alertTags.flat()).not.toContain(DISMISSED_TAG);
+
+            const result = await apiClient.get<typeof review>(
+              spaceUrl(`api/workflows/executions/${review.id}?includeInput=true`, space.spaceId),
+              { headers: adminHeaders, responseType: 'json' }
+            );
+            expect(result).toHaveStatusCode(200);
+            const telemetry = result.body.stepExecutions.find(
+              (step) => step.stepId === 'report_exception_comment_outcome' && step.input != null
+            );
+            expect(telemetry?.status).toBe('completed');
+            expect(telemetry?.input).toMatchObject({
+              event: 'rule_tuning_exception_comment_outcome',
+              comment_written: true,
+              // The telemetry schema coerces the Liquid block's string flag.
+              comment_edited: 'true',
+              write_failure: 'none',
+            });
           }
         );
       }
