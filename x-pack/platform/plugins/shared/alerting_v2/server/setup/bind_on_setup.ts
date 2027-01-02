@@ -23,7 +23,8 @@ import { LoggerServiceToken } from '../lib/services/logger_service/logger_servic
 import { registerCreateAlertEventStep } from '../lib/workflow_extensions/register_create_alert_event_step';
 import { registerCreateSignalEventStep } from '../lib/workflow_extensions/register_create_signal_event_step';
 import { registerTriggerDefinitions } from '../lib/workflow_extensions/register_trigger_definitions';
-import { registerAlertingV2ManagedWorkflowOwner } from '../lib/workflow_extensions/managed_workflows';
+import { registerDatadogAlertSubscriber } from '../lib/connector_events/register_datadog_alert_subscriber';
+import { createInternalUserRequest } from '../lib/internal_rules_client/internal_user_request';
 import { registerAlertingV2UsageCollector } from '../lib/usage/usage_collector';
 import {
   ACTION_POLICY_EVENT_ACTIONS,
@@ -51,7 +52,8 @@ export function bindOnSetup({ bind }: ContainerModuleLoadOptions) {
       uiSettings,
       analytics,
       eventLog,
-      workflowsExtensions
+      workflowsExtensions,
+      pubsub
     ) =>
       (container) => {
         registerFeaturePrivileges(features);
@@ -72,8 +74,18 @@ export function bindOnSetup({ bind }: ContainerModuleLoadOptions) {
           Object.values(ACTION_POLICY_EVENT_ACTIONS)
         );
 
-        registerAlertingV2ManagedWorkflowOwner(workflowsExtensions);
         registerTriggerDefinitions(workflowsExtensions);
+
+        // Events arrive after start, so the start contract is resolved per event.
+        // Writes run as the internal user with no privilege check (see the subscriber).
+        registerDatadogAlertSubscriber({
+          pubsub,
+          logger: loggerService.forSubsystem('events'),
+          getAlertEventsClientInSpace: (spaceId) =>
+            container
+              .get(Start as ServiceToken<AlertingServerStart>)
+              .getAlertEventsClientWithRequestInSpace(createInternalUserRequest(spaceId), spaceId),
+        });
 
         // These run at workflow-step execution time (after start), so they must
         // defer resolution of the start-stage services through the container.
@@ -130,6 +142,7 @@ export function bindOnSetup({ bind }: ContainerModuleLoadOptions) {
       CoreSetup('analytics'),
       PluginSetup<AlertingServerSetupDependencies['eventLog']>('eventLog'),
       PluginSetup<AlertingServerSetupDependencies['workflowsExtensions']>('workflowsExtensions'),
+      CoreSetup('pubsub'),
     ]
   );
 }

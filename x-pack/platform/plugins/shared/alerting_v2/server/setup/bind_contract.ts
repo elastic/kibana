@@ -105,6 +105,12 @@ const createStartContract = (
     async getAlertEventsClientWithRequest(request: KibanaRequest): Promise<AlertEventsClientApi> {
       return buildScope(request).get(AlertEventsClient);
     },
+    async getAlertEventsClientWithRequestInSpace(
+      request: KibanaRequest,
+      spaceId: SpaceId
+    ): Promise<AlertEventsClientApi> {
+      return buildScope(request, spaceId).get(AlertEventsClient);
+    },
     async getAlertActionsClientWithRequest(request: KibanaRequest): Promise<AlertActionsClientApi> {
       return buildScope(request).get(AlertActionsClient);
     },

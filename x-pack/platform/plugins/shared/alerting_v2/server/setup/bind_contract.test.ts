@@ -109,6 +109,7 @@ describe('bindContract', () => {
       getActionPolicyClientWithRequest: expect.any(Function),
       getActionPolicyClientWithRequestInSpace: expect.any(Function),
       getAlertEventsClientWithRequest: expect.any(Function),
+      getAlertEventsClientWithRequestInSpace: expect.any(Function),
       getAlertActionsClientWithRequest: expect.any(Function),
     });
   });
@@ -169,6 +170,20 @@ describe('bindContract', () => {
     expect(client).toBe(mockAlertEventsClient);
     expect(fork).toHaveBeenCalledTimes(1);
     expect(scope.get(Request)).toBe(fakeRequest);
+  });
+
+  it('binds the spaceId in the scope when getAlertEventsClientWithRequestInSpace is called', async () => {
+    const fakeRequest = { headers: {} } as unknown as KibanaRequest;
+    const start = container.get(AlertingStartToken);
+
+    const client = await start.getAlertEventsClientWithRequestInSpace(
+      fakeRequest,
+      asSpaceId('my-space')
+    );
+
+    expect(client).toBe(mockAlertEventsClient);
+    expect(scope.get(Request)).toBe(fakeRequest);
+    expect(scope.get(RequestSpaceIdToken)).toBe('my-space');
   });
 
   it('returns the alertActionsClient resolved with the request when getAlertActionsClientWithRequest is called', async () => {
