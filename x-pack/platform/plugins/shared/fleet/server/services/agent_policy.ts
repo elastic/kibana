@@ -116,7 +116,6 @@ import {
   PackagePolicyRestrictionRelatedError,
   AgentlessPolicyExistsRequestError,
   OutputNotFoundError,
-  FleetNotFoundError,
 } from '../errors';
 
 import type { FullAgentConfigMap } from '../../common/types/models/agent_cm';
@@ -147,6 +146,7 @@ import type { CloudConnectorSOAttributes } from '../types/so_attributes';
 import { appContextService } from '.';
 
 import { mapAgentPolicySavedObjectToAgentPolicy } from './agent_policies/utils';
+import { createPolicyLookupItemError } from './policy_lookup_error';
 
 import {
   elasticAgentManagedManifest,
@@ -820,14 +820,14 @@ class AgentPolicyService {
       withPackagePolicies,
     }).catch(async (err) => {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
-      if (err instanceof FleetNotFoundError) {
+      if (err instanceof AgentPolicyNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
           await getAgentPolicySavedObjectType(),
           id
         );
       }
 
-      throw SavedObjectsErrorHelpers.createBadRequestError(err.message);
+      throw err;
     });
 
     return agentPolicy;
@@ -911,10 +911,12 @@ class AgentPolicyService {
               agentPolicySO.error
             );
           } else {
-            logger.debug(
-              `Error encountered while bulkGet agent policy [${agentPolicySO.id}]: ${agentPolicySO.error.message}`
+            throw createPolicyLookupItemError(
+              'agent',
+              agentPolicySO.id,
+              agentPolicySO.error,
+              logger
             );
-            throw new FleetError(agentPolicySO.error.message, agentPolicySO.error);
           }
         }
 

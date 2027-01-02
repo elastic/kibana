@@ -119,7 +119,6 @@ import {
   AgentPolicyNotFoundError,
   InputNotFoundError,
   StreamNotFoundError,
-  FleetNotFoundError,
   PackageRollbackError,
   CloudConnectorInvalidVarsError,
   CloudConnectorCreateError,
@@ -176,7 +175,7 @@ import type { FleetAuthzRouteConfig } from './security';
 
 import { getAuthzFromRequest, doesNotHaveRequiredFleetAuthz } from './security';
 
-import { agentPolicyService, getAgentPolicySavedObjectType } from './agent_policy';
+import { agentPolicyService } from './agent_policy';
 import { getPackageInfo, ensureInstalledPackage, getInstallationObject } from './epm/packages';
 import { getAssetsDataFromAssetsMap } from './epm/packages/assets';
 import { isPackageFipsIncompatible } from './epm/packages/filter_fips_packages';
@@ -187,6 +186,7 @@ import {
   type MetaVariable,
 } from './epm/agent/agent';
 import { escapeSearchQueryPhrase, normalizeKuery } from './saved_object';
+import { createPolicyLookupItemError } from './policy_lookup_error';
 import { appContextService, cloudConnectorService } from '.';
 import { removeOldAssets } from './epm/packages/cleanup';
 import type { PackageUpdateEvent, UpdateEventType } from './upgrade_sender';
@@ -1482,14 +1482,14 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       spaceIds: options.spaceId ? [options.spaceId] : undefined,
     }).catch(async (err) => {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
-      if (err instanceof FleetNotFoundError) {
+      if (err instanceof PackagePolicyNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          await getAgentPolicySavedObjectType(),
+          await getPackagePolicySavedObjectType(),
           id
         );
       }
 
-      throw SavedObjectsErrorHelpers.createBadRequestError(err.message);
+      throw err;
     });
 
     if (!packagePolicy) {
@@ -1710,7 +1710,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
               packagePolicyId: so.id,
             });
           } else {
-            throw new FleetError(so.error.message);
+            throw createPolicyLookupItemError('package', so.id, so.error, logger);
           }
         }
 
