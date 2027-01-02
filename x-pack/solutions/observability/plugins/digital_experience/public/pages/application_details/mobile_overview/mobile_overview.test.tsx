@@ -95,6 +95,7 @@ const KPIS: MobileKpisResponse = {
   coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
   warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
   platforms: ['android', 'ios'],
+  framework: null,
   environments: ['production'],
 };
 

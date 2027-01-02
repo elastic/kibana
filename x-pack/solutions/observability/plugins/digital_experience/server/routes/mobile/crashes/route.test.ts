@@ -46,6 +46,7 @@ const GROUP: MobileCrashGroup = {
   firstSeen: { time: START, release: '4.2.0' },
   lastSeen: { time: END, release: '4.2.0' },
   newInRelease: '4.2.0',
+  isJavascript: false,
 };
 
 const FILTERS: MobileFilters = {

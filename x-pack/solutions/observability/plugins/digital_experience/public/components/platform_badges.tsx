@@ -8,8 +8,8 @@
 import React from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { getAgentIcon } from '@kbn/custom-icons';
-import type { MobilePlatform } from '../../common/types/applications';
-import { PLATFORM_LABELS } from '../labels';
+import type { MobileFramework, MobilePlatform } from '../../common/types/applications';
+import { FRAMEWORK_LABELS, PLATFORM_LABELS } from '../labels';
 
 /** The agent name whose icon `@kbn/custom-icons` draws for each platform, as APM's lists do. */
 const PLATFORM_AGENT_NAMES: Record<MobilePlatform, string> = {
@@ -17,12 +17,14 @@ const PLATFORM_AGENT_NAMES: Record<MobilePlatform, string> = {
   ios: 'opentelemetry/swift',
 };
 
-/** A badge per platform a mobile application runs on, with the platform's logo. */
+/** A badge per platform a mobile application runs on, with its logo, then its framework's. */
 export function PlatformBadges({
   platforms,
+  framework = null,
   'data-test-subj': dataTestSubj,
 }: {
   platforms: readonly MobilePlatform[];
+  framework?: MobileFramework | null;
   'data-test-subj'?: string;
 }) {
   const { colorMode } = useEuiTheme();
@@ -46,6 +48,17 @@ export function PlatformBadges({
           </EuiBadge>
         </EuiFlexItem>
       ))}
+      {framework && (
+        <EuiFlexItem grow={false}>
+          <EuiBadge
+            data-test-subj="digitalExperienceFrameworkBadge"
+            data-framework={framework}
+            color="hollow"
+          >
+            {FRAMEWORK_LABELS[framework]}
+          </EuiBadge>
+        </EuiFlexItem>
+      )}
     </EuiFlexGroup>
   );
 }

@@ -86,6 +86,7 @@ export const MOBILE_SESSION_ATTRIBUTE_FIELDS = {
   appBuildId: ['resource.attributes.app.build_id', 'resource.attributes.service.build'],
   // A random id per install, which both SDKs send, unlike the opt-in user.
   appInstallationId: ['resource.attributes.app.installation.id'],
+  appFramework: [MOBILE_FIELDS.frameworkName],
   // The identifier both SDKs send, such as `iPhone15,2`: marketing names in the same column would
   // count one device twice.
   deviceModel: ['resource.attributes.device.model.identifier'],
@@ -105,6 +106,7 @@ export const MOBILE_SESSION_ATTRIBUTE_GROUPS = {
   environment: ['environment'],
   user: ['user'],
   app: ['appVersion', 'appBuildId', 'appInstallationId'],
+  framework: ['appFramework'],
   device: ['deviceModel', 'deviceManufacturer', 'os', 'osVersion'],
   network: ['networkConnectionType'],
   geo: ['countryIso', 'region', 'city'],

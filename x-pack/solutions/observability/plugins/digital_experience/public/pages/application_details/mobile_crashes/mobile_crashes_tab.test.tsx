@@ -74,6 +74,7 @@ const GROUP: MobileCrashGroup = {
   firstSeen: { time: '2021-01-18T12:00:00.000Z', release: '4.2.0' },
   lastSeen: { time: '2021-01-18T12:00:00.000Z', release: '4.2.0' },
   newInRelease: null,
+  isJavascript: false,
 };
 
 const FILTER_OPTIONS: MobileFilterOptions = {
@@ -160,6 +161,32 @@ describe('MobileCrashesTab', () => {
     renderTab();
 
     expect(screen.getByTestId('summariesCallout')).toHaveTextContent('true 1700000000000');
+  });
+
+  it('shows the crash source of React Native applications only, not of freezes', () => {
+    const showSource = () => jest.mocked(MobileCrashGroupsTable).mock.calls.at(-1)?.[0].showSource;
+    const reactNative = {
+      ...KPIS_STATE,
+      kpis: { framework: 'react-native' } as MobileKpisState['kpis'],
+    };
+
+    renderTab();
+    expect(showSource()).toBe(false);
+
+    renderTab(reactNative);
+    expect(showSource()).toBe(true);
+
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    renderTab(reactNative);
+    expect(showSource()).toBe(false);
+  });
+
+  it('shows the crash source for a JavaScript crash whose SDK sent no framework', () => {
+    const response = { ...RESPONSE, crashGroups: [GROUP, { ...GROUP, isJavascript: true }] };
+    mockCrashGroups({ response, lastResponse: response });
+    renderTab();
+
+    expect(jest.mocked(MobileCrashGroupsTable).mock.calls.at(-1)?.[0].showSource).toBe(true);
   });
 
   it("lists the application's crash groups, and opens one in the URL", () => {

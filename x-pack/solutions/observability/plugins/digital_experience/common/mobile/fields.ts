@@ -75,6 +75,8 @@ export const MOBILE_FIELDS = {
   /** Of an ANR: false when the user couldn't see it, e.g. in a broadcast receiver. Proposed. */
   errorUserPerceived: attributeField('elastic.error.user_perceived'),
   eventName: OTEL_EVENT_NAME,
+  /** `react-native` on EDOT React Native data; native apps don't send it. */
+  frameworkName: resourceAttributeField('elastic.app.framework.name'),
   osVersion: resourceAttributeField('os.version'),
   /** EDOT iOS sends the marketing name, EDOT Android only the identifier, e.g. `Pixel 8`. */
   deviceModelName: resourceAttributeField('device.model.name'),
@@ -137,6 +139,7 @@ export const mobileColumn = (field: keyof typeof MOBILE_FIELDS): ESQLColumn =>
 export const RESULT_COLUMNS = {
   platform: 'platform',
   platforms: 'platforms',
+  frameworks: 'frameworks',
   docs: 'docs',
   sessions: 'sessions',
   users: 'users',
@@ -175,6 +178,7 @@ export const RESULT_COLUMNS = {
   releases: 'releases',
   unversioned: 'unversioned',
   iosReports: 'ios_reports',
+  javascriptCrashes: 'javascript_crashes',
   storedFingerprint: 'stored_fingerprint',
   computedFingerprint: 'computed_fingerprint',
   computedFrames: 'computed_frames',

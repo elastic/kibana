@@ -39,6 +39,29 @@ const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.
   defaultMessage: 'First seen',
 });
 
+const JAVASCRIPT_SOURCE_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.table.javascriptSource',
+  { defaultMessage: 'JavaScript' }
+);
+
+const JAVASCRIPT_SOURCE_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.table.javascriptSourceTooltip',
+  {
+    defaultMessage:
+      'A fatal error in the JavaScript code of the app. The crash rate and the crash-free shares do not count it.',
+  }
+);
+
+const NATIVE_SOURCE_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.table.nativeSource',
+  { defaultMessage: 'Native' }
+);
+
+const NATIVE_SOURCE_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.table.nativeSourceTooltip',
+  { defaultMessage: 'A crash in the native code of the app.' }
+);
+
 const PAGE_SIZE = 10;
 
 /** Wide enough for a release and how long ago, e.g. "4.12.0 · 23 hours ago". */
@@ -97,11 +120,14 @@ export function MobileCrashGroupsTable({
   isLoading,
   onSelect,
   kind = 'crashes',
+  showSource = false,
 }: {
   crashGroups: MobileCrashGroup[];
   isLoading: boolean;
   onSelect: (fingerprint: string) => void;
   kind?: CrashGroupKind;
+  /** Whether each group says if it crashed in JavaScript or native code. */
+  showSource?: boolean;
 }) {
   const { formatNumber } = useFormatters();
   const labels = CRASH_KIND_LABELS[kind];
@@ -130,7 +156,7 @@ export function MobileCrashGroupsTable({
       nameTooltip: { content: labels.groupTooltip },
       render: (
         type: string | null,
-        { fingerprint, message, topFrame, newInRelease }: MobileCrashGroup
+        { fingerprint, message, topFrame, newInRelease, isJavascript }: MobileCrashGroup
       ) => (
         <div className="eui-textTruncate">
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
@@ -152,6 +178,17 @@ export function MobileCrashGroupsTable({
                 {type ?? UNKNOWN_ERROR_TYPE_LABEL}
               </EuiLink>
             </EuiFlexItem>
+            {showSource && (
+              <EuiFlexItem grow={false}>
+                <EuiBadge
+                  color="hollow"
+                  title={isJavascript ? JAVASCRIPT_SOURCE_TOOLTIP : NATIVE_SOURCE_TOOLTIP}
+                  data-test-subj="digitalExperienceMobileCrashGroupSource"
+                >
+                  {isJavascript ? JAVASCRIPT_SOURCE_LABEL : NATIVE_SOURCE_LABEL}
+                </EuiBadge>
+              </EuiFlexItem>
+            )}
             {newInRelease && (
               // Kept whole: only cut when the cell is narrower than the badge alone.
               <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>

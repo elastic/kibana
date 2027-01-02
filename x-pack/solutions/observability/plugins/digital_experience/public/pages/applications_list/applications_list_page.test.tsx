@@ -335,6 +335,7 @@ const mobileApp = (
   source: 'otel',
   applicationType: 'mobile',
   platforms,
+  framework: null,
   environments: [],
   latestRelease: '1.2.3',
   sessions: { count: 7 },
@@ -614,6 +615,19 @@ describe('ApplicationsListPage mobile applications', () => {
     expect(
       screen.getByText('EDOT Browser applications show up here once sessions are set up.')
     ).toBeVisible();
+  });
+
+  it('shows the React Native badge of React Native applications only', async () => {
+    respondWith([
+      mobileApp('shop-native'),
+      { ...mobileApp('shop-react-native'), framework: 'react-native' },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const badge = screen.getByTestId('digitalExperienceFrameworkBadge');
+    expect(badge).toHaveTextContent('React Native');
+    expect(badge.closest('tr')).toHaveTextContent('shop-react-native');
   });
 
   it('lists one row per application with a badge per platform, linked to the mobile page', async () => {

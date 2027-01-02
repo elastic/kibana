@@ -272,6 +272,7 @@ describe('getApplications', () => {
       source: 'otel',
       applicationType: 'mobile',
       platforms: ['android', 'ios'],
+      framework: null,
       environments: [],
       latestRelease: null,
       sessions: { count: sessions },

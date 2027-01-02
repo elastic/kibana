@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { toEnvironments, toPlatforms, toRelease } from './rows';
+import { toEnvironments, toFramework, toPlatforms, toRelease } from './rows';
 import type { EnvironmentRow } from './rows';
 
 // A column every row has null for is dropped from the response, so rows can miss any value.
@@ -31,6 +31,19 @@ describe('toPlatforms', () => {
     expect(toPlatforms(['ios', 'android', 'ios', 'web'])).toEqual(['android', 'ios']);
     expect(toPlatforms('ios')).toEqual(['ios']);
     expect(toPlatforms(null)).toEqual([]);
+  });
+});
+
+describe('toFramework', () => {
+  it('finds React Native in a VALUES column, a single value included', () => {
+    expect(toFramework('react-native')).toBe('react-native');
+    expect(toFramework(['other', 'react-native'])).toBe('react-native');
+  });
+
+  it('has no framework for native apps and frameworks it does not know', () => {
+    expect(toFramework(null)).toBeNull();
+    expect(toFramework(undefined)).toBeNull();
+    expect(toFramework('other')).toBeNull();
   });
 });
 

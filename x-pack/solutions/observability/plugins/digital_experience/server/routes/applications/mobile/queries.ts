@@ -38,6 +38,7 @@ export const applicationsQuery = (indices: MobileSummaryIndices): ComposerQuery 
         MOBILE_SUMMARY_STATS.toleratingSessions,
         `${col('lastSeen')} = MAX(end_time)`,
         `${col('platforms')} = VALUES(platform)`,
+        `${col('frameworks')} = VALUES(app.framework)`,
         `${col('environments')} = VALUES(environment)`,
       ].join(', ')} BY ${MOBILE_FIELDS.serviceName}`
     )

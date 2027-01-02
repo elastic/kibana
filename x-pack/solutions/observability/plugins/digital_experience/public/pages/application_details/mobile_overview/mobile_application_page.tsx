@@ -17,6 +17,7 @@ import {
   MOBILE_APPLICATION_TAB_IDS,
   type ApplicationTabId,
   type MobileApplicationTabId,
+  type MobileFramework,
   type MobilePlatform,
 } from '../../../../common/types/applications';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
@@ -30,6 +31,7 @@ import {
   APPLICATIONS_LABEL,
   APPLICATION_TAB_LABELS,
   OPEN_IN_DISCOVER_LABEL,
+  FRAMEWORK_LABELS,
   PLATFORM_LABELS,
 } from '../../../labels';
 import { AlertsTab } from '../../alerts/alerts_tab';
@@ -70,6 +72,18 @@ const platformBadges = (platforms: MobilePlatform[]): AppHeaderBadge[] =>
     color: 'hollow',
     'data-test-subj': `digitalExperienceMobilePlatformBadge-${platform}`,
   }));
+
+/** The framework the application is built with, if any, as a header badge. */
+const frameworkBadges = (framework: MobileFramework | null | undefined): AppHeaderBadge[] =>
+  framework
+    ? [
+        {
+          label: FRAMEWORK_LABELS[framework],
+          color: 'hollow',
+          'data-test-subj': `digitalExperienceMobileFrameworkBadge-${framework}`,
+        },
+      ]
+    : [];
 
 const isMobileTab = (tab: ApplicationTabId): tab is MobileApplicationTabId =>
   MOBILE_APPLICATION_TAB_IDS.some((id) => id === tab);
@@ -159,7 +173,10 @@ export function MobileApplicationPage({
         title={serviceName}
         back={{ href: applicationsHref, label: APPLICATIONS_LABEL }}
         share={shareAction}
-        badges={platformBadges(kpisState.kpis?.platforms ?? [])}
+        badges={[
+          ...platformBadges(kpisState.kpis?.platforms ?? []),
+          ...frameworkBadges(kpisState.kpis?.framework),
+        ]}
         menu={{
           items: [
             ...(discoverHref

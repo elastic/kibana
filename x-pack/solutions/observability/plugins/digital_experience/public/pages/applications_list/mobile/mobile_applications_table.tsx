@@ -145,7 +145,7 @@ export function MobileApplicationsTable({
         name: columnNames.application,
         ...applicationColumnPreset<MobileApplicationSummary>(),
         sortable: true,
-        render: (serviceName: string, { platforms }: MobileApplicationSummary) => (
+        render: (serviceName: string, { platforms, framework }: MobileApplicationSummary) => (
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
             <EuiFlexItem grow={false} css={nameCss}>
               <EuiLink
@@ -174,6 +174,7 @@ export function MobileApplicationsTable({
               <PlatformBadges
                 data-test-subj="digitalExperienceMobilePlatforms"
                 platforms={platforms}
+                framework={framework}
               />
             </EuiFlexItem>
             <ApplicationAlerts

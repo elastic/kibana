@@ -94,7 +94,12 @@ export class EdotReactNativeApp {
     this.appId = appId;
     this.native = native;
     this.environment = environment;
-    const service = { 'service.name': serviceName, 'service.version': serviceVersion };
+    const service = {
+      'service.name': serviceName,
+      'service.version': serviceVersion,
+      // Proposed to the SDK, which doesn't send it yet (elastic/obs-execution#881)
+      ...(native ? {} : { 'elastic.app.framework.name': 'react-native' }),
+    };
     this.resourceAttributesByPlatform = {
       android: {
         ...service,

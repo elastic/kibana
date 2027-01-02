@@ -500,9 +500,9 @@ describe('mobile summaries queries', () => {
     expect(query).toContain('STATS count = SUM(count) BY value');
   });
 
-  it('reads the platforms as one VALUES column', () => {
+  it('reads the platforms and frameworks as one VALUES column each', () => {
     expect(mobilePlatformsQuery(LOCAL_INDICES).toRequest().query).toContain(
-      'STATS platforms = VALUES(platform)'
+      'STATS platforms = VALUES(platform), frameworks = VALUES(app.framework)'
     );
   });
 

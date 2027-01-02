@@ -7,10 +7,10 @@
 
 import { castArray, compact, sortBy, uniq } from 'lodash';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
-import { isMobilePlatform } from '../../../common/application_source';
+import { isMobileFramework, isMobilePlatform } from '../../../common/application_source';
 import { codePointLength } from '../../../common/filter_lengths';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
-import type { MobilePlatform } from '../../../common/types/applications';
+import type { MobileFramework, MobilePlatform } from '../../../common/types/applications';
 import { MAX_ENVIRONMENTS, MAX_ENVIRONMENT_LENGTH, MAX_RELEASE_LENGTH } from '../constants';
 import { withNotDefined } from '../helpers/environment';
 
@@ -25,11 +25,19 @@ export interface EnvironmentRow {
 }
 export interface PlatformsRow {
   [RESULT_COLUMNS.platforms]: string | string[] | null;
+  [RESULT_COLUMNS.frameworks]?: string | string[] | null;
 }
 
 /** The platforms of `values`, sorted: a `VALUES` column is a single value when there is one. */
 export const toPlatforms = (values: string | string[] | null | undefined): MobilePlatform[] =>
   sortBy(uniq(castArray(values ?? []).filter(isMobilePlatform)));
+
+/**
+ * The framework of `values`: any session that names one decides, as sessions of releases from
+ * before the SDK sent it have none.
+ */
+export const toFramework = (values: string | string[] | null | undefined): MobileFramework | null =>
+  castArray(values ?? []).find(isMobileFramework) ?? null;
 
 /** Values the routes accept as a filter: an option longer than its limit would fail them. */
 const accepted = (values: Array<string | null>, maxLength: number): string[] =>

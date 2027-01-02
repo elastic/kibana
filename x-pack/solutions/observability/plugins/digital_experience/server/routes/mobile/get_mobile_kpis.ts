@@ -30,7 +30,7 @@ import {
   canScoreMobileRange,
   type MobileSummaryIndices,
 } from '../../lib/mobile/summary_queries';
-import { toEnvironments, toPlatforms } from '../../lib/mobile/rows';
+import { toEnvironments, toFramework, toPlatforms } from '../../lib/mobile/rows';
 import type { EnvironmentRow, PlatformsRow } from '../../lib/mobile/rows';
 
 export interface GetMobileKpisParams {
@@ -176,6 +176,7 @@ export const getMobileKpis = async ({
     coldStart: comparedAppStart(current, before, 'cold'),
     warmStart: comparedAppStart(current, before, 'warm'),
     platforms: toPlatforms(platformRow?.[RESULT_COLUMNS.platforms]),
+    framework: toFramework(platformRow?.[RESULT_COLUMNS.frameworks]),
     environments: toEnvironments(environmentRows),
   };
 };

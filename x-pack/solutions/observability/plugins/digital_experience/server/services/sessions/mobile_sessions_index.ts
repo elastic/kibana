@@ -73,7 +73,16 @@ export interface MobileSessionDocument {
   environment: string | null;
   user: { key: string | null };
   /** `installation_id` is a random id per install, so it counts installs, a proxy for users. */
-  app: { version: string | null; build_id: string | null; installation_id: string | null };
+  app: {
+    version: string | null;
+    build_id: string | null;
+    installation_id: string | null;
+    /**
+     * `elastic.app.framework.name`, e.g. `react-native`; null for a native app. Mapped without a
+     * `MOBILE_SESSIONS_VERSION` bump, as `screen_names`.
+     */
+    framework: string | null;
+  };
   device: { model: string | null; manufacturer: string | null };
   os: { name: string | null; version: string | null };
   network: { connection_type: string | null };
@@ -119,7 +128,14 @@ export const mobileSessionsIndexMappings = {
     environment: keyword,
     kibana_url: keyword,
     user: { properties: { key: keyword } },
-    app: { properties: { version: keyword, build_id: keyword, installation_id: keyword } },
+    app: {
+      properties: {
+        version: keyword,
+        build_id: keyword,
+        installation_id: keyword,
+        framework: keyword,
+      },
+    },
     device: { properties: { model: keyword, manufacturer: keyword } },
     os: { properties: { name: keyword, version: keyword } },
     network: { properties: { connection_type: keyword } },

@@ -166,8 +166,9 @@ on serverless and stateful.
 - **Platform:** `android` for `os.name: Android`, `ios` otherwise.
 - **Key:** one application per `service.name`, as obs-execution#645 has it: a React Native app is
   one row, with the platforms it reported on (`VALUES(platform)`).
-- **Framework:** React Native will be marked by `elastic.app.framework.name`, pending the SDK team's
-  review of the names; nothing reads it yet.
+- **Framework:** `elastic.app.framework.name: react-native` marks a React Native app, stored as
+  `app.framework` in the session summaries and shown as a badge. The SDK doesn't send it yet
+  (elastic/obs-execution#881), and its name is pending the SDK team's review.
 - **Row metrics** (ES|QL, `server/routes/applications/mobile/`): sessions (distinct `session.id`),
   users (distinct `app.installation.id`), crash-free sessions (share of sessions without a crash,
   with two decimals and its percentage-point change against the previous period), error rate

@@ -9,7 +9,12 @@ import type { ExperienceCounts } from '../experience_score';
 import type { HangDurationBin } from '../mobile/freezes';
 import type { MobileFilterName } from '../mobile/mobile_filters';
 import type { FacetBucket, SessionTimelineEvent } from '../sessions';
-import type { ComparedValue, HistogramBuckets, MobilePlatform } from './applications';
+import type {
+  ComparedValue,
+  HistogramBuckets,
+  MobileFramework,
+  MobilePlatform,
+} from './applications';
 
 /** A release's totals over the time range; `OTHER_RELEASE_KEY` for "Other". */
 export interface MobileReleaseRow {
@@ -297,6 +302,8 @@ export interface MobileKpisResponse {
   warmStart: ComparedAppStart;
   /** The platforms in the time range, whatever the filters, sorted. */
   platforms: MobilePlatform[];
+  /** Whatever the filters; `null` for a native app. */
+  framework: MobileFramework | null;
   /** Environments in the time range, whatever the environment filter. */
   environments: string[];
 }
@@ -326,6 +333,8 @@ export interface MobileCrashGroup {
   lastSeen: CrashGroupSeen;
   /** The newest release, when no older release crashed this way in the lookback; `null` otherwise. */
   newInRelease: string | null;
+  /** Whether it's a React Native JavaScript error rather than a native crash. */
+  isJavascript: boolean;
 }
 
 export interface MobileCrashGroupsResponse {

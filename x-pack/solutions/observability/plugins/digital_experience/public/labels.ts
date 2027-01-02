@@ -11,6 +11,7 @@ import type { FreezeKind } from '../common/mobile/fields';
 import type {
   ApplicationSource,
   ApplicationTabId,
+  MobileFramework,
   MobilePlatform,
 } from '../common/types/applications';
 
@@ -158,6 +159,12 @@ export const PLATFORM_LABELS: Record<MobilePlatform, string> = {
     defaultMessage: 'Android',
   }),
   ios: i18n.translate('xpack.digitalExperience.mobile.platform.ios', { defaultMessage: 'iOS' }),
+};
+
+export const FRAMEWORK_LABELS: Record<MobileFramework, string> = {
+  'react-native': i18n.translate('xpack.digitalExperience.mobile.framework.reactNative', {
+    defaultMessage: 'React Native',
+  }),
 };
 
 /** The tabs of an application's page, shared by its web and mobile pages. */

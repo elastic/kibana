@@ -105,6 +105,7 @@ describe('toApplication', () => {
       source: 'otel',
       applicationType: 'mobile',
       platforms: ['android', 'ios'],
+      framework: null,
       environments: [],
       latestRelease: '2.0.0',
       sessions: { count: 10 },
@@ -142,6 +143,13 @@ describe('toApplication', () => {
 
   it('has no latest release longer than the KPI route accepts, so its link never fails', () => {
     expect(toApplication(row, 'x'.repeat(1025)).latestRelease).toBeNull();
+  });
+
+  it('reads the framework, null for a native app', () => {
+    expect(toApplication({ ...row, frameworks: 'react-native' }, null).framework).toBe(
+      'react-native'
+    );
+    expect(toApplication({ ...row, frameworks: null }, null).framework).toBeNull();
   });
 
   it('reads a single platform, which VALUES returns as a value, not a list', () => {
