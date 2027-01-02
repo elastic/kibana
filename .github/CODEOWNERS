@@ -2758,7 +2758,6 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/brave_search/** @elas
 src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/check_point_firewall/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisa_kev/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
@@ -2771,7 +2770,6 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/cortex_xdr/** @elasti
 src/platform/packages/shared/kbn-connector-specs/src/specs/databricks/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/dropbox/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/elasticsearch/** @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/f5_big_ip/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/figma/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/firecrawl/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/forescout_dex/** @elastic/workflows-eng
@@ -2802,7 +2800,6 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/mattermost/** @elasti
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_xdr/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_for_endpoint/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_entra_id/** @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_exchange_online/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_graph/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_sql_server/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_teams/** @elastic/workchat-eng
@@ -2813,7 +2810,6 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/mongodb/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/mysql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/netskope/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/notion/** @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/nvd/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/okta/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_drive/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/argocd/** @elastic/nightshift
@@ -2823,13 +2819,9 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/opensearch_aws_opense
 src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @elastic/sec-data-signals
-src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_scm/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
-src/platform/packages/shared/kbn-connector-specs/src/specs/proofpoint_tap/** @elastic/sec-data-signals
-src/platform/packages/shared/kbn-connector-specs/src/specs/qualys/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/redis/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/salesforce/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/sentinelone/** @elastic/workflows-eng
@@ -2845,13 +2837,11 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/ssf/** @elastic/workf
 src/platform/packages/shared/kbn-connector-specs/src/specs/sublime_security/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/supabase/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/tavily/** @elastic/workchat-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_sc/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_vm/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/threatq/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trello/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trend_vision_one/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/unifi/** @elastic/workflows-eng
-src/platform/packages/shared/kbn-connector-specs/src/specs/upwind/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/urlscan_io/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/urlvoid/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/virustotal/** @elastic/workflows-eng
@@ -2872,8 +2862,20 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/dynatrace/** @elastic
 src/platform/packages/shared/kbn-connector-specs/src/specs/zabbix/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/datadog/** @elastic/workflows-eng
 
-# Connector vendor API contracts (must stay after the per-connector rules above)
+# Connector vendor API contracts: workflows-eng, except for the connectors listed below this rule
 src/platform/packages/shared/kbn-connector-specs/src/specs/**/vendor_api/ @elastic/workflows-eng
+
+# Security Data Signals connectors, vendor API recordings included (keep these after the rule above; add new ones here)
+src/platform/packages/shared/kbn-connector-specs/src/specs/check_point_firewall/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/f5_big_ip/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_exchange_online/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/nvd/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_scm/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/proofpoint_tap/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/qualys/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_sc/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/upwind/** @elastic/sec-data-signals
 
 
 # Connector Workflow Tests
