@@ -19,12 +19,14 @@ import type {
 import type { DatatableColumn, DatatableRow } from '@kbn/expressions-plugin/common';
 import type { FormatFactory } from '@kbn/field-formats-plugin/common';
 import { getFieldFormatsRegistry } from '@kbn/field-formats-plugin/public/mocks';
+import moment from 'moment';
 import { Annotations, getAnnotationsGroupedByInterval } from './annotations';
 
 jest.mock('@elastic/charts', () => ({
   ...jest.requireActual('@elastic/charts'),
-  RectAnnotation: ({ customTooltip }: { customTooltip: () => React.ReactNode }) => (
-    <>{customTooltip()}</>
+  // The band which extends a range annotation over the plot area has no tooltip
+  RectAnnotation: ({ customTooltip }: { customTooltip?: () => React.ReactNode }) => (
+    <>{customTooltip?.()}</>
   ),
 }));
 
@@ -122,6 +124,8 @@ describe('ES|QL annotation rendering', () => {
       <Annotations
         groupedLineAnnotations={[]}
         rangeAnnotations={[range]}
+        isRangeAnnotationsHovered={false}
+        onRangeAnnotationHoverChange={jest.fn()}
         columns={columns}
         formatFactory={formatFactory}
         timeFormat="YYYY-MM-DD HH:mm"
@@ -134,7 +138,8 @@ describe('ES|QL annotation rendering', () => {
     expect(screen.getByRole('heading', { name: 'Version 2' })).toBeInTheDocument();
     expect(screen.getByText('count:')).toBeInTheDocument();
     expect(screen.getByText('12.00')).toBeInTheDocument();
-    expect(screen.getByText(/ — /)).toBeInTheDocument();
+    // The tooltip shows when the range starts
+    expect(screen.getByText(moment(range.time).format('YYYY-MM-DD HH:mm'))).toBeInTheDocument();
   });
 
   it('renders every row of a bucket without duplicate React keys when events share a timestamp', () => {
@@ -182,6 +187,8 @@ describe('ES|QL annotation rendering', () => {
           <Annotations
             groupedLineAnnotations={[]}
             rangeAnnotations={[range]}
+            isRangeAnnotationsHovered={false}
+            onRangeAnnotationHoverChange={jest.fn()}
             columns={columns}
             formatFactory={formatFactory}
             timeFormat="YYYY-MM-DD HH:mm"

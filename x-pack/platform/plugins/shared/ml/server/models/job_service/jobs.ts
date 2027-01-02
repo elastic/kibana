@@ -65,6 +65,9 @@ interface Results {
   };
 }
 
+// How long a reset which is waited for may take
+const RESET_WAIT_TIMEOUT_MS = 2 * 60 * 1000;
+
 export function jobsProvider(
   client: IScopedClusterClient,
   mlClient: MlClient,
@@ -190,16 +193,24 @@ export function jobsProvider(
     return results;
   }
 
-  async function resetJobs(jobIds: string[], deleteUserAnnotations = false) {
+  async function resetJobs(
+    jobIds: string[],
+    deleteUserAnnotations = false,
+    waitForCompletion = false
+  ) {
     const results: ResetJobsResponse = Object.create(null);
     for (const jobId of jobIds) {
       try {
         // @ts-expect-error @elastic-elasticsearch resetJob response incorrect, missing task
-        const { task } = await mlClient.resetJob({
-          job_id: jobId,
-          wait_for_completion: false,
-          delete_user_annotations: deleteUserAnnotations,
-        });
+        const { task } = await mlClient.resetJob(
+          {
+            job_id: jobId,
+            wait_for_completion: waitForCompletion,
+            delete_user_annotations: deleteUserAnnotations,
+          },
+          // A reset which is waited for takes as long as deleting the job's results
+          waitForCompletion ? { requestTimeout: RESET_WAIT_TIMEOUT_MS } : undefined
+        );
         results[jobId] = { reset: true, task };
       } catch (error) {
         if (isRequestTimeout(error)) {
@@ -640,8 +651,12 @@ export function jobsProvider(
     };
   }
 
-  async function getLookBackProgress(jobId: string, start: number, end: number) {
-    const datafeedId = createDatafeedId(jobId);
+  async function getLookBackProgress(
+    jobId: string,
+    start: number,
+    end: number,
+    datafeedId: string = createDatafeedId(jobId)
+  ) {
     const [body, isRunning] = await Promise.all([
       mlClient.getJobStats({ job_id: jobId }),
       isDatafeedRunning(datafeedId),
@@ -652,13 +667,15 @@ export function jobsProvider(
       const time = statsForJob.data_counts.latest_record_timestamp!;
       const progress = (time - start) / (end - start);
       const isJobClosed = statsForJob.state === JOB_STATE.CLOSED;
+      const isJobFailed = statsForJob.state === JOB_STATE.FAILED;
       return {
         progress: progress > 0 ? Math.round(progress * 100) : 0,
         isRunning,
         isJobClosed,
+        isJobFailed,
       };
     }
-    return { progress: 0, isRunning: false, isJobClosed: true };
+    return { progress: 0, isRunning: false, isJobClosed: true, isJobFailed: false };
   }
 
   async function isDatafeedRunning(datafeedId: string) {

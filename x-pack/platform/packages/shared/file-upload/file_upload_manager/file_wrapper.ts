@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { BehaviorSubject } from 'rxjs';
-import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/api';
+import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import { type DataTableRecord } from '@kbn/discover-utils';
 import {
   FileUploadTelemetryService,
   isAbortError,
@@ -17,17 +18,16 @@ import {
   type IngestPipeline,
   type InputOverrides,
 } from '@kbn/file-upload-common';
-import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
-import { type DataTableRecord } from '@kbn/discover-utils';
-import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { FileUploadPluginStartApi } from '@kbn/file-upload-plugin/public/api';
+import { BehaviorSubject } from 'rxjs';
 import { isTikaType } from './tika_utils';
 
-import { STATUS } from './file_manager';
-import { analyzeTikaFile } from './tika_analyzer';
-import { FileSizeChecker } from './file_size_check';
-import { processResults, readFile, isSupportedFormat } from '../src/utils';
+import { isSupportedFormat, processResults, readFile } from '../src/utils';
 import { getSampleDocs } from './doc_count_service';
+import { STATUS } from './file_manager';
+import { FileSizeChecker } from './file_size_check';
 import type { FileClash } from './merge_tools';
+import { analyzeTikaFile } from './tika_analyzer';
 
 interface FileSizeInfo {
   fileSize: number;
