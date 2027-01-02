@@ -91,3 +91,11 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: set_required_actions
+    type: keycloak.setRequiredActions
+    connector-id: __KEYCLOAK_CONNECTOR_ID__
+    with:
+      userId: 1ea40714-cf80-442c-a67d-f8afb3b35de8
+      requiredActions:
+        - UPDATE_PASSWORD

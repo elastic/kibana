@@ -587,6 +587,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
   [
+    '.keycloak',
+    lazy(() => import(/* webpackChunkName: "connectorIconKeycloak" */ './specs/keycloak/icon')),
+  ],
+  [
     '.forescout_dex',
     lazy(
       () => import(/* webpackChunkName: "connectorIconforescoutdex" */ './specs/forescout_dex/icon')

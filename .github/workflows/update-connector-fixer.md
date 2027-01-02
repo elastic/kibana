@@ -272,6 +272,7 @@ network:
     - us.posthog.com
     - www.bitdefender.com
     - www.googleapis.com
+    - www.keycloak.org
     - www.zabbix.com
     # END connector-spec-hosts
 sandbox:

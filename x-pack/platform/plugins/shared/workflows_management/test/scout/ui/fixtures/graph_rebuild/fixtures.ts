@@ -206,6 +206,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__KEYCLOAK_CONNECTOR_ID__',
+        name: 'scout-rebuild-keycloak',
+        connectorTypeId: '.keycloak',
+        config: { url: 'https://keycloak.example.com', realm: 'scout' },
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://keycloak.example.com/realms/scout/protocol/openid-connect/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },

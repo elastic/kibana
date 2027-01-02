@@ -1,0 +1,148 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "first",
+            "sizeParam": "max"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "offset"
+        },
+        "path": "/admin/realms/{realm}/users",
+        "source": "admin"
+      }
+    ],
+    "deleteUserCredential": [
+      {
+        "method": "delete",
+        "path": "/admin/realms/{realm}/users/{user-id}/credentials/{credentialId}",
+        "source": "admin"
+      }
+    ],
+    "disableUser": [
+      {
+        "method": "put",
+        "path": "/admin/realms/{realm}/users/{user-id}",
+        "source": "admin"
+      }
+    ],
+    "enableUser": [
+      {
+        "method": "put",
+        "path": "/admin/realms/{realm}/users/{user-id}",
+        "source": "admin"
+      }
+    ],
+    "getUser": [
+      {
+        "method": "get",
+        "path": "/admin/realms/{realm}/users/{user-id}",
+        "source": "admin"
+      }
+    ],
+    "getUserGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "first",
+            "sizeParam": "max"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "offset"
+        },
+        "path": "/admin/realms/{realm}/users/{user-id}/groups",
+        "source": "admin"
+      }
+    ],
+    "listUserCredentials": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/admin/realms/{realm}/users/{user-id}/credentials",
+        "source": "admin"
+      }
+    ],
+    "listUserSessions": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/admin/realms/{realm}/users/{user-id}/sessions",
+        "source": "admin"
+      }
+    ],
+    "listUsers": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "first",
+            "sizeParam": "max"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "offset"
+        },
+        "path": "/admin/realms/{realm}/users",
+        "source": "admin"
+      }
+    ],
+    "revokeSession": [
+      {
+        "method": "delete",
+        "path": "/admin/realms/{realm}/sessions/{session}",
+        "source": "admin"
+      }
+    ],
+    "revokeUserSessions": [
+      {
+        "method": "post",
+        "path": "/admin/realms/{realm}/users/{user-id}/logout",
+        "source": "admin"
+      }
+    ],
+    "searchEvents": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "offsetParam": "first",
+            "sizeParam": "max"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "offset"
+        },
+        "path": "/admin/realms/{realm}/events",
+        "source": "admin"
+      }
+    ],
+    "setRequiredActions": [
+      {
+        "method": "put",
+        "path": "/admin/realms/{realm}/users/{user-id}",
+        "source": "admin"
+      }
+    ]
+  },
+  "sources": {
+    "admin": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-27T21:54:50.604Z",
+      "format": "openapi",
+      "url": "https://www.keycloak.org/docs-api/latest/rest-api/openapi.yaml"
+    }
+  }
+}
