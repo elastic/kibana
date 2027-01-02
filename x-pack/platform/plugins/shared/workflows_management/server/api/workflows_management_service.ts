@@ -85,12 +85,13 @@ import type {
   SearchStepExecutionsParams,
 } from './workflows_management_api';
 
-import type { WorkflowFormStatus } from '../../common/forms';
+import type { WorkflowFormStatus, WorkflowFormUsageReason } from '../../common/forms';
 import type {
   RestoreWorkflowVersionResponseDto,
   WorkflowChangesHistoryResponse,
 } from '../../common/lib/workflow_change_history/types';
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
+import { isLicenseValid } from '../availability/is_license_valid';
 import type { WorkflowFormObjectRef } from '../forms/form_secret';
 import type { WorkflowFormDto } from '../forms/types';
 import type { WorkflowFormsClient } from '../forms/workflow_forms_client';
@@ -98,6 +99,8 @@ import type {
   WorkflowFormsService,
   WorkflowFormsServiceStart,
 } from '../forms/workflow_forms_service';
+import { getFormUsageReasons } from '../lib/get_form_usage_reasons';
+import type { FormUsageAttributes } from '../lib/get_form_usage_reasons';
 import { getAuthenticatedUser } from '../lib/get_user';
 import { getHistoryForWorkflow } from '../lib/get_workflow_change_history';
 import { getWorkflowFormStatus } from '../lib/get_workflow_form_status';
@@ -462,6 +465,32 @@ export class WorkflowsService {
       },
       { form, workflow, spaceId }
     );
+  }
+
+  /**
+   * Builds the per-form check of the usage task. It needs no request. The forms setting and the
+   * license hold for every form, so it reads them once.
+   */
+  public async createFormUsageCheck({
+    isWorkflowsOffered,
+  }: {
+    isWorkflowsOffered: boolean;
+  }): Promise<(form: FormUsageAttributes, spaceId: string) => Promise<WorkflowFormUsageReason[]>> {
+    await this.ensureInitialized();
+    if (!this.forms) throw new Error('Workflow forms are not set up');
+    const [formsEnabled, license] = await Promise.all([
+      this.areFormsEnabled(),
+      this.pluginsStart.licensing.getLicense(),
+    ]);
+    const deps = {
+      getWorkflowSource: (id: string, workflowSpaceId: string) =>
+        this.crudService.getWorkflowDocumentSource(id, workflowSpaceId, { includeGlobal: false }),
+      isWorkflowsAvailable: isWorkflowsOffered && license.isAvailable && isLicenseValid(license),
+      areFormsEnabled: async () => formsEnabled,
+      canEncrypt: this.forms.canEncrypt,
+      serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
+    };
+    return (form, spaceId) => getFormUsageReasons(deps, { form, spaceId });
   }
 
   /** Reads the global form kill switch. Read on every form request, so it needs no restart. */

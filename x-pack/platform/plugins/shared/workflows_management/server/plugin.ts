@@ -30,6 +30,8 @@ import {
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
 import { registerFormEventTypes } from './forms/form_events';
+import { registerFormsUsageCollector } from './forms/form_usage_collector';
+import { registerFormsUsageTask, scheduleFormsUsageTask } from './forms/form_usage_task';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { registerOwnerCredentialOwner } from './services/owner_credential_provider';
@@ -113,6 +115,12 @@ export class WorkflowsPlugin implements Plugin<
         encryptedSavedObjects: plugins.encryptedSavedObjects,
         usageCounter,
       });
+      if (plugins.usageCollection) {
+        registerFormsUsageCollector({
+          usageCollection: plugins.usageCollection,
+          getStartServices: core.getStartServices,
+        });
+      }
       registerFormEventTypes(core.analytics);
     }
 
@@ -128,6 +136,16 @@ export class WorkflowsPlugin implements Plugin<
       ownerCredentials
     );
     this.workflowsService = workflowsService;
+
+    if (this.config.forms.enabled && plugins.taskManager) {
+      registerFormsUsageTask({
+        taskManager: plugins.taskManager,
+        getStartServices: core.getStartServices,
+        createCheckForm: () =>
+          workflowsService.createFormUsageCheck({ isWorkflowsOffered: this.config.available }),
+        logger: this.logger.get('forms'),
+      });
+    }
 
     const api = new WorkflowsManagementApi(workflowsService, this.config.available, this.logger);
     this.api = api;
@@ -218,6 +236,9 @@ export class WorkflowsPlugin implements Plugin<
     this.workflowsService?.setStopping(false);
 
     stepSchemas.initialize(plugins.workflowsExtensions);
+    if (this.config.forms.enabled) {
+      void scheduleFormsUsageTask(plugins.taskManager, this.logger.get('forms'));
+    }
 
     if (this.api) {
       this.availabilityUpdater = new AvailabilityUpdater({
