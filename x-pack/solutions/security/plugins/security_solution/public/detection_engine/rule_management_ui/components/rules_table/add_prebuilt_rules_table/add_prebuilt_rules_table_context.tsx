@@ -7,6 +7,7 @@
 
 import { EuiButton, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { useIsMutating } from '@kbn/react-query';
+import { noop } from 'lodash';
 import type { Dispatch, SetStateAction } from 'react';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { RuleSignatureId } from '../../../../../../common/api/detection_engine';
@@ -28,6 +29,9 @@ import { useUserPrivileges } from '../../../../../common/components/user_privile
 import { RULES_TABLE_INITIAL_PAGE_SIZE } from '../constants';
 import type { PaginationOptions } from '../../../../rule_management/logic';
 import type { PrebuiltRuleAssetsSortItem } from '../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
+import { useIsRuleAiSearchAvailable } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
+import { getRuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
+import type { RuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
 
 export interface AddPrebuiltRulesTableState {
   /**
@@ -96,11 +100,15 @@ export interface AddPrebuiltRulesTableState {
    * Currently selected table filter
    */
   filterOptions: AddPrebuiltRulesTableFilterOptions;
+  isAiSearchAvailable: boolean;
+  isAiSearch: boolean;
+  aiSearchError?: RuleAiSearchErrorInfo;
 }
 
 export interface AddPrebuiltRulesTableFilterOptions {
   name: string;
   tags: string[];
+  aiSearch: boolean;
 }
 
 export interface AddPrebuiltRulesTableActions {
@@ -144,6 +152,7 @@ export const AddPrebuiltRulesTableContextProvider = ({
   const [filterOptions, setInternalFilterOptions] = useState<AddPrebuiltRulesTableFilterOptions>({
     name: '',
     tags: [],
+    aiSearch: false,
   });
 
   const setFilterOptions = useCallback<
@@ -173,8 +182,13 @@ export const AddPrebuiltRulesTableContextProvider = ({
     isInitializingPrebuiltRulesPackage,
     prebuiltRulesStatus: prebuiltRulesStatus?.stats,
   });
+  const isAiSearchAvailable = useIsRuleAiSearchAvailable('catalog_sync_complete');
+  const isAiSearch =
+    isAiSearchAvailable && filterOptions.aiSearch && filterOptions.name.trim() !== '';
+
   const {
     data: reviewResponse,
+    error,
     refetch,
     dataUpdatedAt,
     isFetched,
@@ -186,19 +200,28 @@ export const AddPrebuiltRulesTableContextProvider = ({
       page: pagination.page,
       perPage: pagination.perPage,
       filterOptions,
+      aiSearch: isAiSearch,
       sortingOptions,
     },
     {
-      refetchInterval: 60000, // Refetch available rules for installation every minute
+      // Refetch available rules for installation every minute
+      refetchInterval: isAiSearch ? false : 60000,
       keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
       // Fetch rules to install only after background installation of security_detection_rules package is complete
       enabled: isUpgradeReviewEnabled,
+      ...(isAiSearch ? { onError: noop } : {}),
     }
   );
 
-  const rules = useMemo(() => reviewResponse?.rules ?? [], [reviewResponse]);
+  const aiSearchError =
+    isAiSearch && error instanceof Error ? getRuleAiSearchErrorInfo(error) : undefined;
+  // `keepPreviousData` keeps the rows of the previous search after a failed AI search.
+  const rules = useMemo(
+    () => (aiSearchError ? [] : (reviewResponse?.rules ?? [])),
+    [aiSearchError, reviewResponse]
+  );
 
-  const rulesMatchingFilterCount = reviewResponse?.total ?? 0;
+  const rulesMatchingFilterCount = aiSearchError ? 0 : (reviewResponse?.total ?? 0);
   const installableRulesCount = reviewResponse?.stats.num_rules_to_install ?? 0;
 
   const tags = useMemo(() => reviewResponse?.stats?.tags ?? [], [reviewResponse]);
@@ -357,12 +380,18 @@ export const AddPrebuiltRulesTableContextProvider = ({
           total: rulesMatchingFilterCount,
         },
         sortingOptions,
+        isAiSearchAvailable,
+        isAiSearch,
+        aiSearchError,
       },
       actions,
     };
   }, [
     rules,
     filterOptions,
+    isAiSearchAvailable,
+    isAiSearch,
+    aiSearchError,
     tags,
     rulesMatchingFilterCount,
     installableRulesCount,

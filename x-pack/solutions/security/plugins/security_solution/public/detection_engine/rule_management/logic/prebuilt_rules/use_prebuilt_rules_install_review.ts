@@ -25,6 +25,7 @@ interface UsePrebuiltRulesInstallReviewParams {
   page: number;
   perPage: number;
   filterOptions?: AddPrebuiltRulesTableFilterOptions;
+  aiSearch?: boolean;
 
   sortingOptions?: PrebuiltRuleAssetsSortItem;
   aggregations?: PrebuiltRuleAssetsAggregations;
@@ -47,7 +48,7 @@ export const usePrebuiltRulesInstallReview = (
 
   const trimmedSearchTerm = requestParameters.filterOptions?.name?.trim();
   const search: GranularRulesSearch | undefined = trimmedSearchTerm?.length
-    ? { term: trimmedSearchTerm, mode: 'legacy' }
+    ? { term: trimmedSearchTerm, mode: requestParameters.aiSearch ? 'ai' : 'legacy' }
     : undefined;
 
   return useFetchPrebuiltRulesInstallReviewQuery(

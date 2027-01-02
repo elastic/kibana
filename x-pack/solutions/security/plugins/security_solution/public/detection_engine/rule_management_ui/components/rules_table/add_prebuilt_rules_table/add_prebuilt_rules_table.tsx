@@ -25,6 +25,7 @@ import { AddPrebuiltRulesTableNoItemsMessage } from './add_prebuilt_rules_no_ite
 import { useAddPrebuiltRulesTableContext } from './add_prebuilt_rules_table_context';
 import { AddPrebuiltRulesTableFilters } from './add_prebuilt_rules_table_filters';
 import { useAddPrebuiltRulesTableColumns } from './use_add_prebuilt_rules_table_columns';
+import { AiSearchErrorCallout } from '../ai_search/ai_search_error_callout';
 
 /**
  * Table Component for displaying new rules that are available to be installed
@@ -41,8 +42,10 @@ export const AddPrebuiltRulesTable = React.memo(() => {
       isInitializingPrebuiltRulesPackage,
       pagination,
       sortingOptions,
+      isAiSearch,
+      aiSearchError,
     },
-    actions: { setPagination, setSortingOptions, selectRules },
+    actions: { setPagination, setSortingOptions, selectRules, setFilterOptions },
   } = useAddPrebuiltRulesTableContext();
 
   const rulesColumns = useAddPrebuiltRulesTableColumns();
@@ -67,6 +70,9 @@ export const AddPrebuiltRulesTable = React.memo(() => {
   );
 
   const sortingTableProp = useMemo(() => {
+    if (isAiSearch) {
+      return undefined;
+    }
     return sortingOptions
       ? {
           sort: {
@@ -75,7 +81,25 @@ export const AddPrebuiltRulesTable = React.memo(() => {
           },
         }
       : {};
-  }, [sortingOptions]);
+  }, [sortingOptions, isAiSearch]);
+
+  const paginationTableProp = useMemo(
+    () =>
+      isAiSearch
+        ? {
+            pageIndex: 0,
+            pageSize: Math.max(rules.length, 1),
+            totalItemCount: rules.length,
+            showPerPageOptions: false,
+          }
+        : {
+            totalItemCount: pagination.total,
+            pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
+            pageIndex: pagination.page - 1,
+            pageSize: pagination.perPage,
+          },
+    [isAiSearch, rules.length, pagination.total, pagination.page, pagination.perPage]
+  );
 
   return (
     <>
@@ -113,15 +137,19 @@ export const AddPrebuiltRulesTable = React.memo(() => {
                 </EuiFlexItem>
               </EuiFlexGroup>
 
+              {aiSearchError && (
+                <AiSearchErrorCallout
+                  error={aiSearchError}
+                  onSearchWithoutAi={() =>
+                    setFilterOptions((filters) => ({ ...filters, aiSearch: false }))
+                  }
+                />
+              )}
+
               <EuiBasicTable
                 loading={isFetching}
                 items={rules}
-                pagination={{
-                  totalItemCount: pagination.total,
-                  pageSizeOptions: RULES_TABLE_PAGE_SIZE_OPTIONS,
-                  pageIndex: pagination.page - 1,
-                  pageSize: pagination.perPage,
-                }}
+                pagination={paginationTableProp}
                 selection={{
                   selectable: () => true,
                   onSelectionChange: selectRules,

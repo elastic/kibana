@@ -64,6 +64,14 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(body).toMatchObject({ status_code: 503, reason: 'unavailable' });
     });
 
+    it('gives the unavailable error for an AI search in the installation review', async () => {
+      const { body } = await detectionsApi
+        .reviewRuleInstallation({ body: { search: { term: 'credential access', mode: 'ai' } } })
+        .expect(503);
+
+      expect(body).toMatchObject({ status_code: 503, reason: 'unavailable' });
+    });
+
     describe('for a user with read-only rule privileges', () => {
       after(async () => {
         await utils.cleanUpCustomRoles();

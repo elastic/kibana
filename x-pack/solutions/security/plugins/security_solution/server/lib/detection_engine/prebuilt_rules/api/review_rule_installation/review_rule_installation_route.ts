@@ -14,6 +14,7 @@ import {
   ReviewRuleInstallationRequestBody as ReviewRuleInstallationRequestBodySchema,
 } from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
+import type { RuleAiSearchService } from '../../../rule_management/logic/search/ai_search';
 import { routeLimitedConcurrencyTag } from '../../../../../utils/route_limited_concurrency_tag';
 import {
   PREBUILT_RULES_OPERATION_SOCKET_TIMEOUT_MS,
@@ -25,7 +26,8 @@ import { validateGranularReviewRequestBody } from '../validate_granular_review_r
 
 export const reviewRuleInstallationRoute = (
   router: SecuritySolutionPluginRouter,
-  logger: Logger
+  logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
 ) => {
   router.versioned
     .post({
@@ -57,12 +59,15 @@ export const reviewRuleInstallationRoute = (
         },
       },
       (context, request, response) => {
-        const validationErrors = validateGranularReviewRequestBody(request.body);
+        const validationErrors = validateGranularReviewRequestBody(
+          request.body,
+          Boolean(ruleAiSearch)
+        );
         if (validationErrors.length) {
           const siemResponse = buildSiemResponse(response);
           return siemResponse.error({ statusCode: 400, body: validationErrors });
         }
-        return reviewRuleInstallationHandler(context, request, response, logger);
+        return reviewRuleInstallationHandler(context, request, response, logger, ruleAiSearch);
       }
     );
 };
