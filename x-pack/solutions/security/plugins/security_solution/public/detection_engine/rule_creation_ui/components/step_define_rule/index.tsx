@@ -105,6 +105,7 @@ export interface StepDefineRuleProps extends RuleStepProps {
   form: FormHook<DefineStepRule>;
   indexPattern: DataViewBase;
   isIndexPatternLoading: boolean;
+  isIndexPatternSettled: boolean;
   isQueryBarValid: boolean;
   setIsQueryBarValid: (valid: boolean) => void;
   index: string[];
@@ -152,6 +153,7 @@ const StepDefineRuleComponent: FC<StepDefineRuleProps> = ({
   indexPattern,
   indicesConfig,
   isIndexPatternLoading,
+  isIndexPatternSettled,
   isLoading,
   isQueryBarValid,
   isUpdateView = false,
@@ -491,7 +493,11 @@ const StepDefineRuleComponent: FC<StepDefineRuleProps> = ({
           {
             idAria: 'detectionEngineStepDefineRuleQueryBar',
             indexPattern,
-            isDisabled: isLoading || shouldLoadQueryDynamically || timelineQueryLoading,
+            isDisabled:
+              isLoading ||
+              !isIndexPatternSettled ||
+              shouldLoadQueryDynamically ||
+              timelineQueryLoading,
             resetToSavedQuery: shouldLoadQueryDynamically,
             isLoading: isIndexPatternLoading || timelineQueryLoading,
             dataTestSubj: 'detectionEngineStepDefineRuleQueryBar',
@@ -513,6 +519,7 @@ const StepDefineRuleComponent: FC<StepDefineRuleProps> = ({
       isLoading,
       timelineQueryLoading,
       isIndexPatternLoading,
+      isIndexPatternSettled,
       openTimelineSearch,
       setIsQueryBarValid,
       handleCloseTimelineSearch,

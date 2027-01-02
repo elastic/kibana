@@ -95,6 +95,10 @@ export const QueryBar = memo<QueryBarComponentProps>(
     const [dataView, setDataView] = useState<DataView>();
     const needsAsyncCreate = !isDataView(indexPattern) && !isEsql && !isEmpty(indexPattern.title);
     const [isCreatingDataView, setIsCreatingDataView] = useState(needsAsyncCreate);
+    // The title of the last data view creation attempt.
+    const [attemptedTitle, setAttemptedTitle] = useState<string>();
+    // Covers the commit before `isCreatingDataView` turns on. The bar is never enabled in between.
+    const isDataViewPending = needsAsyncCreate && attemptedTitle !== indexPattern.title;
     const onQuerySubmit = useCallback(
       (payload: { dateRange: TimeRange; query?: Query | AggregateQuery }) => {
         if (payload.query != null && !deepEqual(payload.query, filterQuery)) {
@@ -161,18 +165,17 @@ export const QueryBar = memo<QueryBarComponentProps>(
         setDataView(indexPatternRef.current);
         setIsCreatingDataView(false);
       } else if (!isEsql && !isEmpty(indexPatternRef.current.title)) {
+        const { title } = indexPatternRef.current;
         const createDataView = async () => {
           setIsCreatingDataView(true);
           try {
-            dv = await data.dataViews.create({
-              id: indexPatternRef.current.title,
-              title: indexPatternRef.current.title,
-            });
+            dv = await data.dataViews.create({ id: title, title });
             if (!cancelled) {
               setDataView(dv);
             }
           } finally {
             if (!cancelled) {
+              setAttemptedTitle(title);
               setIsCreatingDataView(false);
             }
           }
@@ -227,7 +230,7 @@ export const QueryBar = memo<QueryBarComponentProps>(
           dataTestSubj={dataTestSubj}
           savedQuery={savedQuery}
           displayStyle={isEsql ? 'withBorders' : displayStyle}
-          isDisabled={isDisabled || isCreatingDataView}
+          isDisabled={isDisabled || isCreatingDataView || isDataViewPending}
           bubbleSubmitEvent={bubbleSubmitEvent}
         />
       </CustomStylesWrapper>

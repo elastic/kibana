@@ -584,6 +584,7 @@ const CreateRulePageComponent: React.FC<{}> = () => {
             form={defineStepForm}
             indexPattern={indexPattern}
             isIndexPatternLoading={isIndexPatternLoading}
+            isIndexPatternSettled={isIndexPatternSettled}
             isQueryBarValid={isQueryBarValid}
             setIsQueryBarValid={setIsQueryBarValid}
             index={memoizedIndex}

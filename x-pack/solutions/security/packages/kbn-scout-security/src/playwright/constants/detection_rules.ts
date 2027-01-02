@@ -46,6 +46,15 @@ export interface CustomQueryRule {
   }>;
 }
 
+export interface SavedQueryRule extends Omit<
+  CustomQueryRule,
+  'type' | 'response_actions' | 'query'
+> {
+  type: 'saved_query';
+  saved_id: string;
+  query?: string;
+}
+
 export interface ThreatMatchRule {
   name: string;
   description: string;

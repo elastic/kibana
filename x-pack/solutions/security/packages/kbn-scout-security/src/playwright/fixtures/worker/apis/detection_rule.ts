@@ -11,6 +11,7 @@ import type {
   CustomQueryRule,
   EqlRule,
   EsqlRule,
+  SavedQueryRule,
   ThreatMatchRule,
 } from '../../../constants/detection_rules';
 import { CUSTOM_QUERY_RULE, EQL_RULE } from '../../../constants/detection_rules';
@@ -20,11 +21,12 @@ const DETECTION_ENGINE_RULES_BULK_ACTION = '/api/detection_engine/rules/_bulk_ac
 
 export interface DetectionRuleApiService {
   createCustomQueryRule: (body: CustomQueryRule) => Promise<{ id: string }>;
-  getById: (id: string) => Promise<CustomQueryRule>;
+  getById: <RuleResponse = CustomQueryRule>(id: string) => Promise<RuleResponse>;
   createThreatMatchRule: (body: ThreatMatchRule) => Promise<{ id: string }>;
   disable: (id: string) => Promise<void>;
   createEqlRule: (body: EqlRule) => Promise<{ id: string }>;
   createEsqlRule: (body: EsqlRule) => Promise<{ id: string }>;
+  createSavedQueryRule: (body: SavedQueryRule) => Promise<{ id: string }>;
   deleteAll: () => Promise<void>;
 }
 
@@ -41,7 +43,7 @@ export const getDetectionRuleApiService = ({
 
   const createRule = (
     operation: string,
-    body: CustomQueryRule | EqlRule | EsqlRule | ThreatMatchRule
+    body: CustomQueryRule | EqlRule | EsqlRule | SavedQueryRule | ThreatMatchRule
   ) =>
     measurePerformanceAsync(log, `security.detectionRule.${operation}`, async () => {
       const { data } = await kbnClient.request<{ id: string }>({
@@ -62,8 +64,10 @@ export const getDetectionRuleApiService = ({
 
     createEsqlRule: async (body: EsqlRule) => createRule('createEsqlRule', body),
 
-    getById: async (id: string) => {
-      const { data } = await kbnClient.request<CustomQueryRule>({
+    createSavedQueryRule: async (body: SavedQueryRule) => createRule('createSavedQueryRule', body),
+
+    getById: async <RuleResponse = CustomQueryRule>(id: string) => {
+      const { data } = await kbnClient.request<RuleResponse>({
         method: 'GET',
         path: `${basePath}${DETECTION_ENGINE_RULES_URL}?id=${encodeURIComponent(id)}`,
       });

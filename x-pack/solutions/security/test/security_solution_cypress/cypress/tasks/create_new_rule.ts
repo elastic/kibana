@@ -933,11 +933,6 @@ export const checkLoadQueryDynamically = () => {
   cy.get(LOAD_QUERY_DYNAMICALLY_CHECKBOX).should('be.checked');
 };
 
-export const uncheckLoadQueryDynamically = () => {
-  cy.get(LOAD_QUERY_DYNAMICALLY_CHECKBOX).click({ force: true });
-  cy.get(LOAD_QUERY_DYNAMICALLY_CHECKBOX).should('not.be.checked');
-};
-
 export const openAddFilterPopover = () => {
   cy.get(QUERY_BAR_ADD_FILTER).click();
 };
