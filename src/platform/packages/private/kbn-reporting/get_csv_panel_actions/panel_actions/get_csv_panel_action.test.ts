@@ -124,6 +124,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -158,6 +159,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -208,6 +210,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -259,6 +262,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -277,12 +281,116 @@ describe('GetCsvReportPanelAction', () => {
     );
   });
 
+  describe('csv_v2 for Classic panels', () => {
+    const createClassicSearchSource = () => {
+      const fields: Record<string, unknown> = {
+        index: dataViewMock,
+        query: { query: 'own: query', language: 'kuery' },
+        filter: [{ meta: { key: 'own_filter' } }],
+      };
+      const parentFields: Record<string, unknown> = {
+        query: { query: 'dashboard: query', language: 'kuery' },
+        filter: [{ meta: { key: 'time_filter' } }, { meta: { key: 'dashboard_filter' } }],
+      };
+      const parent = {
+        getField: jest.fn((name: string) => parentFields[name]),
+        getParent: () => undefined,
+      };
+      const searchSource = {
+        createCopy: () => searchSource,
+        removeField: jest.fn(),
+        setField: jest.fn(),
+        getField: jest.fn((name: string) => fields[name]),
+        getParent: () => parent,
+        getSerializedFields: jest.fn().mockReturnValue({}),
+      } as unknown as SearchSource;
+      return searchSource;
+    };
+
+    const getLocatorParams = () => {
+      const [reportType, jobParams] = (apiClient.createReportingJob as jest.Mock).mock.calls[0];
+      return { reportType, locatorParams: jobParams.locatorParams };
+    };
+
+    beforeEach(() => {
+      (context.embeddable as PublishesSavedSearch).savedSearch$ = new BehaviorSubject({
+        searchSource: createClassicSearchSource(),
+        columns: ['column_a'],
+        sort: [['@timestamp', 'desc']],
+      } as unknown as SavedSearch);
+    });
+
+    it('describes the state of the panel with locator params', async () => {
+      const panel = new ReportingCsvPanelAction({
+        core,
+        apiClient,
+        startServices$: mockStartServices$,
+        csvConfig,
+      });
+
+      await panel.execute(context);
+
+      const { reportType, locatorParams } = getLocatorParams();
+      expect(reportType).toBe('csv_v2');
+      expect(locatorParams).toHaveLength(1);
+      const { id, params } = locatorParams[0];
+      expect(id).toBe('DISCOVER_APP_LOCATOR');
+      expect(params).toEqual(
+        expect.objectContaining({
+          columns: ['column_a'],
+          sort: [['@timestamp', 'desc']],
+          query: { query: 'own: query', language: 'kuery' },
+        })
+      );
+      // The filters of the dashboard come first, the dashboard query is sent as a filter
+      expect(params.filters.map((filter: { meta: { key?: string } }) => filter.meta.key)).toEqual([
+        'time_filter',
+        'dashboard_filter',
+        'own_filter',
+        undefined,
+      ]);
+      expect(params.filters[3].bool).toBeDefined();
+      // The time range of the panel is in the filters of its parent
+      expect(params.timeRange).toBeUndefined();
+    });
+
+    it('uses the time range of the page when the panel has none', async () => {
+      (context.embeddable as { hasTimeRange: () => boolean }).hasTimeRange = () => false;
+      const panel = new ReportingCsvPanelAction({
+        core,
+        apiClient,
+        startServices$: mockStartServices$,
+        csvConfig,
+      });
+
+      await panel.execute(context);
+
+      const { params } = getLocatorParams().locatorParams[0];
+      expect(params.timeRange).toBeDefined();
+    });
+
+    it('uses csv_searchsource when csv_v2 is turned off', async () => {
+      const panel = new ReportingCsvPanelAction({
+        core,
+        apiClient,
+        startServices$: mockStartServices$,
+        csvConfig,
+        getUseCsvV2: () => false,
+      });
+
+      await panel.execute(context);
+
+      expect((apiClient.createReportingJob as jest.Mock).mock.calls[0][0]).toBe('csv_searchsource');
+    });
+  });
+
   it('allows csv generation for valid licenses', async () => {
     const panel = new ReportingCsvPanelAction({
       core,
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -302,6 +410,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -323,6 +432,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -335,6 +445,7 @@ describe('GetCsvReportPanelAction', () => {
       apiClient,
       startServices$: mockStartServices$,
       csvConfig,
+      getUseCsvV2: () => false,
     });
 
     await Rx.firstValueFrom(mockStartServices$);
@@ -351,6 +462,7 @@ describe('GetCsvReportPanelAction', () => {
         apiClient,
         startServices$: mockStartServices$,
         csvConfig,
+        getUseCsvV2: () => false,
       });
 
       await Rx.firstValueFrom(mockStartServices$);
@@ -364,6 +476,7 @@ describe('GetCsvReportPanelAction', () => {
         apiClient,
         startServices$: mockStartServices$,
         csvConfig,
+        getUseCsvV2: () => false,
       });
 
       await Rx.firstValueFrom(mockStartServices$);

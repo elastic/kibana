@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { readFile } from 'node:fs/promises';
+import Papa from 'papaparse';
 import type { ApiServicesFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { DiscoverSessionApiTabBase } from '@kbn/as-code-discover-schema';
@@ -15,16 +17,30 @@ import { spaceTest, testData, type DiscoverScoutSpace } from '../../../common/ui
 
 const ESQL_SESSION_TITLE = 'Reporting ES|QL session';
 
+// Panel CSV exports go through csv_v2, which resolves the search on the server from the locator params
+const CSV_V2_GENERATE_URL = /\/internal\/reporting\/generate\/csv_v2/;
+
+const readCsv = async (download: { path: () => Promise<string> }): Promise<string[][]> => {
+  const path = await download.path();
+  const { data, errors } = Papa.parse<string[]>(await readFile(path, 'utf8'), {
+    skipEmptyLines: true,
+  });
+  expect(errors).toStrictEqual([]);
+  return data;
+};
+
 const createDashboardWithSessionPanel = async (
   apiServices: ApiServicesFixture,
   spaceId: string,
   sessionTitle: string,
   dashboardTitle: string,
-  tab: DiscoverSessionApiTabBase
+  tab: DiscoverSessionApiTabBase,
+  dashboardState: { query?: { language: 'kql'; expression: string } } = {}
 ): Promise<string> =>
   apiServices.dashboard.create(
     {
       title: dashboardTitle,
+      ...dashboardState,
       time_range: {
         ...testData.DEFAULT_TIME_RANGE,
         mode: 'absolute',
@@ -92,7 +108,7 @@ spaceTest.describe('Discover session panel CSV export', { tag: '@local-stateful-
   ] as const) {
     spaceTest(
       `exports a ${mode} Discover session panel with the dashboard global time range`,
-      async ({ apiServices, discoverScoutSpace, pageObjects, scoutSpace }) => {
+      async ({ apiServices, discoverScoutSpace, page, pageObjects, scoutSpace }) => {
         const dashboardId = await createDashboardWithSessionPanel(
           apiServices,
           scoutSpace.id,
@@ -104,9 +120,15 @@ spaceTest.describe('Discover session panel CSV export', { tag: '@local-stateful-
 
         await expect.poll(() => pageObjects.dashboard.getSavedSearchRowCount()).toBeGreaterThan(0);
 
+        const csvV2Request = page.waitForRequest(CSV_V2_GENERATE_URL);
         const download = await pageObjects.dashboard.exportPanelAsCsv(sessionTitle);
+        await csvV2Request;
 
         expect(download.suggestedFilename()).toMatch(/\.csv$/);
+        const [header, ...rows] = await readCsv(download);
+        expect(rows.length).toBeGreaterThan(0);
+        // the time field is added to the columns of a Classic panel, like in the Discover page
+        expect(header.includes('@timestamp')).toBe(mode === 'classic');
       }
     );
 
@@ -140,4 +162,46 @@ spaceTest.describe('Discover session panel CSV export', { tag: '@local-stateful-
       }
     );
   }
+
+  spaceTest(
+    'exports a by-value Classic panel on an ad hoc data view with its own query and the query of the dashboard',
+    async ({ apiServices, page, pageObjects, scoutSpace }) => {
+      const panelTitle = 'Reporting by-value ad hoc panel';
+      const dashboardId = await createDashboardWithSessionPanel(
+        apiServices,
+        scoutSpace.id,
+        panelTitle,
+        `Reporting by-value ad hoc dashboard ${scoutSpace.id}`,
+        {
+          // not a saved data view: the server gets the spec of the data view in the locator params
+          data_source: {
+            type: 'data_view_spec',
+            index_pattern: testData.DEFAULT_DATA_VIEW,
+            time_field: '@timestamp',
+          },
+          query: { language: 'kql', expression: 'extension:jpg' },
+          filters: [],
+          column_order: ['extension', 'geo.src'],
+          sort: [{ name: '@timestamp', direction: 'desc' }],
+          view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+        },
+        // the query of the dashboard can not replace the one of the panel, so both have to apply
+        { query: { language: 'kql', expression: 'geo.src:CN' } }
+      );
+      await pageObjects.dashboard.openDashboardWithId(dashboardId);
+      await expect.poll(() => pageObjects.dashboard.getSavedSearchRowCount()).toBeGreaterThan(0);
+
+      const csvV2Request = page.waitForRequest(CSV_V2_GENERATE_URL);
+      const download = await pageObjects.dashboard.exportPanelAsCsv(panelTitle);
+      await csvV2Request;
+
+      const [header, ...rows] = await readCsv(download);
+      expect(header).toStrictEqual(['@timestamp', 'extension', 'geo.src']);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const [, extension, source] of rows) {
+        expect(extension).toBe('jpg');
+        expect(source).toBe('CN');
+      }
+    }
+  );
 });

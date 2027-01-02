@@ -254,6 +254,7 @@ export class ReportingPublicPlugin implements Plugin<
         apiClient,
         startServices$,
         csvConfig: this.config.csv,
+        getUseCsvV2: () => this.isDiscoverCsvV2Enabled,
       });
     });
 
