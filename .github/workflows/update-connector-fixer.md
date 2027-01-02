@@ -268,6 +268,7 @@ network:
     - run.googleapis.com
     - secretmanager.googleapis.com
     - solarwinds.github.io
+    - spec.matrix.org
     - storage.googleapis.com
     - us.posthog.com
     - www.bitdefender.com

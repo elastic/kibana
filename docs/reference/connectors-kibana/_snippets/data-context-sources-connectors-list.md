@@ -44,6 +44,7 @@
 - [Jina Reader](/reference/connectors-kibana/jina-action-type.md): Convert web pages into markdown from their URL and search the web for better LLM grounding.
 - [Jira Cloud](/reference/connectors-kibana/jira-cloud-action-type.md): Search issues with JQL, retrieve project and issue details, and look up users in Jira Cloud.
 - [Kubernetes](/reference/connectors-kibana/kubernetes-action-type.md): Read and modify resources in a Kubernetes cluster through its REST API.
+- [Matrix](/reference/connectors-kibana/matrix-action-type.md): Read rooms, messages, and members, and find people on Matrix servers, including the servers of Element and Tchap, and send messages, create rooms, and invite or remove people in workflows.
 - [Mattermost](/reference/connectors-kibana/mattermost-action-type.md): Search posts, read threads, and find teams, channels, and users in Mattermost, and post updates and manage channels, memberships, reactions, and users in workflows.
 - [Microsoft Graph](/reference/connectors-kibana/microsoft-graph-action-type.md): Call Microsoft Graph from a workflow with the permissions of a Microsoft Entra app.
 - [Microsoft SQL Server](/reference/connectors-kibana/microsoft-sql-server-action-type.md): Query tables, search rows, explore schema, and execute SQL in a Microsoft SQL Server database.

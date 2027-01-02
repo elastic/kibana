@@ -1,0 +1,29 @@
+overlay: 1.0.0
+info:
+  title: Matrix client-server API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/_matrix/client/v3/rooms/{roomId}/invite'].post.requestBody.content['application/json'].schema
+    description: >-
+      Matrix has two operations on this path: an invitation by user ID and one by email address. A
+      path of an OpenAPI document can hold only one of them, so the vendor file keeps the email one
+      here and puts the user ID one under the same path with a space at the end. Remove the schema
+      of the email one.
+    remove: true
+
+  - target: $.paths['/_matrix/client/v3/rooms/{roomId}/invite'].post.requestBody.content['application/json']
+    description: >-
+      Put the schema of the invitation by user ID in its place, which is what the connector sends
+      (https://spec.matrix.org/v1.20/client-server-api/#post_matrixclientv3roomsroomidinvite).
+    update:
+      schema:
+        type: object
+        properties:
+          user_id:
+            type: string
+            format: mx-user-id
+            pattern: ^@
+          reason:
+            type: string
+        required:
+          - user_id
