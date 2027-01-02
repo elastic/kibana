@@ -26,6 +26,7 @@ import {
   type WorkflowTaskRunAs,
 } from '../service_account_execution';
 import { generateExecutionTaskScope } from '../utils';
+import { ResumeTaskSchedulingError } from '../workflow_execution_loop/resume_task_scheduling_error';
 
 export { getWorkflowRunTaskId } from './get_workflow_run_task_id';
 
@@ -101,7 +102,7 @@ export const getWorkflowGlobalTimeoutResumeTaskId = (workflowExecutionId: string
  * Stable task id / deduplication key for any immediate `workflow:resume` (no runAt).
  * Task Manager owns this document throughout the run; callers must never replace it.
  * While the execution is not terminal the runner stays parked between resumes.
- * An approval replaces that parked key; a timer or wake poll leaves it in place.
+ * Only approvals for legacy and service-account runs replace the parked caller key.
  */
 export const getWorkflowImmediateResumeTaskId = (workflowExecutionId: string): string =>
   `workflow-immediate-resume-${workflowExecutionId}`;
@@ -146,12 +147,18 @@ export class WorkflowTaskManager {
   }): Promise<{ taskId: string }> {
     const taskId = getWorkflowGlobalTimeoutResumeTaskId(workflowExecution.id);
     const desiredRunAtMs = resumeAt.getTime();
-    await this.ensureWakeTask({
-      executionId: workflowExecution.id,
-      spaceId: workflowExecution.spaceId,
-      fakeRequest,
-      runAt: resumeAt,
-    });
+    try {
+      await this.ensureWakeTask({
+        executionId: workflowExecution.id,
+        spaceId: workflowExecution.spaceId,
+        fakeRequest,
+        runAt: resumeAt,
+      });
+    } catch (error) {
+      if (workflowExecution.effectiveIdentity?.type === 'user')
+        throw new ResumeTaskSchedulingError(error);
+      throw error;
+    }
 
     try {
       const existing = await this.taskManager.get(taskId);
@@ -583,11 +590,11 @@ export class WorkflowTaskManager {
   /** Wakes an existing authenticated timer without creating a task lacking execution credentials. */
   async runExistingResumeTask(
     executionId: string,
-    { requestImmediateClaim }: { requestImmediateClaim?: boolean } = {}
+    options: { requestImmediateClaim?: boolean; isUserInteractive?: boolean } = {}
   ): Promise<void> {
-    const options = toRunSoonOptions({ requestImmediateClaim });
+    const runSoonOptions = toRunSoonOptions(options);
     try {
-      await this.runSoonWithConflictRetry(getWorkflowWakeTaskId(executionId), options);
+      await this.runSoonWithConflictRetry(getWorkflowWakeTaskId(executionId), runSoonOptions);
       return;
     } catch (error) {
       if (error instanceof TaskAlreadyRunningError) return;
@@ -597,7 +604,7 @@ export class WorkflowTaskManager {
     try {
       await this.runSoonWithConflictRetry(
         getWorkflowGlobalTimeoutResumeTaskId(executionId),
-        options
+        runSoonOptions
       );
     } catch (error) {
       // Every claimed resume task installs the retained wake before it dispatches or exits.
@@ -619,7 +626,7 @@ export class WorkflowTaskManager {
       });
       if (!docs.length) throw error;
       try {
-        await this.runSoonWithConflictRetry(docs[0].id, options);
+        await this.runSoonWithConflictRetry(docs[0].id, runSoonOptions);
       } catch (wakeError) {
         if (!(wakeError instanceof TaskAlreadyRunningError)) throw wakeError;
       }

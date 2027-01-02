@@ -32,6 +32,7 @@ import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { ScopeData } from './workflow_scope_stack';
 import { WorkflowScopeStack } from './workflow_scope_stack';
 import type { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
+import { clearedResumeInput } from '../repositories/resume_context_revert';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
 
 interface WorkflowExecutionRuntimeManagerInit {
@@ -541,11 +542,11 @@ export class WorkflowExecutionRuntimeManager {
       // Persist the stored context, not the Liquid render alias. Minting a
       // typeless `event` here makes the execution tree label the trigger
       // `document` instead of `manual`.
-      workflowExecutionUpdate.context = buildWorkflowContext(
-        this.workflowExecution,
-        this.coreStart,
-        this.dependencies
-      );
+      workflowExecutionUpdate.context = {
+        ...buildWorkflowContext(this.workflowExecution, this.coreStart, this.dependencies),
+        // Preserve a pending clear when this tick both consumes an answer and finishes the run.
+        ...(workflowExecution.context?.resumeInput === null ? clearedResumeInput : {}),
+      };
       this.logWorkflowComplete(workflowExecutionUpdate.status === ExecutionStatus.COMPLETED);
 
       // Update the workflow transaction outcome when workflow completes

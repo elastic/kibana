@@ -103,6 +103,58 @@ describe('handleExecutionDelay', () => {
       expect(params.workflowTaskManager.ensureWakeTask).not.toHaveBeenCalled();
     });
 
+    it.each(['owner', 'initiator'] as const)(
+      'retains the %s credential without a timeout or fails the wait',
+      async (mode) => {
+        const params = makeParams();
+        const execution = params.workflowRuntime.getWorkflowExecution();
+        jest.mocked(params.workflowRuntime.getWorkflowExecution).mockReturnValue({
+          ...execution,
+          effectiveIdentity: { type: 'user', mode, username: 'alice', realm: 'native' },
+        });
+        const stepRuntime = makeStepRuntime({
+          stepExecution: {
+            status: ExecutionStatus.WAITING_FOR_INPUT,
+          } as StepExecutionRuntime['stepExecution'],
+        });
+        await handleExecutionDelay(params, stepRuntime);
+        expect(params.workflowTaskManager.ensureWakeTask).toHaveBeenCalledWith({
+          executionId: execution.id,
+          spaceId: execution.spaceId,
+          fakeRequest: params.fakeRequest,
+          runAt: expect.any(Date),
+        });
+        jest
+          .mocked(params.workflowTaskManager.ensureWakeTask)
+          .mockRejectedValueOnce(new Error('cannot retain key'));
+        await expect(handleExecutionDelay(params, stepRuntime)).rejects.toBeInstanceOf(
+          ResumeTaskSchedulingError
+        );
+      }
+    );
+
+    it('keeps the armed user wake when only the extra timer conflicts', async () => {
+      const params = makeParams();
+      jest.mocked(params.workflowRuntime.getWorkflowExecution).mockReturnValue({
+        ...params.workflowRuntime.getWorkflowExecution(),
+        effectiveIdentity: { type: 'user', mode: 'owner', username: 'alice', realm: 'native' },
+      });
+      jest.mocked(params.workflowExecutionGraph.getWorkflowLevelTimeout).mockReturnValue('2h');
+      jest
+        .mocked(params.workflowTaskManager.scheduleWorkflowGlobalTimeoutResumeTask)
+        .mockRejectedValue(new Error('409'));
+      await handleExecutionDelay(
+        params,
+        makeStepRuntime({
+          stepExecution: {
+            status: ExecutionStatus.WAITING_FOR_INPUT,
+          } as StepExecutionRuntime['stepExecution'],
+        })
+      );
+      expect(params.workflowLogger.logWarn).toHaveBeenCalledWith(expect.stringContaining('409'));
+      expect(params.workflowTaskManager.ensureWakeTask).not.toHaveBeenCalled();
+    });
+
     it('should schedule approval deadline for waitForApproval without workflow-level timeout', async () => {
       jest.useFakeTimers();
       try {

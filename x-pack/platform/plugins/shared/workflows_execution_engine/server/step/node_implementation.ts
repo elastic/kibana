@@ -18,7 +18,7 @@ import {
   toExecutionError,
 } from './errors';
 import type { ConnectorExecutor } from '../connector_executor';
-import { RESUME_INPUT_TAKEN_FOR_KEY } from '../repositories/resume_context_revert';
+import { clearedResumeInput } from '../repositories/resume_context_revert';
 import { getParallelBranchScopes } from '../workflow_context_manager/parallel_branch_scope';
 import type { StepExecutionRuntime } from '../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../workflow_context_manager/workflow_execution_runtime_manager';
@@ -433,9 +433,7 @@ export abstract class BaseAtomicNodeImplementation<
       this.stepExecutionRuntime.updateWorkflowExecution({
         context: {
           ...context,
-          resumeInput: null,
-          pendingInteractiveResume: false,
-          [RESUME_INPUT_TAKEN_FOR_KEY]: null,
+          ...clearedResumeInput,
         },
       });
     }

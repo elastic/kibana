@@ -1110,6 +1110,8 @@ export class WorkflowCrudService {
 
     await scheduleWorkflowTriggers({
       workflowId: id,
+      workflowUid: workflowData.workflowUid,
+      run_as_activation_id: workflowData.run_as_activation_id,
       definition,
       definitionHash: computeDefinitionBinding(workflowData),
       enabled: workflowData.enabled,
@@ -1352,6 +1354,8 @@ export class WorkflowCrudService {
         workflowsToSchedule.map((vw) =>
           scheduleWorkflowTriggers({
             workflowId: vw.id,
+            workflowUid: vw.workflowData.workflowUid,
+            run_as_activation_id: vw.workflowData.run_as_activation_id,
             definition: vw.definition,
             definitionHash: computeDefinitionBinding(vw.workflowData),
             enabled: vw.workflowData.enabled,
@@ -2234,7 +2238,7 @@ export class WorkflowCrudService {
     };
   }
 
-  private async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
+  public async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
     const { must } = buildWorkflowFilters({
       ids: [id],
       space: { id: spaceId },
@@ -2251,6 +2255,7 @@ export class WorkflowCrudService {
     const source = hit._source;
     return {
       id: hit._id,
+      workflowUid: source.workflowUid,
       run_as_owner: source.run_as_owner,
       run_as_activation_id: source.run_as_activation_id,
       name: source.name,

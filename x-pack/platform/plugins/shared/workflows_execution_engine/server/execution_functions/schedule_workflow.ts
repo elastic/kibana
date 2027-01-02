@@ -28,6 +28,7 @@ export interface CheckAndSkipScheduledExecutionResult {
 }
 
 export interface CheckExistingScheduledExecutionOptions {
+  effectiveIdentity?: EsWorkflowExecution['effectiveIdentity'];
   /**
    * When true (default), create a SKIPPED execution if another scheduled run
    * (different `taskRunAt`) is still non-terminal.
@@ -200,6 +201,7 @@ export async function checkAndSkipIfExistingScheduledExecution(
       spaceId,
       workflowId: workflow.id,
       ...(workflow.workflowUid ? { workflowUid: workflow.workflowUid } : {}),
+      ...(options.effectiveIdentity ? { effectiveIdentity: options.effectiveIdentity } : {}),
       ...pickManagedWorkflowFields(workflow),
       ...pickTemplateOriginFields(workflow),
       isTestRun: workflow.isTestRun,

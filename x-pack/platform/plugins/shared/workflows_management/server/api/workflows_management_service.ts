@@ -233,7 +233,7 @@ export class WorkflowsService {
   constructor(
     public readonly core: CoreSetup<WorkflowsServerPluginStartDeps>,
     public readonly plugins: WorkflowsServerPluginSetupDeps,
-    private readonly logger: Logger,
+    public readonly logger: Logger,
     public readonly kibanaVersion: string,
     /** Set up by the plugin. Without it, workflows have no forms. */
     private readonly formsService?: WorkflowFormsService,
@@ -296,7 +296,11 @@ export class WorkflowsService {
     this.coreStart = coreStart;
     this.pluginsStart = pluginsStart;
     this.esClient = coreStart.elasticsearch.client.asInternalUser;
-    this.taskScheduler = new WorkflowTaskScheduler(this.logger, pluginsStart.taskManager);
+    this.taskScheduler = new WorkflowTaskScheduler(
+      this.logger,
+      pluginsStart.taskManager,
+      (id, spaceId) => this.crudService.getEsWorkflowForScheduler(id, spaceId)
+    );
 
     this.workflowStorage = createStorage({
       logger: this.logger,

@@ -18,6 +18,7 @@ import {
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
+import { ExecutionStatus } from '@kbn/workflows';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -421,6 +422,41 @@ describe('workflow:resume task runner event fields', () => {
     );
   });
 
+  it.each([false, true])(
+    'keeps stale answers at standard wake priority (fast resume %s)',
+    async (fast) => {
+      setupPlugin();
+      const resumedAt = new Date().toISOString();
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        status: 'waiting_for_input',
+        currentNodeId: 'second',
+        context: {
+          pendingInteractiveResume: true,
+          resumeInput: { approved: true },
+          resumeInputStepExecutionId: 'first',
+          resumeInputStepResumedAt: resumedAt,
+          resumedAt,
+          fastResumeUntil: fast ? Date.now() + 60_000 : null,
+        },
+      });
+      const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            ...taskManagerMock.createTask(),
+            id: getWorkflowWakeTaskId('stale'),
+            params: { workflowRunId: 'stale', spaceId: 'default' },
+            priority: TaskPriority.UserInteractive,
+          },
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+      expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
+      expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+        getWorkflowImmediateResumeTaskId('stale')
+      );
+    }
+  );
+
   it('requests an interactive immediate claim when a fast-resume parent is woken after its child', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({
@@ -532,6 +568,53 @@ describe('workflow:resume task runner event fields', () => {
     expect(await runner.run()).toBeUndefined();
     expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(getWorkflowWakeTaskId('exec-notify'));
     expect(mockResumeWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('defers transient Owner checks with the runner state and stops after three retries', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-owner-resume';
+    const setCustomTaskRunEventFields = jest.fn();
+    const run = (workflowIdentityRetries: number, workflowIdentityRetryAt?: number) =>
+      taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]
+        .createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: {
+              ...taskManagerMock.createTask(),
+              id: getWorkflowImmediateResumeTaskId(workflowRunId),
+              params: { workflowRunId, spaceId: 'default' },
+              state: { kept: true, workflowIdentityRetries, workflowIdentityRetryAt },
+              attempts: 1,
+            },
+            fakeRequest: {} as KibanaRequest,
+            setCustomTaskRunEventFields,
+          })
+        )
+        .run();
+    mockResumeWorkflow.mockResolvedValueOnce({ retryIdentityVerification: true });
+    const now = Date.now();
+    const result = await run(2);
+    expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + 60_000);
+    expect(result?.runAt?.getTime()).toBeLessThanOrEqual(Date.now() + 120_000);
+    const deadline = result?.runAt?.getTime();
+    expect(result?.state).toEqual({
+      kept: true,
+      workflowIdentityRetries: 3,
+      workflowIdentityRetryAt: deadline,
+    });
+    mockGetWorkflowExecutionById.mockResolvedValueOnce({
+      status: ExecutionStatus.WAITING_FOR_INPUT,
+    });
+    expect(await run(3, deadline)).toEqual(result);
+    expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
+    expect(mockResumeWorkflow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canDeferIdentityVerification: true })
+    );
+    expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
+    await run(3);
+    expect(mockResumeWorkflow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canDeferIdentityVerification: false })
+    );
+    expect(mockResolveExhaustedWorkflowRunTask).not.toHaveBeenCalled();
   });
 
   it('does not stamp semantic outcome when an early wake-up defers to the wait deadline', async () => {

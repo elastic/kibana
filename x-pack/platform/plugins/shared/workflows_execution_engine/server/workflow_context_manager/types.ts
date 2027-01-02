@@ -26,6 +26,7 @@ import type { WorkflowsExecutionEnginePluginStart } from '../types';
 export interface ContextDependencies {
   cloudSetup: CloudSetup | undefined;
   coreStart: CoreStart;
+  resolveUiamKeyCreator?: (request: KibanaRequest) => Promise<string>;
   authz?: SecurityPluginStart['authz'];
   actions: ActionsPluginStartContract;
   taskManager: TaskManagerStartContract;

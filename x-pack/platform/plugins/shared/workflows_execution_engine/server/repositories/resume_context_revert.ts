@@ -7,6 +7,7 @@
 
 import type { EsWorkflowExecution } from '@kbn/workflows';
 import { ExecutionStatus, NonTerminalExecutionStatuses } from '@kbn/workflows';
+import { getWaitingStepExecutionId } from '../workflow_context_manager/step_execution_id';
 
 /**
  * Outcome of taking back a resume response: `consumed` and `in_flight` mean a runner has it,
@@ -40,6 +41,28 @@ export interface RevertResumeContextParams extends ResumeResponseRef {
  */
 export const RESUME_INPUT_TAKEN_FOR_KEY = 'resumeInputTakenFor';
 
+/** An older writer can leave a previous step ID behind when it writes a new response. */
+export const hasStaleResumeInput = (
+  executionId: string,
+  current: Pick<EsWorkflowExecution, 'context' | 'currentNodeId' | 'scopeStack'>
+): boolean =>
+  current.context?.resumeInput != null &&
+  current.context.resumeInputStepExecutionId != null &&
+  typeof current.context.resumedAt === 'string' &&
+  current.context.resumeInputStepResumedAt === current.context.resumedAt &&
+  current.context.resumeInputStepExecutionId !== getWaitingStepExecutionId(executionId, current);
+
+export const clearedResumeInput = {
+  resumeInput: null,
+  resumeInputStepExecutionId: null,
+  resumeInputStepResumedAt: null,
+  pendingInteractiveResume: false,
+  [RESUME_INPUT_TAKEN_FOR_KEY]: null,
+} as const;
+
+// A consumed answer may speed up its child runs. A discarded one must not.
+export const discardedResumeInput = { ...clearedResumeInput, fastResumeUntil: null } as const;
+
 const isResponse = (
   current: Pick<EsWorkflowExecution, 'spaceId' | 'context'>,
   { spaceId, resumedBy, resumedAt }: Omit<ResumeResponseRef, 'workflowExecutionId'>
@@ -54,10 +77,14 @@ const isResponse = (
  * back or replaced.
  */
 export const getResumeInputTake = (
-  current: Pick<EsWorkflowExecution, 'spaceId' | 'context'>,
+  current: Pick<EsWorkflowExecution, 'spaceId' | 'context' | 'currentNodeId' | 'scopeStack'>,
   ref: ResumeResponseRef
 ): { outcome: 'taken' | 'gone'; context?: Record<string, unknown> } => {
-  if (!isResponse(current, ref) || current.context?.resumeInput == null) {
+  if (
+    !isResponse(current, ref) ||
+    current.context?.resumeInput == null ||
+    hasStaleResumeInput(ref.workflowExecutionId, current)
+  ) {
     return { outcome: 'gone' };
   }
   if (current.context?.[RESUME_INPUT_TAKEN_FOR_KEY] === ref.resumedAt) {
@@ -95,6 +122,8 @@ export const getResumeContextRevert = (
   return {
     context: {
       resumeInput: null,
+      resumeInputStepExecutionId: null,
+      resumeInputStepResumedAt: null,
       resumedBy: previousContext?.resumedBy ?? null,
       resumedAt: previousContext?.resumedAt ?? null,
       pendingInteractiveResume: previousContext?.pendingInteractiveResume ?? null,

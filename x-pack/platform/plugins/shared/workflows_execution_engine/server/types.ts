@@ -178,6 +178,7 @@ export type ResumeWorkflowExecution = (
      * Kibana UI. Set it only where a person waits on the outcome; each hop forces a refresh.
      */
     fastResume?: boolean;
+    stepExecutionId?: string;
   }
 ) => Promise<ResumeWorkflowExecutionResponse>;
 

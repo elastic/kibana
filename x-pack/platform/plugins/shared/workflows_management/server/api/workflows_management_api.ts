@@ -2012,13 +2012,10 @@ export class WorkflowsManagementApi {
           },
         },
         () =>
-          workflowsExecutionEngine.resumeWorkflowExecution(
-            executionId,
-            spaceId,
-            input,
-            request,
-            options?.fastResume === true ? { fastResume: true } : undefined
-          )
+          workflowsExecutionEngine.resumeWorkflowExecution(executionId, spaceId, input, request, {
+            stepExecutionId,
+            ...(options?.fastResume === true && { fastResume: true }),
+          })
       );
       this.audit?.logExecutionResumed(request, {
         executionId,

@@ -6,8 +6,9 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import { coreMock } from '@kbn/core/server/mocks';
+import { coreMock, elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
@@ -128,6 +129,9 @@ describe('workflow:scheduled task runner', () => {
   let initializerContext: ReturnType<typeof coreMock.createPluginInitializerContext>;
   let plugin: WorkflowsExecutionEnginePlugin;
   let coreStart: ReturnType<typeof coreMock.createStart>;
+  let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  let ownerCredentials: ReturnType<typeof taskManagerMock.createCredentialClient>;
+  let security: ReturnType<typeof securityMock.createStart>;
 
   const boundYaml = 'name: test';
 
@@ -161,10 +165,13 @@ describe('workflow:scheduled task runner', () => {
     plugin = new WorkflowsExecutionEnginePlugin(initializerContext);
     const coreSetup = coreMock.createSetup();
     coreStart = coreMock.createStart();
+    taskManager = taskManagerMock.createStart();
+    security = securityMock.createStart();
     coreSetup.getStartServices.mockResolvedValue([
       coreStart,
       {
-        taskManager: taskManagerMock.createStart(),
+        taskManager,
+        security,
         actions: {} as never,
         workflowsExtensions: {} as never,
         licensing: licensingMock.createStart(),
@@ -177,11 +184,13 @@ describe('workflow:scheduled task runner', () => {
       Object.assign(taskDefinitions, definitions);
     });
 
-    plugin.setup(coreSetup as never, {
+    ownerCredentials = taskManagerMock.createCredentialClient();
+    const engineSetup = plugin.setup(coreSetup as never, {
       taskManager: taskManagerSetup,
       cloud: {} as never,
       workflowsExtensions: { registerConnectorAdapter: jest.fn() } as never,
     });
+    engineSetup.registerOwnerCredentialClient(ownerCredentials);
 
     plugin.start(coreStart, {
       taskManager: taskManagerMock.createStart(),
@@ -224,7 +233,10 @@ describe('workflow:scheduled task runner', () => {
       state: taskState,
       shouldDeleteTask: true,
     });
-    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, { includeGlobal: true });
+    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, {
+      includeGlobal: true,
+      signal: expect.any(AbortSignal),
+    });
     expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(
@@ -267,7 +279,10 @@ describe('workflow:scheduled task runner', () => {
     expect(result).toEqual({
       state: taskState,
     });
-    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, { includeGlobal: true });
+    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, {
+      includeGlobal: true,
+      signal: expect.any(AbortSignal),
+    });
     expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
     expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
@@ -281,10 +296,194 @@ describe('workflow:scheduled task runner', () => {
     });
   });
 
+  describe('Owner schedules', () => {
+    const owner = { username: 'alice', realm: 'native', profile_uid: 'u_alice' };
+    const ownerRequest = httpServerMock.createKibanaRequest();
+    const workflow = {
+      id: workflowId,
+      workflowUid: 'uid',
+      spaceId,
+      enabled: true,
+      yaml: boundYaml,
+      definition: {
+        name: 'test',
+        triggers: [{ type: 'scheduled' }],
+        settings: { run_as: 'owner' },
+        steps: [],
+      },
+      owner_id: owner.profile_uid,
+      access_control: { access_mode: 'private', entries: [] },
+      run_as_owner: owner,
+      run_as_activation_id: 'current',
+    };
+    const effectiveIdentity = {
+      type: 'user',
+      mode: 'owner',
+      profileUid: owner.profile_uid,
+      username: owner.username,
+      realm: owner.realm,
+      activationId: 'current',
+    };
+    const authenticate = jest.fn();
+    const atSpace = jest.fn();
+    const setCustomTaskRunEventFields = jest.fn();
+    const tick = (
+      params = {},
+      fakeRequest?: KibanaRequest,
+      signal = new AbortController().signal
+    ) =>
+      taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]
+        .createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: createTaskInstance({
+              definitionHash: computeDefinitionBinding(workflow),
+              workflowUid: 'uid',
+              activationId: 'current',
+              ...params,
+            }),
+            fakeRequest,
+            signal,
+            setCustomTaskRunEventFields,
+          })
+        )
+        .run();
+
+    beforeEach(() => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue(workflow);
+      ownerCredentials.withRequest.mockImplementation(async (_id, _expected, cb) =>
+        cb(ownerRequest)
+      );
+      coreStart.userProfile.bulkGet.mockResolvedValue([
+        { uid: owner.profile_uid, enabled: true, user: { username: owner.username }, data: {} },
+      ]);
+      atSpace.mockResolvedValue({ hasPrivilegeUids: [owner.profile_uid] });
+      security.authz.checkUserProfilesPrivileges.mockReturnValue({ atSpace });
+      const scoped = elasticsearchServiceMock.createScopedClusterClient();
+      authenticate.mockResolvedValue({ username: owner.username, enabled: true });
+      scoped.asCurrentUser.security.authenticate.mockImplementation(authenticate);
+      jest.spyOn(coreStart.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
+    });
+
+    it('does not record a failed Owner execution if cancelled during profile resolution', async () => {
+      const controller = new AbortController();
+      const started = Promise.withResolvers<void>();
+      const check = Promise.withResolvers<{ hasPrivilegeUids: string[] }>();
+      atSpace.mockImplementationOnce(() => {
+        started.resolve();
+        return check.promise;
+      });
+      const result = tick({}, undefined, controller.signal);
+      await started.promise;
+      controller.abort();
+      await expect(result).rejects.toThrow('aborted');
+      check.resolve({ hasPrivilegeUids: [owner.profile_uid] });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(ownerCredentials.withRequest).not.toHaveBeenCalled();
+    });
+
+    it('logs the underlying scheduled Owner error and passes cancellation through to ES', async () => {
+      const warn = jest.spyOn(initializerContext.logger.get(), 'warn');
+      authenticate.mockRejectedValueOnce(new Error('lookup offline'));
+      await tick();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('lookup offline'));
+      expect(authenticate).toHaveBeenCalledWith({}, { signal: expect.any(AbortSignal) });
+      expect(mockCreateWorkflowExecution.mock.calls[0][0].error.message).not.toContain(
+        'lookup offline'
+      );
+    });
+
+    it('authenticates every tick and records the owner separately from the schedule', async () => {
+      await tick();
+      await tick({}, httpServerMock.createKibanaRequest());
+      expect(ownerCredentials.withRequest).toHaveBeenCalledTimes(2);
+      expect(ownerCredentials.withRequest).toHaveBeenCalledWith(
+        'uid:current',
+        {
+          params: { workflowUid: 'uid', spaceId, activationId: 'current', owner },
+        },
+        expect.any(Function)
+      );
+      expect(authenticate).toHaveBeenCalledTimes(2);
+      expect(coreStart.elasticsearch.client.asScoped).toHaveBeenCalledWith(ownerRequest);
+      expect(getAuthenticatedUser).not.toHaveBeenCalled();
+      const [execution] = mockCreateWorkflowExecution.mock.calls[0];
+      expect(execution).toMatchObject({
+        workflowUid: 'uid',
+        triggeredBy: 'scheduled',
+        status: ExecutionStatus.PENDING,
+        effectiveIdentity,
+        admittedProfileUid: owner.profile_uid,
+      });
+      expect(execution).not.toHaveProperty('executedBy');
+      expect(execution).not.toHaveProperty('executedByUser');
+      expect(mockRunWorkflow.mock.calls[0][0].fakeRequest).toBe(ownerRequest);
+      expect(mockRunWorkflow.mock.calls[1][0].fakeRequest).toBe(ownerRequest);
+    });
+
+    it.each([
+      { activationId: 'previous' },
+      { workflowUid: 'purged' },
+      { activationId: undefined },
+      { definitionHash: undefined },
+      { definitionHash: computeDefinitionBinding({ yaml: 'settings: { run_as: kibana/runner }' }) },
+    ])('skips stale or incomplete bindings before reading the owner: %j', async (params) => {
+      await tick(params);
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'skipped' })
+      );
+      expect(ownerCredentials.withRequest).not.toHaveBeenCalled();
+      expect(atSpace).not.toHaveBeenCalled();
+      expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('skips a leftover keyless task after switching to a keyed mode', async () => {
+      mockGetWorkflow.mockResolvedValue({
+        ...workflow,
+        yaml: 'settings: { run_as: kibana/runner }',
+        definition: { ...workflow.definition, settings: { run_as: 'kibana/runner' } },
+        run_as_activation_id: undefined,
+      });
+      await tick();
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'skipped' })
+      );
+      expect(ownerCredentials.withRequest).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it.each(['revoked', 'privileges'])(
+      'records a failed tick on lost access: %s',
+      async (reason) => {
+        if (reason === 'revoked') authenticate.mockRejectedValueOnce({ statusCode: 401 });
+        else atSpace.mockResolvedValueOnce({ hasPrivilegeUids: [] });
+        await tick();
+        expect(mockCheckAndSkipIfExistingScheduledExecution.mock.calls[0][6]).toMatchObject({
+          createSkippedForInFlightDuplicates: false,
+          effectiveIdentity,
+        });
+        expect(mockCreateWorkflowExecution.mock.calls[0][0]).toMatchObject({
+          status: ExecutionStatus.FAILED,
+          finishedAt: expect.any(String),
+          triggeredBy: 'scheduled',
+          effectiveIdentity,
+          error: {
+            type: 'OwnerExecutionError',
+            message: expect.stringContaining(reason === 'revoked' ? 'repair' : 'access'),
+          },
+        });
+        expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+          expect.objectContaining({ outcome: 'failed' })
+        );
+        expect(mockRunWorkflow).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   it.each([
-    { mode: 'owner', keyed: true },
     { mode: 'initiator', keyed: true },
-    { mode: 'owner', keyed: false },
     { mode: 'initiator', keyed: false },
   ])(
     'refuses a stored $mode schedule (keyed: $keyed) before deduplication',

@@ -77,7 +77,13 @@ export const syncSchedulerAfterSave = async (params: {
     // Another save created the task for its own yaml. If this save is still the latest, its task
     // has to replace that one. Otherwise the newer save owns the schedule.
     const latest = await getWorkflow(workflowId, spaceId);
-    if (latest?.yaml !== savedYaml) {
+    if (
+      latest?.yaml !== savedYaml ||
+      !latest.valid ||
+      !latest.enabled ||
+      latest.deleted_at ||
+      !hasScheduledTriggers(latest.definition?.triggers ?? [])
+    ) {
       logger.debug(`syncSchedulerAfterSave: workflow ${workflowId} was saved again, skipping sync`);
       return;
     }

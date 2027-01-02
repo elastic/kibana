@@ -10,7 +10,11 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { ExecutionStatus, type WorkflowExecutionEngineModel } from '@kbn/workflows';
+import {
+  type EsWorkflowExecution,
+  ExecutionStatus,
+  type WorkflowExecutionEngineModel,
+} from '@kbn/workflows';
 import { WorkflowResumeNotAppliedError } from '@kbn/workflows/common/errors';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 import { getWorkflowWakeTaskId } from './workflow_task_manager/workflow_task_manager';
@@ -43,6 +47,15 @@ jest.mock('./repositories/workflow_execution_repository', () => ({
     bulkCreateWorkflowExecutions: mockBulkCreateWorkflowExecutions,
     createWorkflowExecution: mockCreateWorkflowExecution,
     getWorkflowExecutionById: mockGetWorkflowExecutionById,
+    getWorkflowExecutionWithVersion: async () => ({
+      execution: await mockGetWorkflowExecutionById(),
+      seqNo: 1,
+      primaryTerm: 1,
+    }),
+    tryUpdateWorkflowExecutionWithVersion: async (update: Partial<EsWorkflowExecution>) => {
+      await mockUpdateWorkflowExecution(update);
+      return true;
+    },
     updateWorkflowExecution: mockUpdateWorkflowExecution,
     tryRevertResumeContext: mockTryRevertResumeContext,
   })),
@@ -306,6 +319,34 @@ describe('user-interactive task priority', () => {
           resumedBy: 'test-user',
         })
       );
+    });
+
+    it('wakes an Initiator task interactively without re-keying it as the approver', async () => {
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        ...waitingExecution,
+        workflowDefinition: { settings: { run_as: 'initiator' } },
+        effectiveIdentity: { type: 'user', mode: 'initiator', username: 'alice', realm: 'native' },
+      });
+
+      await pluginStart.resumeWorkflowExecution(
+        'exec-hitl',
+        'default',
+        { approved: true },
+        request
+      );
+
+      expect(taskManager.runSoon).toHaveBeenCalledWith(getWorkflowWakeTaskId('exec-hitl'), {
+        priority: TaskPriority.UserInteractive,
+      });
+      expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+      expect(mockUpdateWorkflowExecution).toHaveBeenCalledWith({
+        id: 'exec-hitl',
+        context: expect.objectContaining({
+          resumedBy: 'test-user',
+          pendingInteractiveResume: true,
+        }),
+      });
     });
 
     it('does not schedule a UserInteractive resume when HITL has no request', async () => {

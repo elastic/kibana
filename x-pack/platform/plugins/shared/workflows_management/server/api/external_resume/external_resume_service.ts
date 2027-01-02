@@ -25,6 +25,7 @@ import {
   validateExternalResumeInput,
 } from './external_resume_form_fields';
 import { toFormInputs } from '../../forms/form_submission';
+import { withHitlClaim } from '../hitl_claim_release';
 import type { WorkflowsService } from '../workflows_management_service';
 
 const FORM_TITLE = i18n.translate('workflows.externalResume.formTitle', {
@@ -314,12 +315,20 @@ async function resumeWorkflowExecutionWithResolvedContext(
   }
 
   try {
-    return await workflowsExecutionEngine.resumeWorkflowExecution(
-      executionId,
-      spaceId,
-      input,
-      undefined,
-      { resumedBy }
+    return await withHitlClaim(
+      {
+        workflowsService,
+        logger: workflowsService.logger,
+        executionId,
+        stepExecutionId,
+        claim: claimed,
+        spaceId,
+      },
+      () =>
+        workflowsExecutionEngine.resumeWorkflowExecution(executionId, spaceId, input, undefined, {
+          resumedBy,
+          stepExecutionId,
+        })
     );
   } catch (error) {
     if (error instanceof WorkflowExecutionNotFoundError) {
