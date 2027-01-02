@@ -16,10 +16,8 @@ import {
   EuiFlyoutFooter,
   EuiSpacer,
   EuiText,
-  useIsWithinBreakpoints,
   EuiHorizontalRule,
   useEuiTheme,
-  EuiFocusTrap,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { IExecutionLog } from '@kbn/alerting-plugin/common';
@@ -47,8 +45,6 @@ export const RuleActionErrorLogFlyout = (props: RuleActionErrorLogFlyoutProps) =
     space_ids: spaceIds = [],
   } = runLog;
 
-  const isFlyoutPush = useIsWithinBreakpoints(['xl']);
-
   const flyoutTitleId = useGeneratedHtmlId({ prefix: 'ruleActionErrorLogFlyoutTitle' });
 
   const logFromDifferentSpace = useMemo(
@@ -56,11 +52,12 @@ export const RuleActionErrorLogFlyout = (props: RuleActionErrorLogFlyoutProps) =
     [activeSpaceId, spaceIds]
   );
 
-  const flyout = (
+  return (
     <EuiFlyout
-      type={isFlyoutPush ? 'push' : 'overlay'}
+      type="push"
+      pushMinBreakpoint="xl"
       onClose={onClose}
-      size={isFlyoutPush ? 'm' : 'l'}
+      size="m"
       data-test-subj="ruleActionErrorLogFlyout"
       aria-labelledby={flyoutTitleId}
       closeButtonProps={{
@@ -122,9 +119,4 @@ export const RuleActionErrorLogFlyout = (props: RuleActionErrorLogFlyoutProps) =
       </EuiFlyoutFooter>
     </EuiFlyout>
   );
-
-  if (isFlyoutPush) {
-    return <EuiFocusTrap autoFocus>{flyout}</EuiFocusTrap>;
-  }
-  return flyout;
 };

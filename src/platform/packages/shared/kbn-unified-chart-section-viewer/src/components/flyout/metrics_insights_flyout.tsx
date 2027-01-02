@@ -16,14 +16,12 @@ import {
   keys,
   useEuiTheme,
   useGeneratedHtmlId,
-  useIsWithinMinBreakpoint,
 } from '@elastic/eui';
 import React, { useCallback, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import type { ParsedMetricItem } from '../../types';
 import { MetricFlyoutBody } from './metrics_flyout_body';
-import { useFlyoutA11y } from './hooks/use_flyout_a11y';
 import { useFieldsMetadataContext } from '../../context/fields_metadata';
 
 interface MetricInsightsFlyoutProps {
@@ -39,13 +37,11 @@ export const MetricInsightsFlyout = ({
 }: MetricInsightsFlyoutProps) => {
   const { euiTheme } = useEuiTheme();
   const defaultWidth = euiTheme.base * 34;
-  const isXlScreen = useIsWithinMinBreakpoint('xl');
   const [flyoutWidth, setFlyoutWidth] = useLocalStorage(
     'metricsExperience:flyoutWidth',
     defaultWidth
   );
   const flyoutWidthRef = useRef(flyoutWidth ?? defaultWidth);
-  const { a11yProps, screenReaderDescription } = useFlyoutA11y({ isXlScreen });
   const { fieldsMetadata = {} } = useFieldsMetadataContext();
 
   const metricFlyoutTitleId = useGeneratedHtmlId({
@@ -56,21 +52,15 @@ export const MetricInsightsFlyout = ({
     defaultMessage: 'Metric',
   });
 
-  // Only handle ESC in push mode (xl screen). In overlay mode, EUI handles ESC automatically.
   const onKeyDown = useCallback(
     (ev: React.KeyboardEvent) => {
-      if (
-        isXlScreen &&
-        isDOMNode(ev.target) &&
-        ev.currentTarget.contains(ev.target) &&
-        ev.key === keys.ESCAPE
-      ) {
+      if (isDOMNode(ev.target) && ev.currentTarget.contains(ev.target) && ev.key === keys.ESCAPE) {
         ev.preventDefault();
         ev.stopPropagation();
         onClose();
       }
     },
-    [onClose, isXlScreen]
+    [onClose]
   );
 
   const minWidth = euiTheme.base * 24;
@@ -95,9 +85,7 @@ export const MetricInsightsFlyout = ({
       resizable={true}
       onResize={setFlyoutWidth}
       paddingSize="m"
-      {...a11yProps}
     >
-      {screenReaderDescription}
       <EuiFlyoutHeader>
         <EuiTitle size="xs" data-test-subj="metricsExperienceFlyoutRowDetailsTitle">
           <h2 id={metricFlyoutTitleId}>{metricFlyoutTitle}</h2>
