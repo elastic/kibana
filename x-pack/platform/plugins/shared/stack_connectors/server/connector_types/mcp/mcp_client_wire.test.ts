@@ -165,6 +165,11 @@ const startMcpServer = async (): Promise<{
       return;
     }
 
+    if (method === 'tools/call' && message.params?.name === 'drop-connection') {
+      req.socket.destroy();
+      return;
+    }
+
     if (method === 'tools/call' && message.params?.name === 'ping') {
       sendJson(
         res,
@@ -357,5 +362,20 @@ describe('MCP client wire', () => {
       clientTypes.mcp.build(makeBuildContext(server.url, 'Bearer wrong'))
     ).rejects.toThrow();
     expect(server.initializeCount).toBe(1);
+  });
+
+  it('reports the cause when the connection drops during a tool call', async () => {
+    const client = await clientTypes.mcp.build(makeBuildContext(server.url, AUTH_HEADER));
+
+    try {
+      const error = await client
+        .callTool({ name: 'drop-connection', arguments: {} })
+        .catch((err) => err);
+      expect(error.message).toBe('fetch failed (cause: other side closed)');
+      // The pooled client must still be recognized as unusable.
+      expect(clientTypes.mcp.shouldInvalidateOnError?.(error)).toBe(true);
+    } finally {
+      await clientTypes.mcp.terminate(client);
+    }
   });
 });
