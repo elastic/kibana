@@ -105,6 +105,8 @@ export const ParamsSchema = lazySchema(() =>
           max_redirects: z.number().optional(),
           keep_alive: z.boolean().optional(),
           max_content_length: z.number().positive().finite().optional(),
+          /** Request timeout in milliseconds. Only lengthens the wait beyond `xpack.actions.responseTimeout`. */
+          timeout: z.number().int().positive().finite().optional(),
         })
         .optional(),
     })
