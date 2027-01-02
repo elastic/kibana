@@ -87,6 +87,11 @@ const actionNames: {
     completedText: 'restarted',
     cancelledText: 'restart',
   },
+  UNINSTALL: {
+    inProgressText: 'Uninstalling',
+    completedText: 'uninstalled',
+    cancelledText: 'uninstall',
+  },
   ACTION: { inProgressText: 'Actioning', completedText: 'actioned', cancelledText: 'action' },
 };
 
@@ -152,3 +157,11 @@ export const formattedTime = (time?: string) => {
     </>
   ) : null;
 };
+
+/**
+ * Agents whose uninstall is actually scheduled. Agents skipped as ineligible count as actioned but
+ * are never scheduled, so an action can be scheduled for none of the agents it was asked about.
+ */
+export const getPendingUninstallAgents = (
+  action: Pick<ActionStatus, 'nbAgentsActioned' | 'nbAgentsAck' | 'nbAgentsFailed'>
+): number => Math.max(action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed, 0);

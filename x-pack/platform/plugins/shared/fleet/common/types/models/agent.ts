@@ -40,6 +40,7 @@ export type AgentActionType =
   | 'UPGRADE'
   | 'ROLLBACK'
   | 'RESTART'
+  | 'UNINSTALL'
   | 'SETTINGS'
   | 'POLICY_REASSIGN'
   | 'CANCEL'
@@ -111,6 +112,7 @@ interface AgentBase {
   enrolled_at: string;
   unenrolled_at?: string;
   unenrollment_started_at?: string;
+  uninstall_pending?: boolean;
   unenrolled_reason?: string;
   audit_unenrolled_reason?: string;
   upgraded_at?: string | null;
@@ -306,6 +308,10 @@ export interface FleetServerAgent {
    * Date/time the Elastic Agent unenrolled started
    */
   unenrollment_started_at?: string;
+  /**
+   * True when the agent was unenrolled as the first step of the Fleet UNINSTALL flow
+   */
+  uninstall_pending?: boolean;
   /**
    * Reason set by Kibana when it unenrolls the agent, for example `agentless`
    */

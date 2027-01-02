@@ -86,6 +86,7 @@ export interface PostAgentUnenrollRequest {
   body: {
     force?: boolean;
     revoke?: boolean;
+    ignoreScheduledUninstall?: boolean;
   };
 }
 
@@ -97,6 +98,7 @@ export interface PostBulkAgentUnenrollRequest {
     agents: string[] | string;
     force?: boolean;
     revoke?: boolean;
+    ignoreScheduledUninstall?: boolean;
     includeInactive?: boolean;
     dryRun?: boolean;
   };
@@ -200,6 +202,31 @@ export interface PostBulkAgentRestartRequest {
 }
 
 export interface PostBulkAgentRestartResponse {
+  actionId: string;
+}
+
+export interface PostAgentUninstallRequest {
+  params: {
+    agentId: string;
+  };
+  body?: {
+    delay_seconds?: number;
+  };
+}
+
+export interface PostAgentUninstallResponse {
+  actionId: string;
+}
+
+export interface PostBulkAgentUninstallRequest {
+  body: {
+    agents: string[] | string;
+    delay_seconds?: number;
+    batchSize?: number;
+  };
+}
+
+export interface PostBulkAgentUninstallResponse {
   actionId: string;
 }
 

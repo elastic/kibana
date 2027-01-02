@@ -9,7 +9,7 @@ import type { SavedObjectsClientContract, ElasticsearchClient } from '@kbn/core/
 
 import { intersection } from 'lodash';
 
-import type { Agent } from '../../types';
+import type { Agent, AgentSOAttributes } from '../../types';
 
 import {
   AgentlessAgentRestrictionError,
@@ -38,6 +38,7 @@ import {
 } from './actions';
 import { getAgentPolicyRestrictions, isAgentlessAgent, isHostedAgent } from './hosted_agent';
 import { BulkActionTaskType } from './bulk_action_types';
+import { getAgentIdsWithScheduledUninstall } from './action_status';
 
 export class UnenrollActionRunner extends ActionRunner {
   protected async processAgents(agents: Agent[]): Promise<{ actionId: string }> {
@@ -52,6 +53,18 @@ export class UnenrollActionRunner extends ActionRunner {
     return 'UNENROLL';
   }
 }
+
+/**
+ * A forced unenroll deactivates the agent without Fleet Server, which is what normally clears the
+ * pending-uninstall state, so it has to be cleared here. Agents that are not pending are left alone.
+ */
+export const getPendingUninstallReset = (
+  agent: Pick<Agent, 'uninstall_pending'>
+): Pick<AgentSOAttributes, 'uninstall_pending' | 'uninstall_pending_since'> | undefined =>
+  agent.uninstall_pending ? { uninstall_pending: false, uninstall_pending_since: null } : undefined;
+
+export const scheduledUninstallMessage = (agentId: string): string =>
+  `Agent ${agentId} has an uninstall that may still run. Cancel it and wait for the agent to confirm, or force unenroll it anyway (the ignoreScheduledUninstall option, or the checkbox in the force unenroll dialog).`;
 
 export function isAgentUnenrolled(agent: Agent, revoke?: boolean): boolean {
   return Boolean(
@@ -73,6 +86,8 @@ export async function unenrollBatch(
     startTime?: string;
     skipActionCreation?: boolean;
     skipAgentlessValidation?: boolean;
+    /** Force unenrolls agents even when an uninstall may still run for them. */
+    ignoreScheduledUninstall?: boolean;
   }
 ): Promise<{ actionId: string }> {
   const restrictions = await getAgentPolicyRestrictions(soClient, givenAgents);
@@ -102,6 +117,23 @@ export async function unenrollBatch(
     }
     return agents;
   }, []);
+
+  if (
+    options.revoke &&
+    !options.ignoreScheduledUninstall &&
+    !options.startTime &&
+    agentsToUpdate.length > 0
+  ) {
+    const scheduledUninstall = await getAgentIdsWithScheduledUninstall(
+      esClient,
+      agentsToUpdate.map((agent) => agent.id)
+    );
+    for (const agent of [...agentsToUpdate]) {
+      if (!scheduledUninstall.has(agent.id)) continue;
+      outgoingErrors[agent.id] = new FleetError(scheduledUninstallMessage(agent.id));
+      agentsToUpdate.splice(agentsToUpdate.indexOf(agent), 1);
+    }
+  }
 
   const now = new Date().toISOString();
   const actionId = options.actionId ?? uuidv4();
@@ -134,13 +166,14 @@ export async function unenrollBatch(
   }
 
   // Update the necessary agents
-  const updateData = options.revoke
-    ? { unenrolled_at: now, active: false }
-    : { unenrollment_started_at: now };
-
   await bulkUpdateAgents(
     esClient,
-    agentsToUpdate.map(({ id }) => ({ agentId: id, data: updateData })),
+    agentsToUpdate.map((agent) => ({
+      agentId: agent.id,
+      data: options.revoke
+        ? { unenrolled_at: now, active: false, ...getPendingUninstallReset(agent) }
+        : { unenrollment_started_at: now },
+    })),
     outgoingErrors
   );
 

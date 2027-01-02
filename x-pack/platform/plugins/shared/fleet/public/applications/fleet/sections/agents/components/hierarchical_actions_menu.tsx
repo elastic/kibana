@@ -128,6 +128,7 @@ export const HierarchicalActionsMenu: React.FC<HierarchicalActionsMenuProps> = (
               <EuiIcon type={item.icon} size="m" color={item.iconColor} aria-hidden={true} />
             ) : undefined,
             disabled: item.disabled,
+            toolTipContent: item.toolTipContent,
             panel: itemPath,
             'data-test-subj': item['data-test-subj'],
           };

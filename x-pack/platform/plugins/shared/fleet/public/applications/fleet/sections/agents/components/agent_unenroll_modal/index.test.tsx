@@ -341,4 +341,61 @@ describe('AgentForceUnenrollModal', () => {
 
     expect(getByText('This agent is running Fleet Server')).toBeInTheDocument();
   });
+
+  describe('with a scheduled uninstall', () => {
+    const capableAgent = () =>
+      createAgent({
+        local_metadata: { elastic: { agent: { uninstallable: true } } },
+      } as Partial<Agent>);
+
+    it('does not offer to ignore a scheduled uninstall for an agent that cannot be uninstalled remotely', () => {
+      const renderer = createFleetTestRendererMock();
+      const { queryByTestId } = renderer.render(
+        <AgentForceUnenrollModal agents={[createAgent()]} agentCount={1} onClose={jest.fn()} />
+      );
+
+      expect(
+        queryByTestId('forceUnenrollIgnoreScheduledUninstallCheckbox')
+      ).not.toBeInTheDocument();
+    });
+
+    it('does not ignore it by default', async () => {
+      const renderer = createFleetTestRendererMock();
+      const { getByTestId } = renderer.render(
+        <AgentForceUnenrollModal agents={[capableAgent()]} agentCount={1} onClose={jest.fn()} />
+      );
+
+      await confirm(getByTestId);
+
+      await waitFor(() => {
+        expect(mockSendPostAgentUnenroll).toHaveBeenCalledWith('agent-1', { revoke: true });
+      });
+    });
+
+    it('ignores it once the checkbox is checked', async () => {
+      const renderer = createFleetTestRendererMock();
+      const { getByTestId } = renderer.render(
+        <AgentForceUnenrollModal agents={[capableAgent()]} agentCount={1} onClose={jest.fn()} />
+      );
+
+      fireEvent.click(getByTestId('forceUnenrollIgnoreScheduledUninstallCheckbox'));
+      await confirm(getByTestId);
+
+      await waitFor(() => {
+        expect(mockSendPostAgentUnenroll).toHaveBeenCalledWith('agent-1', {
+          revoke: true,
+          ignoreScheduledUninstall: true,
+        });
+      });
+    });
+
+    it('offers it for a selection by query, which may include such agents', () => {
+      const renderer = createFleetTestRendererMock();
+      const { getByTestId } = renderer.render(
+        <AgentForceUnenrollModal agents="status:online" agentCount={5} onClose={jest.fn()} />
+      );
+
+      expect(getByTestId('forceUnenrollIgnoreScheduledUninstallCheckbox')).toBeInTheDocument();
+    });
+  });
 });

@@ -14,6 +14,7 @@ import {
 
 import {
   AGENT_ID_MAX_LENGTH,
+  AgentResponseSchema,
   AGENTS_KUERY_MAX_LENGTH,
   BulkChangeAgentsPrivilegeLevelRequestSchema,
   BulkMigrateAgentsRequestSchema,
@@ -23,6 +24,8 @@ import {
   PostBulkAgentReassignRequestSchema,
   PostBulkAgentRestartRequestSchema,
   PostBulkAgentRollbackRequestSchema,
+  PostAgentUninstallRequestSchema,
+  PostBulkAgentUninstallRequestSchema,
   PostBulkAgentUnenrollRequestSchema,
   PostBulkAgentUpgradeRequestSchema,
   PostBulkRemoveCollectorsRequestSchema,
@@ -290,5 +293,61 @@ describe('PostGenerateAgentsReportRequestSchema field validation', () => {
         sort: { field: 'enrolled_at', direction: 'desc' },
       })
     ).not.toThrow();
+  });
+});
+
+describe('AgentResponseSchema', () => {
+  const baseAgent = {
+    id: 'agent-1',
+    type: 'PERMANENT',
+    active: true,
+    enrolled_at: '2026-12-15T00:00:00.000Z',
+    packages: [],
+    status: 'online',
+    local_metadata: {},
+  } as const;
+
+  it('accepts an agent that is pending uninstall', () => {
+    expect(() =>
+      AgentResponseSchema.validate({ ...baseAgent, uninstall_pending: true })
+    ).not.toThrow();
+  });
+});
+
+describe('uninstall request schemas', () => {
+  it('accepts a whole number of seconds within the grace period', () => {
+    expect(() =>
+      PostAgentUninstallRequestSchema.body.validate({ delay_seconds: 7200 })
+    ).not.toThrow();
+  });
+
+  it('rejects a delay that is not a whole number of seconds', () => {
+    expect(() => PostAgentUninstallRequestSchema.body.validate({ delay_seconds: 3600.5 })).toThrow(
+      /whole number of seconds/
+    );
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({ agents: ['a1'], delay_seconds: 3600.5 })
+    ).toThrow(/whole number of seconds/);
+  });
+
+  it('rejects a batch size above the search limit', () => {
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({
+        agents: 'status:online',
+        batchSize: SO_SEARCH_LIMIT + 1,
+      })
+    ).toThrow();
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({
+        agents: 'status:online',
+        batchSize: SO_SEARCH_LIMIT,
+      })
+    ).not.toThrow();
+  });
+
+  it('no longer accepts includeInactive on the bulk request', () => {
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({ agents: ['a1'], includeInactive: true })
+    ).toThrow();
   });
 });

@@ -13,6 +13,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Agent } from '../../types';
 import {
   AgentlessAgentRestrictionError,
+  FleetError,
   HostedAgentPolicyRestrictionRelatedError,
 } from '../../errors';
 import { SO_SEARCH_LIMIT } from '../../constants';
@@ -20,11 +21,14 @@ import { getCurrentNamespace } from '../spaces/get_current_namespace';
 import { agentsKueryNamespaceFilter, buildFilterWithNamespace } from '../spaces/agent_namespaces';
 
 import { createAgentAction } from './actions';
+import { getAgentIdsWithScheduledUninstall } from './action_status';
 import type { GetAgentsOptions } from './crud';
 import { openPointInTime } from './crud';
 import { getAgentsByKuery } from './crud';
 import { getAgentById, getAgents, updateAgent, getAgentPolicyForAgent } from './crud';
 import {
+  getPendingUninstallReset,
+  scheduledUninstallMessage,
   invalidateAPIKeysForAgents,
   UnenrollActionRunner,
   unenrollBatch,
@@ -69,6 +73,7 @@ export async function unenrollAgent(
     skipAgentlessValidation?: boolean;
     revoke?: boolean;
     unenrolledReason?: string;
+    ignoreScheduledUninstall?: boolean;
   }
 ) {
   await getAgentById(esClient, soClient, agentId); // throw 404 if agent not in namespace
@@ -79,6 +84,13 @@ export async function unenrollAgent(
     skipHostedValidation: options?.force,
   });
   if (options?.revoke) {
+    // an agent that already received a scheduled uninstall can't be told to cancel it
+    if (!options.ignoreScheduledUninstall) {
+      const scheduledUninstall = await getAgentIdsWithScheduledUninstall(esClient, [agentId]);
+      if (scheduledUninstall.has(agentId)) {
+        throw new FleetError(scheduledUninstallMessage(agentId));
+      }
+    }
     return forceUnenrollAgent(esClient, soClient, agentId, {
       unenrolledReason: options.unenrolledReason,
     });
@@ -102,6 +114,7 @@ export async function unenrollAgents(
   options: GetAgentsOptions & {
     force?: boolean;
     revoke?: boolean;
+    ignoreScheduledUninstall?: boolean;
     batchSize?: number;
     showInactive?: boolean;
     dryRun?: boolean;
@@ -177,6 +190,7 @@ export async function forceUnenrollAgent(
   await updateAgent(esClient, agent.id, {
     active: false,
     unenrolled_at: new Date().toISOString(),
+    ...getPendingUninstallReset(agent),
     ...(options?.unenrolledReason ? { unenrolled_reason: options.unenrolledReason } : {}),
   });
   await updateActionsForForceUnenroll(esClient, soClient, [agent.id], uuidv4(), 1);

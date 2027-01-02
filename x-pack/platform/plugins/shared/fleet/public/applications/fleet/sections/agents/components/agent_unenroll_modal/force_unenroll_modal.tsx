@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiConfirmModal, EuiLink, EuiSpacer, useGeneratedHtmlId } from '@elastic/eui';
+import { EuiCheckbox, EuiConfirmModal, EuiLink, EuiSpacer, useGeneratedHtmlId } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import type { Agent } from '../../../../types';
+import { isAgentUninstallCapable } from '../../../../../../../common/services';
 import { useStartServices } from '../../../../hooks';
 
 import { useUnenrollAgents } from './use_unenroll_agents';
@@ -30,14 +31,21 @@ export const AgentForceUnenrollModal: React.FunctionComponent<Props> = ({
   hasFleetServer = false,
 }) => {
   const confirmModalTitleId = useGeneratedHtmlId();
+  const ignoreScheduledUninstallId = useGeneratedHtmlId();
   const { docLinks } = useStartServices();
+  const [ignoreScheduledUninstall, setIgnoreScheduledUninstall] = useState(false);
 
   const { isSubmitting, isSingleAgent, onSubmit } = useUnenrollAgents({
     agents,
     agentCount,
     revoke: true,
+    ignoreScheduledUninstall,
     onClose,
   });
+
+  // A selection by query has no agents to inspect, so it may include some.
+  const mayHaveScheduledUninstall =
+    typeof agents === 'string' || agents.some((agent) => isAgentUninstallCapable(agent));
 
   const learnMore = (
     <EuiLink href={docLinks.links.fleet.unenrollElasticAgent} target="_blank" external>
@@ -156,6 +164,30 @@ export const AgentForceUnenrollModal: React.FunctionComponent<Props> = ({
           values={{ count: agentCount, learnMore }}
         />
       </p>
+      {mayHaveScheduledUninstall ? (
+        <>
+          <EuiSpacer />
+          <EuiCheckbox
+            id={ignoreScheduledUninstallId}
+            data-test-subj="forceUnenrollIgnoreScheduledUninstallCheckbox"
+            checked={ignoreScheduledUninstall}
+            onChange={(e) => setIgnoreScheduledUninstall(e.target.checked)}
+            label={i18n.translate('xpack.fleet.forceUnenrollAgents.ignoreScheduledUninstallLabel', {
+              defaultMessage:
+                'Also force unenroll {count, plural, one {the agent} other {agents}} with a scheduled uninstall',
+              values: { count: agentCount },
+            })}
+          />
+          <EuiSpacer size="xs" />
+          <p>
+            <FormattedMessage
+              id="xpack.fleet.forceUnenrollAgents.ignoreScheduledUninstallDescription"
+              defaultMessage="Fleet refuses to force unenroll {count, plural, one {an agent} other {agents}} while an uninstall may still run, because {count, plural, one {it} other {they}} can no longer receive a cancel once the keys are revoked. If {count, plural, one {it} other {they}} already received the uninstall, {count, plural, one {it} other {they}} will still uninstall at the scheduled time."
+              values={{ count: agentCount }}
+            />
+          </p>
+        </>
+      ) : null}
     </EuiConfirmModal>
   );
 };

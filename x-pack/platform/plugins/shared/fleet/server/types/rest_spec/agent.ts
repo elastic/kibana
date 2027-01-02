@@ -18,6 +18,11 @@ import {
   FLEET_SCHEMA_NAME_MAX_LENGTH,
 } from '../../constants';
 
+import {
+  UNINSTALL_DELAY_DEFAULT_SECONDS,
+  UNINSTALL_DELAY_MAX_SECONDS,
+  UNINSTALL_DELAY_MIN_SECONDS,
+} from '../../../common/services';
 import { NewAgentActionSchema } from '../models';
 
 import { validateAgentField, validateKuery } from '../../routes/utils/filter_utils';
@@ -341,6 +346,15 @@ export const AgentResponseSchema = schema.object({
   enrolled_at: schema.string(),
   unenrolled_at: schema.maybe(schema.string()),
   unenrollment_started_at: schema.maybe(schema.string()),
+  uninstall_pending: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'Whether the agent is unenrolled and waiting to be uninstalled. Only agents that support remote uninstall report it.',
+        availability: { since: '9.7.0', stability: 'experimental' },
+      },
+    })
+  ),
   unenrolled_reason: schema.maybe(schema.string()),
   audit_unenrolled_reason: schema.maybe(schema.string()),
   upgraded_at: schema.maybe(schema.oneOf([schema.literal(null), schema.string()])),
@@ -587,7 +601,16 @@ export const PostAgentUnenrollRequestSchema = {
         schema.boolean({
           meta: {
             description:
-              'Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.',
+              'Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents. Fails with a 400 for an agent whose scheduled uninstall may still run, unless `ignoreScheduledUninstall` is set.',
+          },
+        })
+      ),
+      ignoreScheduledUninstall: schema.maybe(
+        schema.boolean({
+          meta: {
+            description:
+              'With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.',
+            availability: { since: '9.7.0', stability: 'experimental' },
           },
         })
       ),
@@ -613,7 +636,16 @@ export const PostBulkAgentUnenrollRequestSchema = {
       schema.boolean({
         meta: {
           description:
-            'Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.',
+            'Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents. Agents whose scheduled uninstall may still run are skipped and get an error result, unless `ignoreScheduledUninstall` is set.',
+        },
+      })
+    ),
+    ignoreScheduledUninstall: schema.maybe(
+      schema.boolean({
+        meta: {
+          description:
+            'With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.',
+          availability: { since: '9.7.0', stability: 'experimental' },
         },
       })
     ),
@@ -1108,6 +1140,7 @@ export const GetActionStatusResponseSchema = schema.object({
         schema.literal('ROLLBACK'),
         schema.literal('REMOVE_COLLECTOR'),
         schema.literal('RESTART'),
+        schema.literal('UNINSTALL'),
       ]),
       nbAgentsActioned: schema.number({
         meta: {
@@ -1274,6 +1307,49 @@ export const PostBulkAgentRestartRequestSchema = {
       schema.boolean({
         meta: {
           description: 'Restart agents even if they already have a pending restart action.',
+        },
+      })
+    ),
+  }),
+};
+
+const UninstallDelaySecondsSchema = schema.number({
+  min: UNINSTALL_DELAY_MIN_SECONDS,
+  max: UNINSTALL_DELAY_MAX_SECONDS,
+  validate: (value) => (Number.isInteger(value) ? undefined : 'must be a whole number of seconds'),
+  meta: {
+    description: `Grace period in seconds before the uninstall runs, between ${UNINSTALL_DELAY_MIN_SECONDS} (1 hour) and ${UNINSTALL_DELAY_MAX_SECONDS} (24 hours). You can cancel the uninstall during this period. Defaults to ${UNINSTALL_DELAY_DEFAULT_SECONDS} (1 hour).`,
+  },
+});
+
+export const PostAgentUninstallRequestSchema = {
+  params: schema.object({
+    agentId: schema.string({
+      maxLength: AGENT_ID_MAX_LENGTH,
+      meta: { description: 'The agent ID to uninstall' },
+    }),
+  }),
+  body: schema.nullable(
+    schema.object({
+      delay_seconds: schema.maybe(UninstallDelaySecondsSchema),
+    })
+  ),
+};
+
+export const PostAgentUninstallResponseSchema = ActionIdOrMessageSchema;
+
+export const PostBulkAgentUninstallRequestSchema = {
+  body: schema.object({
+    agents: bulkAgentsSchema(),
+    delay_seconds: schema.maybe(UninstallDelaySecondsSchema),
+    batchSize: schema.maybe(
+      schema.number({
+        min: 1,
+        // each batch is one search, which Elasticsearch caps at this many results
+        max: SO_SEARCH_LIMIT,
+        meta: {
+          description:
+            'When passing agents by KQL query, the number of agents processed per batch.',
         },
       })
     ),
