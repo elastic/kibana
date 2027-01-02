@@ -30,7 +30,6 @@ import {
 import { toEsqlRows, type EsqlRow } from './summary_documents';
 import {
   ESQL_MAX_ROWS,
-  texts,
   type ChangedWindow,
   type RebuildWindow,
   type SessionEvents,
@@ -190,10 +189,10 @@ export const existingSessionCountsQuery = (
 ): SummaryQuery => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
 FROM ${index}
-| WHERE session.id IN (${texts(sessionIds)})
 | KEEP service.name, session.id, event_count, has_replay
 | LIMIT ${maxRows}`,
   params: [],
+  filter: { terms: { 'session.id': [...sessionIds] } },
 });
 
 /** Lightweight raw per-session event + replay-start counts over `rebuildWindow` (no FORK). */
@@ -205,7 +204,6 @@ export const rawSessionCountsQuery = (
 ): SummaryQuery => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
 ${events('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
 | EVAL is_replay_start = COALESCE(${OTEL_EVENT_NAME}, "") == ${escapeStringValue(
     EVENT_REPLAY_START
   )}
@@ -214,6 +212,7 @@ ${events('rebuild_from', 'changed_to')}
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: window.rebuildFrom }, { changed_to: window.changedTo }],
+  filter: { terms: { [SOURCE_SESSION_ID_FIELD]: [...sessionIds] } },
 });
 
 /** Seeds bucket baselines across `[horizonFrom, checkpoint)` after a full rebuild or upgrade. */

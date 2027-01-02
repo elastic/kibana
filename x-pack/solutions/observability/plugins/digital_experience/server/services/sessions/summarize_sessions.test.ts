@@ -158,9 +158,14 @@ const bulksOf = (esClient: EsClientMock): BulkLine[][] =>
     bulkBody instanceof Readable ? (bodiesRead.get(bulkBody) ?? []) : []
   );
 
+const sessionFilterIdsOf = (filter?: estypes.QueryDslQueryContainer): string[] => {
+  const ids = filter?.terms?.['attributes.session.id'];
+  return Array.isArray(ids) ? ids.map(String) : [];
+};
+
 /**
  * Answers the count query with `changed(window)`, the ids query with `ids(params)` and the summary
- * query with `summaryRows(query)`, once `beforeSummary` resolves.
+ * query with `summaryRows(query, ids)`, once `beforeSummary` resolves.
  */
 const setUp = ({
   changed = () => 2,
@@ -171,12 +176,12 @@ const setUp = ({
 }: {
   changed?: (params: estypes.EsqlNamedValue[]) => number;
   ids?: (params: estypes.EsqlNamedValue[]) => string[];
-  summaryRows?: (query: string) => unknown[][];
-  crashGroupRows?: (query: string) => unknown[][];
+  summaryRows?: (query: string, sessionIds: string[]) => unknown[][];
+  crashGroupRows?: (query: string, sessionIds: string[]) => unknown[][];
   beforeSummary?: () => Promise<void>;
 } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
-  esClient.esql.query.mockImplementation((async ({ query, params = [] }) => {
+  esClient.esql.query.mockImplementation((async ({ query, params = [], filter }) => {
     const named = params as estypes.EsqlNamedValue[];
     if (query.includes('sessions = COUNT_DISTINCT')) {
       return result(['sessions'], [[changed(named)]]);
@@ -190,16 +195,17 @@ const setUp = ({
       );
     }
     await beforeSummary();
+    const batchIds = sessionFilterIdsOf(filter);
     if (query.includes('first_time = MIN')) {
-      return result(CRASH_GROUP_COLUMNS, crashGroupRows(query));
+      return result(CRASH_GROUP_COLUMNS, crashGroupRows(query, batchIds));
     }
     if (query.includes(REQUEST_DURATION_QUERY)) {
       return result(
         REQUEST_DURATION_COLUMNS,
-        summaryRows(query).map(([service, session]) => [1010, 2, service, session])
+        summaryRows(query, batchIds).map(([service, session]) => [1010, 2, service, session])
       );
     }
-    return result(SUMMARY_COLUMNS, summaryRows(query));
+    return result(SUMMARY_COLUMNS, summaryRows(query, batchIds));
   }) as typeof esClient.esql.query);
   answerBulks(esClient, async () => BULK_OK);
   return esClient;
@@ -223,14 +229,14 @@ const threeRanges = {
 
 /** Each query of a run, as `count`, `ids` or the size of the summary batch. */
 const queriesOf = (esClient: ReturnType<typeof setUp>): Array<string | number> =>
-  esClient.esql.query.mock.calls.map(([{ query }]) => {
+  esClient.esql.query.mock.calls.map(([{ query, filter }]) => {
     if (query.includes('sessions = COUNT_DISTINCT')) {
       return 'count';
     }
     if (query.includes('VALUES(session_id)')) {
       return 'ids';
     }
-    return query.match(/IN \(([^)]*)\)/)?.[1].split(', ').length ?? 0;
+    return sessionFilterIdsOf(filter).length;
   });
 
 const run = (esClient: ReturnType<typeof setUp>, overrides = {}) =>
@@ -353,7 +359,7 @@ describe('summarizeSessions', () => {
       query.includes('page_view_count = COUNT')
     );
     const params = summaryCall?.[0].params as estypes.EsqlNamedValue[];
-    expect(summaryCall?.[0].query).toContain('attributes.session.id IN ("a", "b")');
+    expect(summaryCall?.[0].filter).toEqual({ terms: { 'attributes.session.id': ['a', 'b'] } });
     expect(paramOf(params, 'changed_to')).toBe(new Date(UNTIL).toISOString());
     expect(paramOf(params, 'rebuild_from')).toBe(
       new Date(UNTIL - 2 * MINUTE - 24 * HOUR).toISOString()
@@ -626,17 +632,19 @@ describe('summarizeSessions', () => {
 
     await run(esClient);
 
-    const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
-    expect(queries.filter((query) => query.includes('VALUES(session_id)'))).toHaveLength(3);
-    expect(queries.find((query) => query.includes('page_view_count = COUNT'))).toContain(
-      'IN ("from-start", "from-55555555", "from-aaaaaaaa")'
+    const requests = esClient.esql.query.mock.calls.map(([request]) => request);
+    expect(requests.filter(({ query }) => query.includes('VALUES(session_id)'))).toHaveLength(3);
+    expect(requests.find(({ query }) => query.includes('page_view_count = COUNT'))?.filter).toEqual(
+      {
+        terms: { 'attributes.session.id': ['from-start', 'from-55555555', 'from-aaaaaaaa'] },
+      }
     );
   });
 
   it('splits a batch whose summaries fill an ES|QL response', async () => {
     const esClient = setUp({
-      summaryRows: (query) =>
-        query.includes('IN ("a", "b")')
+      summaryRows: (_query, batchIds) =>
+        batchIds.includes('a') && batchIds.includes('b')
           ? Array.from({ length: 10_000 }, (_, index) => summaryRow(`s${index}`))
           : [summaryRow('one')],
     });
@@ -645,18 +653,17 @@ describe('summarizeSessions', () => {
 
     expect(progress.sessions).toBe(2);
     const batches = esClient.esql.query.mock.calls
-      .map(([{ query }]) => query)
-      .filter((query) => query.includes('page_view_count = COUNT'))
-      .map((query) => query.match(/IN \(([^)]*)\)/)?.[1]);
-    expect(batches).toEqual(['"a", "b"', '"a"', '"b"']);
+      .filter(([{ query }]) => query.includes('page_view_count = COUNT'))
+      .map(([{ filter }]) => sessionFilterIdsOf(filter));
+    expect(batches).toEqual([['a', 'b'], ['a'], ['b']]);
   });
 
   it('splits against the rows this cluster returns, not the default it may have lowered', async () => {
     const maxRows = 100;
     const esClient = setUp({
       // Far short of the default, so only a split against the cluster's own limit catches it.
-      summaryRows: (query) =>
-        query.includes('IN ("a", "b")')
+      summaryRows: (_query, batchIds) =>
+        batchIds.includes('a') && batchIds.includes('b')
           ? Array.from({ length: maxRows }, (_, index) => summaryRow(`s${index}`))
           : [summaryRow('one')],
     });
@@ -665,10 +672,9 @@ describe('summarizeSessions', () => {
 
     expect(progress.sessions).toBe(2);
     const batches = esClient.esql.query.mock.calls
-      .map(([{ query }]) => query)
-      .filter((query) => query.includes('page_view_count = COUNT'))
-      .map((query) => query.match(/IN \(([^)]*)\)/)?.[1]);
-    expect(batches).toEqual(['"a", "b"', '"a"', '"b"']);
+      .filter(([{ query }]) => query.includes('page_view_count = COUNT'))
+      .map(([{ filter }]) => sessionFilterIdsOf(filter));
+    expect(batches).toEqual([['a', 'b'], ['a'], ['b']]);
     expect(esClient.esql.query.mock.calls.map(([{ query }]) => query).join('\n')).toContain(
       `LIMIT ${maxRows}`
     );
@@ -1120,8 +1126,14 @@ describe('summarizeSessions', () => {
     );
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(queries[4]).toContain(REQUEST_DURATION_QUERY);
-    const [, , [summaryRequest], , [durationRequest]] = esClient.esql.query.mock.calls;
-    expect(summaryRequest).not.toHaveProperty('filter');
+    const [, , [summaryRequest], [crashGroupRequest], [durationRequest]] =
+      esClient.esql.query.mock.calls;
+    expect(summaryRequest.filter).toEqual({
+      terms: { 'attributes.session.id': ['a', 'A', 'b', 'B'] },
+    });
+    expect(crashGroupRequest.filter).toEqual({
+      terms: { 'attributes.session.id': ['a', 'A', 'b', 'B'] },
+    });
     expect(durationRequest.filter).toEqual({
       bool: {
         filter: [
@@ -1238,8 +1250,8 @@ describe('summarizeSessions', () => {
       crashGroupRow('a', fingerprint)
     );
     const esClient = setUp({
-      crashGroupRows: (query) =>
-        query.includes('"a"') && query.includes('"b"') ? full : [crashGroupRow('a', 'one')],
+      crashGroupRows: (_query, batchIds) =>
+        batchIds.includes('a') && batchIds.includes('b') ? full : [crashGroupRow('a', 'one')],
     });
 
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM, maxRows: 4 });

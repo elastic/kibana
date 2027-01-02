@@ -51,9 +51,22 @@ const esqlResponse = (columns: string[], values: unknown[][]) => ({
   values,
 });
 
-const createEsClient = (handler: (query: string) => unknown) => {
+const termsIdsOf = (filter?: Record<string, unknown>): string[] => {
+  const terms = filter?.terms as Record<string, unknown> | undefined;
+  const ids = terms?.['attributes.session.id'] ?? terms?.['session.id'];
+  return Array.isArray(ids) ? ids.map(String) : [];
+};
+
+const createEsClient = (handler: (query: string, filter?: Record<string, unknown>) => unknown) => {
   const esqlQuery = jest.fn(
-    async ({ query }: { query: string; params?: Array<Record<string, string>> }) => handler(query)
+    async ({
+      query,
+      filter,
+    }: {
+      query: string;
+      params?: Array<Record<string, string>>;
+      filter?: Record<string, unknown>;
+    }) => handler(query, filter)
   );
   // Summaries are written as a streamed bulk body, which the request has to read to the end.
   const bulk = jest.fn(async ({ bulkBody }: { bulkBody: Readable }) => {
@@ -187,6 +200,8 @@ describe('reconcile_buckets helpers', () => {
     ]);
     expect(existingQ.query).toContain(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`);
     expect(existingQ.query).toContain('KEEP service.name, session.id, event_count, has_replay');
+    expect(existingQ.query).not.toContain('session.id IN');
+    expect(existingQ.filter).toEqual({ terms: { 'session.id': ['s1', 's2'] } });
 
     const rawQ = rawSessionCountsQuery(
       { rebuildFrom: '2026-12-01T10:00:00.000Z', changedTo: '2026-12-02T09:59:00.000Z' },
@@ -195,11 +210,13 @@ describe('reconcile_buckets helpers', () => {
     );
     expect(rawQ.query).toContain('elastic.replay.start');
     expect(rawQ.query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
+    expect(rawQ.query).not.toContain('attributes.session.id IN');
+    expect(rawQ.filter).toEqual({ terms: { 'attributes.session.id': ['s1'] } });
   });
 });
 
 type Rows = unknown[][];
-type RowsOf = Rows | ((query: string) => Rows);
+type RowsOf = Rows | ((query: string, ids: string[]) => Rows);
 
 /** What the fake ES|QL answers each of the reconcile's queries with; empty when left out. */
 interface EsqlAnswers {
@@ -217,8 +234,8 @@ interface EsqlAnswers {
   onAsk?: (kind: string) => void;
 }
 
-const rowsOf = (rows: RowsOf | undefined, query: string): Rows =>
-  typeof rows === 'function' ? rows(query) : (rows ?? []);
+const rowsOf = (rows: RowsOf | undefined, query: string, ids: string[]): Rows =>
+  typeof rows === 'function' ? rows(query, ids) : (rows ?? []);
 
 /** A fake ES|QL that answers each kind of query, recording the kinds asked and the summary queries. */
 const fakeEs = (answers: EsqlAnswers) => {
@@ -229,8 +246,9 @@ const fakeEs = (answers: EsqlAnswers) => {
       answers.onAsk?.(kind);
     },
   };
-  const summaryQueries: string[] = [];
-  const client = createEsClient((query) => {
+  const summaryBatches: string[][] = [];
+  const client = createEsClient((query, filter) => {
+    const filterIds = termsIdsOf(filter);
     if (query.includes('BUCKET(@timestamp')) {
       asked.push('buckets');
       return esqlResponse(
@@ -258,24 +276,24 @@ const fakeEs = (answers: EsqlAnswers) => {
       asked.push('existing');
       return esqlResponse(
         ['service.name', 'session.id', 'event_count', 'has_replay'],
-        rowsOf(answers.existing, query)
+        rowsOf(answers.existing, query, filterIds)
       );
     }
     if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
       asked.push('raw');
       return esqlResponse(
         ['event_count', 'replay_start_count', 'service', 'session'],
-        rowsOf(answers.raw, query)
+        rowsOf(answers.raw, query, filterIds)
       );
     }
     asked.push('summary');
-    summaryQueries.push(query);
+    summaryBatches.push(filterIds);
     return esqlResponse(
       ['service', 'session', 'start_time', 'end_time', 'event_count', 'page_view_count'],
       answers.summaries ?? []
     );
   });
-  return { ...client, asked: asked.kinds, summaryQueries };
+  return { ...client, asked: asked.kinds, summaryBatches };
 };
 
 describe('reconcileDirtyBuckets', () => {
@@ -341,7 +359,7 @@ describe('reconcileDirtyBuckets', () => {
   });
 
   it('rebuilds only missing/stale sessions inside a dirty bucket and skips unchanged ones', async () => {
-    const { esClient, bulk, summaryQueries } = fakeEs({
+    const { esClient, bulk, summaryBatches } = fakeEs({
       // The first bucket grew from 100, the second is unchanged.
       buckets: [
         [150, b1],
@@ -380,10 +398,7 @@ describe('reconcileDirtyBuckets', () => {
     // The recent probe keeps its own time: the hourly one may not have reached the newest buckets.
     expect(res.state.lastRecentProbeAt).toBe(recentBefore);
     // The summary query rebuilds the late and the missing session, not the unchanged one.
-    expect(summaryQueries).toHaveLength(1);
-    expect(summaryQueries[0]).toContain('s-late');
-    expect(summaryQueries[0]).toContain('s-new');
-    expect(summaryQueries[0]).not.toContain('s-unchanged');
+    expect(summaryBatches).toEqual([['s-late', 's-new']]);
     expect(bulk).toHaveBeenCalledTimes(1);
   });
 
@@ -410,15 +425,15 @@ describe('reconcileDirtyBuckets', () => {
   });
 
   it('splits diff batches in half when ES|QL hits maxRows to avoid silent truncation', async () => {
-    const both = (query: string) => query.includes('"s1"') && query.includes('"s2"');
+    const both = (ids: string[]) => ids.includes('s1') && ids.includes('s2');
     const { esClient, asked } = fakeEs({
       // A batch of both ids fills the 10 rows, as they span several services; alone, each fits.
-      existing: (query) =>
-        query.includes('"s1"') ? [['app-a', 's1', 10, false]] : [['app-b', 's2', 10, false]],
-      raw: (query) =>
-        both(query)
+      existing: (_query, ids) =>
+        ids.includes('s1') ? [['app-a', 's1', 10, false]] : [['app-b', 's2', 10, false]],
+      raw: (_query, ids) =>
+        both(ids)
           ? Array.from({ length: 10 }, (_, idx) => [10, 0, `svc-${idx}`, idx < 5 ? 's1' : 's2'])
-          : query.includes('"s1"')
+          : ids.includes('s1')
             ? [[10, 0, 'app-a', 's1']]
             : [[15, 0, 'app-b', 's2']],
     });
@@ -494,7 +509,7 @@ describe('reconcileDirtyBuckets', () => {
   });
 
   it('deduplicates multi-bucket sessions across dirty buckets so each session is rebuilt once per run', async () => {
-    const { esClient, bulk, summaryQueries } = fakeEs({
+    const { esClient, bulk, summaryBatches } = fakeEs({
       buckets: [
         [20, b1],
         [20, b2],
@@ -521,7 +536,7 @@ describe('reconcileDirtyBuckets', () => {
     });
 
     expect(res).toEqual(expect.objectContaining({ dirtyBuckets: 2, rebuiltSessions: 1 }));
-    expect(summaryQueries).toHaveLength(1);
+    expect(summaryBatches).toHaveLength(1);
     expect(bulk).toHaveBeenCalledTimes(1);
     expect(res.state.bucketCounts).toEqual({ [String(b1)]: 20, [String(b2)]: 20 });
   });

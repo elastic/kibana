@@ -10,7 +10,7 @@ import { mobileCrashGroupSummaryQuery } from './mobile_crash_group_queries';
 const REBUILD = { changedTo: '2026-11-10T10:01:00.000Z', rebuildFrom: '2026-11-09T10:00:00.000Z' };
 
 describe('mobileCrashGroupSummaryQuery', () => {
-  const { query, params } = mobileCrashGroupSummaryQuery(REBUILD, ['Abc-1', 'def'], 500);
+  const { query, params, filter } = mobileCrashGroupSummaryQuery(REBUILD, ['Abc-1', 'def'], 500);
 
   it('reads the on-time mobile events of the batch’s sessions in the rebuild window', () => {
     // Crashes and freezes are log records, so the traces are never read
@@ -30,8 +30,12 @@ describe('mobileCrashGroupSummaryQuery', () => {
     ]);
   });
 
-  it('expands each session id to its lowercase and uppercase, as the keys are lowercased', () => {
-    expect(query).toContain('attributes.session.id IN ("Abc-1", "abc-1", "ABC-1", "def", "DEF")');
+  it('expands each session id to its lowercase and uppercase in a terms filter, as the keys are lowercased', () => {
+    expect(filter).toEqual({
+      terms: { 'attributes.session.id': ['Abc-1', 'abc-1', 'ABC-1', 'def', 'DEF'] },
+    });
+    expect(query).not.toContain('Abc-1');
+    expect(query).not.toContain('attributes.session.id IN');
   });
 
   it('keeps the crashes and the freezes, dated by when the crash happened', () => {

@@ -61,13 +61,15 @@ describe('mobileSessionEvents', () => {
 });
 
 describe('mobileSessionSummaryQuery', () => {
-  const { query, params } = mobileSessionSummaryQuery(REBUILD, ['a', 'b"c']);
+  const { query, params, filter } = mobileSessionSummaryQuery(REBUILD, ['a', 'b"c']);
 
   it('rebuilds the sessions from their events since the rebuild start', () => {
     expect(query).toMatch(/^SET unmapped_fields = "NULLIFY";/);
     expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*\n');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
-    expect(query).toContain('attributes.session.id IN ("a", "A", "b\\"c", "B\\"C")');
+    expect(query).toContain('attributes.session.id IS NOT NULL AND attributes.session.id != ""');
+    expect(query).not.toContain('attributes.session.id IN');
+    expect(filter).toEqual({ terms: { 'attributes.session.id': ['a', 'A', 'b"c', 'B"C'] } });
     expect(query).toContain(
       'BY service = resource.attributes.service.name, session = TO_LOWER(attributes.session.id)'
     );
@@ -179,10 +181,12 @@ describe('mobileSessionSummaryQuery', () => {
     });
   });
 
-  it('filters a session id as sent and lowercased, and groups by the lowercased id', () => {
-    const { query: mixed } = mobileSessionSummaryQuery(REBUILD, ['ABC-1']);
+  it('filters a session id as sent and lowercased outside the statement, and groups by the lowercased id', () => {
+    const { query: mixed, filter: mixedFilter } = mobileSessionSummaryQuery(REBUILD, ['ABC-1']);
 
-    expect(mixed).toContain('attributes.session.id IN ("ABC-1", "abc-1")');
+    expect(mixedFilter).toEqual({ terms: { 'attributes.session.id': ['ABC-1', 'abc-1'] } });
+    expect(mixed).not.toContain('ABC-1');
+    expect(mixed).not.toContain('abc-1');
     expect(mixed).toContain('session = TO_LOWER(attributes.session.id)');
   });
 

@@ -183,16 +183,27 @@ describe('sessionSummaryQuery', () => {
     expect(Parser.parse(query).errors).toEqual([]);
   });
 
-  it('rebuilds the listed sessions from their earlier events, with the ids as literals', () => {
-    const { query, params } = sessionSummaryQuery(REBUILD, ['a', 'b"c']);
+  it('rebuilds the listed sessions from their earlier events, passing the ids as a terms filter', () => {
+    const { query, params, filter } = sessionSummaryQuery(REBUILD, ['a', 'b"c']);
 
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
-    expect(query).toContain('attributes.session.id IN ("a", "b\\"c")');
+    expect(query).toContain('attributes.session.id IS NOT NULL AND attributes.session.id != ""');
+    expect(query).not.toContain('attributes.session.id IN');
     expect(query).not.toContain('IN (FROM');
+    expect(filter).toEqual({ terms: { 'attributes.session.id': ['a', 'b"c'] } });
     expect(params).toEqual([
       { rebuild_from: REBUILD.rebuildFrom },
       { changed_to: REBUILD.changedTo },
     ]);
+  });
+
+  it('keeps the statement the same size however many sessions it rebuilds', () => {
+    const small = sessionSummaryQuery(REBUILD, ['a']);
+    const large = sessionSummaryQuery(
+      REBUILD,
+      Array.from({ length: 5000 }, (_, index) => `session-${index}`)
+    );
+    expect(large.query).toBe(small.query);
   });
 
   it('aggregates per session in one branch and per page view in another, then merges them per session', () => {

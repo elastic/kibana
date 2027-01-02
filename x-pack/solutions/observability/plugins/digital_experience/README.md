@@ -1485,8 +1485,10 @@ Each run:
    is one session id whose applications alone fill the cap, which takes a cap below the number of
    applications sharing an id.
 3. Rebuilds the sessions, 5,000 at a time, from their events of the last 24 hours, the longest a
-   session lasts, with their ids as a literal `IN` list, which Elasticsearch looks up in the index:
-   an `IN (subquery)` scanned the whole lookback. One query returns the counts, times, latest
+   session lasts, with their ids passed as a Query DSL `terms` `filter` rather than an ES|QL `IN`
+   list (so Elasticsearch looks them up in the index without parsing, analyzing, or optimizing the
+   list across every `FORK` branch; an `IN (subquery)` scanned the whole lookback). One query returns
+   the counts, times, latest
    attributes, web vitals and journey of each session (see [Summary query](#summary-query)).
 4. Turns the rows into summaries 500 at a time, letting the event loop run between chunks, as a
    whole batch at once blocked a small Kibana for about half a second. Writes one summary per
@@ -1899,8 +1901,9 @@ about 195 MB.
 in one ES|QL query. Its shape, with the aggregations elided:
 
 ```esql
+-- request filter: { terms: { "attributes.session.id": [<5,000 ids>] } }
 FROM traces-*.otel-*, logs-*.otel-*
-| WHERE <window> AND <browser SDK> AND attributes.session.id IN (<5,000 ids>)
+| WHERE <window> AND <browser SDK> AND attributes.session.id IS NOT NULL AND attributes.session.id != ""
 | EVAL <event flags>, seen_<group> = <timestamp of events with any field of the group>
 | FORK (STATS <counts>, start_time, end_time,
               raw_<field> = LAST(TO_STRING(<field>), seen_<group>)
