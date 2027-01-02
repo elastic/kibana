@@ -25,6 +25,7 @@ import {
   ML_TRANSACTION_TYPE_FIELD,
 } from '../../lib/anomaly_detection/anomaly_search';
 import { apmMlAnomalyQuery } from '../../lib/anomaly_detection/apm_ml_anomaly_query';
+import { apmMlJobsQuery } from '../../lib/anomaly_detection/apm_ml_jobs_query';
 import { getMlJobsWithAPMGroup } from '../../lib/anomaly_detection/get_ml_jobs_with_apm_group';
 import type { MlClient } from '../../lib/helpers/get_ml_client';
 import { withApmSpan } from '../../utils/with_apm_span';
@@ -56,6 +57,12 @@ export async function getServiceAnomalies({
       throw Boom.notImplemented(ML_ERRORS.ML_NOT_AVAILABLE);
     }
 
+    const mlJobs = await getMLJobs(mlClient.anomalyDetectors, environment);
+    if (mlJobs.length === 0) {
+      return { mlJobIds: [], serviceAnomalies: [] };
+    }
+    const jobIds = mlJobs.map((job) => job.jobId);
+
     const serviceNameFilter =
       exactServiceName !== undefined && exactServiceName !== ''
         ? termQuery(ML_SERVICE_NAME_FIELD, exactServiceName)
@@ -82,6 +89,7 @@ export async function getServiceAnomalies({
               },
             },
             ...serviceNameFilter,
+            ...apmMlJobsQuery(mlJobs),
           ] as estypes.QueryDslQueryContainer[],
         },
       },
@@ -146,14 +154,10 @@ export async function getServiceAnomalies({
       },
     };
 
-    const [anomalyResponse, mlJobs] = await Promise.all([
-      withApmSpan('ml_anomaly_search', () =>
-        anomalySearch(mlClient.mlSystem.mlAnomalySearch, params)
-      ),
-      getMLJobs(mlClient.anomalyDetectors, environment),
-    ]);
+    const anomalyResponse = await withApmSpan('ml_anomaly_search', () =>
+      anomalySearch(mlClient.mlSystem.mlAnomalySearch, params, jobIds)
+    );
 
-    const jobIds = mlJobs.map((job) => job.jobId);
     const environmentByJobId = new Map(mlJobs.map((job) => [job.jobId, job.environment]));
 
     // make sure we only return data for jobs that are available in this space

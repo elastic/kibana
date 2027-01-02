@@ -126,95 +126,98 @@ export async function getAnomalyTimeseries({
     // use the original job's bucket_span
     minBucketSize,
   });
-  const anomaliesResponse = await anomalySearch(mlClient.mlSystem.mlAnomalySearch, {
-    size: 0,
-    query: {
-      bool: {
-        filter: [
-          ...apmMlAnomalyQuery({
-            serviceName,
-            transactionType,
-          }),
-          ...rangeQuery(extendedStart, extendedEnd, 'timestamp'),
-          ...apmMlJobsQuery(mlJobs),
-        ],
-      },
-    },
-    aggs: {
-      by_timeseries_id: {
-        composite: {
-          size: 5000,
-          sources: asMutableArray([
-            {
-              jobId: {
-                terms: {
-                  field: 'job_id',
-                },
-              },
-            },
-            {
-              detectorIndex: {
-                terms: {
-                  field: 'detector_index',
-                },
-              },
-            },
-            {
-              serviceName: {
-                terms: {
-                  field: 'partition_field_value',
-                },
-              },
-            },
-            {
-              transactionType: {
-                terms: {
-                  field: 'by_field_value',
-                },
-              },
-            },
-          ] as const),
+  const anomaliesResponse = await anomalySearch(
+    mlClient.mlSystem.mlAnomalySearch,
+    {
+      size: 0,
+      query: {
+        bool: {
+          filter: [
+            ...apmMlAnomalyQuery({
+              serviceName,
+              transactionType,
+            }),
+            ...rangeQuery(extendedStart, extendedEnd, 'timestamp'),
+            ...apmMlJobsQuery(mlJobs),
+          ],
         },
-        aggs: {
-          timeseries: {
-            date_histogram: {
-              field: 'timestamp',
-              fixed_interval: intervalString,
-              extended_bounds: {
-                min: extendedStart,
-                max: extendedEnd,
-              },
-            },
-            aggs: {
-              record_results: {
-                filter: {
-                  term: {
-                    result_type: 'record',
+      },
+      aggs: {
+        by_timeseries_id: {
+          composite: {
+            size: 5000,
+            sources: asMutableArray([
+              {
+                jobId: {
+                  terms: {
+                    field: 'job_id',
                   },
                 },
-                aggs: {
-                  top_anomaly: {
-                    top_metrics: {
-                      metrics: asMutableArray([
-                        { field: 'record_score' },
-                        { field: 'actual' },
-                      ] as const),
-                      size: 1,
-                      sort: {
-                        record_score: 'desc',
+              },
+              {
+                detectorIndex: {
+                  terms: {
+                    field: 'detector_index',
+                  },
+                },
+              },
+              {
+                serviceName: {
+                  terms: {
+                    field: 'partition_field_value',
+                  },
+                },
+              },
+              {
+                transactionType: {
+                  terms: {
+                    field: 'by_field_value',
+                  },
+                },
+              },
+            ] as const),
+          },
+          aggs: {
+            timeseries: {
+              date_histogram: {
+                field: 'timestamp',
+                fixed_interval: intervalString,
+                extended_bounds: {
+                  min: extendedStart,
+                  max: extendedEnd,
+                },
+              },
+              aggs: {
+                record_results: {
+                  filter: {
+                    term: {
+                      result_type: 'record',
+                    },
+                  },
+                  aggs: {
+                    top_anomaly: {
+                      top_metrics: {
+                        metrics: asMutableArray([
+                          { field: 'record_score' },
+                          { field: 'actual' },
+                        ] as const),
+                        size: 1,
+                        sort: {
+                          record_score: 'desc',
+                        },
                       },
                     },
                   },
                 },
-              },
-              model_lower: {
-                min: {
-                  field: 'model_lower',
+                model_lower: {
+                  min: {
+                    field: 'model_lower',
+                  },
                 },
-              },
-              model_upper: {
-                max: {
-                  field: 'model_upper',
+                model_upper: {
+                  max: {
+                    field: 'model_upper',
+                  },
                 },
               },
             },
@@ -222,7 +225,8 @@ export async function getAnomalyTimeseries({
         },
       },
     },
-  });
+    mlJobs.map(({ jobId }) => jobId)
+  );
 
   const jobsById = keyBy(mlJobs, (job) => job.jobId);
 

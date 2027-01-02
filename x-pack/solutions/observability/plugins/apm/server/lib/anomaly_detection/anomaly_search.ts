@@ -48,8 +48,9 @@ type AnomalyDocument = MlRecord | MlModelPlot;
 export async function anomalySearch<TParams extends ESSearchRequest>(
   mlAnomalySearch: Required<MlClient>['mlSystem']['mlAnomalySearch'],
   params: TParams,
-  jobsIds = [] // pass an empty array of job ids to anomaly search so any validation is skipped
+  // Results are restricted to these jobs, which must be available in the current space
+  jobIds: string[]
 ): Promise<ESSearchResponse<AnomalyDocument, TParams>> {
-  const response = await mlAnomalySearch(params, jobsIds);
+  const response = await mlAnomalySearch(params, jobIds);
   return response as unknown as ESSearchResponse<AnomalyDocument, TParams>;
 }

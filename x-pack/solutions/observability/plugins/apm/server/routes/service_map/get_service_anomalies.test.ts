@@ -193,6 +193,37 @@ describe('getServiceAnomalies', () => {
     ]);
   });
 
+  it('restricts the search to the jobs available in the space', async () => {
+    mockJobs([
+      { jobId: 'job-dev', environment: 'development' },
+      { jobId: 'job-prod', environment: 'production' },
+    ]);
+    mockAnomalyResponse([]);
+
+    await getServiceAnomalies(defaultArgs);
+
+    expect(anomalySearchMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          bool: expect.objectContaining({
+            filter: expect.arrayContaining([{ terms: { job_id: ['job-dev', 'job-prod'] } }]),
+          }),
+        }),
+      }),
+      ['job-dev', 'job-prod']
+    );
+  });
+
+  it('does not search for anomalies when there are no jobs in the space', async () => {
+    mockJobs([]);
+
+    const result = await getServiceAnomalies(defaultArgs);
+
+    expect(anomalySearchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ mlJobIds: [], serviceAnomalies: [] });
+  });
+
   it('defaults the score to 0 when there are no record results', async () => {
     mockJobs([{ jobId: 'job-prod', environment: 'production' }]);
     mockAnomalyResponse([createBucket({ serviceName: 'svc', jobId: 'job-prod' })]);
@@ -229,7 +260,8 @@ describe('getServiceAnomalies', () => {
             ]),
           }),
         }),
-      })
+      }),
+      ['job-prod']
     );
   });
 });

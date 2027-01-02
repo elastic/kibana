@@ -169,7 +169,7 @@ const searchAnomalyBucketsForType = async ({
         },
       },
     },
-    []
+    jobIds
   );
 
   const buckets = ((
