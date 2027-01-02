@@ -8,9 +8,11 @@
  */
 
 import type {
+  GetRegisteredRoutesOptions,
   IContextContainer,
   IContextProvider,
   IRouter,
+  RegisteredRouteInfo,
   RequestHandlerContextBase,
   RouterDeprecatedApiDetails,
 } from './router';
@@ -498,6 +500,14 @@ export interface HttpServiceSetup<
    * @returns {RouterDeprecatedApiDetails[]}
    */
   getDeprecatedRoutes: () => RouterDeprecatedApiDetails[];
+
+  /**
+   * Enumerates metadata for all registered HTTP routes without exposing handlers
+   * or raw validation schemas. Evaluated on each call to include late registrations.
+   *
+   * @internal Intended for internal Kibana consumers such as Dev Tools Console.
+   */
+  getRegisteredRoutes: (options?: GetRegisteredRoutesOptions) => RegisteredRouteInfo[];
 
   /**
    * Set the {@link HttpSelfUnauthorizedErrorHandler | handler} consulted when a Kibana self HTTP

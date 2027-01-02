@@ -22,3 +22,8 @@ export {
 } from './autocomplete_definitions';
 export { DEFAULT_INPUT_VALUE } from './editor_input';
 export { DEFAULT_LANGUAGE, AVAILABLE_LANGUAGES } from './copy_as';
+export {
+  KIBANA_DYNAMIC_VALUE_TYPES,
+  resolveKibanaDynamicPathParam,
+  type KibanaDynamicValueType,
+} from './kibana_dynamic_values';

@@ -39,6 +39,7 @@ interface GlobalRule {
 
 const emptyUrlFactories: UrlFactories = { getComponent: () => undefined };
 const emptyBodyFactories: BodyFactories = { getComponent: () => undefined };
+const METHOD_ORDER = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 
 /**
  * Standalone API container for Console autocomplete.
@@ -50,16 +51,20 @@ export class Api {
 
   private globalRules: Record<string, GlobalRule | undefined> = Object.create(null);
   private endpoints: Record<string, EndpointDescription> = Object.create(null);
+  private methodsByPattern = new Map<string, Set<string>>();
 
   private urlPatternMatcher: UrlPatternMatcher;
   private globalBodyComponentFactories: BodyFactories;
+  private defaultUrlParams: UrlParamsDescription | undefined;
 
   constructor(
     urlParametrizedComponentFactories: UrlFactories = emptyUrlFactories,
-    bodyParametrizedComponentFactories: BodyFactories = emptyBodyFactories
+    bodyParametrizedComponentFactories: BodyFactories = emptyBodyFactories,
+    defaultUrlParams?: UrlParamsDescription
   ) {
     this.urlPatternMatcher = new UrlPatternMatcher(urlParametrizedComponentFactories);
     this.globalBodyComponentFactories = bodyParametrizedComponentFactories;
+    this.defaultUrlParams = defaultUrlParams;
   }
 
   public addGlobalAutocompleteRules(parentNode: string, rules: unknown) {
@@ -107,9 +112,18 @@ export class Api {
 
     _.each(copiedDescription.patterns, (p) => {
       this.urlPatternMatcher.addEndpoint(p, copiedDescription);
+      let methods = this.methodsByPattern.get(p);
+      if (!methods) {
+        methods = new Set();
+        this.methodsByPattern.set(p, methods);
+      }
+      copiedDescription.methods.forEach((method) => methods!.add(method));
     });
 
-    copiedDescription.paramsAutocomplete = new UrlParams(copiedDescription.url_params);
+    copiedDescription.paramsAutocomplete = new UrlParams(
+      copiedDescription.url_params,
+      this.defaultUrlParams
+    );
     let bodyAutocompleteRootComponents: AutocompleteComponent[] | undefined;
     Object.defineProperty(copiedDescription, 'bodyAutocompleteRootComponents', {
       enumerable: true,
@@ -130,6 +144,23 @@ export class Api {
     return this.endpoints[endpoint];
   }
 
+  public getMethodsForPattern(pattern: string): string[] | undefined {
+    const methods = this.methodsByPattern.get(pattern);
+    if (!methods || methods.size === 0) {
+      return undefined;
+    }
+    return [...methods].sort((left, right) => {
+      const leftIdx = METHOD_ORDER.indexOf(left);
+      const rightIdx = METHOD_ORDER.indexOf(right);
+      if (leftIdx === -1 && rightIdx === -1) {
+        return left.localeCompare(right);
+      }
+      if (leftIdx === -1) return 1;
+      if (rightIdx === -1) return -1;
+      return leftIdx - rightIdx;
+    });
+  }
+
   public getTopLevelUrlCompleteComponents(method: string) {
     return this.urlPatternMatcher.getTopLevelComponents(method);
   }
@@ -141,5 +172,6 @@ export class Api {
   public clear() {
     this.endpoints = {};
     this.globalRules = {};
+    this.methodsByPattern.clear();
   }
 }

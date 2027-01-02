@@ -17,7 +17,7 @@ import type { SpecDefinitionsJson } from '../../../../types';
 
 interface SpecDefinitionsRouteResponse {
   es: SpecDefinitionsJson;
-  kibana: {
+  kibana: SpecDefinitionsJson & {
     docLinks: KibanaApiDocLinksMap;
   };
 }
@@ -46,24 +46,48 @@ const matchesEtag = (header: string | string[] | undefined, etag: string): boole
   );
 };
 
-export const registerSpecDefinitionsRoute = ({ router, log, services }: RouteDependencies) => {
+const EMPTY_KIBANA_SPEC: SpecDefinitionsJson = {
+  name: 'kibana',
+  globals: {},
+  endpoints: {},
+};
+
+export const registerSpecDefinitionsRoute = ({
+  router,
+  log,
+  services,
+  getKibanaApiSpec,
+}: RouteDependencies) => {
   let cachedResponse: CachedResponse | undefined;
+  const compactOrFallback = (
+    definitions: SpecDefinitionsJson,
+    label: string
+  ): SpecDefinitionsJson => {
+    try {
+      return compactSpecDefinitions(definitions);
+    } catch (error) {
+      // Compaction only shrinks the payload; if it fails, fall back to the
+      // uncompacted definitions so a single throw can't disable Console
+      // autocomplete. The client resolves the inline rules without globals.
+      log.warn(
+        `Failed to compact Console ${label} spec definitions, serving uncompacted: ${error}`
+      );
+      return definitions;
+    }
+  };
   const getCachedResponse = (): CachedResponse => {
     if (!cachedResponse) {
-      const definitions = services.specDefinitionService.asJson();
-      let es: SpecDefinitionsJson;
-      try {
-        es = compactSpecDefinitions(definitions);
-      } catch (error) {
-        // Compaction only shrinks the payload; if it fails, fall back to the
-        // uncompacted definitions so a single throw can't disable Console
-        // autocomplete. The client resolves the inline rules without globals.
-        log.warn(`Failed to compact Console spec definitions, serving uncompacted: ${error}`);
-        es = definitions;
-      }
+      const es = compactOrFallback(services.specDefinitionService.asJson(), 'Elasticsearch');
+      const kibanaCompacted = compactOrFallback(
+        getKibanaApiSpec?.() ?? EMPTY_KIBANA_SPEC,
+        'Kibana'
+      );
       const specResponse: SpecDefinitionsRouteResponse = {
         es,
-        kibana: { docLinks: kibanaApiDocLinks },
+        kibana: {
+          ...kibanaCompacted,
+          docLinks: kibanaApiDocLinks,
+        },
       };
       const body = JSON.stringify(specResponse);
       cachedResponse = {

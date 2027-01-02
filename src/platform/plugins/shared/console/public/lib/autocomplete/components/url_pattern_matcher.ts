@@ -101,8 +101,17 @@ export class UrlPatternMatcher {
           const endpointComponent = endpointComponents[part];
 
           if (endpointComponent) {
-            // endpoint specific. Support list
-            if (Array.isArray(endpointComponent)) {
+            if (typeof endpointComponent === 'string') {
+              const factory =
+                this.byMethod[method].parametrizedComponentFactories.getComponent(
+                  endpointComponent
+                );
+              c =
+                typeof factory === 'function'
+                  ? factory(part, activeComponent)
+                  : new SimpleParamComponent(part, activeComponent);
+            } else if (Array.isArray(endpointComponent)) {
+              // endpoint specific. Support list
               c = new ListComponent(part, endpointComponent, activeComponent);
             } else if (
               isRecord(endpointComponent) &&

@@ -28,15 +28,16 @@ jest.mock('../../../../lib/kb', () => {
   const actual = jest.requireActual('../../../../lib/kb');
   return {
     ...actual,
-    getTopLevelUrlCompleteComponents: (method: string) => {
+    getTopLevelUrlCompleteComponents: (method: string, isKibanaApi?: boolean) => {
       mockGetTopLevelUrlCompleteComponents(method);
-      return actual.getTopLevelUrlCompleteComponents(method);
+      return actual.getTopLevelUrlCompleteComponents(method, isKibanaApi);
     },
   };
 });
 import type { AutoCompleteContext, ResultTerm } from '../../../../lib/autocomplete/types';
 import {
   getDocumentationLinkFromAutocomplete,
+  getUrlParamsCompletionItems,
   getUrlPathCompletionItems,
   getBodyCompletionItems,
   shouldTriggerSuggestions,
@@ -1695,6 +1696,101 @@ ${lineContentBeforePosition}`;
       expect(getInsertText({ name: 'field', value: '[' } as ResultTerm, '', mockContext)).toBe(
         '"field": [$0]'
       );
+    });
+  });
+
+  describe('Kibana API (kbn:) autocomplete', () => {
+    it('advertises the kbn: entry point at the start of a URL and triggers suggestions on accept', () => {
+      mockPopulateContext.mockImplementation((...args) => {
+        const context = args[0][1];
+        context.autoCompleteSet = [{ name: '_search' }];
+      });
+      const mockModel = {
+        getValueInRange: () => 'GET ',
+      } as unknown as monaco.editor.ITextModel;
+      const mockPosition = { lineNumber: 1, column: 5 } as unknown as monaco.Position;
+
+      const items = getUrlPathCompletionItems(mockModel, mockPosition);
+
+      expect(items[0]).toMatchObject({
+        label: 'kbn:',
+        insertText: 'kbn:',
+        sortText: '0',
+        command: { id: 'editor.action.triggerSuggest' },
+      });
+    });
+
+    it('strips the kbn: prefix and keeps it intact in the replacement range', () => {
+      mockPopulateContext.mockImplementation((...args) => {
+        const context = args[0][1];
+        context.autoCompleteSet = [{ name: 'api/spaces/space' }, { name: 'api/data_views' }];
+      });
+      const mockModel = {
+        getValueInRange: () => 'GET kbn:api/sp',
+      } as unknown as monaco.editor.ITextModel;
+      const mockPosition = { lineNumber: 1, column: 15 } as unknown as monaco.Position;
+
+      const items = getUrlPathCompletionItems(mockModel, mockPosition);
+
+      expect(mockPopulateContext).toHaveBeenCalledWith(expect.arrayContaining([['api']]));
+      expect(items).toHaveLength(0);
+    });
+
+    it('routes kbn: query parameter completion to the Kibana API', () => {
+      mockPopulateContext
+        .mockImplementationOnce((...args) => {
+          const context = args[0][1];
+          context.endpoint = {
+            paramsAutocomplete: {
+              getTopLevelComponents: () => [{ name: 'perPage' }],
+            },
+          };
+        })
+        .mockImplementationOnce((...args) => {
+          const context = args[0][1];
+          context.autoCompleteSet = [{ name: 'perPage', meta: 'param' }];
+        });
+
+      const mockModel = {
+        getValueInRange: () => 'GET kbn:/api/spaces/space?',
+        getWordUntilPosition: () => ({ startColumn: 27 }),
+      } as unknown as monaco.editor.ITextModel;
+      const mockPosition = { lineNumber: 1, column: 27 } as unknown as monaco.Position;
+
+      const items = getUrlParamsCompletionItems(mockModel, mockPosition);
+
+      expect(items.map((item) => item.label)).toEqual(['perPage']);
+    });
+
+    it('triggers suggestions while editing a kbn: URL mid-segment', () => {
+      expect(shouldTriggerSuggestions('GET kbn:')).toBe(true);
+      expect(shouldTriggerSuggestions('GET kbn:/api/spaces/sp')).toBe(true);
+      expect(shouldTriggerSuggestions('POST kbn:/api/data_views')).toBe(true);
+    });
+
+    it('uses Kibana endpoint body components and does not fall back to ES globals on unknown kbn: routes', async () => {
+      mockPopulateContext
+        .mockImplementationOnce((...args) => {
+          const context = args[0][1];
+          context.endpoint = undefined;
+        })
+        .mockImplementationOnce((...args) => {
+          const context = args[0][1];
+          const components = args[0][4];
+          expect(components).toEqual([]);
+          context.autoCompleteSet = [];
+        });
+
+      const mockModel = {
+        getLineContent: () => 'POST kbn:/api/unknown',
+        getValueInRange: () => '{\n"',
+        getWordUntilPosition: () => ({ startColumn: 2 }),
+        getLineMaxColumn: () => 2,
+      } as unknown as monaco.editor.ITextModel;
+      const mockPosition = { lineNumber: 2, column: 2 } as unknown as monaco.Position;
+
+      const items = await getBodyCompletionItems(mockModel, mockPosition, 1, {} as any);
+      expect(items).toEqual([]);
     });
   });
 });

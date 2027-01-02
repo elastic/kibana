@@ -1959,9 +1959,9 @@ describe('Editor actions provider', () => {
         mockPosition,
         mockContext
       );
-      expect(completionItems?.suggestions.length).toBe(2);
+      expect(completionItems?.suggestions.length).toBe(3);
       const endpoints = completionItems?.suggestions.map((suggestion) => suggestion.label);
-      expect((endpoints as string[]).sort()).toEqual(['_cat', '_search']);
+      expect((endpoints as string[]).sort()).toEqual(['_cat', '_search', 'kbn:']);
     });
 
     it.each([

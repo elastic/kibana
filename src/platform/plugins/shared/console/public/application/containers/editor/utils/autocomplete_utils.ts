@@ -15,8 +15,10 @@ import {
 } from '@kbn/monaco/src/languages/definitions/console/utils';
 import type { MonacoEditorActionsProvider } from '../monaco_editor_actions_provider';
 import {
+  ensureKibanaValuesLoaded,
   getEndpointBodyCompleteComponents,
   getGlobalAutocompleteComponents,
+  getKibanaEndpointMethods,
   getTopLevelUrlCompleteComponents,
   getUnmatchedEndpointComponents,
 } from '../../../../lib/kb';
@@ -26,11 +28,13 @@ import { populateContext } from '../../../../lib/autocomplete/engine';
 import type { EditorRequest } from '../types';
 import { parseBody, parseLine, parseUrl } from './tokens_utils';
 import { isRecord } from '../../../../../common/utils/record_utils';
+import { KIBANA_API_PREFIX } from '../../../../../common/constants';
 import {
   END_OF_URL_TOKEN,
   i18nTexts,
   lineEndsWithBodyContinuationRegex,
   methodWhitespaceRegex,
+  methodWithKibanaUrlRegex,
   methodWithUrlRegex,
   newLineRegex,
   onlyBodyClosingTokensRegex,
@@ -100,23 +104,48 @@ export const getMethodCompletionItems = (
   }));
 };
 
+const isKibanaApiUrl = (urlPathTokens: string[]): boolean =>
+  urlPathTokens.length > 0 && urlPathTokens[0].startsWith(KIBANA_API_PREFIX);
+
+const stripKibanaApiPrefix = (urlPathTokens: string[]): string[] => {
+  if (!isKibanaApiUrl(urlPathTokens)) {
+    return urlPathTokens;
+  }
+  const [first, ...rest] = urlPathTokens;
+  const stripped = first.slice(KIBANA_API_PREFIX.length);
+  return stripped ? [stripped, ...rest] : rest;
+};
+
 /*
  * This function initializes the autocomplete context for the provided method and url token path.
  */
-const populateContextForMethodAndUrl = (method: string, urlTokenPath: string[]) => {
-  // get autocomplete components for the request method
-  const components = getTopLevelUrlCompleteComponents(method);
-  // this object will contain the information later, it needs to be initialized with some data
-  // similar to the old ace editor context
+const populateContextForMethodAndUrl = (
+  method: string,
+  urlTokenPath: string[],
+  isKibanaApi = false
+) => {
+  const components = getTopLevelUrlCompleteComponents(method, isKibanaApi);
   const context: AutoCompleteContext = {
     method,
     urlTokenPath,
   };
 
-  // mutate the context object and put the autocomplete information there
   populateContext(urlTokenPath, context, undefined, true, components);
 
   return context;
+};
+
+const getKibanaSuggestionDetail = (
+  isKibanaApi: boolean,
+  tokenPath: string[],
+  item: ResultTerm
+): string | undefined => {
+  if (!isKibanaApi || typeof item.name !== 'string') {
+    return undefined;
+  }
+  const pattern = [...tokenPath, item.name].filter(Boolean).join('/');
+  const methods = getKibanaEndpointMethods(pattern);
+  return methods && methods.length > 0 ? methods.join(' ') : undefined;
 };
 
 // Line content from the request start (`requestStartColumn` skips a block-comment prefix such as
@@ -152,12 +181,16 @@ export const getUrlPathCompletionItems = (
   let alreadySelectedIndices: string[] = [];
   // get the method and previous url parts for context
   const { method, urlPathTokens } = parseLine(lineContent);
+  const isKibanaApi = isKibanaApiUrl(urlPathTokens);
+  if (isKibanaApi) {
+    ensureKibanaValuesLoaded();
+  }
   // if the line ends with /, then we use all url path tokens for autocomplete suggestions
   // otherwise, we don't use the last token for populating the autocomplete context
   if (!lineContent.trim().endsWith('/')) {
     const lastToken = urlPathTokens.pop();
-    // if the last token contains a comma, only suggest index names
-    if (lastToken?.includes(',')) {
+    // if the last token contains a comma, only suggest index names (Elasticsearch only)
+    if (!isKibanaApi && lastToken?.includes(',')) {
       onlyIndexNames = true;
       // For comma-separated indices, only filter by the part after the last comma
       const parts = lastToken.split(',');
@@ -169,8 +202,17 @@ export const getUrlPathCompletionItems = (
       partialToken = lastToken || '';
     }
   }
-  let { autoCompleteSet } = populateContextForMethodAndUrl(method, urlPathTokens);
+  // Keep `kbn:` intact when completing the first segment after the prefix.
+  const completionPrefix = partialToken.startsWith(KIBANA_API_PREFIX)
+    ? partialToken.slice(KIBANA_API_PREFIX.length)
+    : partialToken;
+  const tokenPath = isKibanaApi ? stripKibanaApiPrefix(urlPathTokens) : urlPathTokens;
+  let { autoCompleteSet } = populateContextForMethodAndUrl(method, tokenPath, isKibanaApi);
   autoCompleteSet = autoCompleteSet ?? [];
+  // Advertise `kbn:` at the start of an ES URL so users discover Kibana API autocomplete.
+  if (!isKibanaApi && tokenPath.length === 0) {
+    autoCompleteSet = [{ name: KIBANA_API_PREFIX, meta: i18nTexts.api }, ...autoCompleteSet];
+  }
   // filter out non index names items if needed
   if (onlyIndexNames) {
     autoCompleteSet = autoCompleteSet.filter((term) => term.meta === 'index');
@@ -178,7 +220,7 @@ export const getUrlPathCompletionItems = (
   const range = {
     startLineNumber: lineNumber,
     // replace the partial token with the suggestion
-    startColumn: column - partialToken.length,
+    startColumn: column - completionPrefix.length,
     endLineNumber: lineNumber,
     endColumn: column,
   };
@@ -187,7 +229,7 @@ export const getUrlPathCompletionItems = (
       .filter((term) => {
         // Only keep dot-prefixed terms if the user typed a dot
         const isDotPrefixed = typeof term.name === 'string' && term.name.startsWith('.');
-        if (isDotPrefixed && !partialToken.startsWith('.')) {
+        if (isDotPrefixed && !completionPrefix.startsWith('.')) {
           return false;
         }
 
@@ -201,21 +243,34 @@ export const getUrlPathCompletionItems = (
         }
 
         // Filter by prefix: only show suggestions that start with what user typed
-        if (partialToken && typeof term.name === 'string') {
-          return term.name.toLowerCase().startsWith(partialToken.toLowerCase());
+        if (completionPrefix && typeof term.name === 'string') {
+          return term.name.toLowerCase().startsWith(completionPrefix.toLowerCase());
         }
 
         return true;
       })
       // map autocomplete items to completion items
       .map((item) => {
+        const isKibanaApiEntryPoint = !isKibanaApi && item.name === KIBANA_API_PREFIX;
         return {
           label: item.name + '',
           insertText: item.name + '',
-          detail: item.meta ?? i18nTexts.endpoint,
+          detail:
+            getKibanaSuggestionDetail(isKibanaApi, tokenPath, item) ??
+            item.meta ??
+            i18nTexts.endpoint,
           // the kind is only used to configure the icon
           kind: monaco.languages.CompletionItemKind.Constant,
           range,
+          ...(isKibanaApiEntryPoint
+            ? {
+                sortText: '0',
+                command: {
+                  id: 'editor.action.triggerSuggest',
+                  title: i18nTexts.api,
+                },
+              }
+            : {}),
         };
       })
   );
@@ -233,8 +288,10 @@ export const getUrlParamsCompletionItems = (
 
   // get the method and previous url parts for context
   const { method, urlPathTokens, urlParamsTokens } = parseLine(lineContent);
-  urlPathTokens.push(END_OF_URL_TOKEN);
-  const context = populateContextForMethodAndUrl(method, urlPathTokens);
+  const isKibanaApi = isKibanaApiUrl(urlPathTokens);
+  const tokenPath = isKibanaApi ? stripKibanaApiPrefix(urlPathTokens) : urlPathTokens;
+  tokenPath.push(END_OF_URL_TOKEN);
+  const context = populateContextForMethodAndUrl(method, tokenPath, isKibanaApi);
 
   const urlParamsComponents =
     context.endpoint?.paramsAutocomplete.getTopLevelComponents(method) ?? [];
@@ -301,8 +358,10 @@ export const getBodyCompletionItems = async (
   const lineContent = model.getLineContent(requestStartLineNumber).slice(requestStartColumn - 1);
   // get the method and previous url parts for context
   const { method, urlPathTokens } = parseLine(lineContent);
-  urlPathTokens.push(END_OF_URL_TOKEN);
-  const context = populateContextForMethodAndUrl(method, urlPathTokens);
+  const isKibanaApi = isKibanaApiUrl(urlPathTokens);
+  const tokenPath = isKibanaApi ? stripKibanaApiPrefix(urlPathTokens) : urlPathTokens;
+  tokenPath.push(END_OF_URL_TOKEN);
+  const context = populateContextForMethodAndUrl(method, tokenPath, isKibanaApi);
 
   // get the content of the request body up until this position
   const bodyRange: monaco.IRange = {
@@ -315,11 +374,15 @@ export const getBodyCompletionItems = async (
 
   const bodyTokens = parseBody(bodyContentBeforePosition);
   // needed for scope linking + global term resolving
-  context.endpointComponentResolver = getEndpointBodyCompleteComponents;
-  context.globalComponentResolver = getGlobalAutocompleteComponents;
+  context.endpointComponentResolver = (endpoint: string) =>
+    getEndpointBodyCompleteComponents(endpoint, isKibanaApi);
+  context.globalComponentResolver = (term: string, throwOnMissing?: boolean) =>
+    getGlobalAutocompleteComponents(term, throwOnMissing, isKibanaApi);
   const components = context.endpoint
     ? context.endpoint.bodyAutocompleteRootComponents
-    : getUnmatchedEndpointComponents();
+    : isKibanaApi
+      ? []
+      : getUnmatchedEndpointComponents();
   context.editor = editor;
   context.requestStartRow = requestStartLineNumber;
   populateContext(bodyTokens, context, editor, true, components);
@@ -811,6 +874,7 @@ const endsWithBodyContinuationOutsideString = (
 const autocompleteTriggerPatterns = [
   methodWhitespaceRegex,
   methodWithUrlRegex,
+  methodWithKibanaUrlRegex,
   propertyNameRegex,
   propertyValueRegex,
 ];

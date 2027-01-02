@@ -142,6 +142,43 @@ export interface RouterRoute {
   isVersioned: boolean;
 }
 
+/** @internal */
+export interface RegisteredRoutePathParameter {
+  name: string;
+  options?: string[];
+}
+
+/** @internal */
+export interface RegisteredRouteQueryParameter {
+  name: string;
+  options?: string[];
+  flag?: boolean;
+}
+
+/** @internal */
+export type RegisteredRouteBodyRules = Record<string, unknown>;
+
+/** @internal */
+export interface RegisteredRouteInfo {
+  path: string;
+  method: RouteMethod;
+  access: RouteAccess;
+  pathParams?: RegisteredRoutePathParameter[];
+  queryParams?: RegisteredRouteQueryParameter[];
+  requestBody?: RegisteredRouteBodyRules;
+}
+
+/** @internal */
+export interface GetRegisteredRoutesOptions {
+  /**
+   * Include routes registered as `access: 'internal'`. Excluded by default so
+   * production callers skip internal routes and schema extraction for them.
+   *
+   * @default false
+   */
+  includeInternal?: boolean;
+}
+
 /** @public */
 export interface RouterDeprecatedApiDetails {
   routeDeprecationOptions?: RouteDeprecationInfo;

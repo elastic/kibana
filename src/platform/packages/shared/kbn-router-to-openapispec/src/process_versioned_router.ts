@@ -224,6 +224,18 @@ export const extractVersionedResponse = (
   return result;
 };
 
+export const getNewestVersionedRouteValidation = (
+  route: VersionedRouterRoute
+): VersionedRouteValidation<unknown, unknown, unknown> | undefined => {
+  const versions = versionHandlerResolvers.sort(
+    route.handlers.map(({ options: { version } }) => version),
+    route.options.access
+  );
+  const newestVersion = versionHandlerResolvers.newest(versions, route.options.access);
+  const handler = route.handlers.find(({ options: { version } }) => version === newestVersion);
+  return handler ? extractValidationSchemaFromVersionedHandler(handler) : undefined;
+};
+
 const extractValidationSchemaFromVersionedHandler = (
   handler: VersionedRouterRoute['handlers'][0]
 ): VersionedRouteValidation<unknown, unknown, unknown> | undefined => {
