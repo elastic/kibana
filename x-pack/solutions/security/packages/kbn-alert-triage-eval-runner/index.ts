@@ -26,8 +26,12 @@ export type {
   StateFormat,
   VerdictType,
 } from './src/decision_input';
-export { ENRICHMENT_SETTING_NAMES, enrichmentOf } from './src/enrichment';
-export type { EnrichmentSetting } from './src/enrichment';
+export {
+  ENRICHMENT_SETTING_NAMES,
+  KNOWN_TO_ORG_SETTING_NAMES,
+  enrichmentOf,
+} from './src/enrichment';
+export type { EnrichmentSetting, KnownToOrgSetting } from './src/enrichment';
 export { HISTORY_SETTING_NAMES, historyCountsOf } from './src/history';
 export type { HistorySetting } from './src/history';
 export { compareVariants, cutoffSweep } from './src/analysis';

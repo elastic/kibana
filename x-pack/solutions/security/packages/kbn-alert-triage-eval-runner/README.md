@@ -39,7 +39,7 @@ How to read `summarize`: per slice (all alerts, each kind, each provenance) it p
 | `compare`, `sweep` | Which alerts flip between two variants, and the benign lane against the cutoff. |
 | `calibrate`, `make-profile`, `replay` | An offline simulator of an alert triage worker (budget, severity-first ordering, verdict cache) under a load profile. It makes no calls. `calibrate` and `make-profile` read the data directory of a replay harness that is not part of this repository. |
 
-Run `eval.js` without arguments for every option. The main ones are `--fields` (which alert fields are sent), `--contexts`, `--definition input|choices` (where the attack definition goes), `--repeats`, `--back-to-back` (send the repeats of one request one after the other), `--batch-size`, and the sensitivity options `--history`, `--enrichment` and `--priors`, which add synthetic context and are never a measurement.
+Run `eval.js` without arguments for every option. The main ones are `--fields` (which alert fields are sent), `--contexts`, `--definition input|choices` (where the attack definition goes), `--repeats`, `--back-to-back` (send the repeats of one request one after the other), `--batch-size`, and the sensitivity options `--history`, `--enrichment`, `--known-to-org` (whether the address is known to the organisation and the user is in the identity directory, at assumed rates by label) and `--priors`, which add synthetic context and are never a measurement.
 
 ## Lanes
 

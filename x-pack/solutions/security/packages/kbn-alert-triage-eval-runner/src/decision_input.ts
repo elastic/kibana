@@ -23,8 +23,8 @@ import {
   TACTIC_CRITERIA,
   TRUE_POSITIVE_DEFINITION,
 } from './decision_input_text';
-import { enrichmentLinesOf } from './enrichment';
-import type { EnrichmentSetting } from './enrichment';
+import { enrichmentLinesOf, knownToOrgLinesOf } from './enrichment';
+import type { EnrichmentSetting, KnownToOrgSetting } from './enrichment';
 import { historyLinesOf } from './history';
 import type { HistorySetting } from './history';
 import { falsePositiveSectionOf } from './product_prompt';
@@ -86,6 +86,7 @@ export interface DecisionOptions {
   verdictType?: VerdictType;
   history?: HistorySetting;
   enrichment?: EnrichmentSetting;
+  knownToOrg?: KnownToOrgSetting;
   priorLines?: ReadonlyMap<string, readonly FieldLine[]>;
   corpusHistoryLines?: ReadonlyMap<string, readonly FieldLine[]>;
 }
@@ -317,6 +318,7 @@ export const buildDecisionRequest = (
         : extraLines(record.alert, extraPrefixesOf(options.fields), excludedOf(options.fields))),
       ...(options.history ? historyLinesOf(record, options.history) : []),
       ...(options.enrichment ? enrichmentLinesOf(record, options.enrichment) : []),
+      ...(options.knownToOrg ? knownToOrgLinesOf(record, options.knownToOrg) : []),
       ...(options.corpusHistoryLines?.get(record.id) ?? []),
       ...(options.priorLines?.get(record.id) ?? []),
     ];

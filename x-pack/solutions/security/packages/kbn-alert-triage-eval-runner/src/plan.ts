@@ -17,7 +17,7 @@ import type {
   StateFormat,
   VerdictType,
 } from './decision_input';
-import type { EnrichmentSetting } from './enrichment';
+import type { EnrichmentSetting, KnownToOrgSetting } from './enrichment';
 import type { HistorySetting } from './history';
 import { corpusHistoryDetailLinesOf, corpusHistoryLinesOf } from './corpus_history';
 import { priorLinesOf } from './prior_verdicts';
@@ -49,6 +49,7 @@ export interface PlanOptions {
   verdictType?: VerdictType;
   histories?: HistorySetting[];
   enrichments?: EnrichmentSetting[];
+  knownToOrg?: KnownToOrgSetting;
   priors?: PriorSetting[];
   corpusHistory?: boolean;
   historyDetail?: number;
@@ -155,6 +156,7 @@ const designSuffixOf = (
     options.corpusHistory ? 'history=corpus' : '',
     options.historyDetail ? `history_detail=${options.historyDetail}` : '',
     enrichment ? `enrichment=${enrichment}` : '',
+    options.knownToOrg ? `known=${options.knownToOrg}` : '',
     prior ? `priors=${prior}` : '',
   ]
     .filter(Boolean)
@@ -230,6 +232,7 @@ const variantsOf = (
                   verdictType: options.verdictType,
                   history,
                   enrichment,
+                  knownToOrg: options.knownToOrg,
                   priorLines,
                   corpusHistoryLines,
                 });

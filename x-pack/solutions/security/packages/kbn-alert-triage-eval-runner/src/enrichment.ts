@@ -23,6 +23,22 @@ export type EnrichmentSetting = keyof typeof ENRICHMENT_SETTINGS;
 
 export const ENRICHMENT_SETTING_NAMES = Object.keys(ENRICHMENT_SETTINGS) as EnrichmentSetting[];
 
+export interface KnownRates {
+  attackKnown: number;
+  benignKnown: number;
+}
+
+export const KNOWN_TO_ORG_SETTINGS = {
+  informative: { attackKnown: 0.2, benignKnown: 0.9 },
+  partial: { attackKnown: 0.45, benignKnown: 0.75 },
+  attackers_known: { attackKnown: 0.5, benignKnown: 0.9 },
+  uninformative: { attackKnown: 0.6, benignKnown: 0.6 },
+} as const satisfies Record<string, KnownRates>;
+
+export type KnownToOrgSetting = keyof typeof KNOWN_TO_ORG_SETTINGS;
+
+export const KNOWN_TO_ORG_SETTING_NAMES = Object.keys(KNOWN_TO_ORG_SETTINGS) as KnownToOrgSetting[];
+
 const SUSPICIOUS_NETWORKS = ['hosting provider', 'anonymizing proxy', 'VPN exit node'] as const;
 const ORDINARY_NETWORKS = ['corporate network', 'residential ISP', 'mobile carrier'] as const;
 
@@ -65,3 +81,35 @@ export const enrichmentLinesOf = (
     ['enrichment.source_ip.reputation', reputation],
   ];
 };
+
+const knownOf = (record: CorpusRecord, setting: KnownToOrgSetting, what: string): boolean => {
+  const rates = KNOWN_TO_ORG_SETTINGS[setting];
+  const rate = record.truth === 'attack' ? rates.attackKnown : rates.benignKnown;
+  return unitOf(`${setting}|known|${what}|${record.scenarioId}`) < rate;
+};
+
+export const knownToOrgLinesOf = (
+  record: CorpusRecord,
+  setting: KnownToOrgSetting
+): Array<readonly [field: string, text: string]> => [
+  ...(record.alert['source.ip'] === undefined
+    ? []
+    : ([
+        [
+          'inventory.source_ip',
+          knownOf(record, setting, 'address')
+            ? 'known to the organisation'
+            : 'not in the organisation inventory',
+        ],
+      ] as const)),
+  ...(record.alert['user.name'] === undefined
+    ? []
+    : ([
+        [
+          'inventory.user',
+          knownOf(record, setting, 'user')
+            ? 'account in the identity directory'
+            : 'not in the identity directory',
+        ],
+      ] as const)),
+];
