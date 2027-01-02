@@ -119,7 +119,12 @@ export const WizardPage = ({
         data-test-subj={`${testSubjPrefix}Wizard`}
       >
         <KibanaPageTemplate.Section paddingSize="xl" grow={false} restrictWidth>
-          <EuiButtonEmpty iconType="chevronSingleLeft" href={homeHref} flush="both">
+          <EuiButtonEmpty
+            iconType="chevronSingleLeft"
+            href={homeHref}
+            flush="both"
+            data-telemetry-id={getTelemetryId(`${wizardId}-backToHome`)}
+          >
             {i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
               defaultMessage: 'Home',
             })}

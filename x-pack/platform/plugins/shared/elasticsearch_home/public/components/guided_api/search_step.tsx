@@ -21,9 +21,15 @@ interface SearchStepProps {
   method: GuidedApiMethod;
   hasIngested: boolean;
   elasticsearchUrl: string;
+  telemetryPrefix: string;
 }
 
-export const SearchStep = ({ method, hasIngested, elasticsearchUrl }: SearchStepProps) => {
+export const SearchStep = ({
+  method,
+  hasIngested,
+  elasticsearchUrl,
+  telemetryPrefix,
+}: SearchStepProps) => {
   if (method === 'store') {
     return (
       <GuidedApiRequestExample
@@ -38,7 +44,7 @@ export const SearchStep = ({ method, hasIngested, elasticsearchUrl }: SearchStep
         api={STORE_EMBEDDINGS_SEARCH_API}
         elasticsearchUrl={elasticsearchUrl}
         testSubjPrefix="elasticsearchHomeGuidedApiSearch"
-        telemetryPrefix="guidedApi-search"
+        telemetryPrefix={`${telemetryPrefix}-search`}
       />
     );
   }
@@ -61,7 +67,7 @@ export const SearchStep = ({ method, hasIngested, elasticsearchUrl }: SearchStep
       index={indexName}
       mappings={mappings}
       testSubjPrefix="elasticsearchHomeGuidedApiSearch"
-      telemetryPrefix="guidedApi-search"
+      telemetryPrefix={`${telemetryPrefix}-search`}
     />
   );
 };

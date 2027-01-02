@@ -15,11 +15,12 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useTelemetryId } from '../../context';
+interface HelpPillsProps {
+  telemetryPrefix: string;
+}
 
-export const HelpPills = () => {
+export const HelpPills = ({ telemetryPrefix }: HelpPillsProps) => {
   const { euiTheme } = useEuiTheme();
-  const getTelemetryId = useTelemetryId();
   const [openId, setOpenId] = useState<string | null>(null);
   const pills = [
     {
@@ -75,7 +76,7 @@ export const HelpPills = () => {
                   }
                 )}
                 data-test-subj={`elasticsearchHomeGuidedApiPill-${pill.id}`}
-                data-telemetry-id={getTelemetryId(`guidedApi-pill-${pill.id}`)}
+                data-telemetry-id={`${telemetryPrefix}-pill-${pill.id}`}
               >
                 {pill.label}
               </EuiBadge>
