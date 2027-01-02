@@ -15,6 +15,7 @@ export const borealisLight: BorealisTokenValues = {
       paragraph: '#384861',
       heading: '#111C2C',
       subdued: '#516381',
+      disabled: '#798EAF',
       inverse: '#FFFFFF',
       primary: '#1750BA',
       accent: '#A11262',
@@ -29,6 +30,7 @@ export const borealisLight: BorealisTokenValues = {
     background: {
       plain: '#FFFFFF',
       subdued: '#F6F9FC',
+      disabled: '#ECF1F9',
       base: {
         primary: '#F1F6FF',
         accent: '#FFF0F8',
@@ -50,6 +52,7 @@ export const borealisLight: BorealisTokenValues = {
         risk: '#FFDEBF',
         danger: '#FDDDD8',
         assistance: '#ECE2FE',
+        text: '#E3E8F2',
       },
       filled: {
         primary: '#0B64DD',
@@ -190,6 +193,7 @@ export const borealisDark: BorealisTokenValues = {
       paragraph: '#B4C1D5',
       heading: '#E3E8F2',
       subdued: '#98A8C3',
+      disabled: '#6A7FA0',
       inverse: '#07101F',
       primary: '#61A2FF',
       accent: '#EE72A6',
@@ -204,6 +208,7 @@ export const borealisDark: BorealisTokenValues = {
     background: {
       plain: '#111C2C',
       subdued: '#0B1628',
+      disabled: '#1D2A3E',
       base: {
         primary: '#0A2342',
         accent: '#351725',
@@ -225,6 +230,7 @@ export const borealisDark: BorealisTokenValues = {
         risk: '#4A221C',
         danger: '#491D27',
         assistance: '#3E2C63',
+        text: '#2B394F',
       },
       filled: {
         primary: '#61A2FF',

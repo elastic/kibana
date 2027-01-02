@@ -60,14 +60,19 @@ export const toTokenValues = (theme: EuiThemeComputed) => {
         paragraph: colors.textParagraph,
         heading: colors.textHeading,
         subdued: colors.textSubdued,
+        disabled: colors.textDisabled,
         inverse: colors.textInverse,
         ...byFamily((family) => colors[`text${family}`]),
       },
       background: {
         plain: colors.backgroundBasePlain,
         subdued: colors.backgroundBaseSubdued,
+        disabled: colors.backgroundBaseDisabled,
         base: byFamily((family) => colors[`backgroundBase${family}`]),
-        light: byFamily((family) => colors[`backgroundLight${family}`]),
+        light: {
+          ...byFamily((family) => colors[`backgroundLight${family}`]),
+          text: colors.backgroundLightText,
+        },
         filled: byFamily((family) => colors[`backgroundFilled${family}`]),
       },
       border: {

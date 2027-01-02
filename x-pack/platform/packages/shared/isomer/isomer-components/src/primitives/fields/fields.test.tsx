@@ -55,6 +55,40 @@ describe('fields', () => {
     ]);
   });
 
+  it('draws a value as a badge of its color, and puts a circle of the color before it on Slack', () => {
+    const node = toComposition(
+      <Composition>
+        <Fields>
+          <Fields.Item label="Severity" badge="danger">
+            Critical
+          </Fields.Item>
+          <Fields.Item label="Owner" badge="hollow">
+            SRE
+          </Fields.Item>
+        </Fields>
+      </Composition>
+    ).body[0] as FieldsNode;
+
+    expect(renderToStaticMarkup(surfaces.react.renderNode(node))).toContain(
+      '<span class="componentsBadge-badge componentsBadge-danger">Critical</span>'
+    );
+    expect(slackFields(node).map(({ text }) => text)).toEqual([
+      '*Severity*\n🔴 Critical',
+      '*Owner*\nSRE',
+    ]);
+    expect(surfaces.text.renderNode(node)).toBe('Severity: Critical\nOwner: SRE');
+  });
+
+  it('wraps a long badge within its container', () => {
+    const node = fieldsOf({ label: 'Note', value: 'x'.repeat(1000), badge: 'danger' });
+    const { html } = surfaces.html.render({ type: 'view', body: [node] });
+    const [, badge] = html.match(/\.componentsBadge-badge\s*{([^}]*)}/) ?? [];
+
+    expect(badge).toMatch(/max-width:\s*100%/);
+    expect(badge).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(badge).not.toContain('nowrap');
+  });
+
   it('clamps an escaped value to the field limit without cutting an entity', () => {
     const [field] = slackFields(fieldsOf({ label: 'Note', value: '&'.repeat(1000) }));
 

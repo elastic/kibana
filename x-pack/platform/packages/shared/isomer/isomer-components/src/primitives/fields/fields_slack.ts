@@ -7,19 +7,19 @@
 
 import { SLACK_LIMITS, bold, clampEscapedMrkdwn } from '@elastic/isomer-sdk/slack';
 
-import type { SlackSectionBlock } from '../../lib';
+import { slackBadgeText, type SlackSectionBlock } from '../../lib';
 import { fieldEntries } from './field_entries';
 import type { FieldsNode } from './fields';
 
 /** One section, a `mrkdwn` field per item: the label in bold over its value. */
 export const fieldsSlackRenderer = (node: FieldsNode): SlackSectionBlock => ({
   type: 'section',
-  fields: fieldEntries(node).map(({ label, value }) => {
+  fields: fieldEntries(node).map(({ label, value, badge }) => {
     const heading = `${bold(label)}\n`;
     return {
       type: 'mrkdwn',
       text: `${heading}${clampEscapedMrkdwn(
-        value,
+        slackBadgeText(value, badge),
         SLACK_LIMITS.sectionFieldChars - heading.length
       )}`,
       // Plain text must not trigger Slack's automatic `@here`/`#channel` parsing.
