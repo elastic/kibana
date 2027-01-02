@@ -1,0 +1,623 @@
+{
+  "components": {
+    "schemas": {
+      "protobufAny": {
+        "additionalProperties": {
+          "type": "object"
+        },
+        "properties": {
+          "@type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1Action": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/protobufAny"
+          }
+        },
+        "type": "object"
+      },
+      "v1CreateTaskRequest": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/v1DeviceTask"
+          }
+        },
+        "type": "object"
+      },
+      "v1CreateTaskResponse": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/v1DeviceTask"
+          }
+        },
+        "type": "object"
+      },
+      "v1DeviceTask": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/v1Action"
+          },
+          "assetGroupUuid": {
+            "type": "string"
+          },
+          "createTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/v1DeviceTaskSource"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/v1DeviceTaskTargets"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/v1Trigger"
+            },
+            "type": "array"
+          },
+          "updateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "versionId": {
+            "format": "uint64",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1DeviceTaskRun": {
+        "properties": {
+          "deviceUuid": {
+            "type": "string"
+          },
+          "endTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "startTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/v1TaskRunStatus"
+          },
+          "taskUuid": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1DeviceTaskSource": {
+        "default": "DEVICE_TASK_SOURCE_UNSPECIFIED",
+        "enum": [
+          "DEVICE_TASK_SOURCE_UNSPECIFIED",
+          "DEVICE_TASK_SOURCE_INTERNAL_AUTOMATION",
+          "DEVICE_TASK_SOURCE_EXTERNAL_AUTOMATION",
+          "DEVICE_TASK_SOURCE_INTERNAL_USER",
+          "DEVICE_TASK_SOURCE_EXTERNAL_USER"
+        ],
+        "type": "string"
+      },
+      "v1DeviceTaskTargets": {
+        "properties": {
+          "deviceGroupsUuids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "devicesUuids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1ListTaskRunsResponse": {
+        "properties": {
+          "nextPageToken": {
+            "type": "string"
+          },
+          "taskRuns": {
+            "items": {
+              "$ref": "#/components/schemas/v1DeviceTaskRun"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1ManualTrigger": {
+        "properties": {
+          "createTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expireTime": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1TaskRunStatus": {
+        "default": "TASK_RUN_STATUS_UNSPECIFIED",
+        "enum": [
+          "TASK_RUN_STATUS_UNSPECIFIED",
+          "TASK_RUN_STATUS_QUEUED",
+          "TASK_RUN_STATUS_RUNNING",
+          "TASK_RUN_STATUS_FINISHED",
+          "TASK_RUN_STATUS_FAILED",
+          "TASK_RUN_STATUS_SUPPRESSED"
+        ],
+        "title": "Possible TaskRun states",
+        "type": "string"
+      },
+      "v1Trigger": {
+        "properties": {
+          "manual": {
+            "$ref": "#/components/schemas/v1ManualTrigger"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "ESET Connect - Automation"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/v1/device_tasks": {
+      "post": {
+        "operationId": "V1_DeviceTasks_CreateTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/v1CreateTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1CreateTaskResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/device_tasks/{taskUuid}/runs": {
+      "get": {
+        "operationId": "V1_DeviceTasks_ListTaskRuns",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "taskUuid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "deviceUuid",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "listOnlyLastRuns",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 99999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v1ListTaskRunsResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://eu.automation.eset.systems/"
+    }
+  ]
+}

@@ -97,6 +97,7 @@ export * from './specs/misp/misp';
 export * from './specs/google_threat_intelligence/google_threat_intelligence';
 export * from './specs/gitlab/gitlab';
 export * from './specs/elasticsearch/elasticsearch';
+export * from './specs/eset_protect/eset_protect';
 export * from './specs/azure_functions/azure_functions';
 export * from './specs/aws_rds/aws_rds';
 export { ThreatQ } from './specs/threatq/threatq';

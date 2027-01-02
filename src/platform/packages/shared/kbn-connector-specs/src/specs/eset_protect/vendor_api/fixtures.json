@@ -1,0 +1,45 @@
+{
+  "blockHash": {
+    "input": {
+      "hash": "c3499c2729730a7f807efb8676a92dcb6f8a3f8f",
+      "deviceUuid": "123e4567-e89b-12d3-a456-426614174000"
+    }
+  },
+  "isolateDevices": {
+    "input": [
+      {
+        "deviceUuids": ["123e4567-e89b-12d3-a456-426614174000"]
+      },
+      {
+        "deviceUuids": ["123e4567-e89b-12d3-a456-426614174000"],
+        "responseId": "11111111-2222-3333-4444-555555555555"
+      }
+    ],
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/v1/device_tasks",
+        "status": 202,
+        "headers": {
+          "response-id": "11111111-2222-3333-4444-555555555555"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/v1/device_tasks",
+        "when": {
+          "headers": {
+            "response-id": "11111111-2222-3333-4444-555555555555"
+          }
+        },
+        "status": 200,
+        "body": {
+          "task": {
+            "uuid": "6b1f0c9e-3d57-4f0a-9a53-0c5a4f0d2b11",
+            "displayName": "Elastic: isolate devices"
+          }
+        }
+      }
+    ]
+  }
+}

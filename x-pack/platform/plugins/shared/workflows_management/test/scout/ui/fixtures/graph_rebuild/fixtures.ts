@@ -206,6 +206,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__ESET_PROTECT_CONNECTOR_ID__',
+        name: 'scout-rebuild-eset-protect',
+        connectorTypeId: '.eset_protect',
+        config: { region: 'eu' },
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_password',
+          tokenUrl: 'https://eu.business-account.iam.eset.systems/oauth/token',
+          username: 'scout',
+          password: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },

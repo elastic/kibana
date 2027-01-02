@@ -56,6 +56,8 @@ const placeholdersFor = (key: string): readonly string[] => [
   'https://login.microsoftonline.com/00000000-0000-4000-8000-000000000000/oauth2/v2.0/token',
   // For a required scope with a fixed form, such as the TSG scope of Palo Alto Strata Cloud Manager.
   'tsg_id:1234567890',
+  // For schemas that list the accepted URLs, such as ESET PROTECT's token URLs.
+  'https://eu.business-account.iam.eset.systems/oauth/token',
   'contract-emulator@example.com',
   samplePrivateKey(),
 ];

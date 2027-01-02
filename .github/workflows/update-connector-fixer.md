@@ -252,6 +252,7 @@ network:
     - docs.upwind.io
     - docs.urlscan.io
     - duo.com
+    - eu.esetconnect.eset.systems
     - github.com
     - gitlab.com
     - gmail.googleapis.com

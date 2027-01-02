@@ -1,0 +1,2622 @@
+{
+  "components": {
+    "schemas": {
+      "AgentBuild": {
+        "properties": {
+          "original": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AsOrganization": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CloudAccount": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CloudInstance": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "title": "Instance name of the host machine.\ntype: keyword",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CloudMachine": {
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CloudProject": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CloudService": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeviceModel": {
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "title": "Object describing device model details",
+        "type": "object"
+      },
+      "EmailAddress": {
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        },
+        "title": "Object containing the recipient or sender address, can be nested as sender, to, cc, bcc",
+        "type": "object"
+      },
+      "EmailAttachment": {
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/EmailAttachmentFile"
+          }
+        },
+        "type": "object"
+      },
+      "EmailAttachmentFile": {
+        "properties": {
+          "extension": {
+            "type": "string"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IndicatorMarking": {
+        "properties": {
+          "tlp": {
+            "type": "string"
+          },
+          "tlp_version": {
+            "type": "string"
+          }
+        },
+        "title": "Traffic Light Protocol sharing markings object",
+        "type": "object"
+      },
+      "ObserverIngressEgress": {
+        "properties": {
+          "zone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ParentProcessReference": {
+        "properties": {
+          "entity_id": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProcessGroupLeader": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "args_count": {
+            "format": "int64",
+            "type": "string"
+          },
+          "code_signature": {
+            "$ref": "#/components/schemas/v8CodeSignature"
+          },
+          "command_line": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "executable": {
+            "type": "string"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "interactive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProcessParent": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "args_count": {
+            "format": "int64",
+            "type": "string"
+          },
+          "code_signature": {
+            "$ref": "#/components/schemas/v8CodeSignature"
+          },
+          "command_line": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "executable": {
+            "type": "string"
+          },
+          "group_leader": {
+            "$ref": "#/components/schemas/ParentProcessReference"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "interactive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "responsible": {
+            "$ref": "#/components/schemas/ParentProcessReference"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProcessResponsibleProcess": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "args_count": {
+            "format": "int64",
+            "type": "string"
+          },
+          "code_signature": {
+            "$ref": "#/components/schemas/v8CodeSignature"
+          },
+          "command_line": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "executable": {
+            "type": "string"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "interactive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pid": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RegistryRegistryData": {
+        "properties": {
+          "bytes": {
+            "type": "string"
+          },
+          "strings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "title": "Standard registry type for encoding contents",
+            "type": "string"
+          }
+        },
+        "title": "Object containing details about the registry operation",
+        "type": "object"
+      },
+      "ThreatEnrichments": {
+        "properties": {
+          "indicator": {
+            "$ref": "#/components/schemas/v8ThreatIndicator"
+          },
+          "matched": {
+            "$ref": "#/components/schemas/ThreatMatched"
+          }
+        },
+        "type": "object"
+      },
+      "ThreatFeed": {
+        "properties": {
+          "dashboard_id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "title": "Object describing threat intelligence feed",
+        "type": "object"
+      },
+      "ThreatIndicatorEmail": {
+        "properties": {
+          "address": {
+            "type": "string"
+          }
+        },
+        "title": "Simplified email nesting object",
+        "type": "object"
+      },
+      "ThreatMatched": {
+        "properties": {
+          "atomic": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "index": {
+            "type": "string"
+          },
+          "occurred": {
+            "format": "date-time",
+            "title": "Indicates when the indicator match was generated",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "title": "Enrichment matched object",
+        "type": "object"
+      },
+      "ThreatSoftware": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platforms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "title": "Object describing software used by threat actor",
+        "type": "object"
+      },
+      "ThreatSubTechnique": {
+        "properties": {
+          "id": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reference": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "title": "Object Describing MITRE ATT&CK Framework Subtechnique",
+        "type": "object"
+      },
+      "ThreatTactic": {
+        "properties": {
+          "id": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reference": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "title": "Object Describing MITRE ATT&CK Framework Tactic",
+        "type": "object"
+      },
+      "ThreatTechnique": {
+        "properties": {
+          "id": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reference": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subtechnique": {
+            "items": {
+              "$ref": "#/components/schemas/ThreatSubTechnique"
+            },
+            "title": "MITRE ATT&CK Framework Subtechnique",
+            "type": "array"
+          }
+        },
+        "title": "Object Describing MITRE ATT&CK Framework Technique",
+        "type": "object"
+      },
+      "ecsv8Device": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/DeviceModel"
+          },
+          "serial_number": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ecsv8Email": {
+        "properties": {
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAttachment"
+            },
+            "type": "array"
+          },
+          "bcc": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddress"
+            },
+            "type": "array"
+          },
+          "cc": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddress"
+            },
+            "type": "array"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "delivery_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "from": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddress"
+            },
+            "type": "array"
+          },
+          "local_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "origination_timestamp": {
+            "format": "date-time",
+            "title": "The date and time the email message was composed. Many email clients will fill in this value automatically when the message is sent by a user",
+            "type": "string"
+          },
+          "reply_to": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddress"
+            },
+            "type": "array"
+          },
+          "sender": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddress"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "to": {
+            "items": {
+              "$ref": "#/components/schemas/EmailAddress"
+            },
+            "title": "The email address of recipient",
+            "type": "array"
+          },
+          "x_mailer": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ecsv8File": {
+        "properties": {
+          "accessed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "attributes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code_signature": {
+            "$ref": "#/components/schemas/v8CodeSignature"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ctime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "drive_letter": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "string"
+          },
+          "fork_name": {
+            "type": "string"
+          },
+          "gid": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "inode": {
+            "type": "string"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "mtime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pe": {
+            "$ref": "#/components/schemas/v8Pe"
+          },
+          "size": {
+            "format": "int64",
+            "type": "string"
+          },
+          "target_path": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ecsv8Group": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ecsv8Process": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "args_count": {
+            "format": "int64",
+            "type": "string"
+          },
+          "code_signature": {
+            "$ref": "#/components/schemas/v8CodeSignature"
+          },
+          "command_line": {
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "executable": {
+            "type": "string"
+          },
+          "group": {
+            "$ref": "#/components/schemas/ecsv8Group"
+          },
+          "group_leader": {
+            "$ref": "#/components/schemas/ProcessGroupLeader"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "interactive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/ProcessParent"
+          },
+          "pe": {
+            "$ref": "#/components/schemas/v8Pe"
+          },
+          "pid": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "responsible": {
+            "$ref": "#/components/schemas/ProcessResponsibleProcess"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/ecsv8User"
+          }
+        },
+        "type": "object"
+      },
+      "ecsv8User": {
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/v8UserUserReference"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "group": {
+            "$ref": "#/components/schemas/ecsv8Group"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/v8UserUserReference"
+          }
+        },
+        "type": "object"
+      },
+      "incident_managementv3GetIncidentResponse": {
+        "properties": {
+          "incident": {
+            "$ref": "#/components/schemas/incident_managementv3Incident"
+          }
+        },
+        "type": "object"
+      },
+      "incident_managementv3Incident": {
+        "properties": {
+          "affectedAssets": {
+            "items": {
+              "$ref": "#/components/schemas/v3AffectedAsset"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "assigneeUuid": {
+            "type": "string"
+          },
+          "authorUuid": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "createTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "editorUuid": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "indicatorUuids": {
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "mitreTechniqueIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ownerUuid": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "resolveReason": {
+            "$ref": "#/components/schemas/incident_managementv3IncidentResolveReason"
+          },
+          "responseDuration": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/incident_managementv3IncidentSeverityLevel"
+          },
+          "status": {
+            "$ref": "#/components/schemas/incident_managementv3IncidentStatus"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "triageDuration": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "updateTime": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "incident_managementv3IncidentResolveReason": {
+        "default": "INCIDENT_RESOLVE_REASON_UNSPECIFIED",
+        "enum": [
+          "INCIDENT_RESOLVE_REASON_UNSPECIFIED",
+          "INCIDENT_RESOLVE_REASON_TRUE_POSITIVE",
+          "INCIDENT_RESOLVE_REASON_FALSE_POSITIVE",
+          "INCIDENT_RESOLVE_REASON_SUSPICIOUS"
+        ],
+        "type": "string"
+      },
+      "incident_managementv3IncidentSeverityLevel": {
+        "default": "INCIDENT_SEVERITY_LEVEL_UNSPECIFIED",
+        "enum": [
+          "INCIDENT_SEVERITY_LEVEL_UNSPECIFIED",
+          "INCIDENT_SEVERITY_LEVEL_LOW",
+          "INCIDENT_SEVERITY_LEVEL_MEDIUM",
+          "INCIDENT_SEVERITY_LEVEL_HIGH"
+        ],
+        "type": "string"
+      },
+      "incident_managementv3IncidentStatus": {
+        "default": "INCIDENT_STATUS_UNSPECIFIED",
+        "enum": [
+          "INCIDENT_STATUS_UNSPECIFIED",
+          "INCIDENT_STATUS_OPEN",
+          "INCIDENT_STATUS_IN_PROGRESS",
+          "INCIDENT_STATUS_CLOSED",
+          "INCIDENT_STATUS_WAITING_FOR_INPUT"
+        ],
+        "type": "string"
+      },
+      "incident_managementv3Indicator": {
+        "properties": {
+          "@timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "active_directory": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/v8Agent"
+          },
+          "aws": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "azure": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "cloud": {
+            "$ref": "#/components/schemas/v8Cloud"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/v8Destination"
+          },
+          "device": {
+            "$ref": "#/components/schemas/ecsv8Device"
+          },
+          "dll": {
+            "$ref": "#/components/schemas/v8Dll"
+          },
+          "ecs": {
+            "$ref": "#/components/schemas/v8Ecs"
+          },
+          "email": {
+            "$ref": "#/components/schemas/ecsv8Email"
+          },
+          "eset": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "event": {
+            "$ref": "#/components/schemas/v8Event"
+          },
+          "file": {
+            "$ref": "#/components/schemas/ecsv8File"
+          },
+          "fortinet": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "gcp": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "host": {
+            "$ref": "#/components/schemas/v8Host"
+          },
+          "network": {
+            "$ref": "#/components/schemas/v8Network"
+          },
+          "observer": {
+            "$ref": "#/components/schemas/v8Observer"
+          },
+          "okta": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "ownerUuid": {
+            "type": "string"
+          },
+          "paloalto": {
+            "$ref": "#/components/schemas/protobufAny"
+          },
+          "process": {
+            "$ref": "#/components/schemas/ecsv8Process"
+          },
+          "registry": {
+            "$ref": "#/components/schemas/v8Registry"
+          },
+          "related": {
+            "$ref": "#/components/schemas/v8Related"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/v8Rule"
+          },
+          "source": {
+            "$ref": "#/components/schemas/v8Source"
+          },
+          "threat": {
+            "$ref": "#/components/schemas/v8Threat"
+          },
+          "url": {
+            "$ref": "#/components/schemas/v8Url"
+          },
+          "user": {
+            "$ref": "#/components/schemas/ecsv8User"
+          },
+          "user_agent": {
+            "$ref": "#/components/schemas/v8UserAgent"
+          },
+          "uuid": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/v8Volume"
+          }
+        },
+        "required": [
+          "@timestamp",
+          "ecs"
+        ],
+        "type": "object"
+      },
+      "incident_managementv3ListIncidentsResponse": {
+        "properties": {
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/incident_managementv3Incident"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "protobufAny": {
+        "additionalProperties": {
+          "type": "object"
+        },
+        "properties": {
+          "@type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v3AffectedAsset": {
+        "properties": {
+          "deviceUuid": {
+            "type": "string"
+          },
+          "identityUuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v3ListIncidentIndicatorsResponse": {
+        "properties": {
+          "indicators": {
+            "items": {
+              "$ref": "#/components/schemas/incident_managementv3Indicator"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Agent": {
+        "properties": {
+          "build": {
+            "$ref": "#/components/schemas/AgentBuild"
+          },
+          "ephemeral_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8As": {
+        "properties": {
+          "number": {
+            "format": "int64",
+            "type": "string"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/AsOrganization"
+          }
+        },
+        "type": "object"
+      },
+      "v8Cloud": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/CloudAccount"
+          },
+          "availability_zone": {
+            "type": "string"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/CloudInstance"
+          },
+          "machine": {
+            "$ref": "#/components/schemas/CloudMachine"
+          },
+          "project": {
+            "$ref": "#/components/schemas/CloudProject"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "service": {
+            "$ref": "#/components/schemas/CloudService"
+          }
+        },
+        "type": "object"
+      },
+      "v8CodeSignature": {
+        "properties": {
+          "digest_algorithm": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "signing_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject_name": {
+            "title": "Subject name of the code signer",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "thumbprint_sha1": {
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "trusted": {
+            "type": "boolean"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "v8Destination": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "as": {
+            "$ref": "#/components/schemas/v8As"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "geo": {
+            "$ref": "#/components/schemas/v8Geo"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nat": {
+            "$ref": "#/components/schemas/v8DestinationNat"
+          },
+          "port": {
+            "format": "int64",
+            "type": "string"
+          },
+          "registered_domain": {
+            "type": "string"
+          },
+          "subdomain": {
+            "type": "string"
+          },
+          "top_level_domain": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/v8DestinationUserReference"
+          }
+        },
+        "type": "object"
+      },
+      "v8DestinationNat": {
+        "properties": {
+          "ip": {
+            "title": "Translated ip of destination based NAT sessions (e.g. internet to private DMZ)",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "string"
+          }
+        },
+        "title": "Fields specific for Network Address Translation (NAT)",
+        "type": "object"
+      },
+      "v8DestinationUserReference": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Dll": {
+        "properties": {
+          "code_signature": {
+            "$ref": "#/components/schemas/v8CodeSignature"
+          },
+          "hash": {
+            "$ref": "#/components/schemas/v8Hash"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pe": {
+            "$ref": "#/components/schemas/v8Pe"
+          }
+        },
+        "type": "object"
+      },
+      "v8Ecs": {
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "v8Event": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "category": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ingested": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "risk_score": {
+            "format": "float",
+            "type": "number"
+          },
+          "severity": {
+            "format": "int64",
+            "type": "string"
+          },
+          "type": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v8Geo": {
+        "properties": {
+          "city_name": {
+            "type": "string"
+          },
+          "continent_code": {
+            "type": "string"
+          },
+          "continent_name": {
+            "type": "string"
+          },
+          "country_iso_code": {
+            "type": "string"
+          },
+          "country_name": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "postal_code": {
+            "type": "string"
+          },
+          "region_iso_code": {
+            "type": "string"
+          },
+          "region_name": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Hash": {
+        "properties": {
+          "md5": {
+            "type": "string"
+          },
+          "sha1": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Host": {
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "geo": {
+            "$ref": "#/components/schemas/v8Geo"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mac": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "os": {
+            "$ref": "#/components/schemas/v8Os"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Network": {
+        "properties": {
+          "application": {
+            "type": "string"
+          },
+          "community_id": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "forwarded_ip": {
+            "type": "string"
+          },
+          "iana_number": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "type": {
+            "title": "In the OSI Model this would be the Network Layer. ipv4, ipv6, ipsec, pim, etc",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Observer": {
+        "properties": {
+          "egress": {
+            "$ref": "#/components/schemas/ObserverIngressEgress"
+          },
+          "geo": {
+            "$ref": "#/components/schemas/v8Geo"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "ingress": {
+            "$ref": "#/components/schemas/ObserverIngressEgress"
+          },
+          "ip": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mac": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Os": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Pe": {
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "file_version": {
+            "type": "string"
+          },
+          "original_file_name": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          }
+        },
+        "title": "PE Header",
+        "type": "object"
+      },
+      "v8Registry": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RegistryRegistryData"
+          },
+          "hive": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "path": {
+            "title": "Full path, including hive, key and value",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "title": "Fields related to Windows Registry operations",
+        "type": "object"
+      },
+      "v8Related": {
+        "properties": {
+          "hash": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v8Rule": {
+        "properties": {
+          "author": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rule author",
+            "type": "array"
+          },
+          "category": {
+            "title": "Rule category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Rule description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Rule ID",
+            "type": "string"
+          },
+          "license": {
+            "title": "Rule license",
+            "type": "string"
+          },
+          "name": {
+            "title": "Rule name",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Rule reference",
+            "type": "string"
+          },
+          "ruleset": {
+            "title": "Rule ruleset",
+            "type": "string"
+          },
+          "uuid": {
+            "title": "Rule UUID",
+            "type": "string"
+          },
+          "version": {
+            "title": "Rule version",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Source": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "as": {
+            "$ref": "#/components/schemas/v8As"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "geo": {
+            "$ref": "#/components/schemas/v8Geo"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "nat": {
+            "$ref": "#/components/schemas/v8SourceNat"
+          },
+          "port": {
+            "format": "int64",
+            "type": "string"
+          },
+          "registered_domain": {
+            "type": "string"
+          },
+          "subdomain": {
+            "type": "string"
+          },
+          "top_level_domain": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/v8SourceUserReference"
+          }
+        },
+        "type": "object"
+      },
+      "v8SourceNat": {
+        "properties": {
+          "ip": {
+            "title": "Translated ip of source based NAT sessions (e.g. internal client to internet)",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "title": "Translated port of source based NAT sessions. (e.g. internal client to internet)",
+            "type": "string"
+          }
+        },
+        "title": "Fields specific for Network Address Translation (NAT)",
+        "type": "object"
+      },
+      "v8SourceUserReference": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8Threat": {
+        "properties": {
+          "enrichments": {
+            "items": {
+              "$ref": "#/components/schemas/ThreatEnrichments"
+            },
+            "type": "array"
+          },
+          "feed": {
+            "$ref": "#/components/schemas/ThreatFeed"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "group": {
+            "$ref": "#/components/schemas/v8ThreatGroup"
+          },
+          "indicator": {
+            "$ref": "#/components/schemas/v8ThreatIndicator"
+          },
+          "software": {
+            "$ref": "#/components/schemas/ThreatSoftware"
+          },
+          "tactic": {
+            "$ref": "#/components/schemas/ThreatTactic"
+          },
+          "technique": {
+            "$ref": "#/components/schemas/ThreatTechnique"
+          }
+        },
+        "type": "object"
+      },
+      "v8ThreatGroup": {
+        "properties": {
+          "alias": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "title": "Object describing threat actor group",
+        "type": "object"
+      },
+      "v8ThreatIndicator": {
+        "properties": {
+          "as": {
+            "$ref": "#/components/schemas/v8As"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "email": {
+            "$ref": "#/components/schemas/ThreatIndicatorEmail"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "geo": {
+            "$ref": "#/components/schemas/v8Geo"
+          },
+          "id": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "marking": {
+            "$ref": "#/components/schemas/IndicatorMarking"
+          },
+          "modified_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "title": "The display name indicator in an UI friendly format",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "scanner_stats": {
+            "format": "int64",
+            "type": "string"
+          },
+          "sightings": {
+            "format": "int64",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "title": "Object containing associated indicators enriching the event",
+        "type": "object"
+      },
+      "v8Url": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "extension": {
+            "type": "string"
+          },
+          "fragment": {
+            "type": "string"
+          },
+          "full": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "registered_domain": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "subdomain": {
+            "type": "string"
+          },
+          "top_level_domain": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8UserAgent": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/v8UserAgentDevice"
+          },
+          "name": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8UserAgentDevice": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v8UserUserReference": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "title": "Used to reference nested user entities at user.target.*",
+        "type": "object"
+      },
+      "v8Volume": {
+        "properties": {
+          "bus_type": {
+            "type": "string"
+          },
+          "default_access": {
+            "type": "string"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "device_type": {
+            "type": "string"
+          },
+          "dos_name": {
+            "type": "string"
+          },
+          "file_system_type": {
+            "type": "string"
+          },
+          "mount_name": {
+            "type": "string"
+          },
+          "nt_name": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "removable": {
+            "type": "boolean"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "size": {
+            "format": "uint64",
+            "type": "string"
+          },
+          "vendor_id": {
+            "type": "string"
+          },
+          "vendor_name": {
+            "type": "string"
+          },
+          "writable": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "ESET Connect - Incident Management"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/v3/incidents": {
+      "get": {
+        "operationId": "V3_Incidents_ListIncidents",
+        "parameters": [
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 99999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "orderBy",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/incident_managementv3ListIncidentsResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v3/incidents/{incidentUuid}": {
+      "get": {
+        "operationId": "V3_Incidents_GetIncident",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "incidentUuid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/incident_managementv3GetIncidentResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v3/incidents/{incidentUuid}/indicators": {
+      "get": {
+        "operationId": "V3_Incidents_ListIncidentIndicators",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "incidentUuid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "INDICATOR_VIEW_UNSPECIFIED",
+              "enum": [
+                "INDICATOR_VIEW_UNSPECIFIED",
+                "INDICATOR_VIEW_BASIC",
+                "INDICATOR_VIEW_FULL"
+              ],
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "maximum": 99999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "style": "form"
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "pageToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 0,
+              "type": "string"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/v3ListIncidentIndicatorsResponse"
+                }
+              }
+            },
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "202": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              },
+              "response-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "401": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "403": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "404": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "429": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "500": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "502": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "503": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          },
+          "504": {
+            "content": {},
+            "headers": {
+              "request-id": {
+                "explode": false,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://eu.incident-management.eset.systems/"
+    }
+  ]
+}

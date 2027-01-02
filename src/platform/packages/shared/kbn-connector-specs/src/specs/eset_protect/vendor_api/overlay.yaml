@@ -1,0 +1,12 @@
+overlay: 1.0.0
+info:
+  title: ESET Connect API corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas.protobufAny
+    description: >-
+      The schema takes only objects as the fields of a typed parameter, but the example of
+      OnDemandScan in https://help.eset.com/eset_connect/en-US/automation.html sends texts, a list
+      and a boolean, such as "scanProfile": "InDepth". Any value is accepted here.
+    update:
+      additionalProperties: true
