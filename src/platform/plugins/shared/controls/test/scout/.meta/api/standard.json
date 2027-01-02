@@ -1,0 +1,328 @@
+{
+  "sha1": "",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "ff3db5b20c9ab08-3c9f8b3fd66949b",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) sorting sorts alphabetically, ascending",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 53,
+        "column": 30
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-9c8e0cdd10b2820",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) sorting sorts alphabetically, descending",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 61,
+        "column": 25
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-fb71ceb5a8ae293",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) sorting sorts by document count, descending",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 71,
+        "column": 15
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-66dcc5ed6238c13",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) sorting sorts by document count, ascending",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 80,
+        "column": 11
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-2f9563d4d8f331e",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) sorting sorts a numeric field numerically",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 94,
+        "column": 9
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-31647b5f6945e59",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching wildcard search matches anywhere in the value",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 108,
+        "column": 43
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-4e44ff0868aa563",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching wildcard search is case insensitive",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 110,
+        "column": 23
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-e3e0ae57ca95958",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching wildcard search treats * and ? as literal characters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 120,
+        "column": 15
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-f2604c162bd3a87",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching prefix search only matches the start of the value",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 122,
+        "column": 26
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-3b5ed9b5a1ab4a8",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching exact search requires the whole value, ignoring case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 125,
+        "column": 35
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-319fbe6fc99a3d6",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching numeric fields only support an exact search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 129,
+        "column": 22
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-ea17164fb069135",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) searching returns nothing for an invalid numeric search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 143,
+        "column": 77
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-2e7d32847520c53",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) combined with filters and validation applies dashboard filters to the suggestions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 152,
+        "column": 15
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-d0eb68b45a6e04e",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) combined with filters and validation applies the search on top of the dashboard filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 177,
+        "column": 72
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-6270856732ff2e8",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) combined with filters and validation marks selections that no longer match the filters as invalid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 191,
+        "column": 30
+      }
+    },
+    {
+      "id": "ff3db5b20c9ab08-430d9e33f7b6d74",
+      "title": "Options list suggestions route (internal/controls/optionsList/fetch) combined with filters and validation does not validate selections when validation is ignored",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/controls/test/scout/api/tests/options_list_suggestions.spec.ts",
+        "line": 201,
+        "column": 9
+      }
+    }
+  ]
+}

@@ -9,6 +9,10 @@
 
 import type { Locator } from 'playwright-core';
 import type { ScoutPage } from '..';
+import { expect } from '..';
+
+// How long one attempt to open the popover waits before the click is repeated
+const POPOVER_OPEN_ATTEMPT_TIMEOUT_MS = 3000;
 
 interface OptionsListInteractionOptions {
   timeout?: number;
@@ -58,8 +62,19 @@ export class OptionsListControl {
    * Opens the options-list popover for the given control and waits for options to load.
    */
   async openPopover(controlId: string, options?: OptionsListInteractionOptions): Promise<void> {
-    await this.page.testSubj.locator(`optionsList-control-${controlId}`).click();
-    await this.availableOptions.waitFor({ state: 'visible', timeout: options?.timeout });
+    const control = this.page.testSubj.locator(`optionsList-control-${controlId}`);
+    // A click on a control that is still re-rendering, for example right after the dashboard
+    // changes were reset, is ignored. Click again only while the popover is not open, so that a
+    // click that did register is never undone.
+    await expect(async () => {
+      if (!(await this.availableOptions.isVisible())) {
+        await control.click();
+      }
+      await this.availableOptions.waitFor({
+        state: 'visible',
+        timeout: POPOVER_OPEN_ATTEMPT_TIMEOUT_MS,
+      });
+    }).toPass({ timeout: options?.timeout ?? 10000 });
   }
 
   /**
@@ -95,7 +110,16 @@ export class OptionsListControl {
     if (search) {
       await this.page.testSubj.locator('optionsList-control-search-input').fill(value);
     }
-    await this.page.testSubj.locator(`optionsList-control-selection-${value}`).click({ timeout });
+    const option = this.page.testSubj.locator(`optionsList-control-selection-${value}`);
+    const checkedBefore = await option.getAttribute('aria-checked', { timeout });
+    // The list scrolls itself when the mouse is pressed on a row that is not at its top, which
+    // moves another row under the pointer before the mouse is released. The click then lands on
+    // the list instead of the row and is ignored, so click the row without using the pointer.
+    await option.dispatchEvent('click', undefined, { timeout });
+    // Return only once the row shows the change, so the next interaction sees the settled list
+    await expect
+      .poll(() => option.getAttribute('aria-checked'), { timeout })
+      .not.toBe(checkedBefore);
   }
 
   /**
@@ -163,9 +187,18 @@ export class OptionsListControl {
   }
 
   /**
-   * Toggles the include/exclude mode for an open options-list popover.
+   * Switches an open options-list popover to include or exclude its selections.
+   */
+  async setIncludeSelections(include: boolean): Promise<void> {
+    await this.page.testSubj
+      .locator(include ? 'optionsList__includeResults' : 'optionsList__excludeResults')
+      .click();
+  }
+
+  /**
+   * Switches an open options-list popover to exclude its selections.
    */
   async toggleExclude(): Promise<void> {
-    await this.page.testSubj.locator('optionsList__excludeResults').click();
+    await this.setIncludeSelections(false);
   }
 }

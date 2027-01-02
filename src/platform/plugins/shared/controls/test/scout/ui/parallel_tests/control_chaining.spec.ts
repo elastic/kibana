@@ -11,16 +11,20 @@ import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { ANIMALS_DATA_VIEW_TITLE, ANIMALS_TIME_RANGE } from '../constants';
 
-// Incomplete documents that are added to the animals archive to test missing fields:
+// A copy of the animals archive that this spec owns: the animals-* indices are shared with the
+// specs that run in parallel, which must not see the incomplete documents below
+const CHAINING_INDEX = 'control-chaining-animals';
+
+// Incomplete documents that are added to the copy of the animals archive to test missing fields:
 // the cat has no name or sound, and the dog has no animal
 const INCOMPLETE_DOCS = [
   {
-    index: 'animals-cats-2018-01-01',
+    index: CHAINING_INDEX,
     id: 'control-chaining-cat',
     document: { '@timestamp': '2018-01-01T16:00:00.000Z', animal: 'cat' },
   },
   {
-    index: 'animals-dogs-2018-01-01',
+    index: CHAINING_INDEX,
     id: 'control-chaining-dog',
     document: { '@timestamp': '2018-01-01T16:00:00.000Z', name: 'Max', sound: 'woof' },
   },
@@ -36,9 +40,13 @@ const MEOWING_ANIMALS = { cat: 3 };
 
 let dashboardId = '';
 
-// Failing: See https://github.com/elastic/kibana/issues/312227
-spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, () => {
+spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ apiServices, esClient, scoutSpace }) => {
+    await esClient.reindex({
+      source: { index: ANIMALS_DATA_VIEW_TITLE },
+      dest: { index: CHAINING_INDEX },
+      refresh: true,
+    });
     // Index the incomplete docs so that the exists option is offered and missing fields are tested
     await esClient.bulk({
       refresh: 'wait_for',
@@ -49,7 +57,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
     });
 
     const { data: dataView } = await apiServices.dataViews.create({
-      title: ANIMALS_DATA_VIEW_TITLE,
+      title: CHAINING_INDEX,
       timeFieldName: '@timestamp',
       spaceId: scoutSpace.id,
     });
@@ -79,11 +87,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
   });
 
   spaceTest.afterAll(async ({ esClient, scoutSpace }) => {
-    // Remove the incomplete docs since the animals indices are shared with other specs
-    await esClient.bulk({
-      refresh: 'wait_for',
-      operations: INCOMPLETE_DOCS.map(({ index, id }) => ({ delete: { _index: index, _id: id } })),
-    });
+    await esClient.indices.delete({ index: CHAINING_INDEX, ignore_unavailable: true });
     await scoutSpace.uiSettings.unset('defaultIndex');
     await scoutSpace.savedObjects.cleanStandardList();
   });
@@ -182,7 +186,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
         });
 
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(false);
         await optionsList.ensurePopoverIsClosed();
 
         // only the dog without an animal is left
@@ -191,7 +195,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
 
         // include again, so that the next step starts from the default mode
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(true);
         await optionsList.ensurePopoverIsClosed();
       });
 
@@ -201,7 +205,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
 
         await optionsList.openPopover(animalId);
         await optionsList.selectOption('dog', { search: false });
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(false);
         await optionsList.ensurePopoverIsClosed();
 
         await expectAvailableOptions(nameId, NON_DOG_NAMES);
@@ -209,7 +213,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
 
         // include again, since clearing the selections does not reset the mode
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(true);
         await optionsList.ensurePopoverIsClosed();
       });
 
@@ -224,7 +228,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
         // Fluffy is a dog, so it no longer matches once the dogs are excluded
         await optionsList.openPopover(animalId);
         await optionsList.selectOption('dog', { search: false });
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(false);
         await optionsList.ensurePopoverIsClosed();
 
         await expect(invalidToken).toBeVisible();
@@ -237,7 +241,7 @@ spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, (
 
         // include again, so that the next step starts from the default mode
         await optionsList.openPopover(animalId);
-        await optionsList.toggleExclude();
+        await optionsList.setIncludeSelections(true);
         await optionsList.ensurePopoverIsClosed();
         await controls.clearSelections(nameId);
       });
