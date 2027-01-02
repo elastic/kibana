@@ -7,7 +7,12 @@
 
 import type { APMEventClient } from '@kbn/apm-data-access-plugin/server';
 import { ENVIRONMENT_ALL_VALUE } from '../../../common/environment_filter_values';
-import { SERVICE_ENVIRONMENT } from '../../../common/es_fields/apm';
+import {
+  AGENT_NAME,
+  SERVICE_ENVIRONMENT,
+  TELEMETRY_SDK_LANGUAGE,
+  TELEMETRY_SDK_NAME,
+} from '../../../common/es_fields/apm';
 import { environmentQuery } from '../../../common/utils/environment_query';
 import { getServiceMixedIngestion } from './get_service_mixed_ingestion';
 
@@ -68,6 +73,38 @@ function getFilterClauses(search: SearchMock, callIndex = 0) {
 }
 
 describe('getServiceMixedIngestion', () => {
+  describe('ingestion filters', () => {
+    async function getIngestionFilters() {
+      const search = jest.fn().mockResolvedValueOnce(mixedResponse());
+      const apmEventClient = { search } as unknown as APMEventClient;
+
+      await getServiceMixedIngestion({ ...baseParams, apmEventClient });
+
+      return getSearchParams(search).aggs.ingestion_type.filters.filters;
+    }
+
+    it('requires a known Elastic agent for the classic bucket', async () => {
+      const { classic_apm: classic } = await getIngestionFilters();
+
+      const agents = classic.bool.filter?.[0]?.terms?.[AGENT_NAME];
+      expect(agents).toContain('java');
+      expect(agents).not.toContain('opentelemetry/java/elastic');
+      expect(agents).not.toContain('otlp/java');
+      expect(agents).not.toContain('');
+    });
+
+    it('counts documents with either SDK field as OTel only', async () => {
+      const { classic_apm: classic, otel_native: otel } = await getIngestionFilters();
+      const sdkFields = [
+        { exists: { field: TELEMETRY_SDK_NAME } },
+        { exists: { field: TELEMETRY_SDK_LANGUAGE } },
+      ];
+
+      expect(otel.bool).toEqual({ should: sdkFields, minimum_should_match: 1 });
+      expect(classic.bool.must_not).toEqual(expect.arrayContaining(sdkFields));
+    });
+  });
+
   describe('environment filtering', () => {
     it('does not add an environment filter when ENVIRONMENT_ALL is used', async () => {
       const search: SearchMock = jest.fn().mockResolvedValueOnce(mixedResponse());
