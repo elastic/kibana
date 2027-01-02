@@ -6,7 +6,11 @@
  */
 
 import { setTimeout as delay } from 'timers/promises';
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  BulkResponse,
+  GetResponse,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { StorageIndexAdapter } from '@kbn/storage-adapter';
 import { SUBJECT_CLAIM_INDEX_NAME } from '../../../common/subjects/constants';
@@ -15,6 +19,7 @@ import {
   hashInvestigationAttachmentId,
   InvestigationAttachmentConflictError,
   type InvestigationAttachmentStorage,
+  retryWhileShardUnavailable,
   withTransientSearchRetry,
 } from '../../investigation_attachments';
 import { isVersionConflict } from '../../investigation_attachments/errors';
@@ -33,9 +38,10 @@ export const SUBJECT_CLAIM_PENDING_MS = 2 * 60 * 1000;
 
 const MAX_CLAIM_ATTEMPTS = 5;
 /**
- * Claims are read by search, which only sees a concurrent start's new claim after the next index
- * refresh. Backing off between attempts gives that claim time to become searchable, so the
- * start that lost the create follows up on it instead of failing.
+ * Claims are read with a real-time get by id, so a start that loses the create to a concurrent
+ * one sees that claim at once, without waiting for an index refresh. Attempts are retried, with
+ * backoff, only when a write still conflicts: another start changed the claim between the read
+ * and the write, as when two starts take over the same stale claim.
  */
 const CLAIM_RETRY_BASE_DELAY_MS = 100;
 const MAX_DELETE_PAGES = 100;
@@ -56,8 +62,52 @@ export interface ClaimSubjectsParams {
   isHolderOpen: (conversationId: string) => Promise<boolean>;
 }
 
-/** The subject claim index, as the storage adapter provides it. */
-export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDocument>;
+/** A claim to delete only if it is still at this version. */
+export interface ClaimVersion {
+  id: string;
+  seqNo: number;
+  primaryTerm: number;
+}
+
+/**
+ * The subject claim index, as the storage adapter provides it, plus a real-time get by id and a
+ * versioned bulk delete. The storage adapter's own `get` is a search, which misses a claim written
+ * since the last refresh, and its `delete` runs a search per claim.
+ */
+export type SubjectClaimStorage = InvestigationAttachmentStorage<SubjectClaimDocument> & {
+  /** Elasticsearch's real-time get: throws a 404 response error for a missing claim or index. */
+  getRealtime: (id: string) => Promise<GetResponse<SubjectClaimDocument>>;
+  /**
+   * One Elasticsearch bulk request deleting each claim only at its version, with one refresh wait.
+   * Per-item failures, such as version conflicts, are in the response items, not thrown.
+   */
+  bulkDeleteAtVersions: (claims: ClaimVersion[]) => Promise<BulkResponse>;
+};
+
+/**
+ * Elasticsearch's real-time get of a claim by id. The storage adapter writes through an alias over
+ * a single index (it never rolls over), so a get by id through the alias is unambiguous.
+ */
+export const createSubjectClaimRealtimeGet =
+  (esClient: ElasticsearchClient): SubjectClaimStorage['getRealtime'] =>
+  (id: string): Promise<GetResponse<SubjectClaimDocument>> =>
+    esClient.get<SubjectClaimDocument>({ index: SUBJECT_CLAIM_INDEX_NAME, id, realtime: true });
+
+/**
+ * Elasticsearch's bulk delete of claims at their versions, through the same alias as the real-time
+ * get. Waits for a refresh, as the storage adapter's bulk did, so a following search skips them.
+ */
+export const createSubjectClaimBulkDeleteAtVersions =
+  (esClient: ElasticsearchClient): SubjectClaimStorage['bulkDeleteAtVersions'] =>
+  (claims: ClaimVersion[]): Promise<BulkResponse> =>
+    esClient.bulk({
+      index: SUBJECT_CLAIM_INDEX_NAME,
+      refresh: 'wait_for',
+      require_alias: true,
+      operations: claims.map(({ id, seqNo, primaryTerm }) => ({
+        delete: { _id: id, if_seq_no: seqNo, if_primary_term: primaryTerm },
+      })),
+    });
 
 export const createSubjectClaimStorageClient = ({
   esClient,
@@ -65,12 +115,15 @@ export const createSubjectClaimStorageClient = ({
 }: {
   esClient: ElasticsearchClient;
   logger: Logger;
-}): SubjectClaimStorage =>
-  new StorageIndexAdapter<SubjectClaimStorageSettings, SubjectClaimDocument>(
+}): SubjectClaimStorage => ({
+  ...new StorageIndexAdapter<SubjectClaimStorageSettings, SubjectClaimDocument>(
     esClient,
     logger,
     subjectClaimStorageSettings
-  ).getClient();
+  ).getClient(),
+  getRealtime: createSubjectClaimRealtimeGet(esClient),
+  bulkDeleteAtVersions: createSubjectClaimBulkDeleteAtVersions(esClient),
+});
 
 /** One claim document per space and subject. */
 export const subjectClaimId = (spaceId: string, { type, id }: InvestigationSubjectKey): string =>
@@ -93,7 +146,7 @@ type ClaimOneOutcome = { taken: boolean } | { heldBy: string };
 export class SubjectClaimsService {
   private readonly now: () => number;
   private readonly wait: (ms: number) => Promise<unknown>;
-  /** Every read of the claim index: a missing index has no hits, unallocated shards are retried. */
+  /** Every search of the claim index: a missing index has no hits, unallocated shards are retried. */
   private readonly search: SubjectClaimStorage['search'];
 
   constructor(
@@ -170,22 +223,7 @@ export class SubjectClaimsService {
       seq_no_primary_term: true,
       query: { bool: { filter: [{ term: { spaceId } }, { term: { conversationId } }] } },
     });
-    // Concurrent, so the deletes share one index refresh wait; the storage adapter's bulk delete
-    // cannot carry the versions.
-    await Promise.all(
-      response.hits.hits.map(async ({ _id: id, _seq_no: seqNo, _primary_term: primaryTerm }) => {
-        if (id === undefined || seqNo === undefined || primaryTerm === undefined) {
-          return;
-        }
-        try {
-          await this.deps.storage.delete({ id, if_seq_no: seqNo, if_primary_term: primaryTerm });
-        } catch (error) {
-          if (!isVersionConflict(error)) {
-            throw error;
-          }
-        }
-      })
-    );
+    await this.deleteAtVersions(response.hits.hits);
   }
 
   /** The investigation (conversation id) holding the subject's claim in the space, open or closed. */
@@ -215,25 +253,71 @@ export class SubjectClaimsService {
     return this.deleteMatching([]);
   }
 
+  /**
+   * Deletes the claims that match the filter, each only at the version the search returned. A
+   * search can lag behind, and a concurrent start can take over a claim between the search and the
+   * delete; either way the delete conflicts and the claim, now someone else's, is kept.
+   */
   private async deleteMatching(filter: QueryDslQueryContainer[]): Promise<number> {
     let deleted = 0;
     for (let page = 0; page < MAX_DELETE_PAGES; page++) {
       const response = await this.search({
         track_total_hits: false,
         size: DELETE_PAGE_SIZE,
+        seq_no_primary_term: true,
         // The storage adapter rejects hits without a source.
         _source: ['spaceId'],
         query: { bool: { filter } },
       });
-      const ids = response.hits.hits.flatMap((hit) => (hit._id !== undefined ? [hit._id] : []));
-      if (ids.length === 0) {
+      const { hits } = response.hits;
+      if (hits.length === 0) {
         return deleted;
       }
-      await this.deps.storage.bulk({
-        operations: ids.map((id) => ({ delete: { _id: id } })),
-        throwOnFail: true,
-      });
-      deleted += ids.length;
+      const deletedOnPage = await this.deleteAtVersions(hits);
+      deleted += deletedOnPage;
+      // Every hit was taken over or already gone; the next search may return the same stale hits.
+      if (deletedOnPage === 0) {
+        return deleted;
+      }
+    }
+    return deleted;
+  }
+
+  /**
+   * Deletes each claim only at the given version, in one bulk request; a claim changed since (a
+   * version conflict) is kept, and one already gone is skipped. Any other failed delete throws.
+   * Resolves to the number deleted.
+   */
+  private async deleteAtVersions(
+    hits: Array<{ _id?: string; _seq_no?: number; _primary_term?: number }>
+  ): Promise<number> {
+    const claims = hits.flatMap(({ _id: id, _seq_no: seqNo, _primary_term: primaryTerm }) =>
+      id !== undefined && seqNo !== undefined && primaryTerm !== undefined
+        ? [{ id, seqNo, primaryTerm }]
+        : []
+    );
+    if (claims.length === 0) {
+      return 0;
+    }
+    const { items } = await this.deps.storage.bulkDeleteAtVersions(claims);
+    let deleted = 0;
+    const failures: string[] = [];
+    for (const { delete: item } of items) {
+      if (!item) {
+        continue;
+      }
+      if (item.result === 'deleted') {
+        deleted++;
+      } else if (item.error && item.status !== 409 && item.status !== 404) {
+        failures.push(`[${item._id}]: ${item.error.type} ${item.error.reason ?? ''}`.trim());
+      }
+    }
+    if (failures.length > 0) {
+      throw new Error(
+        `Failed to delete ${failures.length} of ${claims.length} subject claims: ${failures.join(
+          '; '
+        )}`
+      );
     }
     return deleted;
   }
@@ -346,21 +430,41 @@ export class SubjectClaimsService {
     }
   }
 
+  /**
+   * Versioned read of one claim by id. Real time, unlike a search: a claim a concurrent start has
+   * just created is seen before the next index refresh. A missing claim, or a claim index that
+   * does not exist yet on a fresh cluster, reads as no claim; unallocated shards are retried.
+   */
   private async findVersioned(id: string): Promise<VersionedClaim | undefined> {
-    const response = await this.search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      seq_no_primary_term: true,
-      query: { bool: { filter: [{ term: { _id: id } }] } },
-    });
-    const hit = response.hits.hits[0];
-    if (!hit) {
+    let response: GetResponse<SubjectClaimDocument>;
+    try {
+      response = await retryWhileShardUnavailable(() => this.deps.storage.getRealtime(id));
+    } catch (error) {
+      if (isNotFound(error)) {
+        return undefined;
+      }
+      throw error;
+    }
+    if (!response.found) {
       return undefined;
     }
-    if (!hit._source || hit._seq_no === undefined || hit._primary_term === undefined) {
+    if (
+      !response._source ||
+      response._seq_no === undefined ||
+      response._primary_term === undefined
+    ) {
       throw new Error(`Subject claim [${id}] is missing concurrency metadata`);
     }
-    return { claim: hit._source, seqNo: hit._seq_no, primaryTerm: hit._primary_term };
+    return {
+      claim: response._source,
+      seqNo: response._seq_no,
+      primaryTerm: response._primary_term,
+    };
   }
 }
+
+/** A get by id answers 404 both for a missing document and for a missing index. */
+const isNotFound = (error: unknown): boolean => {
+  const candidate = error as { statusCode?: number; meta?: { statusCode?: number } } | undefined;
+  return (candidate?.statusCode ?? candidate?.meta?.statusCode) === 404;
+};
