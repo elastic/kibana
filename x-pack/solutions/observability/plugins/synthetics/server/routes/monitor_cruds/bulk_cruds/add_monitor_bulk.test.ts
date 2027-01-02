@@ -187,6 +187,45 @@ describe('syncNewMonitorBulk', () => {
     );
   });
 
+  it('keeps an explicit "default" namespace per monitor and derives it from the space for the rest', async () => {
+    mockRouteContext.spaceId = 'marketing';
+    const normalizedMonitors = [
+      {
+        name: 'Explicit default',
+        [ConfigKey.NAMESPACE]: 'default',
+        [ConfigKey.LOCATIONS]: [{ id: 'public-location', isServiceManaged: true }],
+      },
+      {
+        name: 'Omitted namespace',
+        [ConfigKey.NAMESPACE]: 'default',
+        [ConfigKey.LOCATIONS]: [{ id: 'public-location', isServiceManaged: true }],
+      },
+      {
+        name: 'Custom namespace',
+        [ConfigKey.NAMESPACE]: 'custom_ns',
+        [ConfigKey.LOCATIONS]: [{ id: 'public-location', isServiceManaged: true }],
+      },
+    ] as any;
+    mockMonitorConfigRepository.createBulk.mockResolvedValue([]);
+    mockSyntheticsMonitorClient.addMonitors.mockResolvedValue([{ created: [], failed: [] }, []]);
+
+    await syncNewMonitorBulk({
+      routeContext: mockRouteContext,
+      normalizedMonitors,
+      privateLocations: [],
+      spaceId: 'marketing',
+      hydrateNamespace: true,
+      explicitNamespaces: [true, false, true],
+    });
+
+    const { monitors } = mockMonitorConfigRepository.createBulk.mock.calls[0][0];
+    expect(monitors.map(({ monitor }: any) => monitor[ConfigKey.NAMESPACE])).toEqual([
+      'default',
+      'marketing',
+      'custom_ns',
+    ]);
+  });
+
   it('preserves an explicitly normalized project namespace without public-route hydration', async () => {
     mockRouteContext.spaceId = 'marketing';
     const normalizedMonitors = [

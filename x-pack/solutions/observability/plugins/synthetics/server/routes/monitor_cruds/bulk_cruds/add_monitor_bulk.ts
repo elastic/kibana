@@ -38,6 +38,7 @@ export const syncNewMonitorBulk = async ({
   maintenanceWindows,
   spaceId,
   hydrateNamespace = false,
+  explicitNamespaces,
 }: {
   routeContext: RouteContext;
   normalizedMonitors: SyntheticsMonitor[];
@@ -45,13 +46,18 @@ export const syncNewMonitorBulk = async ({
   maintenanceWindows?: MaintenanceWindow[];
   spaceId: string;
   hydrateNamespace?: boolean;
+  /**
+   * Per monitor, in the order of `normalizedMonitors`: whether the request sent a `namespace`.
+   * An explicit one (`default` included) is stored as sent when hydrating the namespace.
+   */
+  explicitNamespaces?: boolean[];
 }) => {
   const { server, syntheticsMonitorClient, monitorConfigRepository, request } = routeContext;
   const { query } = request;
   let newMonitors: CreatedMonitors | null = null;
 
   const packagePolicySoType = await getPackagePolicySavedObjectType();
-  const monitorsToCreate = normalizedMonitors.map((monitor) => {
+  const monitorsToCreate = normalizedMonitors.map((monitor, index) => {
     const monitorSavedObjectId = uuidV4();
     const monitorWithIds = {
       ...monitor,
@@ -62,6 +68,7 @@ export const syncNewMonitorBulk = async ({
       ? new AddEditMonitorAPI(routeContext).hydrateMonitorFields({
           normalizedMonitor: monitor,
           newMonitorId: monitorSavedObjectId,
+          namespaceProvided: explicitNamespaces?.[index],
         })
       : monitorWithIds;
     const monitorPrivateLocations = monitorWithNamespace[ConfigKey.LOCATIONS].filter(

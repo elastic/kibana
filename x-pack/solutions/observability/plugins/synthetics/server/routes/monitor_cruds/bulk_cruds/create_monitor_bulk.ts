@@ -10,6 +10,7 @@ import path from 'path';
 import { z } from '@kbn/zod';
 import { SYNTHETICS_API_URLS } from '../../../../common/constants';
 import type { ServiceLocationErrors } from '../../../../common/runtime_types';
+import { ConfigKey } from '../../../../common/runtime_types';
 import type { SyntheticsRestApiRouteFactory } from '../../types';
 import { MAX_MONITOR_FANOUT_SIZE } from '../../zod_query';
 import {
@@ -95,6 +96,9 @@ export const createSyntheticsMonitorBulkRoute: SyntheticsRestApiRouteFactory<
         maintenanceWindows,
         spaceId,
         hydrateNamespace: true,
+        explicitNamespaces: (request.body.monitors as CreateMonitorPayLoad[]).map(
+          (monitor) => monitor[ConfigKey.NAMESPACE] !== undefined
+        ),
       });
 
       const failedMonitorsById = new Map(

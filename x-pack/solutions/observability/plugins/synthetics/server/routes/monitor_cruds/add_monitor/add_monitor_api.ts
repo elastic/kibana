@@ -369,9 +369,15 @@ export class AddEditMonitorAPI {
   hydrateMonitorFields({
     newMonitorId,
     normalizedMonitor,
+    namespaceProvided,
   }: {
     newMonitorId: string;
     normalizedMonitor: SyntheticsMonitor;
+    /**
+     * Whether the caller sent a `namespace` for this monitor. Defaults to looking at the request
+     * body, which only works when the body is the monitor itself (not for bulk requests).
+     */
+    namespaceProvided?: boolean;
   }) {
     const { request } = this.routeContext;
 
@@ -385,7 +391,8 @@ export class AddEditMonitorAPI {
     // than one the user chose, so it keeps deriving the namespace from the space.
     const isNamespaceProvided =
       !gettingStarted &&
-      (request.body as CreateMonitorPayLoad | undefined)?.[ConfigKey.NAMESPACE] !== undefined;
+      (namespaceProvided ??
+        (request.body as CreateMonitorPayLoad | undefined)?.[ConfigKey.NAMESPACE] !== undefined);
     return {
       ...normalizedMonitor,
       [ConfigKey.MONITOR_QUERY_ID]:
