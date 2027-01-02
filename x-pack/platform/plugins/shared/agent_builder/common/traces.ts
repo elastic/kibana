@@ -5,6 +5,4 @@
  * 2.0.
  */
 
-export const buildAgentBuilderTracesIndexPattern = (spaceId: string) => {
-  return `traces-agent_builder.otel-${spaceId}`;
-};
+export { buildAgentBuilderTracesIndexPattern } from '@kbn/agent-builder-common/traces';

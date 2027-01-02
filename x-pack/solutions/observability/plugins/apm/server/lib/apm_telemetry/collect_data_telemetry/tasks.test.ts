@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { matchesGlob } from 'node:path';
+import { buildAgentBuilderTracesIndexPattern } from '@kbn/agent-builder-common/traces';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/server';
 import { tasks } from './tasks';
@@ -876,6 +878,60 @@ describe('data telemetry collection tasks', () => {
 
   describe('services', () => {
     const task = tasks.find((t) => t.name === 'services');
+
+    const agentBuilderTraces = buildAgentBuilderTracesIndexPattern('*');
+    const agentBuilder = 'traces-agent_builder.otel-default';
+    const backing = '.ds-traces-agent_builder.otel-default-2026.01.01-000001';
+    const ordinary = 'traces-apm-default';
+
+    it.each([
+      { scenario: 'Agent Builder only', streams: [agentBuilder], expected: false },
+      { scenario: 'Agent Builder backing index', streams: [backing], expected: false },
+      { scenario: 'unrelated prefix', streams: [`other-${agentBuilder}`], expected: true },
+      {
+        scenario: 'similar dataset',
+        streams: ['traces-agent_builder.otelx-default'],
+        expected: true,
+      },
+      { scenario: 'ordinary services only', streams: [ordinary], expected: true },
+      { scenario: 'mixed services', streams: [agentBuilder, backing, ordinary], expected: true },
+      { scenario: 'no services', streams: [], expected: false },
+    ])('reports has_any_services for $scenario', async ({ streams, expected }) => {
+      const search = jest.fn().mockImplementation(({ query, aggs }) => {
+        expect(query.bool.must_not).toEqual([
+          { wildcard: { _index: agentBuilderTraces } },
+          { wildcard: { _index: `.ds-${agentBuilderTraces}` } },
+        ]);
+        if (aggs) {
+          return {};
+        }
+
+        expect(query.bool.filter).toEqual([
+          { exists: { field: SERVICE_NAME } },
+          { range: { [AT_TIMESTAMP]: { gte: 'now-1d' } } },
+        ]);
+        const matches = streams.filter(
+          (stream) =>
+            !query.bool.must_not.some(({ wildcard }: { wildcard: { _index: string } }) =>
+              matchesGlob(stream, wildcard._index)
+            )
+        );
+        return { hits: { total: { value: matches.length } } };
+      });
+
+      const result = await task?.executor({
+        indices: { ...indices, transaction: 'traces-*' },
+        telemetryClient: {
+          search,
+          indicesStats: jest.fn(),
+          transportRequest: jest.fn(),
+          fieldCaps: jest.fn(),
+        },
+        savedObjectsClient: savedObjectsClientMock.create(),
+      });
+
+      expect(result?.has_any_services).toBe(expected);
+    });
 
     it('should return services per agent name', async () => {
       const search = jest.fn().mockImplementation((params: any) => {
