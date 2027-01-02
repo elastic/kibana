@@ -110,7 +110,6 @@ export const EntityCell: FC<EntityCellProps> = ({
   }
 
   const { fieldValueShort, fieldValueLong } = useEntityCellStyles();
-  const textStyle = { maxWidth: '100%' };
   const textWrapperCss = wrapText ? fieldValueLong : fieldValueShort;
   const shouldDisplayIcons =
     filter !== undefined && entityName !== undefined && entityValue !== undefined;
@@ -129,15 +128,15 @@ export const EntityCell: FC<EntityCellProps> = ({
     );
   } else {
     return (
-      <EuiFlexGroup direction="row" alignItems="center" gutterSize="none">
-        <EuiFlexItem grow={false} style={textStyle}>
+      <EuiFlexGroup responsive={false} alignItems="center" gutterSize="none">
+        <EuiFlexItem grow={false} css={{ flexShrink: 1, minWidth: 0 }}>
           <EuiText size="xs" css={textWrapperCss}>
             {valueText}
           </EuiText>
         </EuiFlexItem>
         {shouldDisplayIcons && (
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup direction="row" alignItems="center" gutterSize="none">
+          <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
+            <EuiFlexGroup responsive={false} alignItems="center" gutterSize="none">
               <EuiFlexItem grow={false}>
                 <AddFilter entityName={entityName} entityValue={entityValue} filter={filter} />
               </EuiFlexItem>

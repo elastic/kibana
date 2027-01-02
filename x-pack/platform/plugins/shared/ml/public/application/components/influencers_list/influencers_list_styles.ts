@@ -15,7 +15,6 @@ import { getThemeResolvedSeverityColor } from '@kbn/ml-anomaly-utils/use_severit
 export const useInfluencersListStyles = () => {
   const { euiTheme } = useEuiTheme();
   const euiFontSizeXS = useEuiFontSize('xs').fontSize;
-  const euiFontSizeM = useEuiFontSize('m').fontSize;
 
   return {
     influencersList: css({
@@ -24,8 +23,6 @@ export const useInfluencersListStyles = () => {
     fieldLabel: css({
       fontSize: euiFontSizeXS,
       textAlign: 'left',
-      maxHeight: euiFontSizeM,
-      maxWidth: 'calc(100% - 102px)',
     }),
     progressBar: css({
       backgroundColor: euiTheme.colors.backgroundBaseSubdued,
