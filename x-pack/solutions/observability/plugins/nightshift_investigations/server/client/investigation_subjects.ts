@@ -7,10 +7,10 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { buildSlackThreadUrl } from '@kbn/connector-specs';
+import { MAX_EVIDENCE_TEXT_LENGTH } from '@kbn/agentic-investigations-impact';
 import {
   INVESTIGATION_SUBJECT_TRIGGER_TYPES,
   INVESTIGATION_SUBJECT_TYPES,
-  MAX_EVIDENCE_TEXT_LENGTH,
   MAX_SUBJECT_ID_LENGTH,
   MAX_SUBJECTS_PER_REQUEST,
 } from '@kbn/agentic-investigations-plugin/common';

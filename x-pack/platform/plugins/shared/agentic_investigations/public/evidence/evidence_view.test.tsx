@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import type { EvidenceChart } from '../../common/evidence';
+import type { EvidenceChart } from '@kbn/agentic-investigations-impact';
 import { EvidenceView } from './evidence_view';
 import { LazyEvidenceView } from './lazy_evidence_view';
 

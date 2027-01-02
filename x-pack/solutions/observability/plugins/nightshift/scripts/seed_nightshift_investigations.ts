@@ -46,14 +46,16 @@ import {
   SUBJECT_INDEX_NAME,
 } from '@kbn/agentic-investigations-plugin/common';
 import type {
-  AlertSubjectSnapshot,
   EvidenceChart,
   EvidenceChartAnnotation,
   EvidenceChartSeries,
+  InvestigationEvidence,
+} from '@kbn/agentic-investigations-impact';
+import type {
+  AlertSubjectSnapshot,
   Hypothesis,
   Impact,
   ImpactEntity,
-  InvestigationEvidence,
   InvestigationHypotheses,
   InvestigationMetadataStatus,
   InvestigationSeverity,

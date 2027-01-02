@@ -8,7 +8,7 @@
 import React from 'react';
 import { EuiPanel, EuiSpacer } from '@elastic/eui';
 import { TimeAwareMarkdown } from '@kbn/agentic-investigations-common';
-import type { InvestigationEvidence } from '../../common/evidence';
+import type { InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 import { EvidenceChart } from './evidence_chart';
 
 export interface EvidenceViewProps {

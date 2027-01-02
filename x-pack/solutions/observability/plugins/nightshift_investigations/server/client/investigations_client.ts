@@ -33,10 +33,10 @@ import type {
   SlackSeenEvent,
   SlackThreadSubject,
 } from '@kbn/agentic-investigations-plugin/common';
+import { MAX_EVIDENCE_TEXT_LENGTH } from '@kbn/agentic-investigations-impact';
 import {
   isInvestigationTitlePending,
   MAX_SLACK_SEEN_EVENTS,
-  MAX_EVIDENCE_TEXT_LENGTH,
   MAX_SUBJECTS_PER_CONVERSATION,
   INVESTIGATION_RUN_FAILED_EVENT_TYPE,
   INVESTIGATION_RUN_TIMED_OUT_EVENT_TYPE,

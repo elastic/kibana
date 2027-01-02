@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EvidenceChart, InvestigationEvidence } from '../../common/evidence';
+import type { EvidenceChart, InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 
 const formatRange = (values: number[]): string =>
   values.length === 0 ? 'no points' : `${Math.min(...values)} to ${Math.max(...values)}`;
