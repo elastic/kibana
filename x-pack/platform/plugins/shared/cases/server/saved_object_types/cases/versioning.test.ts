@@ -224,4 +224,24 @@ describe('caseSavedObjectType model version transformations', () => {
       expect(migrated.attributes).not.toHaveProperty('extract_observables_source');
     });
   });
+
+  describe('Model version 11 to 12', () => {
+    it('does not add private to existing cases, so they read as not private', () => {
+      const migrated = migrator.migrate({
+        document: createCaseSavedObjectResponse(),
+        fromVersion: 11,
+        toVersion: 12,
+      });
+      expect(migrated.attributes).not.toHaveProperty('private');
+    });
+
+    it('keeps a stored private value', () => {
+      const migrated = migrator.migrate({
+        document: createCaseSavedObjectResponse({ overrides: { private: true } }),
+        fromVersion: 11,
+        toVersion: 12,
+      });
+      expect(migrated.attributes).toEqual(expect.objectContaining({ private: true }));
+    });
+  });
 });
