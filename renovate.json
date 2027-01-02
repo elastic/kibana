@@ -67,6 +67,9 @@
       "matchUpdateTypes": ["minor", "patch"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
+      "prBodyNotes": [
+        "Before approving, compare Rspack's bundled `swc_core` with the selected Emotion SWC plugin and run the [Emotion SWC compatibility check](https://github.com/elastic/kibana/blob/main/packages/kbn-rspack-optimizer/README.md#emotion-swc-plugin-compatibility) on this PR's pins."
+      ],
       "labels": ["Team:Operations", "backport:skip", "release_note:skip"],
       "minimumReleaseAge": "30 days",
       "enabled": true

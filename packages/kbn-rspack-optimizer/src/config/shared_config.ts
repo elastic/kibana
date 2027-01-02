@@ -140,12 +140,8 @@ export function getSwcOptions(dist: boolean, hmr: boolean = false) {
       // runtime. labelFormat is shared with the Babel path via
       // `@kbn/transpiler-config` to keep generated class names consistent.
       //
-      // NOTE: `@swc/plugin-emotion` is a WebAssembly plugin whose ABI is locked
-      // to the `swc_core` version that RSPack's bundled SWC was built against.
-      // RSPack 2.3.4 reports `swc_core` 85.1.0; `@swc/plugin-emotion@20.0.3` is
-      // built against `swc_core` 85.0.0 (same major, ABI-compatible). The pinned version must
-      // be re-checked whenever `@rspack/core` is bumped, or the build will panic
-      // on a plugin ABI mismatch.
+      // The Wasm plugin must be compatible with Rspack's bundled `swc_core`.
+      // See "Emotion SWC plugin compatibility" in the optimizer README.
       experimental: {
         plugins: [
           [

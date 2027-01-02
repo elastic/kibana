@@ -55,6 +55,41 @@ Shared dependencies are NOT bundled into `kibana.bundle.js`. They are externaliz
 
 ## Usage
 
+### Emotion SWC plugin compatibility
+
+For each `@rspack` Renovate group PR and any other change to `@rspack/core` or
+`@swc/plugin-emotion`, check the proposed pair before approving. The plugin runs
+against the Rust `swc_core` bundled in Rspack. The repository's `@swc/core` npm
+dependency is independent of this check.
+
+1. Find `swc_core` in `Cargo.lock` at the proposed Rspack release tag. Select
+   that Rspack version in the [SWC plugin registry](https://plugins.swc.rs/) and
+   compare the proposed Emotion plugin release with its compatibility range.
+   If the registry lacks either release, find the plugin's source commit in
+   the npm version's provenance and look up `swc_core` in that commit's
+   `Cargo.lock`. Use the versions to select a candidate and confirm it with
+   the runtime check below. See [Rspack's SWC version guidance](https://rspack.rs/errors/swc-plugin-version).
+2. Check out the proposed versions and run this from the Kibana repository root
+   with the Node version in `.nvmrc`. This installs the two exact pins and their
+   dependencies in a temporary directory and needs no Kibana bootstrap.
+
+   ```sh
+   (
+     set -eu
+     deps_dir=$(mktemp -d)
+     trap 'rm -rf "$deps_dir"' EXIT
+     rspack_version=$(node -p 'require("./package.json").devDependencies["@rspack/core"]')
+     emotion_version=$(node -p 'require("./package.json").devDependencies["@swc/plugin-emotion"]')
+     npm install --prefix "$deps_dir" --ignore-scripts --no-audit --no-fund \
+       "@rspack/core@$rspack_version" "@swc/plugin-emotion@$emotion_version"
+     node packages/kbn-rspack-optimizer/scripts/check_emotion_swc.mts "$deps_dir"
+   )
+   ```
+
+   The check must exit successfully and report that the Emotion selector
+   targets were generated. If compilation fails, panics, or omits the targets,
+   resolve the mismatch and rerun the check before approving the update.
+
 ### CLI
 
 ```bash
