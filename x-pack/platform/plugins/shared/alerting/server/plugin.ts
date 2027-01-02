@@ -130,6 +130,7 @@ import { MaintenanceWindowsService } from './task_runner/maintenance_windows';
 import { AlertDeletionClient } from './alert_deletion';
 import { registerGapAutoFillSchedulerTask } from './lib/rule_gaps/task/gap_auto_fill_scheduler_task';
 import { ChangeTrackingService } from './rules_client/lib/change_tracking';
+import { ReplaceRefusedUiamApiKeysTask } from './replace_refused_uiam_api_keys';
 import { ruleCreateTelemetryEvents } from './application/rule/methods/common_utils/event_based_telemetry';
 
 export const EVENT_LOG_PROVIDER = 'alerting';
@@ -282,6 +283,7 @@ export class AlertingPlugin {
   private readonly enabledRuleTypes: Set<string> | null = null;
   private getRulesClientWithRequest?: (request: KibanaRequest) => Promise<RulesClientApi>;
   private changeTrackingService?: ChangeTrackingService;
+  private replaceRefusedUiamApiKeysTask?: ReplaceRefusedUiamApiKeysTask;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.config = initializerContext.config.get();
@@ -461,6 +463,12 @@ export class AlertingPlugin {
     ruleCreateTelemetryEvents.forEach((eventConfig) =>
       core.analytics.registerEventType(eventConfig)
     );
+
+    this.replaceRefusedUiamApiKeysTask = new ReplaceRefusedUiamApiKeysTask({
+      logger: this.logger,
+      isServerless: this.isServerless,
+    });
+    this.replaceRefusedUiamApiKeysTask.register({ core, taskManager: plugins.taskManager });
 
     const serviceStatus$ = new BehaviorSubject<ServiceStatus>({
       level: ServiceStatusLevels.available,
@@ -882,6 +890,10 @@ export class AlertingPlugin {
       () => {}
     ); // it shouldn't reject, but just in case
 
+    this.replaceRefusedUiamApiKeysTask
+      ?.start({ core, taskManager: plugins.taskManager })
+      .catch(() => {});
+
     return {
       listTypes: ruleTypeRegistry!.list.bind(this.ruleTypeRegistry!),
       getType: ruleTypeRegistry!.get.bind(this.ruleTypeRegistry),
@@ -939,6 +951,7 @@ export class AlertingPlugin {
       this.licenseState.clean();
     }
     this.alertStatusChangedSubscriber?.stop();
+    this.replaceRefusedUiamApiKeysTask?.stop();
     this.pluginStop$.next();
     this.pluginStop$.complete();
   }
