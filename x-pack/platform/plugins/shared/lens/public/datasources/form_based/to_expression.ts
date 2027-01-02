@@ -539,7 +539,7 @@ function getExpressionForLayer(
           ? [
               {
                 type: 'function' as const,
-                function: 'lens_date_histogram_textbased',
+                function: 'lens_histogram_textbased',
                 arguments: {},
               },
             ]

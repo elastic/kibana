@@ -13,9 +13,11 @@ import {
   roundToBucketKey,
   toEsqlBucketRounding,
 } from '@kbn/es-date-rounding';
-import type { ExecutionContext } from '@kbn/expressions-plugin/common';
+import type { ESQLControlVariable } from '@kbn/esql-types';
+import { getNumericBucketBounds } from '@kbn/esql-utils';
+import type { Datatable, DatatableColumn, ExecutionContext } from '@kbn/expressions-plugin/common';
 import moment from 'moment-timezone';
-import type { DateHistogramTextBasedExpressionFunction } from '../../defs/date_histogram/types';
+import type { HistogramTextBasedExpressionFunction } from '../../defs/histogram/types';
 import { canRoundEsqlBuckets } from './can_round_esql_buckets';
 
 /**
@@ -46,25 +48,21 @@ const getDomainBounds = (
 };
 
 /**
- * Prepares an ES|QL date histogram for the XY chart. Tables
+ * Adds the domain of the time range to the given date histogram. Tables
  * without a date histogram column are returned unchanged.
  */
-export const dateHistogramTextBasedFn =
+const prepareDateHistogram =
   (
     getDatatableUtilities: (
       context: ExecutionContext
     ) => DatatableUtilitiesService | Promise<DatatableUtilitiesService>,
     getTimezone: (context: ExecutionContext) => string | Promise<string>
-  ): DateHistogramTextBasedExpressionFunction['fn'] =>
-  async (input, _args, context) => {
-    const column = input.columns.find((c) => {
-      return c.meta?.esType === 'date' && c.meta?.esMeta?.bucket !== undefined;
-    });
-
-    if (!column) {
-      return input;
-    }
-
+  ) =>
+  async (
+    input: Datatable,
+    column: DatatableColumn,
+    context: ExecutionContext
+  ): Promise<Datatable> => {
     const query = input.meta?.query;
     if (typeof query === 'string' && !canRoundEsqlBuckets(query)) {
       return input;
@@ -145,4 +143,77 @@ export const dateHistogramTextBasedFn =
         );
       }),
     };
+  };
+
+/**
+ * Adds the domain of `BUCKET(field, buckets, from, to)` to the given numeric histograms.
+ * (elasticsearch doesn't return `from` and `to`, so they are read from the query)
+ */
+const prepareNumericHistograms = (
+  input: Datatable,
+  histograms: DatatableColumn[],
+  datatableUtilities: DatatableUtilitiesService,
+  esqlVariables?: ESQLControlVariable[]
+): Datatable => {
+  const query = input.meta?.query;
+  if (typeof query !== 'string') {
+    return input;
+  }
+
+  const boundsByName = getNumericBucketBounds(query, esqlVariables);
+
+  return {
+    ...input,
+    columns: input.columns.map((column) => {
+      if (!histograms.includes(column)) return column;
+
+      const { sourceParams } = column.meta;
+      const bounds =
+        typeof sourceParams?.sourceField === 'string'
+          ? boundsByName.get(sourceParams.sourceField)
+          : undefined;
+      const interval = datatableUtilities.getNumberHistogramMeta(column)?.interval;
+      if (!bounds || interval === undefined) return column;
+
+      // `to` is exclusive, so the last bucket starts one interval before it.
+      const computedDomain = { min: bounds.from, max: bounds.to - interval };
+      return {
+        ...column,
+        meta: { ...column.meta, sourceParams: { ...sourceParams, computedDomain } },
+      };
+    }),
+  };
+};
+
+/** Prepares the date and numeric histograms of an ES|QL table to be charted. */
+export const histogramTextBasedFn =
+  (
+    ...[getDatatableUtilities, getTimezone]: Parameters<typeof prepareDateHistogram>
+  ): HistogramTextBasedExpressionFunction['fn'] =>
+  async (input, _args, context) => {
+    const histograms = input.columns.filter(({ meta }) => meta?.esMeta?.bucket !== undefined);
+    const dateHistogram = histograms.find(({ meta }) => meta.esType === 'date');
+    const numericHistograms = histograms.filter(({ meta }) => meta.type === 'number');
+
+    // A table can have both, e.g. a numeric x-axis broken down by date.
+    let table = input;
+
+    if (dateHistogram) {
+      table = await prepareDateHistogram(getDatatableUtilities, getTimezone)(
+        table,
+        dateHistogram,
+        context
+      );
+    }
+
+    if (numericHistograms.length > 0) {
+      table = prepareNumericHistograms(
+        table,
+        numericHistograms,
+        await getDatatableUtilities(context),
+        context.getSearchContext()?.esqlVariables
+      );
+    }
+
+    return table;
   };

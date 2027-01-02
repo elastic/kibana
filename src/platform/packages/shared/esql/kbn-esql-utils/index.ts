@@ -119,6 +119,8 @@ export {
   resolveSourceField,
   getColumnsWithHighlights,
   buildRenameSourceFieldMap,
+  getNumericBucketBounds,
+  type NumericBucketBounds,
   convertFiltersToESQLExpression,
   convertEsqlFiltersToESQLExpression,
   appendEsqlFiltersToESQLQuery,

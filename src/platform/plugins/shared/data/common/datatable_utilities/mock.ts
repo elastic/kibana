@@ -19,9 +19,7 @@ export function createDatatableUtilitiesMock(): jest.Mocked<DatatableUtilitiesSe
     getDateHistogramMeta: jest.fn(DatatableUtilitiesService.prototype.getDateHistogramMeta),
     getField: jest.fn(),
     getFieldFormat: jest.fn(),
-    getNumberHistogramInterval: jest.fn(
-      DatatableUtilitiesService.prototype.getNumberHistogramInterval
-    ),
+    getNumberHistogramMeta: jest.fn(DatatableUtilitiesService.prototype.getNumberHistogramMeta),
     hasPrecisionError: jest.fn(DatatableUtilitiesService.prototype.hasPrecisionError),
     isFilterable: jest.fn(),
     setFieldFormat: jest.fn(),

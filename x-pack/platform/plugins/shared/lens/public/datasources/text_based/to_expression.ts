@@ -110,7 +110,7 @@ function getExpressionForLayer(
     });
     textBasedQueryToAst.chain.push({
       type: 'function',
-      function: 'lens_date_histogram_textbased',
+      function: 'lens_histogram_textbased',
       arguments: {},
     });
     textBasedQueryToAst.chain.push(...formatterOverrides);
@@ -136,7 +136,7 @@ function getExpressionForLayer(
         },
         {
           type: 'function',
-          function: 'lens_date_histogram_textbased',
+          function: 'lens_histogram_textbased',
           arguments: {},
         },
         ...formatterOverrides,

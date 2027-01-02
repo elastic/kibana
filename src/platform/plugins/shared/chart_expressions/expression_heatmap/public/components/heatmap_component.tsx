@@ -465,7 +465,7 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
     // numeric buckets need the client to insert the missing steps.
     if (isEsqlMode) {
       const yInterval = yAxisColumn
-        ? datatableUtilities.getNumberHistogramInterval(yAxisColumn)
+        ? datatableUtilities.getNumberHistogramMeta(yAxisColumn)?.interval
         : undefined;
       chartData = fillMissingHeatmapYBuckets(chartData, yAccessor, valueAccessor, yInterval);
     }

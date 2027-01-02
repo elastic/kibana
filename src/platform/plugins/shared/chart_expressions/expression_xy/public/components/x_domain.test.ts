@@ -8,7 +8,9 @@
  */
 
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
-import type { CommonXYDataLayerConfig } from '../../common';
+import { createDatatableUtilitiesMock } from '@kbn/data-plugin/common/mocks';
+import type { AxisExtentConfigResult, CommonXYDataLayerConfig } from '../../common';
+import { sampleLayer } from '../../common/test_utils';
 import { getXDomain } from './x_domain';
 
 interface DateHistogramMeta {
@@ -195,6 +197,76 @@ describe('getXDomain', () => {
 
       // The shortest bucket in the data (February) wins over the nominal 30 days.
       expect(extendedDomain).toEqual({ min: months[0], max: months[2], minInterval: 28 * DAY });
+    });
+  });
+
+  describe('numeric histograms', () => {
+    const getNumericDomain = (
+      values: Array<number | null>,
+      {
+        hasBars = true,
+        extent = { type: 'axisExtentConfig', mode: 'dataBounds' },
+      }: { hasBars?: boolean; extent?: AxisExtentConfigResult } = {}
+    ) => {
+      const layer: CommonXYDataLayerConfig = {
+        ...sampleLayer,
+        xAccessor: 'x',
+        table: {
+          type: 'datatable',
+          columns: [
+            {
+              id: 'x',
+              name: 'x',
+              meta: {
+                type: 'number',
+                esMeta: { bucket: { interval: 1000 } },
+                sourceParams: { computedDomain: { min: 5000, max: 19000 } },
+              },
+            },
+          ],
+          rows: values.map((value) => ({ x: value })),
+        },
+      };
+
+      return getXDomain(
+        createDatatableUtilitiesMock(),
+        [layer],
+        1000,
+        false,
+        true,
+        hasBars,
+        'UTC',
+        extent
+      ).extendedDomain;
+    };
+
+    it.each([
+      { hasBars: true, max: 19000 },
+      { hasBars: false, max: 20000 },
+    ])('uses the computed domain (hasBars: $hasBars)', ({ hasBars, max }) => {
+      expect(getNumericDomain([6000, 9000], { hasBars })).toEqual({
+        min: 5000,
+        max,
+        minInterval: 1000,
+      });
+    });
+
+    it('keeps data outside of the domain visible, ignoring null values', () => {
+      expect(getNumericDomain([null, 25000])).toEqual({
+        min: 5000,
+        max: 25000,
+        minInterval: 1000,
+      });
+    });
+
+    it('prefers the custom extent, per side', () => {
+      const extent = { type: 'axisExtentConfig', mode: 'custom', upperBound: 10000 } as const;
+
+      expect(getNumericDomain([6000, 9000], { extent })).toEqual({
+        min: 5000,
+        max: 10000,
+        minInterval: 1000,
+      });
     });
   });
 
