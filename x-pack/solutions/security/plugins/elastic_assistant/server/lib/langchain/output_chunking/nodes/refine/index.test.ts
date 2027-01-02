@@ -497,4 +497,132 @@ ${ATTACK_DISCOVERY_REFINE}
       expect(mockLogger.warn).not.toHaveBeenCalled();
     });
   });
+
+  describe("with onRetriesExhausted: 'useUnrefined'", () => {
+    const unparsable = 'this will not pass JSON parsing';
+
+    const getNode = () =>
+      getRefineNode({
+        llm: mockLlm,
+        logger: mockLogger,
+        onRetriesExhausted: 'useUnrefined',
+        responseIsHallucinated: mockResponseIsHallucinated,
+        generationSchema,
+      });
+
+    const getMockInvoke = () =>
+      getChainWithFormatInstructions({ llm: mockLlm, generationSchema }).chain.invoke as jest.Mock;
+
+    it('returns the unrefined results, with the real counters, when parsing fails on the last allowed attempt', async () => {
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+      const withLastAttempt = { ...initialGraphState, generationAttempts: 9 };
+
+      const state = await getNode()(withLastAttempt);
+
+      expect(state.insights).toEqual(withLastAttempt.unrefinedResults);
+      expect(state.generationAttempts).toBe(10); // <-- the failed call is counted
+      expect(state.hallucinationFailures).toBe(0);
+      expect(state.errors).toEqual([
+        expect.stringContaining('unable to parse'), // <-- the failed call is recorded
+        expect.stringContaining('the generation attempt limit (10) was reached'), // <-- and so is the fallback
+      ]);
+    });
+
+    it('returns the unrefined results, with the real counters, when a hallucination reaches the limit', async () => {
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+      mockResponseIsHallucinated.mockReturnValueOnce(true);
+      const withLastHallucination = { ...initialGraphState, hallucinationFailures: 4 };
+
+      const state = await getNode()(withLastHallucination);
+
+      expect(state.insights).toEqual(withLastHallucination.unrefinedResults);
+      expect(state.hallucinationFailures).toBe(5); // <-- the hallucination is counted
+      expect(state.generationAttempts).toBe(2);
+      expect(state.combinedRefinements).toBe('');
+      expect(state.errors).toEqual([
+        expect.stringContaining('the hallucination limit (5) was reached'),
+      ]);
+    });
+
+    it('returns the unrefined results, with the real counters, when a hallucination uses the last allowed attempt', async () => {
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+      mockResponseIsHallucinated.mockReturnValueOnce(true);
+      const withLastAttempt = { ...initialGraphState, generationAttempts: 9 };
+
+      const state = await getNode()(withLastAttempt);
+
+      expect(state.insights).toEqual(withLastAttempt.unrefinedResults);
+      expect(state.generationAttempts).toBe(10);
+      expect(state.hallucinationFailures).toBe(1);
+      expect(state.errors).toEqual([
+        expect.stringContaining('the generation attempt limit (10) was reached'),
+      ]);
+    });
+
+    it('returns the unrefined results, with the real counters, when repeated responses use the last allowed attempt', async () => {
+      const repeatedResponse = '{"key": "value"}';
+      getMockInvoke().mockResolvedValueOnce(repeatedResponse);
+      const withRepeatedRefinements = {
+        ...initialGraphState,
+        combinedRefinements: repeatedResponse.repeat(2),
+        generationAttempts: 9,
+        refinements: [repeatedResponse, repeatedResponse],
+      };
+
+      const state = await getNode()(withRepeatedRefinements);
+
+      expect(state.insights).toEqual(withRepeatedRefinements.unrefinedResults);
+      expect(state.generationAttempts).toBe(10);
+      expect(state.refinements).toEqual([]); // <-- the repeated refinements were discarded
+      expect(state.errors).toEqual([
+        expect.stringContaining('the generation attempt limit (10) was reached'),
+      ]);
+    });
+
+    it('logs a warning that names the limit when it falls back', async () => {
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+
+      await getNode()({ ...initialGraphState, generationAttempts: 9 });
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'using the unrefined results from the generate call on attempt 9, because the generation attempt limit (10) was reached'
+        )
+      );
+    });
+
+    it('keeps retrying while the limits are not reached', async () => {
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+
+      const state = await getNode()(initialGraphState);
+
+      expect(state.insights).toBeNull();
+      expect(state.generationAttempts).toBe(2); // <-- incremented
+      expect(state.errors).toEqual([expect.stringContaining('unable to parse')]);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it('does not fall back when the generate call produced no results', async () => {
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+
+      const state = await getNode()({
+        ...initialGraphState,
+        generationAttempts: 9,
+        unrefinedResults: [],
+      });
+
+      expect(state.insights).toEqual([]); // <-- nothing to return, as before
+      expect(state.generationAttempts).toBe(10);
+      expect(state.errors).toEqual([expect.stringContaining('unable to parse')]); // <-- no fallback was recorded
+    });
+
+    it('returns the refined results as usual when the refine call succeeds on the last allowed attempt', async () => {
+      getMockInvoke().mockResolvedValueOnce(getRawAttackDiscoveriesMock());
+
+      const state = await getNode()({ ...initialGraphState, generationAttempts: 9 });
+
+      expect(state.insights).toEqual(getParsedAttackDiscoveriesMock(attackDiscoveryTimestamp));
+      expect(state.errors).toEqual([]);
+    });
+  });
 });

@@ -136,7 +136,6 @@ describe('invokeAttackDiscoveryGraph', () => {
     expect(getAttackDiscoveryPrompts).toHaveBeenCalled();
     expect(getDefaultAttackDiscoveryGraph).toHaveBeenCalled();
     expect(mockGraphInvoke).toHaveBeenCalled();
-    expect(throwIfErrorCountsExceeded).toHaveBeenCalled();
 
     expect(result).toEqual({
       anonymizedAlerts: [{ pageContent: 'Test Doc' }],
@@ -178,7 +177,6 @@ describe('invokeAttackDiscoveryGraph', () => {
     expect(getAttackDiscoveryPrompts).toHaveBeenCalled();
     expect(getDefaultAttackDiscoveryGraph).toHaveBeenCalled();
     expect(mockGraphInvoke).toHaveBeenCalled();
-    expect(throwIfErrorCountsExceeded).toHaveBeenCalled();
 
     expect(result).toEqual({
       anonymizedAlerts: [{ pageContent: 'Test Doc' }],
@@ -228,17 +226,13 @@ describe('invokeAttackDiscoveryGraph', () => {
     expect(chatComplete).toHaveBeenCalledWith(expect.objectContaining({ timeout: 600_000 }));
   });
 
-  it('throws if throwIfErrorCountsExceeded throws', async () => {
+  describe('throwIfErrorCountsExceeded', () => {
     const apiConfig: ApiConfig = {
       actionTypeId: '.bedrock',
       connectorId: 'legacy-connector',
     };
 
-    (throwIfErrorCountsExceeded as jest.Mock).mockImplementation(() => {
-      throw new Error('Error counts exceeded');
-    });
-
-    await expect(
+    const invoke = () =>
       invokeAttackDiscoveryGraph({
         actionsClient,
         alertsIndexPattern: 'alerts-*',
@@ -251,9 +245,65 @@ describe('invokeAttackDiscoveryGraph', () => {
         onNewReplacements: jest.fn(),
         savedObjectsClient,
         size: 10,
-      })
-    ).rejects.toThrow('Error counts exceeded');
+      });
+
+    const exhaustedResult = {
+      anonymizedDocuments: [{ pageContent: 'Test Doc' }],
+      errors: ['parse error'],
+      generationAttempts: 3,
+      hallucinationFailures: 1,
+      maxGenerationAttempts: 3,
+      maxHallucinationFailures: 3,
+    };
+
+    it('is called with the graph result error counts when the graph returned no discoveries', async () => {
+      mockGraphInvoke.mockResolvedValue({ ...exhaustedResult, insights: [] });
+
+      await invoke();
+
+      expect(throwIfErrorCountsExceeded).toHaveBeenCalledWith({
+        errors: exhaustedResult.errors,
+        generationAttempts: exhaustedResult.generationAttempts,
+        hallucinationFailures: exhaustedResult.hallucinationFailures,
+        logger,
+        maxGenerationAttempts: exhaustedResult.maxGenerationAttempts,
+        maxHallucinationFailures: exhaustedResult.maxHallucinationFailures,
+      });
+    });
+
+    it('is called when the graph returned null insights', async () => {
+      mockGraphInvoke.mockResolvedValue({ ...exhaustedResult, insights: null });
+
+      await invoke();
+
+      expect(throwIfErrorCountsExceeded).toHaveBeenCalled();
+    });
+
+    it('throws when it throws', async () => {
+      mockGraphInvoke.mockResolvedValue({ ...exhaustedResult, insights: [] });
+      (throwIfErrorCountsExceeded as jest.Mock).mockImplementation(() => {
+        throw new Error('Error counts exceeded');
+      });
+
+      await expect(invoke()).rejects.toThrow('Error counts exceeded');
+    });
+
+    it('is not called, and the discoveries are returned, when the graph returned discoveries at the limits', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        ...exhaustedResult,
+        insights: [{ title: 'Test Insight' }],
+      });
+      (throwIfErrorCountsExceeded as jest.Mock).mockImplementation(() => {
+        throw new Error('Error counts exceeded');
+      });
+
+      const result = await invoke();
+
+      expect(throwIfErrorCountsExceeded).not.toHaveBeenCalled();
+      expect(result.attackDiscoveries).toEqual([{ title: 'Test Insight' }]);
+    });
   });
+
   describe('alert id aliases', () => {
     const ID_1 = '736f0b6c1f3a353d8b62c9d7e1a4f5b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
     const ID_2 = '758f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d';

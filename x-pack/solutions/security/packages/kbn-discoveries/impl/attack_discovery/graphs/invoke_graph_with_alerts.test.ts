@@ -643,6 +643,64 @@ describe('invokeAttackDiscoveryGraphWithAlerts', () => {
       });
     });
 
+    it('calls throwIfErrorCountsExceeded when the graph returned null insights', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: mockAlerts,
+        errors: ['parse error'],
+        generationAttempts: 10,
+        hallucinationFailures: 0,
+        insights: null,
+        maxGenerationAttempts: 10,
+        maxHallucinationFailures: 5,
+        replacements: {},
+      });
+
+      await invokeAttackDiscoveryGraphWithAlerts({
+        actionsClient: mockActionsClient,
+        alerts: mockAlerts,
+        apiConfig: {
+          action_type_id: '.gen-ai',
+          connector_id: 'test-connector',
+        },
+        connectorTimeout: 60000,
+        esClient: mockEsClient,
+        logger: mockLogger,
+        prompts: mockPrompts,
+      });
+
+      expect(throwIfErrorCountsExceeded).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not call throwIfErrorCountsExceeded, and returns the discoveries, when the graph returned discoveries at the limits', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: mockAlerts,
+        errors: ['parse error'],
+        generationAttempts: 10,
+        hallucinationFailures: 5,
+        insights: [{ title: 'Test Insight', alertIds: [] }],
+        maxGenerationAttempts: 10,
+        maxHallucinationFailures: 5,
+        replacements: {},
+      });
+
+      const result = await invokeAttackDiscoveryGraphWithAlerts({
+        actionsClient: mockActionsClient,
+        alerts: mockAlerts,
+        apiConfig: {
+          action_type_id: '.gen-ai',
+          connector_id: 'test-connector',
+        },
+        connectorTimeout: 60000,
+        esClient: mockEsClient,
+        logger: mockLogger,
+        prompts: mockPrompts,
+      });
+
+      expect(throwIfErrorCountsExceeded).not.toHaveBeenCalled();
+      expect(result.discoveries).toEqual([{ title: 'Test Insight', alertIds: [] }]);
+      expect(result.generationAttempts).toBe(10); // <-- the real count is still reported
+    });
+
     it('propagates errors thrown by throwIfErrorCountsExceeded', async () => {
       mockGraphInvoke.mockResolvedValue({
         anonymizedDocuments: mockAlerts,
