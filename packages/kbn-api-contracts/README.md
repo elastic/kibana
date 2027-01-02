@@ -108,7 +108,8 @@ Use `oasdiffId` to suppress only the changes for one rule, plus `source` for `kb
   "method": "post",
   "reason": "Approved removal of deprecated 'name' field from request body",
   "approvedBy": "@elastic/fleet",
-  "oasdiffId": "request-property-removed"
+  "oasdiffId": "request-property-removed",
+  "prUrl": "https://github.com/elastic/kibana/pull/12345"
 }
 ```
 
@@ -121,12 +122,15 @@ Example targeting the request-body tightening rule, scoped to one schema:
   "reason": "Intentional tightening — approved by the owning team",
   "approvedBy": "@elastic/kibana-discover",
   "oasdiffId": "kbn:request-additional-properties-tightened",
-  "source": "/components/schemas/Data_views_create_data_view_request_object"
+  "source": "/components/schemas/Data_views_create_data_view_request_object",
+  "prUrl": "https://github.com/elastic/kibana/pull/12345"
 }
 ```
 
-**Required fields:** `path`, `method`, `reason`, `approvedBy`, and `oasdiffId` for granular suppression. `source` is optional and only valid with a `kbn:` rule.
-**Optional fields:** `prUrl`, `expiresAt`.
+**Required fields:** `path`, `method`, `reason`, `approvedBy`, `prUrl`, and `oasdiffId` for granular suppression. `source` is optional and only valid with a `kbn:` rule.
+**Optional fields:** `expiresAt`.
+
+`prUrl` is the URL of the PR that adds the entry and makes the approved change, in the form `https://github.com/elastic/kibana/pull/<number>`. Set it in that same PR.
 
 ### Coarse form (⚠️ avoid unless absolutely necessary — this masks all future breaking changes on the endpoint)
 
@@ -216,7 +220,7 @@ When the check detects changes, CI posts a PR comment listing the affected endpo
 1. **Review the report** - identifies which endpoints, what changed, and their stability tier
 2. **If unintentional:** fix the code to maintain compatibility.
 3. **If intentional:**
-   - add an allowlist entry with team approval (see [Allowlist](#allowlist)), coordinating with the owning team.
+   - add an allowlist entry with team approval (see [Allowlist](#allowlist)), coordinating with the owning team. Set its `prUrl` to your PR's URL.
    - add the `release_note:breaking` label to the PR (replacing any other `release_note:*` label).
    - add a `## Release note` section to the PR description, plus `## Impact` and `## Action` sections for a breaking change. See [Release note suggestions](#release-note-suggestions).
 4. **If it's a false positive** (clients aren't affected, for example a schema refactor that keeps the accepted shape): add a granular allowlist entry whose reason says so.

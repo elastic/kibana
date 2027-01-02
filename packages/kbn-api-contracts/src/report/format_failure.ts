@@ -10,6 +10,7 @@
 import type { StabilityTier } from '../stability';
 import type { ImpactReportEntry } from './write_impact_report';
 import { README_LINK } from './links';
+import { PR_URL_FORM } from '../allowlist/load_allowlist';
 import releaseNote from './release_note.json';
 
 const HEADER = `
@@ -37,6 +38,7 @@ What to do next:
 2. If unintentional, revert the change
 3. If intentional:
    - add an approved allowlist entry and coordinate with the owning team
+   - set its \`prUrl\` to this PR's URL (${PR_URL_FORM})
    - ${releaseNote.labelStep}
    - ${releaseNote.textStep}
 

@@ -15,7 +15,8 @@
       "method": "get",
       "reason": "False-positive: oasdiff reports response-body-one-of-added when a property is added to a schema referenced by oneOf subschemas. Actual change is adding optional preventCrossProjectSearch to SLOs_settings \u2014 backwards-compatible.",
       "approvedBy": "@elastic/obs-ux-management-team",
-      "oasdiffId": "response-body-one-of-added"
+      "oasdiffId": "response-body-one-of-added",
+      "prUrl": "https://github.com/elastic/kibana/pull/279594"
     },
     {
       "path": "/api/cases/{caseId}/user_actions/_find",
@@ -72,49 +73,57 @@
       "path": "/api/fleet/agent_policies",
       "method": "get",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/agent_policies",
       "method": "post",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/agent_policies/{agentPolicyId}",
       "method": "get",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/agent_policies/{agentPolicyId}",
       "method": "put",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/package_policies",
       "method": "get",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/package_policies",
       "method": "post",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/package_policies/{packagePolicyId}",
       "method": "get",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/fleet/package_policies/{packagePolicyId}",
       "method": "put",
       "reason": "Optional package policy stream data_stream.type in 200 responses for OTel inputs with dynamic_signal_types (composable integrations).",
-      "approvedBy": "elastic/fleet"
+      "approvedBy": "elastic/fleet",
+      "prUrl": "https://github.com/elastic/kibana/pull/258143"
     },
     {
       "path": "/api/spaces/space",
@@ -205,21 +214,24 @@
       "method": "post",
       "reason": "OAS accuracy fix: the Zod converter now collapses .nullable() to `nullable: true` instead of leaving a half-converted `anyOf: [T, { nullable: true }]` wrapper. Same set of accepted values, canonical OAS 3.0 spelling. No runtime behavior change.",
       "approvedBy": "@elastic/security-entity-analytics",
-      "oasdiffId": "request-body-any-of-removed"
+      "oasdiffId": "request-body-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/284550"
     },
     {
       "path": "/api/security/entity_store/entities/{entityType}",
       "method": "put",
       "reason": "OAS accuracy fix: the Zod converter now collapses .nullable() to `nullable: true` instead of leaving a half-converted `anyOf: [T, { nullable: true }]` wrapper. Same set of accepted values, canonical OAS 3.0 spelling. No runtime behavior change.",
       "approvedBy": "@elastic/security-entity-analytics",
-      "oasdiffId": "request-body-any-of-removed"
+      "oasdiffId": "request-body-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/284550"
     },
     {
       "path": "/api/security/entity_store/entities/bulk",
       "method": "put",
       "reason": "OAS accuracy fix: the Zod converter now collapses .nullable() to `nullable: true` instead of leaving a half-converted `anyOf: [T, { nullable: true }]` wrapper. Same set of accepted values, canonical OAS 3.0 spelling. No runtime behavior change.",
       "approvedBy": "@elastic/security-entity-analytics",
-      "oasdiffId": "request-property-any-of-removed"
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/284550"
     },
     {
       "path": "/api/detection_engine/rules/preview",
@@ -1244,14 +1256,16 @@
       "method": "post",
       "reason": "False positive: the pinned options list and range slider control config schemas were renamed (`kbn-controls-schemas-pinned-*`) so they can accept the new optional `required` boolean (default `false`). oasdiff reports the old `$ref` names as removed from the request `oneOf`, but the accepted request shape only gains that optional property, so existing requests remain valid.",
       "approvedBy": "@elastic/kibana-dashboards",
-      "oasdiffId": "request-property-one-of-removed"
+      "oasdiffId": "request-property-one-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306573"
     },
     {
       "path": "/api/dashboards/{id}",
       "method": "put",
       "reason": "False positive: the pinned options list and range slider control config schemas were renamed (`kbn-controls-schemas-pinned-*`) so they can accept the new optional `required` boolean (default `false`). oasdiff reports the old `$ref` names as removed from the request `oneOf`, but the accepted request shape only gains that optional property, so existing requests remain valid.",
       "approvedBy": "@elastic/kibana-dashboards",
-      "oasdiffId": "request-property-one-of-removed"
+      "oasdiffId": "request-property-one-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306573"
     },
     {
       "path": "/api/osquery/live_queries",

@@ -181,6 +181,7 @@ describe('formatFailure', () => {
         output,
         '3. If intentional:\n' +
           '   - add an approved allowlist entry and coordinate with the owning team\n' +
+          "   - set its `prUrl` to this PR's URL (https://github.com/elastic/kibana/pull/<number>)\n" +
           '   - add the `release_note:breaking` PR label (replacing any other `release_note:*` label)\n' +
           '   - add release note text to the PR description, see the Release note section below\n',
         "Release note:\n\nAdd a `## Release note` section to the PR description. The release notes script publishes that text as this change's entry in the Breaking changes section of the Kibana release notes, so write it for API users: what changed, how it affects them, and what they need to do.",

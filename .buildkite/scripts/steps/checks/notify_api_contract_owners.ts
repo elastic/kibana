@@ -248,7 +248,9 @@ ${noteBlock}### What to do
 
 1. **Fix the breaking change** if it was unintentional.
 2. **If intentional**:
-   - add an approved entry to [\`${ALLOWLIST_PATH}\`](https://github.com/elastic/kibana/blob/main/${ALLOWLIST_PATH}) and coordinate with the owning team. Use the \`oasdiffId\` value from the table above, plus \`source\` when the table shows one, to [scope the allowlist entry](https://github.com/elastic/kibana/blob/main/${README_PATH}#granular-suppression) to this specific change.
+   - add an approved entry to [\`${ALLOWLIST_PATH}\`](https://github.com/elastic/kibana/blob/main/${ALLOWLIST_PATH}) and coordinate with the owning team.
+   - set the entry's \`prUrl\` to this PR's URL (\`https://github.com/elastic/kibana/pull/<number>\`).
+   - use the \`oasdiffId\` value from the table above, plus \`source\` when the table shows one, to [scope the allowlist entry](https://github.com/elastic/kibana/blob/main/${README_PATH}#granular-suppression) to this specific change.
    - ${releaseNote.labelStep}.
    - ${releaseNote.textStep}.
 

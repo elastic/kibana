@@ -16,7 +16,7 @@
       "description": "List of approved breaking changes to ignore",
       "items": {
         "type": "object",
-        "required": ["path", "method", "reason", "approvedBy"],
+        "required": ["path", "method", "reason", "approvedBy", "prUrl"],
         "properties": {
           "path": {
             "type": "string",
@@ -37,7 +37,8 @@
           },
           "prUrl": {
             "type": "string",
-            "description": "URL to the PR where this was approved"
+            "pattern": "^https://github\\.com/elastic/kibana/pull/[0-9]+$",
+            "description": "URL of the PR that adds this entry and makes the approved change"
           },
           "expiresAt": {
             "type": "string",
