@@ -6,7 +6,7 @@
  */
 
 import type { Burst, BurstLimits, Fields, PackScenario, RulePin, SourceBuilder } from '../pack';
-import { actor, changedAcross, CHROME, OKTA_CLIENT, TWINS } from './cloud_pack';
+import { actor, changedAcross, CHROME, countryNameOf, OKTA_CLIENT, TWINS } from './cloud_pack';
 import type { ProfileName } from './cloud_pack';
 import { alertKeyOf } from '../render';
 
@@ -105,7 +105,8 @@ export const gh = (name: string, ip: string, country: string, agent: string): Fi
   'github.actor': name,
   'github.actor_is_bot': false,
   'github.actor_ip': ip,
-  'github.actor_location.country_code': country,
+  'github.actor_location.ip': ip,
+  'github.actor_location.country_name': countryNameOf(country),
   'github.user_agent': agent,
   'user.name': name,
   'user.email': `${name}@corp.example.cloud`,

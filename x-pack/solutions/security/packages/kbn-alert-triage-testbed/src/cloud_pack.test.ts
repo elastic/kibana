@@ -59,7 +59,7 @@ describe('CLOUD_PACK authoring invariants', () => {
       [scenario.fields, ...scenario.variants].flatMap((fields) => Object.entries(fields))
     );
     const addresses = entries
-      .filter(([key]) => /(\.ip|ip_address|sourceIPs)$/.test(key))
+      .filter(([key]) => /(\.ip|sourceIPs)$/.test(key))
       .flatMap(([, value]) => (Array.isArray(value) ? value : [value]));
     expect(addresses.length).toBeGreaterThan(0);
     for (const address of addresses) {

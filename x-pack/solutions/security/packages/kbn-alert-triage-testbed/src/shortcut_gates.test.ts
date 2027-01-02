@@ -184,7 +184,7 @@ describe('crude indicator score', () => {
       crudeScore(
         okta({
           'okta.security_context.is_proxy': true,
-          'okta.client.geographical_context.country': 'RU',
+          'client.geo.country_name': 'Russia',
           'user_agent.original': 'python-requests/2.31',
         })
       )

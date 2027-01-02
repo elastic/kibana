@@ -27,7 +27,7 @@ describe('pack output that earlier scores depend on', () => {
   it('leaves every scenario of every other rule as it was', () => {
     const scenarios = WITHOUT_TEMPLATES.filter((scenario) => untouched(scenario.rule.ruleId));
     expect(hashOf(scenarios)).toBe(
-      '45b7a3507ff768de0558e81cc1da547ae855fd1fb4ce12e88bd9b1a80d8df3b0'
+      'e94df8ed00f63303e2d68b9f5a5c83c2cf8969e9d7acc51b4dc543173144b1db'
     );
   });
 
@@ -39,7 +39,7 @@ describe('pack output that earlier scores depend on', () => {
       )
       .map(({ key, fields, timestamp }) => ({ key, fields, timestamp }));
     expect(hashOf(planned)).toBe(
-      '9c287d877d9443d010abd3e0b0b5ce33c1ccdaf6506cefa2e518cf2d0d1d8beb'
+      '237456bb8d6a4c80653d3670a24062dff916179f83bd6107c5b47b10cd6f6749'
     );
   });
 });

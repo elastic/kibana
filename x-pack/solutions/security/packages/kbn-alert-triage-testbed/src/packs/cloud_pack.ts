@@ -34,6 +34,19 @@ export const CLI = 'aws-cli/2.15.17 Python/3.11.6 Linux/5.15.0 exe/x86_64.ubuntu
 
 type PlaceName = 'corp' | 'home' | 'unusual_a' | 'unusual_b';
 
+export const COUNTRY_NAMES: Record<string, string> = {
+  US: 'United States',
+  DE: 'Germany',
+  RO: 'Romania',
+  MD: 'Moldova',
+  BR: 'Brazil',
+  PT: 'Portugal',
+  PL: 'Poland',
+  UA: 'Ukraine',
+};
+
+export const countryNameOf = (code: string): string => COUNTRY_NAMES[code] ?? code;
+
 interface Place {
   ip: string;
   country: string;
@@ -202,9 +215,9 @@ export const OKTA_CLIENT = (
   agent: string
 ): Fields => ({
   'source.ip': ip,
-  'okta.client.ip_address': ip,
-  'okta.client.geographical_context.country': country,
-  'okta.client.geographical_context.city': city,
+  'okta.client.ip': ip,
+  'client.geo.country_name': countryNameOf(country),
+  'client.geo.city_name': city,
   'okta.security_context.is_proxy': proxy,
   'user_agent.original': agent,
 });
@@ -242,9 +255,9 @@ const OKTA: Builder = {
     const ip = ipAt(place.ip, step);
     return {
       'source.ip': ip,
-      'okta.client.ip_address': ip,
-      'okta.client.geographical_context.country': place.country,
-      'okta.client.geographical_context.city': place.city,
+      'okta.client.ip': ip,
+      'client.geo.country_name': countryNameOf(place.country),
+      'client.geo.city_name': place.city,
       'okta.security_context.is_proxy': place.proxy,
     };
   },
@@ -280,10 +293,14 @@ const GITHUB: Builder = {
       'user_agent.original': agent || SCRIPT_AGENTS[who % SCRIPT_AGENTS.length],
     };
   },
-  place: (place, step) => ({
-    'source.ip': ipAt(place.ip, step),
-    'github.actor_location.country_code': place.country,
-  }),
+  place: (place, step) => {
+    const ip = ipAt(place.ip, step);
+    return {
+      'source.ip': ip,
+      'github.actor_location.ip': ip,
+      'github.actor_location.country_name': countryNameOf(place.country),
+    };
+  },
 };
 
 const K8S_SA_GROUPS = ['system:serviceaccounts', 'system:authenticated'];

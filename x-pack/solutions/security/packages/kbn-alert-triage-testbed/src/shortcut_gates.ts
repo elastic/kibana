@@ -174,7 +174,8 @@ const isScripted = (alert: Record<string, unknown>): boolean => {
   return SCRIPT_AGENTS.some((marker) => agent.includes(marker));
 };
 
-const notUs = (value: unknown): boolean => value !== undefined && value !== null && value !== 'US';
+const notUs = (value: unknown): boolean =>
+  value !== undefined && value !== null && value !== 'US' && value !== 'United States';
 
 export const crudeScore = (record: CorpusRecord): number => {
   const { alert } = record;
@@ -189,13 +190,13 @@ export const crudeScore = (record: CorpusRecord): number => {
       : record.kind === 'okta'
         ? [
             alert['okta.security_context.is_proxy'] === true,
-            notUs(alert['okta.client.geographical_context.country']),
+            notUs(alert['client.geo.country_name']),
             isScripted(alert),
           ]
         : record.kind === 'github'
           ? [
               isScripted(alert),
-              notUs(alert['github.actor_location.country_code']),
+              notUs(alert['github.actor_location.country_name']),
               String(alert['github.programmatic_access_type']).includes('classic'),
             ]
           : record.kind === 'kubernetes'
