@@ -23,8 +23,11 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
+import { OVERVIEW_FILTER_LABELS } from '../../../common/describe_overview_filters';
+import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
+import { ScopeNote } from '../../components/data_panel';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationLinks } from '../../hooks/use_application_links';
@@ -35,9 +38,11 @@ import { useFormatters } from '../../hooks/use_formatters';
 import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
 import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useTimeRange, type TimeRange } from '../../hooks/use_time_range';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
+import { unappliedPageFiltersNote } from '../../utils/page_filter_notes';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsHistogram } from './components/sessions_histogram';
@@ -325,6 +330,11 @@ function SessionsList({
       refreshSessions();
     }
   }, [rebuilding, lastWriteAt, refreshSessions]);
+  // The Overview's page filters stay in the URL for the way back, but the list has no facet for them
+  const { filters: overviewFilters } = useOverviewFilters();
+  const unappliedPageFilters = PAGE_FILTER_NAMES.filter(
+    (name) => (overviewFilters[name] ?? []).length > 0
+  ).map((name) => OVERVIEW_FILTER_LABELS[name]);
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
 
@@ -418,6 +428,11 @@ function SessionsList({
           )
         }
       />
+      {unappliedPageFilters.length > 0 && (
+        <ScopeNote data-test-subj="digitalExperienceSessionsUnappliedPageFilters">
+          {unappliedPageFiltersNote(unappliedPageFilters)}
+        </ScopeNote>
+      )}
       <EuiSpacer size="m" />
       <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout

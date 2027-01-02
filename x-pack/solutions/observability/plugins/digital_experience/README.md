@@ -880,6 +880,11 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   directions. Existing single selections keep the `browser`, `os` and `country` params. The
   Sessions list's **Entry page** facet is its page filter; it is a different question from the
   Overview's page (a session's first page against the URL of a page load), so it stays separate.
+  The Overview's page filters, which the list has no facet for, the KQL query and the percentile stay
+  in the URL on the Sessions list and a session (`filters`, `kuery` and `percentile`, which the list
+  ignores). The links from Top pages and the page details flyout carry them like the facets, so the
+  tabs and the Overview apply them again on the way back, and the list says under its filters that
+  they don't apply to it.
 - **Fields:** the raw documents have no field per dimension, so browser, OS, device and country read
   the alternatives the session summaries read (`SESSION_ATTRIBUTE_FIELDS` in
   `common/session_attribute_fields.ts`, shared by both) and take the first non-empty one, with a
