@@ -206,6 +206,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__HARFANGLAB_CONNECTOR_ID__',
+        name: 'scout-rebuild-harfanglab',
+        connectorTypeId: '.harfanglab',
+        config: { url: 'https://edr.example.com' },
+        // Creating a connector does not call out, so the manager is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
     ],
     knownGaps: [],
   },

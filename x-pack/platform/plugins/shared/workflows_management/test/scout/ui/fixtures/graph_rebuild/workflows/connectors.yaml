@@ -91,3 +91,9 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: isolate_endpoint
+    type: harfanglab.isolateEndpoint
+    connector-id: __HARFANGLAB_CONNECTOR_ID__
+    with:
+      agentId: 11111111-1111-4111-8111-111111111111

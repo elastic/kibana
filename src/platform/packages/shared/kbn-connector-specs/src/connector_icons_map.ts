@@ -731,4 +731,8 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.harfanglab',
+    lazy(() => import(/* webpackChunkName: "connectorIconHarfangLab" */ './specs/harfanglab/icon')),
+  ],
 ]);

@@ -65,6 +65,11 @@
     "apiType": "generic",
     "reason": "Generic connector: the endpoint and schema are whatever the user configures, so there is no vendor spec to pin"
   },
+  ".harfanglab": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "No public machine-readable spec or API reference for the manager API (/api/data) was found on 2026-12-23, and Axonius states that the API documentation is not publicly available (https://docs.axonius.com/docs/harfanglab). The connector is written mainly from HarfangLab's own Cortex XSOAR pack (demisto/content, Packs/HarfangLabEDR) and from other public clients. No request was run against a HarfangLab instance."
+  },
   ".inboundWebhook": {
     "category": "permanent",
     "apiType": "not_an_api_client",
