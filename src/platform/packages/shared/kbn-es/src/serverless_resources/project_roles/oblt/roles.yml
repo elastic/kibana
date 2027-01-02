@@ -183,6 +183,7 @@ _nightshift_automations:
     - "feature_alerting_v2_rules.read"
     - "feature_alerting_v2_alerts.read"
     - "feature_slo.read"
+    - "feature_observabilityAlerts.read"
     - "feature_agentBuilder.minimal_all"
     - "feature_agentBuilder.invoke_bound_agents"
     - "feature_actions.read"

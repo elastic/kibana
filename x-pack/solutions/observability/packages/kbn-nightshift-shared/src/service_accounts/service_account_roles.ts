@@ -69,6 +69,10 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
           'feature_alerting_v2_rules.read',
           'feature_alerting_v2_alerts.read',
           'feature_slo.read',
+          // Reads the alerts of every observability rule type (APM, infrastructure, logs, custom
+          // threshold, Elasticsearch query, SLO, synthetics and uptime), so an automation can look
+          // up the alert that triggered it. Alerts only: no rule access, and no Security alerts.
+          'feature_observabilityAlerts.read',
           'feature_agentBuilder.minimal_all',
           // Running an agent bound to a service account needs this sub-feature privilege;
           // `minimal_all` does not include it. See kibana#300175.
