@@ -26,6 +26,7 @@ import { TELEMETRY_EBT_LIVE_QUERY_EVENT } from '../../lib/telemetry/constants';
 import type { PackSavedObject } from '../../common/types';
 import { CustomHttpRequestError } from '../../common/error';
 import {
+  AGENT_INTEGRATION_NOT_INSTALLED,
   PACK_LOOKUP_FAILED,
   PACK_NOT_FOUND,
   QUERY_NOT_PROVIDED,
@@ -33,6 +34,8 @@ import {
 import { getInternalSavedObjectsClientForSpaceId } from '../../utils/get_internal_saved_object_client';
 import {
   agentLimitMessage,
+  agentsNotEligibleMessage,
+  MAX_NAMED_INELIGIBLE_AGENTS,
   NO_AGENTS_FOUND_MESSAGE,
   RouteErrorCode,
 } from '../../../common/workflows/contract/route_messages';
@@ -110,7 +113,7 @@ export const createActionHandler = async (
     agent_platforms: agentPlatforms,
     agent_policy_ids: agentPolicyIds,
   } = params;
-  const selectedAgents = await parseAgentSelection(
+  const { agentIds: selectedAgents, ineligibleAgentIds } = await parseAgentSelection(
     spaceScopedInternalSavedObjectsClient,
     elasticsearchClient,
     osqueryContext,
@@ -123,8 +126,38 @@ export const createActionHandler = async (
     }
   );
 
+  // A rule run whose alerting agents all lack the integration records an error row, like a
+  // too-low license does, so the analyst sees why nothing ran. Unknown agents still throw.
+  let ineligibleError: string | undefined;
+
   if (!selectedAgents.length) {
-    throw new CustomHttpRequestError(NO_AGENTS_FOUND_MESSAGE, 400, RouteErrorCode.NO_AGENTS_FOUND);
+    if (!ineligibleAgentIds.length) {
+      throw new CustomHttpRequestError(
+        NO_AGENTS_FOUND_MESSAGE,
+        400,
+        RouteErrorCode.NO_AGENTS_FOUND
+      );
+    }
+
+    if (dispatch.entryPoint === 'live_query') {
+      throw new CustomHttpRequestError(
+        agentsNotEligibleMessage(ineligibleAgentIds),
+        400,
+        RouteErrorCode.AGENTS_NOT_ELIGIBLE
+      );
+    }
+
+    ineligibleError = AGENT_INTEGRATION_NOT_INSTALLED;
+  } else if (ineligibleAgentIds.length) {
+    const named = ineligibleAgentIds.slice(0, MAX_NAMED_INELIGIBLE_AGENTS).join(', ');
+    const more = ineligibleAgentIds.length - MAX_NAMED_INELIGIBLE_AGENTS;
+    osqueryContext.logFactory
+      .get('osquery')
+      .warn(
+        `Osquery action skipped agents without the Osquery Manager integration: ${named}${
+          more > 0 ? ` and ${more} more` : ''
+        }`
+      );
   }
 
   if (options.maxAgents !== undefined && selectedAgents.length > options.maxAgents) {
@@ -189,7 +222,7 @@ export const createActionHandler = async (
     alertData,
     agents: selectedAgents,
     osqueryContext,
-    error,
+    error: error ?? ineligibleError,
     spaceId: actionSpaceId,
     spaceScopedClient: spaceScopedInternalSavedObjectsClient,
     packSO,
@@ -236,7 +269,7 @@ export const createActionHandler = async (
   };
 
   const actionQueries = osqueryAction.queries as OsqueryActionQuery[];
-  const fleetActions = !error
+  const fleetActions = !(error ?? ineligibleError)
     ? map(
         filter(actionQueries, (query) => !query.error),
         (query) => ({

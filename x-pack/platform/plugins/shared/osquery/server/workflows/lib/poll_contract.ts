@@ -60,6 +60,11 @@ export const deriveStepStatus = (
 export const statusForIncompleteRows = (status: StepStatus): StepStatus =>
   status === 'success' ? 'partial' : status;
 
+export const statusForDroppedAgents = (
+  status: StepStatus,
+  droppedAgentIds: string[]
+): StepStatus => (droppedAgentIds.length > 0 && status === 'success' ? 'partial' : status);
+
 /**
  * Pack status from its queries' statuses: every query `success` is `success`; every query
  * `timed_out` is `timed_out`; no query `success` or `partial` is `failed`; anything else is

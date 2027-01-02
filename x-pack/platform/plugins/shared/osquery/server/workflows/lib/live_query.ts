@@ -41,6 +41,7 @@ export interface LiveQueryPollState {
   deadline: string;
   max_rows: number;
   agents_total: number;
+  dropped_agent_ids?: string[];
   queries: PollQuerySpec[];
   /** Failed status reads since the deadline passed. */
   deadline_read_failures?: number;
@@ -75,6 +76,7 @@ export type LiveQueryReading =
 interface DispatchResponse {
   data: {
     action_id: string;
+    agent_ids?: string[];
     agents?: string[];
     queries?: Array<{
       action_id: string;
@@ -102,6 +104,7 @@ export type DispatchOutcome =
       type: 'dispatched';
       actionId: string;
       agentsTotal: number;
+      droppedAgentIds: string[];
       queries: Array<{
         action_id: string;
         id?: string;
@@ -155,8 +158,12 @@ export const dispatchLiveQuery = async ({
     return { type: 'unconfirmed' };
   }
 
+  const requested = target.agent_ids ? (body.data.agent_ids ?? target.agent_ids) : [];
+  const resolved = new Set(body.data.agents ?? requested);
+
   return {
     type: 'dispatched',
+    droppedAgentIds: Array.from(new Set(requested.filter((id) => !resolved.has(id)))),
     actionId: body.data.action_id,
     agentsTotal: body.data.agents?.length ?? target.agent_ids?.length ?? 0,
     queries,

@@ -15,6 +15,7 @@ import {
 } from '@kbn/fleet-plugin/common';
 import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
 import { OSQUERY_INTEGRATION_NAME } from '../../common';
+import { stripPolicyIdVersionSuffix } from '../../common/utils/strip_policy_id_version_suffix';
 import type { OsqueryAppContext } from './osquery_app_context_services';
 
 export interface AgentSelection {
@@ -23,6 +24,13 @@ export interface AgentSelection {
   platformsSelected?: string[];
   policiesSelected?: string[];
   spaceId: string;
+}
+
+export interface ParsedAgentSelection {
+  /** Unique ids of the agents the query may be dispatched to. */
+  agentIds: string[];
+  /** Explicitly requested agents that exist in the space but whose policy has no Osquery Manager integration. */
+  ineligibleAgentIds: string[];
 }
 
 const PER_PAGE = 9000;
@@ -101,7 +109,8 @@ export const aggregateResults = async (
  * @param esClient - Elasticsearch client for PIT-based pagination
  * @param context - Osquery app context with services and logging
  * @param agentSelection - Agent selection criteria
- * @returns Array of unique agent IDs that match the selection criteria
+ * @returns The unique agent IDs that match the selection criteria, plus the explicitly
+ * requested IDs excluded because their policy has no Osquery Manager integration
  *
  * @remarks
  * **Agent resolution**:
@@ -115,16 +124,20 @@ export const aggregateResults = async (
  * 2. **Explicit agent IDs** are resolved through the same `agentService` via
  *    `getByIds`, consistent with the filtered paths. The lookup is bounded by the
  *    caller-supplied IDs, so it does not reach the `max_result_window` limit that
- *    applies to large filtered selections.
+ *    applies to large filtered selections. Like the filtered selections, they are kept
+ *    only when the agent's policy (version suffix stripped) has an Osquery Manager
+ *    integration. Agent status is not checked. When the package policy service is
+ *    unavailable the filter is skipped.
  */
 export const parseAgentSelection = async (
   soClient: SavedObjectsClientContract,
   esClient: ElasticsearchClient,
   context: OsqueryAppContext,
   agentSelection: AgentSelection
-) => {
+): Promise<ParsedAgentSelection> => {
   const selectedAgents: Set<string> = new Set();
   const addAgent = selectedAgents.add.bind(selectedAgents);
+  const ineligibleAgentIds = new Set<string>();
   const {
     allAgentsSelected = false,
     platformsSelected = [],
@@ -139,6 +152,7 @@ export const parseAgentSelection = async (
   // - online: Agent is healthy and checking in regularly
   // - degraded: Agent is checking in but has issues with other integrations
   const kueryFragments: string[] = ['(status:online OR status:degraded)'];
+  let osqueryPolicyIds: Set<string> | undefined;
 
   if (agentService && packagePolicyService) {
     const osqueryPolicies = await aggregateResults(
@@ -154,6 +168,7 @@ export const parseAgentSelection = async (
       esClient,
       context
     );
+    osqueryPolicyIds = new Set(osqueryPolicies);
     kueryFragments.push(buildPolicyIdsOrVariantsKuery(osqueryPolicies));
     if (allAgentsSelected) {
       const kuery = kueryFragments.join(' and ');
@@ -231,8 +246,28 @@ export const parseAgentSelection = async (
     // the filtered selections above. The lookup is bounded by the caller-supplied
     // IDs, so it does not reach the result-window limit that applies to large sets.
     const requestedAgents = await agentService.getByIds(agents, { ignoreMissing: true });
-    requestedAgents.forEach((agent) => addAgent(agent.id));
+    if (!osqueryPolicyIds) {
+      context.logFactory
+        .get()
+        .debug(
+          'Package policy service unavailable; explicit agent ids are not checked for Osquery Manager'
+        );
+    }
+
+    requestedAgents.forEach((agent) => {
+      if (
+        !osqueryPolicyIds ||
+        (agent.policy_id && osqueryPolicyIds.has(stripPolicyIdVersionSuffix(agent.policy_id)))
+      ) {
+        addAgent(agent.id);
+      } else {
+        ineligibleAgentIds.add(agent.id);
+      }
+    });
   }
 
-  return Array.from(selectedAgents);
+  return {
+    agentIds: Array.from(selectedAgents),
+    ineligibleAgentIds: Array.from(ineligibleAgentIds),
+  };
 };

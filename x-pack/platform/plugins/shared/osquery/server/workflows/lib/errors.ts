@@ -69,6 +69,10 @@ export const toDispatchRejection = (error: unknown): ExecutionError | undefined 
     );
   }
 
+  if (error.status === 400 && bodyCode(error) === RouteErrorCode.AGENTS_NOT_ELIGIBLE) {
+    return stepError(PreDispatchErrorCode.AGENTS_NOT_ELIGIBLE, message);
+  }
+
   if (error.status === 400 && bodyCode(error) === RouteErrorCode.AGENT_LIMIT_EXCEEDED) {
     return stepError(PreDispatchErrorCode.TARGET_LIMIT_EXCEEDED, message);
   }

@@ -21,13 +21,18 @@ import type { RunPackOutput } from '../../../../common/workflows/step_types/run_
 import { runPackInputSchema } from '../../../../common/workflows/step_types/run_pack/run_pack_common';
 import { parseStepInput } from '../../lib/errors';
 import { dispatchLiveQuery, readLiveQuery } from '../../lib/live_query';
-import { parseWaitTimeoutMs, rollupPackStatus } from '../../lib/poll_contract';
+import {
+  statusForDroppedAgents,
+  parseWaitTimeoutMs,
+  rollupPackStatus,
+} from '../../lib/poll_contract';
 import { assertCanReadLiveQueries, resolveTarget } from '../../lib/preflight';
 import { resolvePack } from '../../lib/resolve_pack';
 
 const stateSchema = lazySchema(() =>
   z.object({
     action_id: z.string(),
+    dropped_agent_ids: z.array(z.string()).optional(),
     deadline: z.string(),
     max_rows: z.number(),
     agents_total: z.number(),
@@ -58,10 +63,12 @@ const ecsKeysOf = (
 
 const failedOutput = (
   errorCode: RunPackOutput['error_code'],
-  actionId?: string
+  actionId?: string,
+  droppedAgentIds: string[] = []
 ): RunPackOutput => ({
   status: 'failed',
   error_code: errorCode,
+  dropped_agent_ids: droppedAgentIds,
   ...(actionId ? { action_id: actionId } : {}),
   queries: [],
 });
@@ -100,6 +107,7 @@ export const runPackStepDefinition = createPollServerStepDefinition({
     return {
       state: {
         action_id: dispatched.actionId,
+        dropped_agent_ids: dispatched.droppedAgentIds,
         deadline: new Date(
           Date.now() +
             parseWaitTimeoutMs(input.wait_timeout, {
@@ -140,15 +148,20 @@ export const runPackStepDefinition = createPollServerStepDefinition({
       };
     }
 
+    const droppedAgentIds = state.dropped_agent_ids ?? [];
     if (reading.type === 'failed') {
-      return { output: failedOutput(reading.errorCode, state.action_id) };
+      return { output: failedOutput(reading.errorCode, state.action_id, droppedAgentIds) };
     }
 
     const unreadable = reading.results.some((result) => result.results_unreadable);
 
     return {
       output: {
-        status: rollupPackStatus(reading.results.map((result) => result.status)),
+        status: statusForDroppedAgents(
+          rollupPackStatus(reading.results.map((result) => result.status)),
+          droppedAgentIds
+        ),
+        dropped_agent_ids: droppedAgentIds,
         action_id: state.action_id,
         queries: reading.results.map(({ results_unreadable: _flag, ...query }) => query),
         ...(unreadable ? { error_code: OutputErrorCode.RESULTS_UNREADABLE } : {}),

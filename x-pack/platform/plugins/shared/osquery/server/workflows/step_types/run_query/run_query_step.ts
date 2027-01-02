@@ -21,13 +21,14 @@ import type { RunQueryOutput } from '../../../../common/workflows/step_types/run
 import { runQueryInputSchema } from '../../../../common/workflows/step_types/run_query/run_query_common';
 import { parseStepInput } from '../../lib/errors';
 import { dispatchLiveQuery, readLiveQuery } from '../../lib/live_query';
-import { parseWaitTimeoutMs } from '../../lib/poll_contract';
+import { statusForDroppedAgents, parseWaitTimeoutMs } from '../../lib/poll_contract';
 import { assertCanReadLiveQueries, resolveTarget } from '../../lib/preflight';
 import { resolveSavedQuery, type ResolvedSavedQuery } from '../../lib/resolve_saved_query';
 
 const stateSchema = lazySchema(() =>
   z.object({
     action_id: z.string(),
+    dropped_agent_ids: z.array(z.string()).optional(),
     deadline: z.string(),
     max_rows: z.number(),
     agents_total: z.number(),
@@ -54,10 +55,12 @@ const dispatchFields = (savedQuery: ResolvedSavedQuery) => ({
 const failedOutput = (
   errorCode: RunQueryOutput['error_code'],
   agentsTotal: number,
-  actionId?: string
+  actionId?: string,
+  droppedAgentIds: string[] = []
 ): RunQueryOutput => ({
   status: 'failed',
   error_code: errorCode,
+  dropped_agent_ids: droppedAgentIds,
   ...(actionId ? { action_id: actionId } : {}),
   agents: { total: agentsTotal, responded: 0, pending: agentsTotal, failed: 0 },
   rows: [],
@@ -97,6 +100,7 @@ export const runQueryStepDefinition = createPollServerStepDefinition({
     return {
       state: {
         action_id: dispatched.actionId,
+        dropped_agent_ids: dispatched.droppedAgentIds,
         deadline: new Date(
           Date.now() +
             parseWaitTimeoutMs(input.wait_timeout, {
@@ -135,8 +139,16 @@ export const runQueryStepDefinition = createPollServerStepDefinition({
       };
     }
 
+    const droppedAgentIds = state.dropped_agent_ids ?? [];
     if (reading.type === 'failed') {
-      return { output: failedOutput(reading.errorCode, state.agents_total, state.action_id) };
+      return {
+        output: failedOutput(
+          reading.errorCode,
+          state.agents_total,
+          state.action_id,
+          droppedAgentIds
+        ),
+      };
     }
 
     const [
@@ -145,7 +157,8 @@ export const runQueryStepDefinition = createPollServerStepDefinition({
 
     return {
       output: {
-        status,
+        status: statusForDroppedAgents(status, droppedAgentIds),
+        dropped_agent_ids: droppedAgentIds,
         action_id: state.action_id,
         agents,
         rows,

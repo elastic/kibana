@@ -132,6 +132,60 @@ const pastGrace = () => new Date(Date.now() - RESULTS_GRACE_MS - 1000).toISOStri
 
 describe('osquery.runPack step', () => {
   describe('start', () => {
+    it('fails before polling when no agent is eligible', async () => {
+      const message = 'Agent agent-1 lacks the Osquery Manager integration';
+      const { result } = start({ [POST]: () => apiError(400, message, 'AGENTS_NOT_ELIGIBLE') });
+      await expect(result).rejects.toMatchObject({
+        message,
+        details: { code: 'AGENTS_NOT_ELIGIBLE' },
+      });
+    });
+
+    it('keeps dropped IDs across polls and reports partial after successful responses', async () => {
+      const agentIds = ['agent-1', 'agent-2'];
+      const { result } = start(
+        {
+          [POST]: () => ({ data: { ...dispatchBody.data, agent_ids: agentIds } }),
+        },
+        { pack: 'My pack', agent_ids: agentIds }
+      );
+      const { state } = (await result) as { state: Record<string, unknown> };
+      const pending = (await poll(
+        {
+          [DETAILS]: () => ({
+            data: {
+              queries: [
+                counters('qa-cron', { pending: 1, responded: 0, successful: 0 }),
+                counters('qa-launchd', { pending: 1, responded: 0, successful: 0 }),
+              ],
+            },
+          }),
+        },
+        state
+      )) as { state: Record<string, unknown> };
+      expect(pending.state).toMatchObject({ dropped_agent_ids: ['agent-2'] });
+      await expect(
+        poll(
+          {
+            [DETAILS]: () => ({
+              data: { queries: [counters('qa-cron', {}), counters('qa-launchd', {})] },
+            }),
+          },
+          pending.state
+        )
+      ).resolves.toMatchObject({
+        output: { status: 'partial', dropped_agent_ids: ['agent-2'] },
+      });
+    });
+
+    it.each([403, 404])('retains dropped IDs on a %s status read', async (status) => {
+      await expect(
+        poll({ [DETAILS]: () => apiError(status) }, { dropped_agent_ids: ['agent-2'] })
+      ).resolves.toMatchObject({
+        output: { status: 'failed', dropped_agent_ids: ['agent-2'] },
+      });
+    });
+
     it('sends exactly one POST with the resolved pack_id and the target, never a query or alert_ids', async () => {
       const { contextManager, result } = start({});
 
@@ -204,7 +258,7 @@ describe('osquery.runPack step', () => {
         { pack: 'My pack', agent_ids: undefined, agent_policy_ids: ['pol-1'] }
       );
 
-      await result;
+      await expect(result).resolves.toMatchObject({ state: { dropped_agent_ids: [] } });
 
       expect((posted(contextManager)[0][0] as { body: object }).body).toEqual({
         pack_id: 'pack-so-id',
@@ -240,7 +294,7 @@ describe('osquery.runPack step', () => {
         { pack: 'My pack', agent_ids: undefined, agent_platforms: ['linux'] }
       );
 
-      await result;
+      await expect(result).resolves.toMatchObject({ state: { dropped_agent_ids: [] } });
 
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('"not"'));
     });
@@ -401,7 +455,12 @@ describe('osquery.runPack step', () => {
 
       const { output } = (await result) as { output: Record<string, unknown> };
 
-      expect(output).toEqual({ status: 'failed', error_code: 'DISPATCH_UNCONFIRMED', queries: [] });
+      expect(output).toEqual({
+        status: 'failed',
+        dropped_agent_ids: [],
+        error_code: 'DISPATCH_UNCONFIRMED',
+        queries: [],
+      });
       expect(posted(contextManager)).toHaveLength(1);
     });
 
@@ -412,7 +471,11 @@ describe('osquery.runPack step', () => {
 
       const { output } = (await result) as { output: Record<string, unknown> };
 
-      expect(output).toMatchObject({ status: 'failed', error_code: 'DISPATCH_UNCONFIRMED' });
+      expect(output).toMatchObject({
+        status: 'failed',
+        dropped_agent_ids: [],
+        error_code: 'DISPATCH_UNCONFIRMED',
+      });
     });
   });
 
@@ -429,6 +492,7 @@ describe('osquery.runPack step', () => {
       })) as { output: Record<string, any> };
 
       expect(output.status).toBe('success');
+      expect(output.dropped_agent_ids).toEqual([]);
       expect(output.action_id).toBe('action-1');
       expect(output.error_code).toBeUndefined();
       expect(
@@ -723,6 +787,7 @@ describe('osquery.runPack step', () => {
 
         expect(output).toEqual({
           status: 'failed',
+          dropped_agent_ids: [],
           error_code: 'STATUS_UNREADABLE_FORBIDDEN',
           action_id: 'action-1',
           queries: [],

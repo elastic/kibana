@@ -15,7 +15,19 @@ export const NO_AGENTS_FOUND_MESSAGE = 'No agents found for selection';
 export const RouteErrorCode = {
   NO_AGENTS_FOUND: 'NO_AGENTS_FOUND',
   AGENT_LIMIT_EXCEEDED: 'AGENT_LIMIT_EXCEEDED',
+  AGENTS_NOT_ELIGIBLE: 'AGENTS_NOT_ELIGIBLE',
 } as const;
 
 export const agentLimitMessage = (total: number, limit: number): string =>
   `The selection matches ${total} agents, above the limit of ${limit}. Narrow it down.`;
+
+/** How many agent ids the not-eligible message names before it falls back to a count. */
+export const MAX_NAMED_INELIGIBLE_AGENTS = 10;
+
+export const agentsNotEligibleMessage = (agentIds: string[]): string => {
+  const named = agentIds.slice(0, MAX_NAMED_INELIGIBLE_AGENTS).join(', ');
+  const rest = agentIds.length - MAX_NAMED_INELIGIBLE_AGENTS;
+  const suffix = rest > 0 ? ` and ${rest} more` : '';
+
+  return `The agents do not have the Osquery Manager integration on their agent policy: ${named}${suffix}.`;
+};

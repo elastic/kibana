@@ -7,6 +7,7 @@
 
 import { DurationSchema } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
+import { OutputErrorCode } from './error_codes';
 import { PLATFORM_IDS } from '../../constants';
 import {
   DEFAULT_MAX_ROWS,
@@ -99,6 +100,12 @@ export const resultRowSchema = () =>
     columns: z.record(z.string(), z.string()),
     ecs: z.record(z.string(), z.unknown()),
   });
+
+export const commonOutputShape = () => ({
+  error_code: z.enum(OutputErrorCode).optional(),
+  action_id: z.string().optional(),
+  dropped_agent_ids: z.array(z.string().min(1).max(MAX_AGENT_ID_LENGTH)).max(MAX_AGENT_IDS),
+});
 
 /** What one query reports: the whole output of `runQuery`, one `queries[]` entry of `runPack`. */
 export const queryResultShape = () => ({

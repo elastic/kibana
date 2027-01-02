@@ -99,20 +99,34 @@ describe('runPackOutputSchema', () => {
 
   it('accepts the documented output', () => {
     expect(
-      runPackOutputSchema.safeParse({ status: 'success', action_id: 'a-1', queries: [query] })
-        .success
+      runPackOutputSchema.safeParse({
+        dropped_agent_ids: [],
+        status: 'success',
+        action_id: 'a-1',
+        queries: [query],
+      }).success
     ).toBe(true);
   });
 
   it('accepts every output error code, and rejects an unknown one', () => {
     for (const code of Object.values(OutputErrorCode)) {
       expect(
-        runPackOutputSchema.safeParse({ status: 'failed', error_code: code, queries: [] }).success
+        runPackOutputSchema.safeParse({
+          dropped_agent_ids: [],
+          status: 'failed',
+          error_code: code,
+          queries: [],
+        }).success
       ).toBe(true);
     }
 
     expect(
-      runPackOutputSchema.safeParse({ status: 'failed', error_code: 'NOPE', queries: [] }).success
+      runPackOutputSchema.safeParse({
+        dropped_agent_ids: [],
+        status: 'failed',
+        error_code: 'NOPE',
+        queries: [],
+      }).success
     ).toBe(false);
   });
 
@@ -120,7 +134,11 @@ describe('runPackOutputSchema', () => {
     const { action_id: _omitted, ...withoutActionId } = query;
 
     expect(
-      runPackOutputSchema.safeParse({ status: 'success', queries: [withoutActionId] }).success
+      runPackOutputSchema.safeParse({
+        dropped_agent_ids: [],
+        status: 'success',
+        queries: [withoutActionId],
+      }).success
     ).toBe(false);
   });
 });
