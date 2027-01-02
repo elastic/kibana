@@ -156,7 +156,7 @@
     "@elastic/distillate": "0.2.0",
     "@elastic/ebt": "1.4.1",
     "@elastic/ecs": "9.3.0",
-    "@elastic/elasticsearch": "9.5.1",
+    "@elastic/elasticsearch": "9.6.1",
     "@elastic/ems-client": "8.8.1",
     "@elastic/esql": "4.51.0",
     "@elastic/esql-definitions": "4.51.0",
