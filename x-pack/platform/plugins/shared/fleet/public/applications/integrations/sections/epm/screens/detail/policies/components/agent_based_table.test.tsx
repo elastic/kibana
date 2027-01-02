@@ -5,6 +5,7 @@
  * 2.0.
  */
 import React from 'react';
+import { securityServiceMock } from '@kbn/core/public/mocks';
 import { screen, fireEvent, act } from '@testing-library/react';
 
 import { createIntegrationsTestRendererMock } from '../../../../../../../../mock';
@@ -128,4 +129,37 @@ describe.skip('AgentBasedPackagePoliciesTable', () => {
     });
     expect(result.getByTestId('agentEnrollmentFlyout')).toBeInTheDocument();
   });
+});
+
+it.each([
+  ['123456', 'Cloud User'],
+  ['654321', '654321'],
+  ['elastic', 'elastic'],
+])('displays the updater %s as %s', async (updatedBy, expectedName) => {
+  const renderer = createIntegrationsTestRendererMock();
+  jest
+    .mocked(renderer.startServices.security.authc.getCurrentUser)
+    .mockResolvedValue(
+      securityServiceMock.createMockAuthenticatedUser({
+        username: '123456',
+        full_name: 'Cloud User',
+        elastic_cloud_user: true,
+      })
+    );
+  const [row] = mockPackagePolicies;
+  const result = renderer.render(
+    <AgentBasedPackagePoliciesTable
+      isLoading={false}
+      packagePolicies={[{ ...row, packagePolicy: { ...row.packagePolicy, updated_by: updatedBy } }]}
+      packagePoliciesTotal={1}
+      refreshPackagePolicies={jest.fn()}
+      pagination={mockPagination}
+      returnTarget="integration-policies"
+    />
+  );
+
+  expect(await result.findByText(expectedName)).toBeInTheDocument();
+  if (updatedBy !== expectedName) {
+    expect(result.queryByText(updatedBy)).not.toBeInTheDocument();
+  }
 });

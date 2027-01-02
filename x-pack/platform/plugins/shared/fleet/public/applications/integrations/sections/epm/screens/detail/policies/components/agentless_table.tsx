@@ -48,7 +48,7 @@ import {
   AgentStatusBadge,
 } from '../../../../../../components';
 
-import { Persona } from '../persona';
+import { useUpdatedByColumn } from '../persona';
 
 import { PackagePolicyUpgradeCell } from './package_policy_upgrade_cell';
 import { ThroughputCell } from './throughput_cell';
@@ -86,6 +86,7 @@ export const AgentlessPackagePoliciesTable = ({
   /** The page the edit, copy and upgrade pages return to. */
   returnTarget: PackagePolicyReturnTarget;
 }) => {
+  const updatedByColumn = useUpdatedByColumn();
   const core = useStartServices();
   const { notifications } = core;
   const authz = useAuthz();
@@ -289,16 +290,7 @@ export const AgentlessPackagePoliciesTable = ({
               );
             },
           },
-          {
-            field: 'packagePolicy.updated_by',
-            name: i18n.translate('xpack.fleet.epm.packageDetails.integrationList.updatedBy', {
-              defaultMessage: 'Last updated by',
-            }),
-            truncateText: true,
-            render(updatedBy: PackagePolicy['updated_by']) {
-              return <Persona size="s" name={updatedBy} />;
-            },
-          },
+          updatedByColumn,
           {
             field: 'packagePolicy.updated_at',
             name: i18n.translate('xpack.fleet.epm.packageDetails.integrationList.updatedAt', {
