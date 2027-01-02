@@ -10,7 +10,11 @@ import { type TLSRuleParams } from '@kbn/response-ops-rule-params/synthetics_tls
 import { nodeBuilder, toKqlExpression, type KueryNode } from '@kbn/es-query';
 import moment from 'moment';
 import { getAlertRuleParams } from './get_alert_rule_params';
-import { SYNTHETICS_TEMP_DATA_VIEW, mapExtraSyntheticsFilters } from './synthetics_common';
+import {
+  SYNTHETICS_TEMP_DATA_VIEW,
+  mapExtraSyntheticsFilters,
+  scopeSyntheticsQuery,
+} from './synthetics_common';
 
 /**
  * Maps the params for a Synthetics TLS Alert to a KQL query string.
@@ -72,10 +76,14 @@ export function syntheticsTlsAlertParamsToKqlQuery(params: Partial<TLSRuleParams
 /** Opens the TLS checks of the monitors the rule selects. */
 export const resolveSyntheticsTlsTarget: AlertDiscoverLinkResolver = (alert) => {
   const params = getAlertRuleParams<TLSRuleParams>(alert);
+  const query = syntheticsTlsAlertParamsToKqlQuery(params);
 
   return {
     locatorParams: {
-      query: { language: 'kuery', query: syntheticsTlsAlertParamsToKqlQuery(params) },
+      query: {
+        language: 'kuery',
+        query: scopeSyntheticsQuery(query, alert, 'tls.server.hash.sha256'),
+      },
       dataViewSpec: SYNTHETICS_TEMP_DATA_VIEW,
     },
   };
