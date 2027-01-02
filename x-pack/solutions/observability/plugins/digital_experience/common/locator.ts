@@ -71,6 +71,8 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'frustrationTarget',
   'frustrationPage',
   'visitedPage',
+  'failedRequestPage',
+  'exitPage',
   'sessionIds',
   'duration',
   'experience',

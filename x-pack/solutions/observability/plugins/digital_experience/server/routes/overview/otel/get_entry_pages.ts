@@ -10,7 +10,10 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
-import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
+import type {
+  ApplicationEntryPagesResponse,
+  PageSessions,
+} from '../../../../common/types/overview';
 import type { CountedTermsAggregation, SumAggregation } from '../../../lib/helpers/aggregations';
 import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
@@ -36,12 +39,20 @@ interface EntryPageTerms {
   };
 }
 
+interface RouteTerms {
+  buckets: Array<{ key: string | number; doc_count: number; weight: SumAggregation }>;
+  sum_other_doc_count?: number;
+}
+
 interface EntryPagesAggs {
   matching: {
     doc_count: number;
     by_route: EntryPageTerms & { doc_count: number };
     by_path: EntryPageTerms & { doc_count: number };
     with_routes: { doc_count: number };
+    viewed: RouteTerms;
+    failed_requests: RouteTerms;
+    exits: RouteTerms;
   };
 }
 
@@ -60,6 +71,15 @@ const entryPageTerms = (field: string) => ({
       },
     },
   },
+});
+
+/**
+ * The sessions each page was viewed in, failed a request in or ended on, by the page's route,
+ * extrapolated for sampling (`summaryWeightSum`).
+ */
+const routeTerms = (field: string) => ({
+  terms: { field, size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+  aggs: { weight: summaryWeightSum() },
 });
 
 const HAS_ENTRY_ROUTE = { exists: { field: 'entry_route' } };
@@ -119,6 +139,10 @@ export const buildEntryPagesRequest = ({
           filter: { bool: { must_not: [HAS_ENTRY_ROUTE] } },
           aggs: entryPageTerms('entry_page'),
         },
+        // The routes alone name these: the summaries of before them have none to count
+        viewed: routeTerms('journey_routes'),
+        failed_requests: routeTerms('failed_request_routes'),
+        exits: routeTerms('exit_route'),
       },
     },
   },
@@ -154,8 +178,42 @@ const mergeEntryPages = (
 const isComplete = (terms?: EntryPageTerms) => (terms?.pages.sum_other_doc_count ?? 0) === 0;
 
 /**
- * The pages the application's sessions started on, from the session summaries, named as Top pages
- * names them.
+ * The pages any of the three lists has, with the sessions each counts for them, extrapolated for
+ * sampling: a page missing from a list has none in it, or fewer than its last page, which its
+ * completeness says.
+ */
+const mergePageSessions = ({
+  viewed,
+  failedRequests,
+  exits,
+}: Record<'viewed' | 'failedRequests' | 'exits', RouteTerms['buckets']>): PageSessions[] => {
+  const pages = new Map<string, PageSessions>();
+  const add = (buckets: RouteTerms['buckets'], counted: 'viewed' | 'failedRequests' | 'exits') => {
+    for (const { key, doc_count: recorded, weight } of buckets) {
+      const page = String(key);
+      pages.set(page, {
+        page,
+        viewed: 0,
+        recordedViewed: 0,
+        failedRequests: 0,
+        exits: 0,
+        ...pages.get(page),
+        [counted]: Math.round(weight.value ?? 0),
+        ...(counted === 'viewed' && { recordedViewed: recorded }),
+      });
+    }
+  };
+  add(viewed, 'viewed');
+  add(failedRequests, 'failedRequests');
+  add(exits, 'exits');
+  return [...pages.values()].sort((a, b) => b.viewed - a.viewed || a.page.localeCompare(b.page));
+};
+
+const isRouteListComplete = (terms?: RouteTerms) => (terms?.sum_other_doc_count ?? 0) === 0;
+
+/**
+ * The pages the application's sessions started on, and how many sessions viewed, ended on and had a
+ * failed request on each, from the session summaries, named as Top pages names them.
  */
 export const getEntryPages = async (
   client: ElasticsearchClient,
@@ -175,6 +233,16 @@ export const getEntryPages = async (
       aggs?.by_path.pages.buckets ?? [],
     ]),
     isComplete: isComplete(aggs?.by_route) && isComplete(aggs?.by_path),
+    pageSessions: mergePageSessions({
+      viewed: aggs?.viewed.buckets ?? [],
+      failedRequests: aggs?.failed_requests.buckets ?? [],
+      exits: aggs?.exits.buckets ?? [],
+    }),
+    pageSessionsComplete: {
+      viewed: isRouteListComplete(aggs?.viewed),
+      failedRequests: isRouteListComplete(aggs?.failed_requests),
+      exits: isRouteListComplete(aggs?.exits),
+    },
     summariesWithoutRoutes: (aggs?.doc_count ?? 0) > 0 && aggs?.with_routes.doc_count === 0,
   };
 };

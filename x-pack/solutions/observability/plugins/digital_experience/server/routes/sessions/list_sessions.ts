@@ -85,6 +85,10 @@ export interface SessionListFilters {
    * it: the route the app reports, or the path of its URL without one.
    */
   visitedPage?: string;
+  /** A page with a failed request in the session, as Top pages names it. */
+  failedRequestPage?: string;
+  /** The page the session ended on, as Top pages names it. */
+  exitPage?: string;
   /** Only these sessions, by their ids, e.g. those of a step of a journey. */
   sessionIds?: string[];
   /** Inclusive lower bound of the session duration. */
@@ -232,6 +236,8 @@ const sessionFilters = (
     frustrationTarget,
     frustrationPage,
     visitedPage,
+    failedRequestPage,
+    exitPage,
     sessionIds,
     minDurationMs,
     maxDurationMs,
@@ -250,6 +256,8 @@ const sessionFilters = (
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
   ...(visitedPage ? [{ term: { journey_routes: visitedPage } }] : []),
+  ...(failedRequestPage ? [{ term: { failed_request_routes: failedRequestPage } }] : []),
+  ...(exitPage ? [{ term: { exit_route: exitPage } }] : []),
   ...(sessionIds ? [{ terms: { 'session.id': sessionIds } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
     ? [

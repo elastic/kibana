@@ -49,15 +49,21 @@ const BOUNCE_RATE_TOOLTIP = i18n.translate(
   }
 );
 
-const NO_SUMMARIES = i18n.translate('xpack.digitalExperience.overview.topPages.noSummaries', {
-  defaultMessage:
-    'No session summaries in this time range. They are built in the background, and none exist until sessions are set up on the Sessions tab.',
-});
+export const NO_SUMMARIES = i18n.translate(
+  'xpack.digitalExperience.overview.topPages.noSummaries',
+  {
+    defaultMessage:
+      'No session summaries in this time range. They are built in the background, and none exist until sessions are set up on the Sessions tab.',
+  }
+);
 
-const QUERY_REASON = i18n.translate('xpack.digitalExperience.overview.topPages.entriesQuery', {
-  defaultMessage:
-    'Not known with a query: it reads single events, which the session summaries do not keep.',
-});
+export const QUERY_REASON = i18n.translate(
+  'xpack.digitalExperience.overview.topPages.entriesQuery',
+  {
+    defaultMessage:
+      'Not known with a query: it reads single events, which the session summaries do not keep.',
+  }
+);
 
 const NO_ENTRIES = i18n.translate('xpack.digitalExperience.overview.topPages.noEntries', {
   defaultMessage: 'No session started on this page.',
@@ -74,7 +80,7 @@ const loadErrorReason = (message: string) =>
     values: { message },
   });
 
-const WITHOUT_ROUTES_REASON = i18n.translate(
+export const WITHOUT_ROUTES_REASON = i18n.translate(
   'xpack.digitalExperience.overview.topPages.entriesWithoutRoutes',
   {
     defaultMessage:

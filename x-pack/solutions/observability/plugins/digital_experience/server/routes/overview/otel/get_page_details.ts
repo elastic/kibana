@@ -117,8 +117,9 @@ export const pageVitalsSearch = ({
 
 /**
  * The sessions of one page from the session summaries: those that viewed it among their first
- * pages, those that started on it and those of them that bounced. Summaries written before they
- * named pages by route have none, which `withRoutes` tells from a page nobody viewed.
+ * pages, those that started on it and those of them that bounced, those with a failed request on it
+ * and those that ended on it. Summaries written before they named pages by route have none, which
+ * `withRoutes` tells from a page nobody viewed.
  */
 export const pageSessionsSearch = ({
   serviceName,
@@ -160,6 +161,8 @@ export const pageSessionsSearch = ({
         filter: { term: { entry_route: route } },
         aggs: { bounced: { filter: { term: { bounced: true } } } },
       },
+      failedRequests: { filter: { term: { failed_request_routes: route } } },
+      exits: { filter: { term: { exit_route: route } } },
     },
   };
 };
@@ -168,6 +171,8 @@ interface PageSessionsAggregations {
   withRoutes: { doc_count: number };
   viewed: { doc_count: number };
   started: { doc_count: number; bounced: { doc_count: number } };
+  failedRequests: { doc_count: number };
+  exits: { doc_count: number };
 }
 
 interface SegmentBucket {
@@ -207,6 +212,8 @@ export const toPageSessions = (
       viewed: aggregations.viewed.doc_count,
       started: aggregations.started.doc_count,
       bounced: aggregations.started.bounced.doc_count,
+      failedRequests: aggregations.failedRequests.doc_count,
+      exits: aggregations.exits.doc_count,
     },
     sessionsGap: null,
   };

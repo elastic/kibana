@@ -159,6 +159,23 @@ export interface EntryPage {
 }
 
 /**
+ * The sessions that viewed a page, those with a failed request on it and those that ended on it,
+ * extrapolated for session sampling.
+ */
+export interface PageSessions {
+  /** The page as Top pages names it, as `EntryPage.page`. */
+  page: string;
+  /** The sessions that viewed the page among their first pages: what the rates are of. */
+  viewed: number;
+  /** The sessions recorded that `viewed` stands for, which the minimum sample size is for. */
+  recordedViewed: number;
+  /** The sessions with at least one failed HTTP request on the page. */
+  failedRequests: number;
+  /** The sessions whose last page was this one. */
+  exits: number;
+}
+
+/**
  * The pages sessions started on over the time range, environment and the filters the session
  * summaries have too (browser, OS, device, country and app version), from the most sessions.
  */
@@ -175,6 +192,16 @@ export interface ApplicationEntryPagesResponse {
    * had fewer than the last one listed.
    */
   isComplete: boolean;
+  /**
+   * The pages sessions viewed, failed a request on or ended on, with the most views first. Only the
+   * summaries that name pages by route count: a page missing from a list had none in it.
+   */
+  pageSessions: PageSessions[];
+  /**
+   * Whether each of the three lists has every page, so a page missing from it had no session;
+   * otherwise it had fewer than the last page listed.
+   */
+  pageSessionsComplete: { viewed: boolean; failedRequests: boolean; exits: boolean };
   /**
    * Whether the summaries of the time range were all written before they named pages by route, so
    * a page named by its route is not found even if sessions started on it.
@@ -237,9 +264,16 @@ export interface ApplicationPageDetailsResponse {
   webVitals: PageWebVitals;
   /**
    * The sessions that viewed the page among their first pages, those that started on it, and those
-   * of them that left without another page. `null` with `sessionsGap` saying why.
+   * of them that left without another page, those with a failed request on it and those that ended
+   * on it. `null` with `sessionsGap` saying why.
    */
-  sessions: { viewed: number; started: number; bounced: number } | null;
+  sessions: {
+    viewed: number;
+    started: number;
+    bounced: number;
+    failedRequests: number;
+    exits: number;
+  } | null;
   sessionsGap: PageSessionsGap | null;
   /**
    * The values of each attribute with the most web vital measurements on the page, as the

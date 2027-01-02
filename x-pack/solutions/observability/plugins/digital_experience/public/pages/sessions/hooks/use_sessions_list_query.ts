@@ -26,6 +26,8 @@ const NON_FACET_FILTER_KEYS = [
   'frustrationTarget',
   'frustrationPage',
   'visitedPage',
+  'failedRequestPage',
+  'exitPage',
   'sessionIds',
   'duration',
   'experience',
@@ -51,6 +53,10 @@ export interface SessionsListState {
   frustrationPage?: string;
   /** A page the sessions viewed, as Top pages names it. */
   visitedPage?: string;
+  /** A page the sessions had a failed request on, as Top pages names it. */
+  failedRequestPage?: string;
+  /** The page the sessions ended on, as Top pages names it. */
+  exitPage?: string;
   /** Only these sessions, comma separated, e.g. those of a step of a journey. */
   sessionIds?: string;
   duration?: DurationBucket;
@@ -79,6 +85,8 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   frustrationTarget: query.frustrationTarget,
   frustrationPage: query.frustrationPage,
   visitedPage: query.visitedPage,
+  failedRequestPage: query.failedRequestPage,
+  exitPage: query.exitPage,
   sessionIds: query.sessionIds,
   duration: query.duration,
   experience: query.experience,

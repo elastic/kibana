@@ -18,6 +18,12 @@ export const PAGE_MIN_VITAL_SAMPLES = 10;
 export const PAGE_MIN_ENTRY_SESSIONS = 10;
 
 /**
+ * The fewest sessions that viewed a page before its share of failed requests and its exit rate are
+ * shown: below it, one session decides them.
+ */
+export const PAGE_MIN_VIEWED_SESSIONS = 10;
+
+/**
  * Whether a page passes the Core Web Vitals, as Google's Chrome UX Report rates them:
  * - `pass`: LCP and CLS have enough measurements, and they and INP, when it has enough too, are good
  *   at the 75th percentile;

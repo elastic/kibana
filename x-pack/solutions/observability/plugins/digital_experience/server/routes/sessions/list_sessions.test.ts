@@ -463,6 +463,26 @@ describe('buildListSessionsRequest', () => {
     });
   });
 
+  it('filters to the sessions with a failed request on a page, by the route Top pages names it by', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { failedRequestPage: '/cart' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ term: { failed_request_routes: '/cart' } }] },
+    });
+  });
+
+  it('filters to the sessions that ended on a page, by the route Top pages names it by', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { exitPage: '/cart' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ term: { exit_route: '/cart' } }] },
+    });
+  });
+
   it('filters to the sessions of a journey step, by their ids', () => {
     const request = buildListSessionsRequest({
       ...baseParams,
