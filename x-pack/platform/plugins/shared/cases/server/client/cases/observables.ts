@@ -68,6 +68,37 @@ const MAX_OBSERVABLES_WRITE_ATTEMPTS = 3;
 
 const DUPLICATED_OBSERVABLES_MESSAGE = 'Invalid duplicated observables in request.';
 
+/** The attachment totals of a case for a write response; observable writes do not change them. */
+const getAttachmentTotals = async (
+  caseId: string,
+  { services: { attachmentService } }: CasesClientArgs
+) => {
+  const stats = await attachmentService.getter.getCaseAttatchmentStats({ caseIds: [caseId] });
+  const { userComments = 0, alerts = 0, events = 0 } = stats.get(caseId) ?? {};
+
+  return { totalComment: userComments, totalAlerts: alerts, totalEvents: events };
+};
+
+type AttachmentTotals = Awaited<ReturnType<typeof getAttachmentTotals>>;
+type ReadAttachmentTotals = () => Promise<AttachmentTotals>;
+
+/**
+ * The totals reader for a case write that follows a saved object write. Call it before the object
+ * write: a failure here aborts, and a later one keeps these totals rather than failing a saved write.
+ */
+const readTotalsAfterObjectWrite = async (
+  caseId: string,
+  clientArgs: CasesClientArgs
+): Promise<ReadAttachmentTotals> => {
+  const earlier = await getAttachmentTotals(caseId, clientArgs);
+
+  return () =>
+    getAttachmentTotals(caseId, clientArgs).catch((error) => {
+      clientArgs.logger.warn(`Failed to re-read the attachment totals of case ${caseId}: ${error}`);
+      return earlier;
+    });
+};
+
 const toObservableKey = ({ typeKey, value }: ObservableKey): string =>
   getObservableDedupeKey(typeKey, value);
 
@@ -87,12 +118,15 @@ interface ObservablesWriteArgs<TResult, TComputed extends ObservablesWrite<TResu
     retrievedCase: CaseSavedObjectTransformed,
     typeCount: number
   ) => TComputed | Promise<TComputed>;
+  /** Runs on each attempt before the write, so the totals are as new as the case they go with. */
+  readTotals?: ReadAttachmentTotals;
 }
 
 interface ObservablesWriteOutcome<TResult> {
   retrievedCase: CaseSavedObjectTransformed;
   patchedCase: Awaited<ReturnType<CasesClientArgs['services']['caseService']['patchCase']>>;
   result: TResult;
+  totals?: AttachmentTotals;
 }
 
 /**
@@ -118,6 +152,7 @@ async function writeObservablesWithRetry<TResult>({
   caseService,
   observableService,
   compute,
+  readTotals,
 }: ObservablesWriteArgs<TResult, ObservablesWrite<TResult> | undefined>): Promise<
   ObservablesWriteOutcome<TResult> | undefined
 > {
@@ -143,6 +178,7 @@ async function writeObservablesWithRetry<TResult>({
     }
 
     const fieldObservables = write.observables ?? retrievedCase.attributes.observables ?? [];
+    const totals = await readTotals?.();
 
     try {
       const patchedCase = await caseService.patchCase({
@@ -155,7 +191,7 @@ async function writeObservablesWithRetry<TResult>({
         },
       });
 
-      return { retrievedCase, patchedCase, result: write.result };
+      return { retrievedCase, patchedCase, result: write.result, totals };
     } catch (error) {
       if (!SavedObjectsErrorHelpers.isConflictError(error as Error)) {
         throw error;
@@ -192,7 +228,8 @@ const createObservablesUserAction = (
 /** Sets the stored total after a write to `cases-observables` objects, which leaves the case field as it is. */
 const setObservablesTotal = (
   retrievedCase: CaseSavedObjectTransformed,
-  { services: { caseService, observableService } }: CasesClientArgs
+  { services: { caseService, observableService } }: CasesClientArgs,
+  readTotals?: ReadAttachmentTotals
 ): Promise<ObservablesWriteOutcome<undefined>> =>
   writeObservablesWithRetry({
     caseId: retrievedCase.id,
@@ -200,6 +237,7 @@ const setObservablesTotal = (
     caseService,
     observableService,
     compute: () => ({ result: undefined }),
+    readTotals,
   });
 
 type ApplyObservablesResult =
@@ -207,6 +245,7 @@ type ApplyObservablesResult =
       status: 'added';
       caseWithPatch: CaseSavedObjectTransformed;
       newlyAddedObservables: Observable[];
+      totals?: AttachmentTotals;
     }
   | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached' };
 
@@ -230,7 +269,8 @@ export const applyObservablesToCase = async (
   caseId: string,
   observables: ObservablePost[],
   clientArgs: CasesClientArgs,
-  prefetchedCase?: CaseSavedObjectTransformed
+  prefetchedCase?: CaseSavedObjectTransformed,
+  readTotals?: ReadAttachmentTotals
 ): Promise<ApplyObservablesResult> => {
   const {
     services: { caseService, userActionService, observableService },
@@ -249,6 +289,7 @@ export const applyObservablesToCase = async (
     prefetchedCase,
     caseService,
     observableService,
+    readTotals,
     compute: async (retrievedCase, typeCount) => {
       const currentObservables = retrievedCase.attributes.observables ?? [];
       // Build a key-set from existing observables so we never overwrite or collapse
@@ -312,7 +353,7 @@ export const applyObservablesToCase = async (
     return { status: 'skipped', reason: skipReason };
   }
 
-  const { retrievedCase, patchedCase, result: newlyAddedObservables } = written;
+  const { retrievedCase, patchedCase, result: newlyAddedObservables, totals } = written;
 
   await userActionService.creator.createUserAction({
     userAction: {
@@ -338,6 +379,7 @@ export const applyObservablesToCase = async (
       references: retrievedCase.references,
     },
     newlyAddedObservables,
+    totals,
   };
 };
 
@@ -387,7 +429,8 @@ export const addObservable = async (
       caseId,
       [paramArgs.observable],
       clientArgs,
-      retrievedCase
+      retrievedCase,
+      () => getAttachmentTotals(retrievedCase.id, clientArgs)
     );
     if (applied.status === 'skipped') {
       throw applied.reason === 'limit_reached'
@@ -395,7 +438,10 @@ export const addObservable = async (
         : Boom.badRequest(DUPLICATED_OBSERVABLES_MESSAGE);
     }
 
-    const flattenedCase = flattenCaseSavedObject({ savedObject: applied.caseWithPatch });
+    const flattenedCase = flattenCaseSavedObject({
+      savedObject: applied.caseWithPatch,
+      ...applied.totals,
+    });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
       ignoreErrors: true,
     });
@@ -449,6 +495,7 @@ const updateObservableInField = async ({
     prefetchedCase: retrievedCase,
     caseService,
     observableService,
+    readTotals: () => getAttachmentTotals(retrievedCase.id, clientArgs),
     compute: async (currentCase, typeCount) => {
       const currentObservables = currentCase.attributes.observables ?? [];
 
@@ -545,6 +592,8 @@ const updateObservableInType = async ({
     }
   }
 
+  const readTotals = await readTotalsAfterObjectWrite(retrievedCase.id, clientArgs);
+
   try {
     await observableService.update({
       observable: storedObservable,
@@ -568,7 +617,7 @@ const updateObservableInType = async ({
 
   await createObservablesUserAction(retrievedCase, { count: 1, actionType: 'update' }, clientArgs);
 
-  return setObservablesTotal(retrievedCase, clientArgs);
+  return setObservablesTotal(retrievedCase, clientArgs, readTotals);
 };
 
 export const updateObservable = async (
@@ -604,10 +653,13 @@ export const updateObservable = async (
     const storeArgs = { observableId, patch: paramArgs.observable, retrievedCase, clientArgs };
 
     // An edited observable stays in the store that holds it.
-    const { retrievedCase: latestCase, patchedCase: updatedCase } =
-      originalObservable !== undefined
-        ? await updateObservableInField({ ...storeArgs, originalObservable })
-        : await updateObservableInType(storeArgs);
+    const {
+      retrievedCase: latestCase,
+      patchedCase: updatedCase,
+      totals,
+    } = originalObservable !== undefined
+      ? await updateObservableInField({ ...storeArgs, originalObservable })
+      : await updateObservableInType(storeArgs);
 
     const flattenedCase = flattenCaseSavedObject({
       savedObject: {
@@ -616,6 +668,7 @@ export const updateObservable = async (
         attributes: { ...latestCase.attributes, ...updatedCase?.attributes },
         references: latestCase.references,
       },
+      ...totals,
     });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
       ignoreErrors: true,
@@ -768,12 +821,16 @@ export const bulkAddObservables = async (
       paramArgs.caseId,
       paramArgs.observables,
       clientArgs,
-      retrievedCase
+      retrievedCase,
+      () => getAttachmentTotals(retrievedCase.id, clientArgs)
     );
     if (applied.status === 'skipped') {
       throw Boom.badRequest(`Failed to add observable`);
     }
-    const flattenedCase = flattenCaseSavedObject({ savedObject: applied.caseWithPatch });
+    const flattenedCase = flattenCaseSavedObject({
+      savedObject: applied.caseWithPatch,
+      ...applied.totals,
+    });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
       ignoreErrors: true,
     });
@@ -856,6 +913,12 @@ export const bulkDeleteObservables = async (
     );
   }
 
+  // Without objects to delete, the case write is the only one, so a failed read can still abort it.
+  const readTotals =
+    typeObservables.length > 0
+      ? await readTotalsAfterObjectWrite(retrievedCase.id, clientArgs)
+      : () => getAttachmentTotals(retrievedCase.id, clientArgs);
+
   // Another request can delete an object after this one found it; only that request counts it.
   const deletedFromType = await observableService
     .bulkDelete(typeObservables)
@@ -891,11 +954,13 @@ export const bulkDeleteObservables = async (
     retrievedCase: latestCase,
     patchedCase: updatedCase,
     result: removedFromField,
+    totals,
   } = await writeObservablesWithRetry({
     caseId: paramArgs.caseId,
     prefetchedCase: retrievedCase,
     caseService,
     observableService,
+    readTotals,
     // The type objects are already deleted, so a field id that a concurrent request removed
     // before a retry counts as deleted rather than failing the request.
     compute: (currentCase) => {
@@ -946,6 +1011,7 @@ export const bulkDeleteObservables = async (
       attributes: { ...latestCase.attributes, ...updatedCase?.attributes },
       references: latestCase.references,
     },
+    ...totals,
   });
   const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {
     ignoreErrors: true,

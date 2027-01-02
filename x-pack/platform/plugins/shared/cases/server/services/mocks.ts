@@ -187,7 +187,7 @@ const createAttachmentGetterServiceMock = (): AttachmentGetterServiceMock => {
     bulkGet: jest.fn(),
     getAllDocumentsAttachedToCase: jest.fn(),
     getUnifiedAttachmentsByTypes: jest.fn().mockResolvedValue([]),
-    getCaseAttatchmentStats: jest.fn(),
+    getCaseAttatchmentStats: jest.fn().mockResolvedValue(new Map()),
     getAttachmentIdsForCases: jest.fn(),
     getFileAttachmentsForDeletion: jest.fn(),
     getCaseAttachmentsForDeletion: jest.fn(),

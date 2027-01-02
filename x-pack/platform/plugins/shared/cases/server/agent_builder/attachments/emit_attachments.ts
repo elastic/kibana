@@ -40,9 +40,9 @@ export const toCaseAttachmentData = (theCase: Case, url?: string | null): CaseAt
   connector_name: theCase.connector?.name ?? null,
   // Same count the UI sets on "Add to chat". `flattenCaseSavedObject` defaults `comments` to []
   // for cases loaded without them, so only a non-empty list (attachment write steps) is a real
-  // count; otherwise `emitCaseAttachment` keeps the stored value. The write response carries at
-  // most one comments page, so the count caps at MAX_DOCS_PER_PAGE (the ES result window), the
-  // same ceiling as the UI's own fetch.
+  // count; otherwise `emitCaseAttachment` keeps the stored value while `updated_at` is unchanged.
+  // The write response carries at most one comments page, so the count caps at MAX_DOCS_PER_PAGE
+  // (the ES result window), the same ceiling as the UI's own fetch.
   ...(theCase.comments &&
     theCase.comments.length > 0 && {
       totalAttachments: theCase.comments.length,
@@ -95,44 +95,74 @@ const findCaseAttachments = (
 
 // `update` awaits validation before it pushes the new version, so two tool calls updating the same
 // attachment through different `forToolCall` views would each carry forward the same stale
-// `previous` and the later write would drop the earlier one's fresh `totalAttachments`. Attachment
-// ids are uuids unique per conversation store, so one module-level queue per id is enough; the
-// entry is deleted once its tail settles.
-const attachmentUpdateQueues = new Map<string, Promise<unknown>>();
+// `previous` and the later write would drop the earlier one's fresh `totalAttachments`. The lock is
+// keyed by the stored record, which every view of one conversation shares; ids alone are not
+// unique across conversations ("Add to chat" uses `case:<caseId>` everywhere), so an id key would
+// make unrelated conversations wait on each other. The entry is deleted once its tail settles.
+const attachmentUpdateQueues = new WeakMap<VersionedAttachment, Promise<unknown>>();
+let heldAttachmentUpdateLocks = 0;
 
 /** Test-only: number of held per-attachment update locks. Do not use in production code. */
-export const pendingAttachmentUpdateLocks = (): number => attachmentUpdateQueues.size;
+export const pendingAttachmentUpdateLocks = (): number => heldAttachmentUpdateLocks;
 
-const withAttachmentUpdateLock = async <T>(id: string, run: () => Promise<T>): Promise<T> => {
-  const previous = attachmentUpdateQueues.get(id) ?? Promise.resolve();
-  const current = previous.then(run);
+const withAttachmentUpdateLock = async <T>(
+  record: VersionedAttachment,
+  run: () => Promise<T>
+): Promise<T> => {
+  const previous = attachmentUpdateQueues.get(record);
+  if (!previous) {
+    heldAttachmentUpdateLocks++;
+  }
+  const current = (previous ?? Promise.resolve()).then(run);
   const tail = current.then(
     () => undefined,
     () => undefined
   );
-  attachmentUpdateQueues.set(id, tail);
+  attachmentUpdateQueues.set(record, tail);
   try {
     return await current;
   } finally {
-    if (attachmentUpdateQueues.get(id) === tail) {
-      attachmentUpdateQueues.delete(id);
+    if (attachmentUpdateQueues.get(record) === tail) {
+      attachmentUpdateQueues.delete(record);
+      heldAttachmentUpdateLocks--;
     }
   }
 };
 
+// `updated_at` is null until the case's first update, so a null snapshot predates any dated one.
+const isOlderCaseSnapshot = (
+  next: CaseAttachmentData,
+  previous: Partial<CaseAttachmentData> | undefined
+): boolean => {
+  if (!previous?.updated_at) {
+    return false;
+  }
+  if (!next.updated_at) {
+    return true;
+  }
+  return Date.parse(next.updated_at) < Date.parse(previous.updated_at);
+};
+
 const updateCaseAttachment = (
   attachments: ToolHandlerContext['attachments'],
-  id: string,
+  record: VersionedAttachment,
   data: CaseAttachmentData,
   description: string
 ): Promise<string> =>
-  withAttachmentUpdateLock(id, async () => {
-    // `update` replaces the whole version's data. The UI ("Add to chat") supplies
-    // `totalAttachments` and `url`, which server-side emits don't know: carry them forward from
-    // the latest state read inside the lock, not from a snapshot taken before waiting for it.
-    const current = attachments.getActive().find((attachment) => attachment.id === id);
-    const previous = current && (getLatestVersion(current)?.data as Partial<CaseAttachmentData>);
-    const totalAttachments = data.totalAttachments ?? previous?.totalAttachments;
+  withAttachmentUpdateLock(record, async () => {
+    const { id } = record;
+    // `record` is the shared store entry, so this reads the latest version written by any view.
+    const previous = getLatestVersion(record)?.data as Partial<CaseAttachmentData> | undefined;
+    // A parallel read can finish after a write to the same case: keep the newer snapshot.
+    if (isOlderCaseSnapshot(data, previous)) {
+      return id;
+    }
+    // `update` replaces the whole version's data, so carry forward the UI-supplied `url` and
+    // `totalAttachments` (read inside the lock). The count only holds while `updated_at` is
+    // unchanged: deleting an attachment bumps it, and a stale number is worse than none.
+    const totalAttachments =
+      data.totalAttachments ??
+      (data.updated_at === previous?.updated_at ? previous?.totalAttachments : undefined);
     await attachments.update(id, {
       data: {
         ...data,
@@ -152,7 +182,7 @@ export const emitCaseAttachment = async (
   const resolvedDescription = description ?? `Case: ${data.title}`;
   const [existing] = findCaseAttachments(attachments, data.id);
   if (existing) {
-    return updateCaseAttachment(attachments, existing.id, data, resolvedDescription);
+    return updateCaseAttachment(attachments, existing, data, resolvedDescription);
   }
 
   const added = await attachments.add({
@@ -173,7 +203,7 @@ export const emitCaseAttachment = async (
   attachments.permanentDelete(added.id);
   // Drop the loser's add/delete changes so the transient duplicate is never surfaced as events.
   attachments.drainChanges(({ attachment_id: changedId }) => changedId === added.id);
-  return updateCaseAttachment(attachments, winner.id, data, resolvedDescription);
+  return updateCaseAttachment(attachments, winner, data, resolvedDescription);
 };
 
 export const emitCasesAttachment = async (
