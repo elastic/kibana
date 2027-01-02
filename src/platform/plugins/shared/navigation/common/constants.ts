@@ -11,6 +11,8 @@ export const DEFAULT_ROUTE_UI_SETTING_ID = 'defaultRoute';
 
 export const NAV_CUSTOMIZATION_STORAGE_KEY = 'navigation:customization';
 
+export const NAV_AUTO_HIDDEN_STORAGE_KEY = 'navigation:autoHidden';
+
 export const DEFAULT_ROUTES = {
   classic: '/app/home',
   es: '/app/elasticsearch/home',

@@ -24,6 +24,7 @@ import {
   NightshiftSettingsLocatorDefinition,
 } from '../common/locators';
 import { FocusedSignificantEventService } from './chat/focused_significant_event_service';
+import { shouldHideOverviewNavOnLoad } from './common/overview_nav';
 import type {
   NightshiftPublicSetup,
   NightshiftPublicStart,
@@ -206,6 +207,9 @@ export class NightshiftPlugin implements Plugin<
           hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
+            if (isAvailable) {
+              this.hideOverviewNavOnLoad(coreStart, pluginsStart);
+            }
           },
         });
       })
@@ -273,6 +277,29 @@ export class NightshiftPlugin implements Plugin<
       })
       .catch((error) => {
         this.context.logger.get().error(`Failed to register the automation flyout: ${error}`);
+      });
+  }
+
+  /**
+   * Moves Overview under More where Nightshift is set up (nightshift-program#2578). Decided here,
+   * without a request, so only a page with something to do loads the code that does it.
+   */
+  private hideOverviewNavOnLoad(coreStart: CoreStart, pluginsStart: NightshiftStartDependencies) {
+    const isServerless = this.context.env.packageInfo.buildFlavor === 'serverless';
+    const { navigation } = pluginsStart;
+    if (
+      !shouldHideOverviewNavOnLoad({ uiSettings: coreStart.uiSettings, navigation, isServerless })
+    ) {
+      return;
+    }
+    const logger = this.context.logger.get('nightshiftOverviewNav');
+    void import('./application/hide_overview_nav_on_load')
+      .then(({ hideOverviewNavOnLoad }) =>
+        hideOverviewNavOnLoad({ coreStart, pluginsStart, isServerless })
+      )
+      .catch((error) => {
+        // The next page load retries.
+        logger.warn(`Failed to move Overview under More: ${error}`);
       });
   }
 

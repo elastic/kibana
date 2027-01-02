@@ -314,6 +314,7 @@ export type {
   NightshiftServiceAccountInfo,
   NightshiftUnboundAutomation,
 } from './service_account';
+export { isNightshiftSetUp } from './service_account';
 
 export {
   KNOWLEDGE_PURGE_CONFIRMATION,

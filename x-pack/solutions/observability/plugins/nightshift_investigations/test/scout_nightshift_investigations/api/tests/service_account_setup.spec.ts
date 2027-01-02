@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/api';
 import { tags } from '@kbn/scout-oblt';
 import type { ApiClientFixture, ScoutTestConfig } from '@kbn/scout-oblt';
+import { OBSERVABILITY_NIGHTSHIFT_SET_UP } from '@kbn/management-settings-ids';
 import type { InvestigatorServiceAccountStatus } from '../../../../common';
 import {
   apiTest,
@@ -29,6 +30,23 @@ const START_PATH = 'internal/nightshift/investigations';
 
 /** Serverless holds the predefined, `_`-prefixed roles; stateful creates them under their name. */
 const rolePrefixOf = (config: ScoutTestConfig): string => (config.serverless ? '_' : '');
+
+const settingsPath = (spaceId: string) =>
+  spaceId === 'default' ? 'internal/kibana/settings' : `s/${spaceId}/internal/kibana/settings`;
+
+/** The space's stored value of the setting the status read keeps current, as pages read it. */
+const readSetUpSetting = async (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  spaceId: string
+): Promise<unknown> => {
+  const response = await apiClient.get(settingsPath(spaceId), {
+    headers: { ...COMMON_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
+  expect(response).toHaveStatusCode(200);
+  return response.body.settings[OBSERVABILITY_NIGHTSHIFT_SET_UP]?.userValue;
+};
 
 const readStatus = (
   apiClient: ApiClientFixture,
@@ -170,6 +188,43 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(403);
+      }
+    );
+
+    // Pages read this setting with the page load instead of requesting the status. Written by the
+    // server with its internal client, which this checks on both architectures, in a space other
+    // than the default one too.
+    apiTest(
+      'records in each space whether Nightshift is set up there',
+      async ({ apiClient, kbnClient }) => {
+        await readStatus(apiClient, adminCookieHeader);
+        expect(await readSetUpSetting(apiClient, adminCookieHeader, 'default')).toBe(true);
+
+        const spaceId = uniqueId('nightshift-not-set-up');
+        await kbnClient.spaces.create({ id: spaceId, name: spaceId });
+        try {
+          // A stale value, as a space left with it after Nightshift was removed would have.
+          const setResponse = await apiClient.post(
+            `${settingsPath(spaceId)}/${OBSERVABILITY_NIGHTSHIFT_SET_UP}`,
+            {
+              headers: { ...COMMON_HEADERS, ...adminCookieHeader },
+              body: { value: true },
+              responseType: 'json',
+            }
+          );
+          expect(setResponse).toHaveStatusCode(200);
+
+          const statusResponse = await apiClient.get(`s/${spaceId}/${SERVICE_ACCOUNT_PATH}`, {
+            headers: { ...COMMON_HEADERS, ...adminCookieHeader },
+            responseType: 'json',
+          });
+          expect(statusResponse).toHaveStatusCode(200);
+          expect(statusResponse.body.installed).toBe(false);
+
+          expect(await readSetUpSetting(apiClient, adminCookieHeader, spaceId)).toBe(false);
+        } finally {
+          await kbnClient.spaces.delete(spaceId);
+        }
       }
     );
 

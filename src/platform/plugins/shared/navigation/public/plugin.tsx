@@ -92,6 +92,14 @@ export class NavigationPublicPlugin implements Plugin<
         activeSpace,
       });
 
+      const solutionView = activeSpace?.solution;
+      // Serverless always has a solution nav, which `initNavigation` marks customizable.
+      if (!isServerless) {
+        this.customizationService.setCustomizable(
+          this.isSolutionNavEnabled && isKnownSolutionView(solutionView)
+        );
+      }
+
       if (!this.isSolutionNavEnabled) return;
 
       if (cloud) {
@@ -107,7 +115,6 @@ export class NavigationPublicPlugin implements Plugin<
       // confirms a project-nav solution. The handler may have already been
       // registered synchronously below; enableUi's per-capability idempotency
       // guards prevent double-registration.
-      const solutionView = activeSpace?.solution;
       if (security && !isServerless && isKnownSolutionView(solutionView)) {
         this.customizationService.enableUi({ core, chrome, security, solution: solutionView });
       }
@@ -161,12 +168,16 @@ export class NavigationPublicPlugin implements Plugin<
         if (!this.claimActiveSolution(id)) return;
         chrome.project.initNavigation(id, navigationTree$);
         if (!isUnauthenticated) {
+          this.customizationService.setCustomizable(true);
           this.customizationService.enableUi({ core, chrome, security, solution: id });
         }
       },
       registerNavigationLinks: (links) => {
         chrome.project.registerNavigationLinks(links);
       },
+      hideItemByDefault: (id) => this.customizationService.hideItemByDefault(id),
+      hasHideItemByDefaultRun: (id) => this.customizationService.hasHideItemByDefaultRun(id),
+      openCustomizeNavigation: () => this.customizationService.openCustomizeNavigation(),
       isSolutionNavEnabled$: of(isUnauthenticated).pipe(
         switchMap((unauth) => {
           if (unauth) return of(false);

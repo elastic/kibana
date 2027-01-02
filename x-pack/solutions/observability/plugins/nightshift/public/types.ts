@@ -19,6 +19,7 @@ import type { NightshiftSourcesPublicPluginStart } from '@kbn/nightshift-sources
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
+import type { NavigationPublicPluginStart } from '@kbn/navigation-plugin/public';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
 import type { ServerlessPluginStart } from '@kbn/serverless/public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
@@ -47,6 +48,7 @@ export interface NightshiftStartDependencies {
   agentBuilder?: AgentBuilderPluginStart;
   /** Investigation cards and the shared investigations API. */
   agenticInvestigations?: AgenticInvestigationsPublicPluginStart;
+  navigation?: NavigationPublicPluginStart;
   nightshiftInvestigations?: NightshiftInvestigationsPublicStart;
   cps?: CPSPluginStart;
   serverless?: ServerlessPluginStart;

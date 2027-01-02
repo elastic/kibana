@@ -21,6 +21,9 @@ import { createAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { LockManagerService } from '@kbn/lock-manager';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
+import { OBSERVABILITY_NIGHTSHIFT_SET_UP } from '@kbn/management-settings-ids';
+import { of } from 'rxjs';
+import { nightshiftSpaceGate } from '../assert_nightshift_space';
 import { BOUND_WORKFLOW_IDS } from './bound_workflows';
 import { getBoundInvestigationWorkflowId } from './constants';
 import { createInvestigatorServiceAccountService } from './investigator_service_account';
@@ -81,9 +84,20 @@ const setup = ({
     isEnabled: jest.fn(() => serviceAccountsEnabled),
     create: jest.fn(),
   };
+  // The space's advanced settings, as the internal client the service writes them with sees them.
+  const settings = new Map<string, unknown>();
+  const asScopedToNamespace = jest.fn(() => ({}));
+  const settingsClient = {
+    get: jest.fn(async (key: string) => settings.get(key) ?? false),
+    set: jest.fn(async (key: string, value: unknown) => {
+      settings.set(key, value);
+    }),
+  };
   const core = {
     security: { serviceAccounts },
     elasticsearch: { client: { asScoped: () => ({ asCurrentUser: esClient }) } },
+    savedObjects: { getUnsafeInternalClient: () => ({ asScopedToNamespace }) },
+    uiSettings: { asScopedToClient: () => settingsClient },
   } as unknown as CoreStart;
   const state = { enabled, runAs };
   const managedWorkflows = {
@@ -183,6 +197,10 @@ const setup = ({
   });
   return {
     service,
+    state,
+    settings,
+    settingsClient,
+    asScopedToNamespace,
     setServiceAccount,
     ensureAgent,
     getAgent,
@@ -475,6 +493,56 @@ describe('createInvestigatorServiceAccountService', () => {
     await expect(
       setup({ canManageSecurity: false }).service.getStatus(request, SPACE_ID)
     ).resolves.toMatchObject({ canModifyBoundWorkflows: false });
+  });
+
+  it('records in the space setting whether it is set up, so pages can tell without a request', async () => {
+    const { service, state, settings, settingsClient, asScopedToNamespace } = setup();
+
+    await service.getStatus(request, SPACE_ID);
+    expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(true);
+    expect(asScopedToNamespace).toHaveBeenCalledWith(SPACE_ID);
+
+    await service.getStatus(request, SPACE_ID);
+    expect(settingsClient.set).toHaveBeenCalledTimes(1);
+
+    state.enabled = false;
+    await service.getStatus(request, SPACE_ID);
+    expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(false);
+  });
+
+  describe('in a space other than the default one', () => {
+    afterEach(() => nightshiftSpaceGate.followMultiSpaceFlag(of(false)));
+
+    it.each([
+      // Earlier builds could set other spaces up; Nightshift doesn't run there without the flag.
+      ['records it as not set up without multi-space, even with an old setup in it', false, false],
+      ['records it as set up with multi-space', true, true],
+    ])('%s', async (_label, multiSpaceEnabled, expected) => {
+      nightshiftSpaceGate.followMultiSpaceFlag(of(multiSpaceEnabled));
+      const { service, settings } = setup();
+
+      await service.getStatus(request, 'team-a');
+
+      expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP) ?? false).toBe(expected);
+    });
+  });
+
+  it('keeps the space setting when the entry point cannot be read', async () => {
+    const { service, settings, getWorkflow } = setup();
+    await service.getStatus(request, SPACE_ID);
+    getWorkflow.mockRejectedValue(new Error('Request timed out'));
+
+    await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: false });
+
+    expect(settings.get(OBSERVABILITY_NIGHTSHIFT_SET_UP)).toBe(true);
+  });
+
+  it('still reports the status when the space setting cannot be written', async () => {
+    const { service, settingsClient, logger } = setup();
+    settingsClient.set.mockRejectedValueOnce(new Error('Forbidden'));
+
+    await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: true });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Forbidden'));
   });
 
   it('unbinds the investigation agent on disable, before uninstalling anything', async () => {

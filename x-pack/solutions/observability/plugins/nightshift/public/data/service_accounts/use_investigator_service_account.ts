@@ -14,15 +14,23 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@kbn/react-query';
-import type { InvestigatorServiceAccountStatus } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  isNightshiftSetUp,
+  type InvestigatorServiceAccountStatus,
+} from '@kbn/nightshift-investigations-plugin/common';
 import {
   ensureNightshiftServiceAccounts,
   NightshiftServiceAccountSetupError,
 } from '@kbn/nightshift-shared';
 import { isHttpClientError } from '../../common/http_error';
 import { useKibana } from '../../hooks/use_kibana';
+import { hideOverviewNavItem } from '../overview_nav/hide_overview_nav_item';
 import { NIGHTSHIFT_ONBOARDING_QUERY_KEY } from '../query_keys';
 import { createBrowserServiceAccountsApi } from './browser_service_accounts_api';
+
+// Defined with the status type in nightshift_investigations; still exported here because pages
+// import it, and their tests mock it, through this module.
+export { isNightshiftSetUp };
 
 const QUERY_KEY = ['nightshift.investigatorServiceAccount'] as const;
 
@@ -131,13 +139,14 @@ export const useSetUpNightshiftServiceAccount = (): UseMutationResult<
   unknown,
   void
 > => {
+  const { services } = useKibana();
   const {
     notifications,
     nightshiftInvestigations,
     http,
     security,
     isServerless = false,
-  } = useKibana().services;
+  } = services;
   const investigationsClient = nightshiftInvestigations?.investigationsClient;
   const queryClient = useQueryClient();
 
@@ -169,6 +178,14 @@ export const useSetUpNightshiftServiceAccount = (): UseMutationResult<
         }),
       });
       warnAboutUnboundAutomations(status, notifications);
+      // Hide Overview now rather than on the next page load. The page-load trigger then skips.
+      if (isNightshiftSetUp(status)) {
+        hideOverviewNavItem({ coreStart: services, pluginsStart: services, isServerless }).catch(
+          () => {
+            // Nothing to tell the user: Nightshift is enabled, and the next page load retries.
+          }
+        );
+      }
     },
     onError: (error) => {
       // A failed setup may have done part of its work; read the status again.
@@ -182,16 +199,6 @@ export const useSetUpNightshiftServiceAccount = (): UseMutationResult<
     },
   });
 };
-
-/**
- * Nightshift is usable in a space once service accounts are on and its investigation entry point
- * is installed, enabled, and bound to the space's agent account.
- */
-export const isNightshiftSetUp = (status: InvestigatorServiceAccountStatus | undefined): boolean =>
-  status?.serviceAccountsEnabled === true &&
-  status.installed === true &&
-  status.enabled === true &&
-  status.bound === true;
 
 /** A set-up space that lacks a bound workflow a later release added, or has one off or unbound. */
 export const isNightshiftSetupOutdated = (

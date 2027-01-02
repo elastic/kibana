@@ -39,12 +39,17 @@ import type {
   NightshiftUnboundAutomation,
 } from '../../../common';
 import type { NightshiftInvestigationsStartDeps } from '../../types';
-import { NIGHTSHIFT_ASSISTANT_AGENT_ID, NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../../common';
+import {
+  isNightshiftSetUp,
+  NIGHTSHIFT_ASSISTANT_AGENT_ID,
+  NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+} from '../../../common';
 import { installAssistantAgent } from '../install_assistant_agent';
 import { installInvestigationAgent } from '../install_investigation_agent';
-import { assertNightshiftSpace } from '../assert_nightshift_space';
+import { assertNightshiftSpace, nightshiftSpaceGate } from '../assert_nightshift_space';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { BOUND_WORKFLOW_IDS, type BoundWorkflowId } from './bound_workflows';
+import { recordNightshiftSetUp } from './nightshift_set_up_setting';
 import {
   AUTOMATIONS_SERVICE_ACCOUNT_ID_VALUE,
   getBoundInvestigationWorkflowId,
@@ -188,11 +193,12 @@ export const createInvestigatorServiceAccountService = ({
   // Setups of one space run one after another, so two clicks cannot interleave their installs.
   const queues = new Map<string, Promise<unknown>>();
 
+  /** `readFailed`: the workflow is installed but could not be read, so its `runAs` is unknown. */
   const getBoundWorkflowStatus = async (
     request: KibanaRequest,
     spaceId: string,
     id: BoundWorkflowId
-  ): Promise<Omit<NightshiftBoundWorkflowStatus, 'bound'>> => {
+  ): Promise<Omit<NightshiftBoundWorkflowStatus, 'bound'> & { readFailed: boolean }> => {
     const client = await workflowsExtensions.getClient(request);
     const status = await client.managedWorkflows.getWorkflowStatus(
       NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
@@ -200,12 +206,14 @@ export const createInvestigatorServiceAccountService = ({
       { spaceId, workflowIdSuffix: spaceId }
     );
     const workflowId = `${id}-${spaceId}`;
+    let readFailed = false;
     const workflow =
       status.installed && workflowsManagement
         ? await workflowsManagement.management
             .getWorkflow(workflowId, spaceId, request)
             .catch((error: unknown) => {
               logger.debug(`Could not read [${workflowId}] in space [${spaceId}]: ${error}`);
+              readFailed = true;
               return null;
             })
         : null;
@@ -216,6 +224,7 @@ export const createInvestigatorServiceAccountService = ({
       enabled: status.enabled,
       runAs,
       valid: workflow?.valid ?? null,
+      readFailed,
     };
   };
 
@@ -231,7 +240,7 @@ export const createInvestigatorServiceAccountService = ({
     // The space runs as the account its entry point is bound to; every other bound workflow has
     // to run as that account too.
     const agentServiceAccountId = entryPoint.installed ? entryPoint.runAs : null;
-    const boundWorkflows = workflows.map((workflow) => ({
+    const boundWorkflows = workflows.map(({ readFailed: _readFailed, ...workflow }) => ({
       ...workflow,
       bound: agentServiceAccountId !== null && workflow.runAs === agentServiceAccountId,
     }));
@@ -239,7 +248,7 @@ export const createInvestigatorServiceAccountService = ({
       canManageSecurity(request).catch(() => false),
       agentServiceAccountId ? readAutomationsServiceAccountId(spaceId) : undefined,
     ]);
-    return {
+    const status: InvestigatorServiceAccountStatus = {
       canModifyBoundWorkflows,
       serviceAccountsEnabled: core.security.serviceAccounts.isEnabled(),
       serviceAccountId: agentServiceAccountId,
@@ -254,6 +263,21 @@ export const createInvestigatorServiceAccountService = ({
       }),
       boundWorkflows,
     };
+    // Enable, disable and every Nightshift page end in a status read, so recording it here keeps
+    // the space's setting current, spaces set up before it existed included. Changes made around
+    // Nightshift (a failed disable, workflows edited by hand) show up at the next status read.
+    // Not recorded when the entry point could not be read, which says nothing about the space.
+    // Only spaces Nightshift runs in count (the default space, or every space with
+    // `nightshift.multiSpace.enabled`): earlier builds could set others up.
+    if (!entryPoint.readFailed) {
+      await recordNightshiftSetUp({
+        core,
+        spaceId,
+        isSetUp: (await nightshiftSpaceGate.isSupportedSpace(spaceId)) && isNightshiftSetUp(status),
+        logger,
+      });
+    }
+    return status;
   };
 
   /** Changing or deleting an automation whose workflow is bound to an account needs this. */

@@ -1,5 +1,5 @@
 {
-  "sha1": "9b332411b736b5e2b06915a60de4b349fc9bf4b7",
+  "sha1": "f58a18eb9a9081ffe1b60c588908786de4f7c993",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -662,8 +662,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 47,
-        "column": 50
+        "line": 63,
+        "column": 18
       }
     },
     {
@@ -678,8 +678,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 55,
-        "column": 16
+        "line": 69,
+        "column": 7
       }
     },
     {
@@ -694,8 +694,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 68,
-        "column": 33
+        "line": 86,
+        "column": 13
       }
     },
     {
@@ -710,8 +710,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 89,
-        "column": 7
+        "line": 103,
+        "column": 8
       }
     },
     {
@@ -726,8 +726,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 97,
-        "column": 13
+        "line": 114,
+        "column": 36
       }
     },
     {
@@ -742,8 +742,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 114,
-        "column": 15
+        "line": 131,
+        "column": 17
       }
     },
     {
@@ -758,8 +758,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 119,
-        "column": 44
+        "line": 137,
+        "column": 20
+      }
+    },
+    {
+      "id": "4f4f5d44815329f-ec5a8b811687cc0",
+      "title": "Nightshift service account setup records in each space whether Nightshift is set up there",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
+        "line": 149,
+        "column": 27
       }
     },
     {
@@ -774,8 +790,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_investigations/test/scout_nightshift_investigations/api/tests/service_account_setup.spec.ts",
-        "line": 131,
-        "column": 42
+        "line": 181,
+        "column": 7
       }
     },
     {

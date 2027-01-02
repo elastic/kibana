@@ -29,6 +29,7 @@ import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigati
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
 import { NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import { registerNightshiftSetUpSetting } from './lib/service_account/nightshift_set_up_setting';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -246,6 +247,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       new NightshiftAutomationLocatorDefinition()
     );
     registerInvestigationsWorkflowTriggers(plugins.workflowsExtensions);
+    registerNightshiftSetUpSetting(core.uiSettings);
     plugins.actions?.registerConnectorLifecycleListener(
       createLocalElasticsearchConnectorLifecycleListener({
         getInternalEsClient: async () => {

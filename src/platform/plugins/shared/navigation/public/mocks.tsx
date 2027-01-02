@@ -51,6 +51,9 @@ const createStartContract = (): jest.Mocked<Start> => {
     addSolutionNavigation: jest.fn(),
     initNavigation: jest.fn(),
     registerNavigationLinks: jest.fn(),
+    hideItemByDefault: jest.fn().mockResolvedValue('skipped'),
+    hasHideItemByDefaultRun: jest.fn().mockReturnValue(false),
+    openCustomizeNavigation: jest.fn(),
     isSolutionNavEnabled$: of(false),
   };
   return startContract;

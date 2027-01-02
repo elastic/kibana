@@ -85,3 +85,13 @@ export interface InvestigatorServiceAccountStatus {
    */
   unboundAutomations?: NightshiftUnboundAutomation[];
 }
+
+/**
+ * Nightshift is usable in a space once service accounts are on and its investigation entry point
+ * is installed, enabled, and bound to the space's agent account.
+ */
+export const isNightshiftSetUp = (status: InvestigatorServiceAccountStatus | undefined): boolean =>
+  status?.serviceAccountsEnabled === true &&
+  status.installed === true &&
+  status.enabled === true &&
+  status.bound === true;
