@@ -731,4 +731,11 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.wallix_bastion',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconWallixBastion" */ './specs/wallix_bastion/icon')
+    ),
+  ],
 ]);
