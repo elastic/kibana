@@ -10334,6 +10334,46 @@ describe('Package policy service', () => {
     });
 
     describe('when the package is synthetics', () => {
+      it('replaces a stored monitor input without restoring omitted siblings', () => {
+        const base = {
+          ...createPackagePolicyMock(),
+          package: { name: 'synthetics', title: 'Synthetics', version: '1.0.0' },
+          inputs: [
+            {
+              type: 'synthetics/http',
+              policy_template: 'synthetics',
+              enabled: true,
+              streams: [],
+            },
+          ],
+        };
+        const replacement = {
+          name: 'synthetics/http',
+          type: 'synthetics/http-v2',
+          migrate_from: 'synthetics/http',
+          enabled: false,
+        };
+        const packageInfo = {
+          name: 'synthetics',
+          data_streams: [],
+          policy_templates: [
+            {
+              name: 'synthetics',
+              inputs: [replacement, { type: 'synthetics/tcp', enabled: false }],
+            },
+          ],
+        } as unknown as PackageInfo;
+
+        const result = updatePackageInputs(
+          base,
+          packageInfo,
+          packageToPackagePolicyInputs(packageInfo) as InputsOverride[]
+        );
+
+        expect(result.inputs).toMatchObject([{ type: 'synthetics/http-v2', enabled: true }]);
+        expect(base.inputs[0].type).toBe('synthetics/http');
+      });
+
       // Synthetics persists only the single active input and drops the disabled ones. It is a
       // keep_policies_up_to_date package, so a package bump auto-upgrades every policy through
       // updatePackageInputs; without the guard the dropped inputs are re-added and the policy
@@ -12146,8 +12186,50 @@ describe('Package policy service', () => {
         );
 
         const celInput = result.inputs.find((i) => i.type === 'cel');
-        // Limited packages should have inputs disabled regardless of migration
+        // A new input with a different effective name stays disabled.
         expect(celInput?.enabled).toBe(false);
+      });
+
+      it.each([true, false])(
+        'preserves enabled=%s when replacing the matched input in a limited package',
+        (enabled) => {
+          const packageInfo = makeCelPackageInfo({ name: 'httpjson' });
+          packageInfo.policy_templates![0].multiple = false;
+          const result = updatePackageInputs(
+            makeBasePolicy({ enabled }),
+            packageInfo,
+            makeCelInputsOverride({ name: 'httpjson', enabled: !enabled }),
+            false
+          );
+
+          expect(result.inputs).toMatchObject([{ type: 'cel', enabled }]);
+        }
+      );
+
+      it('reads renamed input vars from the selected old stream without changing the base', () => {
+        const base = makeBasePolicy({ vars: { tags: { type: 'text', value: 'input-tag' } } });
+        const expectedBase = makeBasePolicy({
+          vars: { tags: { type: 'text', value: 'input-tag' } },
+        });
+        const packageInfo = makeCelPackageInfo({
+          name: 'httpjson',
+          vars: [
+            {
+              name: 'label',
+              type: 'text',
+              migrate_from: { scope: 'stream', stream: 'httpjson_log', name: 'tags' },
+            },
+          ],
+        });
+        const overrides = makeCelInputsOverride({
+          name: 'httpjson',
+          vars: { label: { type: 'text', value: 'default' } },
+        });
+
+        const result = updatePackageInputs(base, packageInfo, overrides, false);
+
+        expect(result.inputs.find((i) => i.type === 'cel')?.vars?.label.value).toBe('httpjson-tag');
+        expect(base).toEqual(expectedBase);
       });
 
       it('removes the old input from inputs even when it has no policy_template set', () => {
@@ -14769,10 +14851,9 @@ describe('Package policy service', () => {
       });
     });
 
-    describe('when a var has scope migrate_from (same-input-type)', () => {
+    describe('when a var has scope migrate_from on a matched input', () => {
       // Base policy: a single httpjson input with both input-level and stream-level vars set
-      // by the user. The package-version-bump under test keeps the input type as httpjson but
-      // shuffles where particular vars live.
+      // by the user.
       const makeBasePolicy = (
         inputOverrides?: Partial<NewPackagePolicyInput>
       ): NewPackagePolicy => ({
@@ -14811,7 +14892,8 @@ describe('Package policy service', () => {
       // declare exactly which vars live at which scope (and any migrate_from declarations).
       const makePackageInfo = (
         inputVars: RegistryVarsEntry[],
-        streamVars: RegistryVarsEntry[]
+        streamVars: RegistryVarsEntry[],
+        inputName?: string
       ): PackageInfo =>
         ({
           name: 'test-package',
@@ -14830,6 +14912,7 @@ describe('Package policy service', () => {
               inputs: [
                 {
                   type: 'httpjson',
+                  name: inputName,
                   title: 'HTTP JSON',
                   description: 'HTTP JSON input',
                   vars: inputVars,
@@ -14848,7 +14931,7 @@ describe('Package policy service', () => {
               package: 'test-package',
               streams: [
                 {
-                  input: 'httpjson',
+                  input: inputName ?? 'httpjson',
                   title: 'Logs',
                   description: 'Logs',
                   vars: streamVars,
@@ -14877,6 +14960,38 @@ describe('Package policy service', () => {
           ],
         } as unknown as InputsOverride,
       ];
+
+      it('resolves stream vars by name on a same-type input', () => {
+        const basePolicy = makeBasePolicy({ name: 'events' });
+        const packageInfo = makePackageInfo(
+          [{ name: 'region', type: 'text' }],
+          [
+            { name: 'tags', type: 'text' },
+            { name: 'api_token', type: 'password', migrate_from: { scope: 'input' } },
+          ],
+          'events'
+        );
+
+        const result = updatePackageInputs(
+          basePolicy,
+          packageInfo,
+          packageToPackagePolicyInputs(packageInfo) as InputsOverride[]
+        );
+
+        expect(result.inputs).toMatchObject([
+          {
+            name: 'events',
+            type: 'httpjson',
+            vars: { region: { value: 'us-east-1' } },
+            streams: [
+              {
+                data_stream: { dataset: 'test_package.logs' },
+                vars: { tags: { value: 'log-tag' }, api_token: { value: 'secret-token' } },
+              },
+            ],
+          },
+        ]);
+      });
 
       it('carries an input-level value into the new stream-level var (input → stream)', () => {
         // New schema: api_token moves from input to stream.

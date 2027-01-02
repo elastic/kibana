@@ -313,6 +313,76 @@ describe('Upgrade', () => {
     afterEach(() => {
       appContextService.stop();
     });
+    it.each([
+      { name: undefined, migrateFrom: undefined, legacy: true, expected: 'default-host' },
+      { name: undefined, migrateFrom: 'logfile', legacy: false, expected: 'custom-host' },
+      { name: 'logfile', migrateFrom: undefined, legacy: false, expected: 'default-host' },
+      { name: 'logfile', migrateFrom: 'logfile', legacy: false, expected: 'custom-host' },
+    ])(
+      'compiles a logfile to filestream upgrade with name=$name and migrate_from=$migrateFrom',
+      async ({ name, migrateFrom, legacy, expected }) => {
+        (getPackageInfo as jest.Mock).mockResolvedValueOnce({
+          name: 'test',
+          version: '1.0.2',
+          type: 'integration',
+          data_streams: [],
+          policy_templates: [
+            {
+              name: 'template_1',
+              inputs: [
+                {
+                  name: 'logfile',
+                  type: 'filestream',
+                  enabled: true,
+                  migrate_from: migrateFrom,
+                  template_path: 'stream.yml.hbs',
+                  vars: [{ name: 'host', type: 'text', default: 'default-host' }],
+                },
+              ],
+            },
+          ],
+        });
+        jest
+          .mocked(getAgentTemplateAssetsMap)
+          .mockResolvedValueOnce(
+            new Map([
+              ['/agent/input/stream.yml.hbs', Buffer.from('host: {{host}}')],
+            ]) as PackagePolicyAssetsMap
+          );
+
+        const res = await _packagePoliciesGetUpgradeDryRunDiff({
+          id: 'package-policy-id',
+          soClient: savedObjectsClient,
+          packagePolicyService,
+          packagePolicy: {
+            id: '123',
+            name: 'test-123',
+            package: { title: 'test', name: 'test', version: '1.0.1' },
+            namespace: 'default',
+            inputs: [
+              {
+                id: 'old-input',
+                type: 'logfile',
+                name,
+                policy_template: legacy ? undefined : 'template_1',
+                enabled: true,
+                vars: { host: { type: 'text', value: 'custom-host' } },
+                streams: [],
+              },
+            ],
+          } as any,
+          pkgVersion: '1.0.2',
+        });
+
+        expect(res.hasErrors).toBe(false);
+        expect(res.diff?.[0].inputs[0].type).toBe('logfile');
+        expect(res.diff?.[1].inputs).toMatchObject([
+          { name: 'logfile', type: 'filestream', compiled_input: { host: expected } },
+        ]);
+        expect(res.diff?.[1].inputs[0].id).not.toBe('old-input');
+      }
+    );
+
     it('should return no errors if there is no conflict to upgrade', async () => {
       const res = await _packagePoliciesGetUpgradeDryRunDiff({
         id: 'package-policy-id',

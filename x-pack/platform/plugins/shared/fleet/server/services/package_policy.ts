@@ -5015,9 +5015,10 @@ export function updatePackageInputs(
 
     // Pre-compute registry definitions for this input type so var-level migrate_from renaming
     // can be applied in both Path A and Path B migration calls below.
-    const updateType = (update as NewPackagePolicyInput).type;
+    const updateType = update.type;
+    const updateEffectiveId = getInputEffectiveName(update as NewPackagePolicyInput);
     const registryStreams = updateType
-      ? getRegistryStreamWithDataStreamForInputType(updateType, packageInfo)
+      ? getRegistryStreamWithDataStreamForInputType(updateEffectiveId, packageInfo)
       : undefined;
     const registryInputVarDefs = updateType
       ? (update.policy_template
@@ -5025,17 +5026,13 @@ export function updatePackageInputs(
           : packageInfo.policy_templates
         )
           ?.flatMap((pt) => getNormalizedInputs(pt))
-          .find(
-            (ri) =>
-              getInputEffectiveName(ri) === getInputEffectiveName(update as NewPackagePolicyInput)
-          )?.vars
+          .find((ri) => getInputEffectiveName(ri) === updateEffectiveId)?.vars
       : undefined;
 
     if (update.policy_template) {
       // If the updated value defines a policy template, try to find an original input
       // with the same policy template value. Match by name ?? type on both sides
       // so that inputs with explicit ids are correctly matched during upgrade.
-      const updateEffectiveId = getInputEffectiveName(update as NewPackagePolicyInput);
       const matchingInput = inputs.find(
         (i) =>
           getInputEffectiveName(i) === updateEffectiveId &&
@@ -5052,23 +5049,27 @@ export function updatePackageInputs(
     } else {
       // For inputs that don't specify a policy template, just grab the first input
       // that matches its effective id
-      originalInput = inputs.find(
-        (i) => getInputEffectiveName(i) === getInputEffectiveName(update as NewPackagePolicyInput)
-      );
+      originalInput = inputs.find((i) => getInputEffectiveName(i) === updateEffectiveId);
+    }
+
+    // Synthetics stores only the active monitor input. Skip omitted siblings, but allow
+    // a stored input with a new type to go through the normal replacement path.
+    if (!originalInput && packageInfo.name === FLEET_SYNTHETICS_PACKAGE) {
+      continue;
+    }
+
+    // A shared effective name does not imply compatible settings across types.
+    // Keep the source in basePackagePolicy for explicit migrate_from declarations.
+    const matchedInput = originalInput;
+    if (originalInput && updateType && originalInput.type !== updateType) {
+      inputs.splice(inputs.indexOf(originalInput), 1);
+      originalInput = undefined;
     }
 
     // If there's no corresponding input on the original package policy, just
     // take the override value from the new package as-is. This case typically
     // occurs when inputs or package policy templates are added/removed between versions.
     if (originalInput === undefined) {
-      // The Synthetics app persists only the single active input and drops the disabled ones. As a
-      // `keep_policies_up_to_date` package, a version bump auto-upgrades every policy through here;
-      // re-adding the omitted inputs would re-bloat the saved object. Skip them so the app's input
-      // list stays authoritative on upgrade.
-      if (packageInfo.name === FLEET_SYNTHETICS_PACKAGE) {
-        continue;
-      }
-
       const originalInputToMigrate = applyInputLevelMigration(
         update,
         basePackagePolicy.inputs,
@@ -5082,8 +5083,8 @@ export function updatePackageInputs(
         registryStreams
       );
 
-      // Do not enable new inputs for limited packages
-      if (limitedPackage) {
+      // A migrated replacement of the matched input is not a new input.
+      if (limitedPackage && (!matchedInput || matchedInput !== originalInputToMigrate)) {
         update.enabled = false;
       }
       inputs.push(update as NewPackagePolicyInput);
