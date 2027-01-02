@@ -10,9 +10,17 @@ import { renderHook } from '@testing-library/react';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 
 import type { GetAggregatableFields, UseInspectButtonParams } from './hooks';
-import { getAggregatableFields, useInspectButton, useStackByFields } from './hooks';
+import {
+  getAggregatableFields,
+  useInspectButton,
+  usePageDataView,
+  useStackByFields,
+} from './hooks';
 import { mockBrowserFields } from '../../../../common/containers/source/mock';
-import { TestProviders } from '../../../../common/mock';
+import { createMockStore, mockGlobalState, TestProviders } from '../../../../common/mock';
+import type { State } from '../../../../common/store';
+import { PageScope } from '../../../../data_view_manager/constants';
+import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
 
 jest.mock('react-router-dom', () => {
@@ -104,6 +112,53 @@ describe('hooks', () => {
       result.unmount();
 
       expect(mockDeleteQuery).toHaveBeenCalledWith({ id: defaultParams.uniqueQueryId });
+    });
+  });
+
+  describe('usePageDataView', () => {
+    const { dataViewManager } = mockGlobalState;
+
+    const renderUsePageDataView = (state: State) =>
+      renderHook(() => usePageDataView(), {
+        wrapper: ({ children }: React.PropsWithChildren) => (
+          <TestProviders store={createMockStore(state)}>{children}</TestProviders>
+        ),
+      });
+
+    beforeEach(() => {
+      jest
+        .mocked(useDataView)
+        .mockReturnValue({ dataView: {}, status: 'pristine' } as ReturnType<typeof useDataView>);
+    });
+
+    it('returns the status of the data view while its selection is in progress', () => {
+      const { result } = renderUsePageDataView(mockGlobalState);
+
+      expect(result.current.status).toBe('pristine');
+    });
+
+    it('returns an error status when the data view selection of the page fails', () => {
+      const { result } = renderUsePageDataView({
+        ...mockGlobalState,
+        dataViewManager: {
+          ...dataViewManager,
+          [PageScope.default]: { ...dataViewManager[PageScope.default], status: 'error' },
+        },
+      });
+
+      expect(result.current.status).toBe('error');
+    });
+
+    it('returns an error status when the data view manager fails to initialize', () => {
+      const { result } = renderUsePageDataView({
+        ...mockGlobalState,
+        dataViewManager: {
+          ...dataViewManager,
+          shared: { ...dataViewManager.shared, status: 'error' },
+        },
+      });
+
+      expect(result.current.status).toBe('error');
     });
   });
 
