@@ -149,4 +149,38 @@ export const APPROVAL_MODAL_TRANSLATIONS = Object.freeze({
   readOnlyDisabledReason: i18n.translate('xpack.proposals.approvalModal.readOnlyDisabledReason', {
     defaultMessage: "You don't have the required privileges to apply or decline proposals.",
   }),
+  copyButton: i18n.translate('xpack.proposals.approvalModal.copy.button', {
+    defaultMessage: 'Copy',
+  }),
+  copyTooltip: i18n.translate('xpack.proposals.approvalModal.copy.tooltip', {
+    defaultMessage: 'Copy the proposed action as text',
+  }),
+  copiedTooltip: i18n.translate('xpack.proposals.approvalModal.copy.copiedTooltip', {
+    defaultMessage: 'Copied to clipboard',
+  }),
+  copyFailed: i18n.translate('xpack.proposals.approvalModal.copy.failedTooltip', {
+    defaultMessage: 'Could not copy. Select the text and copy it instead.',
+  }),
+});
+
+/** Section labels of the text the Copy button puts on the clipboard. */
+export const COPY_PROPOSAL_TRANSLATIONS = Object.freeze({
+  status: i18n.translate('xpack.proposals.copy.statusLabel', {
+    defaultMessage: 'Status',
+  }),
+  details: i18n.translate('xpack.proposals.copy.detailsLabel', {
+    defaultMessage: 'Details',
+  }),
+  description: i18n.translate('xpack.proposals.copy.descriptionLabel', {
+    defaultMessage: 'Description',
+  }),
+  workflow: i18n.translate('xpack.proposals.copy.workflowLabel', {
+    defaultMessage: 'Workflow',
+  }),
+  execution: i18n.translate('xpack.proposals.copy.executionLabel', {
+    defaultMessage: 'Execution',
+  }),
+  decision: i18n.translate('xpack.proposals.copy.decisionLabel', {
+    defaultMessage: 'Decision',
+  }),
 });

@@ -31,8 +31,10 @@ import {
   getProposalTone,
   isProposalAborted,
   isProposalExpired,
+  isProposalReplaced,
 } from './proposal_helpers';
 import { ProposalCaption } from './proposal_caption';
+import { CopyProposalButton } from './copy_proposal_button';
 import type { ApprovalAction, AlwaysAllowOption, DeclineParams, ApprovalProposal } from './types';
 
 export interface ApprovalContentProps {
@@ -139,7 +141,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
 
     const isExpired = isProposalExpired(proposal);
     const isAborted = isProposalAborted(proposal);
-    const isReplaced = proposal.supersededBy !== undefined || proposal.status === 'superseded';
+    const isReplaced = isProposalReplaced(proposal);
     const displayMode = isReplaced ? 'view' : mode;
     const decision = getProposalDecision(proposal);
     const tone = getProposalTone(proposal);
@@ -354,6 +356,13 @@ export const ApprovalContent = memo<ApprovalContentProps>(
           caption={headerCaption}
           title={proposal.title}
           titleId={titleId ?? generatedTitleId}
+          actions={
+            <CopyProposalButton
+              proposal={proposal}
+              basePath={basePath}
+              data-test-subj={dataTestSubj ? `${dataTestSubj}-copy` : undefined}
+            />
+          }
         />
 
         <ApprovalContentBody
