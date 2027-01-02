@@ -12,6 +12,7 @@ import type {
   ConcreteTaskInstance,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
@@ -52,6 +53,7 @@ interface RuleAiSearchStartDeps {
 
 export class RuleAiSearchService {
   private startDeps?: RuleAiSearchStartDeps;
+  private readonly pendingWakes = new Map<string, { changedAt: number }>();
 
   constructor(private readonly setupDeps: RuleAiSearchSetupDeps) {}
 
@@ -187,6 +189,63 @@ export class RuleAiSearchService {
       );
     }
     await requestRuleSearchFullSync(this.taskManager, request);
+  }
+
+  public notifyRulesChanged(spaceId: string): void {
+    this.scheduleWake(spaceId, Date.now(), 200);
+  }
+
+  private scheduleWake(spaceId: string, changedAt: number, delayMs: number): void {
+    const pending = this.pendingWakes.get(spaceId);
+    if (pending) {
+      // A retry can arrive after a newer change. Only the latest change needs a run.
+      pending.changedAt = Math.max(pending.changedAt, changedAt);
+      return;
+    }
+
+    const change = { changedAt };
+    this.pendingWakes.set(spaceId, change);
+    setTimeout(() => {
+      this.pendingWakes.delete(spaceId);
+      void this.wakeSync(spaceId, change.changedAt);
+    }, delayMs);
+  }
+
+  private async wakeSync(spaceId: string, changedAt: number): Promise<void> {
+    const taskManager = this.startDeps?.taskManager;
+    if (!taskManager) {
+      return;
+    }
+    const id = ruleSearchSyncTaskId(spaceId);
+    try {
+      const task = await taskManager.get(id);
+      if (isRuleSearchSyncTaskRunning(task)) {
+        // A change can arrive after the running task's final count.
+        if (task.startedAt && task.startedAt.getTime() > changedAt) {
+          return;
+        }
+      } else {
+        // A new runSoon would put a due task behind the other overdue tasks.
+        if (task.runAt.getTime() <= Date.now()) {
+          return;
+        }
+        const { conflict } = await taskManager.runSoon(id, { requestImmediateClaim: true });
+        if (!conflict) {
+          return;
+        }
+      }
+    } catch (error) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return;
+      }
+      if (!(error instanceof TaskAlreadyRunningError)) {
+        this.setupDeps.logger.debug(
+          `AI search could not wake the sync of space [${spaceId}]: ${error.message}`
+        );
+        return;
+      }
+    }
+    this.scheduleWake(spaceId, changedAt, 700);
   }
 
   public async disable(spaceId: string): Promise<void> {

@@ -57,6 +57,7 @@ import { bulkScheduleBackfill } from './bulk_schedule_rule_run';
 import { createPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { checkAlertSuppressionBulkEditSupport } from '../../../logic/bulk_actions/check_alert_suppression_bulk_edit_support';
 import { bulkScheduleRuleGapFilling } from './bulk_schedule_rule_gap_filling';
+import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 
 const MAX_RULES_TO_PROCESS_TOTAL = 10000;
 // The alerting layer converts IDs into a KQL "OR" boolean query (one should-clause per ID).
@@ -68,6 +69,12 @@ const MAX_RULES_IDS_FOR_BULK_ACTION = 1000;
 // heavier per-rule work and the initial edit query is not chunked like the conflict retry is.
 const MAX_RULES_TO_BULK_EDIT = 2000;
 const MAX_ROUTE_CONCURRENCY = 5;
+const RULE_CHANGING_ACTIONS: ReadonlySet<PerformRulesBulkActionRequestBody['action']> = new Set([
+  BulkActionTypeEnum.edit,
+  BulkActionTypeEnum.enable,
+  BulkActionTypeEnum.disable,
+  BulkActionTypeEnum.duplicate,
+]);
 
 interface ValidationError {
   body: string;
@@ -177,7 +184,8 @@ const deleteOrphanedExceptions = async ({
 
 export const performBulkActionRoute = (
   router: SecuritySolutionPluginRouter,
-  ml: SetupPlugins['ml']
+  ml: SetupPlugins['ml'],
+  ruleAiSearch?: Pick<RuleAiSearchService, 'notifyRulesChanged'>
 ) => {
   router.versioned
     .post({
@@ -564,6 +572,10 @@ export const performBulkActionRoute = (
 
           if (abortController.signal.aborted === true) {
             throw new AbortError('Bulk action was aborted');
+          }
+
+          if (!isDryRun && RULE_CHANGING_ACTIONS.has(body.action)) {
+            ruleAiSearch?.notifyRulesChanged(spaceId);
           }
 
           return buildBulkResponse(response, {

@@ -47,6 +47,7 @@ jest.mock('./methods/import_rules/find_installed_rules_by_signature_ids');
 describe('DetectionRulesClient change tracking', () => {
   let rulesClient: ReturnType<typeof rulesClientMock.create>;
   let detectionRulesClient: IDetectionRulesClient;
+  const onRulesChanged = jest.fn();
 
   const mlAuthz = (buildMlAuthz as jest.Mock)();
   const rulesAuthz = getMockRulesAuthz();
@@ -55,6 +56,7 @@ describe('DetectionRulesClient change tracking', () => {
   } as unknown as jest.Mocked<ActionsClient>;
 
   beforeEach(() => {
+    onRulesChanged.mockClear();
     rulesClient = rulesClientMock.create();
     rulesClient.create.mockResolvedValue(getRuleMock(getQueryRuleParams()));
     rulesClient.update.mockResolvedValue(getRuleMock(getQueryRuleParams()));
@@ -95,6 +97,7 @@ describe('DetectionRulesClient change tracking', () => {
     });
 
     detectionRulesClient = createDetectionRulesClient({
+      onRulesChanged,
       actionsClient,
       rulesClient,
       mlAuthz,
@@ -150,6 +153,7 @@ describe('DetectionRulesClient change tracking', () => {
         changeTracking: { action: SecurityRuleChangeTrackingAction.ruleDuplicate },
       });
 
+      expect(onRulesChanged).toHaveBeenCalledTimes(1);
       expect(rulesClient.update).toHaveBeenCalledWith(
         expect.objectContaining({
           changeTracking: expect.objectContaining({
@@ -175,6 +179,7 @@ describe('DetectionRulesClient change tracking', () => {
           },
         });
 
+        expect(onRulesChanged).toHaveBeenCalledTimes(1);
         expect(rulesClient.bulkUpdateRules).toHaveBeenCalledWith(
           expect.objectContaining({
             changeTracking: {
@@ -284,6 +289,7 @@ describe('DetectionRulesClient change tracking', () => {
         currentRuleRevision: 0,
       });
 
+      expect(onRulesChanged).toHaveBeenCalledTimes(1);
       expect(rulesClient.update).toHaveBeenCalledWith(
         expect.objectContaining({
           changeTracking: expect.objectContaining({
@@ -324,6 +330,7 @@ describe('DetectionRulesClient change tracking', () => {
 
       await detectionRulesClient.bulkDeleteRules({ rules });
 
+      expect(onRulesChanged).not.toHaveBeenCalled();
       expect(rulesClient.bulkDeleteRules).toHaveBeenCalledWith(
         expect.objectContaining({
           changeTracking: expect.objectContaining({ metadata: { bulkCount: rules.length } }),

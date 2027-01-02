@@ -11,7 +11,7 @@ import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
-import { TaskStatus } from '@kbn/task-manager-plugin/server';
+import { TaskAlreadyRunningError, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { createProductFeaturesServiceMock } from '../../../../../product_features_service/mocks';
 import { RuleAiSearchError } from './errors';
@@ -279,6 +279,119 @@ describe('RuleAiSearchService', () => {
         message: 'AI search is not available: models_missing',
       });
       expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('notifyRulesChanged', () => {
+    const now = RUN_AT.getTime() - 60_000;
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now });
+      taskManager.get.mockResolvedValue(buildTask());
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('requests one immediate claim per space in its own 200 ms window', async () => {
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(100);
+      service.notifyRulesChanged('space-b');
+      service.notifyRulesChanged(SPACE_ID);
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(100);
+      expect(taskManager.runSoon.mock.calls).toEqual([[TASK_ID, { requestImmediateClaim: true }]]);
+
+      await jest.advanceTimersByTimeAsync(100);
+      const otherId = ruleSearchSyncTaskId('space-b');
+      expect(taskManager.get.mock.calls).toEqual([[TASK_ID], [otherId]]);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(2);
+      expect(taskManager.runSoon).toHaveBeenLastCalledWith(otherId, {
+        requestImmediateClaim: true,
+      });
+    });
+
+    it('retries when a run starts between two changes in the same window', async () => {
+      taskManager.get.mockResolvedValueOnce({
+        ...buildTask({}, TaskStatus.Running),
+        startedAt: new Date(now + 50),
+      });
+
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(100);
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(100);
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(700);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries after 700 ms when the run started before the change', async () => {
+      taskManager.get.mockResolvedValueOnce({
+        ...buildTask({}, TaskStatus.Running),
+        startedAt: new Date(now - 1_000),
+      });
+
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(200);
+      expect(taskManager.get).toHaveBeenCalledTimes(1);
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(699);
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(taskManager.runSoon.mock.calls).toEqual([[TASK_ID, { requestImmediateClaim: true }]]);
+    });
+
+    it('retries when runSoon finds the task running', async () => {
+      taskManager.runSoon.mockRejectedValueOnce(new TaskAlreadyRunningError(TASK_ID));
+
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(200);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(700);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(2);
+    });
+
+    it('combines a runSoon conflict and a new change into one retry', async () => {
+      taskManager.runSoon.mockResolvedValueOnce({ id: TASK_ID, forced: false, conflict: true });
+
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(200);
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(699);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(taskManager.runSoon).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      { reason: 'the task is overdue', task: { runAt: new Date(now - 100) } },
+      {
+        reason: 'the run started after the change',
+        task: { status: TaskStatus.Running, startedAt: new Date(now + 100) },
+      },
+    ])('leaves the task alone when $reason', async ({ task }) => {
+      taskManager.get.mockResolvedValue({ ...buildTask(), ...task });
+
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(2_000);
+      expect(taskManager.get).toHaveBeenCalledTimes(1);
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+    });
+
+    it('does not retry or request a run when the space has no task', async () => {
+      taskManager.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', TASK_ID)
+      );
+
+      service.notifyRulesChanged(SPACE_ID);
+      await jest.advanceTimersByTimeAsync(2_000);
+      expect(taskManager.get).toHaveBeenCalledTimes(1);
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
     });
   });
 

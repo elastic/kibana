@@ -55,6 +55,7 @@ describe('Perform bulk action route', () => {
   let context: ReturnType<typeof requestContextMock.createTools>['context'];
   let ml: ReturnType<typeof mlServicesMock.createSetupContract>;
   const mockRule = getFindResultWithSingleHit().data[0];
+  const notifyRulesChanged = jest.fn();
 
   beforeEach(async () => {
     server = serverMock.create();
@@ -74,7 +75,7 @@ describe('Perform bulk action route', () => {
     });
     clients.rulesClient.create.mockResolvedValue(mockRule);
     duplicateExceptionsMock.mockResolvedValue([]);
-    performBulkActionRoute(server.router, ml);
+    performBulkActionRoute(server.router, ml, { notifyRulesChanged });
   });
 
   afterEach(() => {
@@ -84,11 +85,14 @@ describe('Perform bulk action route', () => {
 
   describe('status codes', () => {
     it('returns 200 when performing bulk action with all dependencies present', async () => {
+      context.securitySolution.getSpaceId.mockReturnValue('space-a');
       const response = await server.inject(
         getBulkDisableRuleActionRequest(),
         requestContextMock.convertContext(context)
       );
       expect(response.status).toEqual(200);
+      expect(notifyRulesChanged).toHaveBeenCalledTimes(1);
+      expect(notifyRulesChanged).toHaveBeenCalledWith('space-a');
       expect(response.body).toEqual({
         success: true,
         rules_count: 1,
@@ -102,6 +106,16 @@ describe('Perform bulk action route', () => {
           },
         },
       });
+    });
+
+    it('does not request a sync for a successful dry run', async () => {
+      const response = await server.inject(
+        { ...getBulkDisableRuleActionRequest(), query: { dry_run: 'true' } },
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(200);
+      expect(notifyRulesChanged).not.toHaveBeenCalled();
     });
 
     it("returns 200 when provided filter query doesn't match any rules", async () => {
@@ -204,6 +218,7 @@ describe('Perform bulk action route', () => {
       });
       expect(response.body.attributes.results.deleted).toHaveLength(1);
       expect(response.body.attributes.results.deleted[0].id).toEqual(mockRule.id);
+      expect(notifyRulesChanged).not.toHaveBeenCalled();
     });
 
     it('returns 200 with skipped rules when rules were not found', async () => {
@@ -550,6 +565,7 @@ describe('Perform bulk action route', () => {
       );
 
       expect(response.status).toEqual(500);
+      expect(notifyRulesChanged).toHaveBeenCalledTimes(1);
       expect(response.body).toEqual({
         attributes: {
           summary: {
@@ -1129,6 +1145,7 @@ describe('Perform bulk action route', () => {
 
       expect(duplicateExceptionsMock).toHaveBeenCalledTimes(1);
       expect(clients.rulesClient.create).toHaveBeenCalledTimes(1);
+      expect(notifyRulesChanged).toHaveBeenCalledTimes(1);
       expect(clients.rulesClient.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
