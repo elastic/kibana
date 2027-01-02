@@ -84,11 +84,25 @@ export interface UiamServiceAccount {
   scope: 'project';
   name: string;
   description?: string;
+  /**
+   * What UIAM stores as the account's `metadata`. Kibana writes the avatar's `initials` and
+   * `color` there, and UIAM never reads them. It is absent when the account has no metadata.
+   */
+  metadata?: UiamServiceAccountMetadata;
   organization_id: string;
   project_type: UiamProjectType;
   project_id: string;
   role_assignments: UiamRoleAssignments;
   assumable_by: ServiceAccountAssumableBy[];
+}
+
+/**
+ * The `metadata` UIAM keeps for a service account. UIAM refuses initials longer than two UTF-16
+ * code units and a color that is not `#rgb` or `#rrggbb`, and does not check them again on read.
+ */
+export interface UiamServiceAccountMetadata {
+  initials?: string;
+  color?: string;
 }
 
 /**

@@ -9,6 +9,8 @@ export type { ServiceAccountRoleLimits } from './constants';
 export {
   ES_SERVICE_ACCOUNT_NAMESPACE,
   ES_SERVICE_ACCOUNT_TOKEN_NAME,
+  SERVICE_ACCOUNT_COLOR_MAX_LENGTH,
+  SERVICE_ACCOUNT_COLOR_REGEX,
   SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE,
   SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
@@ -19,7 +21,9 @@ export {
 export {
   getCreateServiceAccountParamsSchema,
   getServiceAccountRolesSchema,
+  serviceAccountColorSchema,
   serviceAccountIdSchema,
+  serviceAccountInitialsSchema,
   serviceAccountNameSchema,
 } from './schemas';
 export type {

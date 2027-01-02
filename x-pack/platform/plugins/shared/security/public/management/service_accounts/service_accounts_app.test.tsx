@@ -22,7 +22,9 @@ import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import type { ServiceAccount } from '@kbn/core-security-browser';
 import { Router } from '@kbn/shared-ux-router';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
+import { getUserAvatarColor } from '@kbn/user-profile-components';
 
+import { getServiceAccountAvatarInitials } from './service_account_avatar';
 import * as roleSelector from './service_account_role_selector';
 import { ServiceAccountsApp } from './service_accounts_app';
 import type { Role } from '../../../common';
@@ -43,6 +45,11 @@ const availableRoles: Role[] = [
   },
 ];
 const account = { id: 'account-id', name: 'workflow-runner', roles: ['workflow_reader'] };
+// The initials and color the create form fills in from the name, until the person edits them.
+const derivedAvatar = (name: string) => ({
+  initials: getServiceAccountAvatarInitials(name),
+  color: getUserAvatarColor({ username: name }),
+});
 const getRoleComboBox = () => screen.getByRole('combobox', { name: 'Set privileges' });
 
 const renderApp = async ({
@@ -130,6 +137,7 @@ describe('ServiceAccountsApp', () => {
         name: account.name,
         roles: ['workflow_reader'],
         description: 'Reads investigation events.',
+        ...derivedAvatar(account.name),
       });
     }
   );
@@ -152,7 +160,11 @@ describe('ServiceAccountsApp', () => {
     fireEvent.click(screen.getByTestId('createServiceAccountSubmit'));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(account));
-    expect(create).toHaveBeenCalledWith({ name: account.name, roles: ['workflow_reader'] });
+    expect(create).toHaveBeenCalledWith({
+      name: account.name,
+      roles: ['workflow_reader'],
+      ...derivedAvatar(account.name),
+    });
     expect(history.location.pathname).toBe('/');
     expect(await screen.findByText(account.name)).toBeVisible();
     expect(list).toHaveBeenCalledTimes(2);
@@ -365,6 +377,7 @@ describe('ServiceAccountsApp', () => {
       expect(create).toHaveBeenCalledWith({
         name: account.name,
         roles: roleOptions.slice(0, maxRoles).map(({ name }) => name),
+        ...derivedAvatar(account.name),
       });
     } finally {
       selector.mockRestore();

@@ -6,7 +6,7 @@
  */
 
 import { EuiProvider } from '@elastic/eui';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import user from '@testing-library/user-event';
 import React from 'react';
 
@@ -69,6 +69,30 @@ describe('getServiceAccountPicker UI API', () => {
     expect(core.http.get).toHaveBeenCalledWith('/internal/security/service_account', {
       query: { limit: 100 },
     });
+  });
+
+  it('draws the avatar of each account that is not selected, and a check for the selected one', async () => {
+    const { render } = setup();
+    const other = { ...account, id: 'second-id', name: 'Second reader', initials: 'SR' };
+    await render({
+      selectedId: account.id,
+      directory: { accounts: [account, other], status: 'ready', onRetry: jest.fn() },
+    });
+
+    const selected = await screen.findByRole('option', { name: /Investigation reader/ });
+    const unselected = screen.getByRole('option', { name: /Second reader/ });
+    expect(selected.querySelector('[data-euiicon-type="check"]')).toBeInTheDocument();
+    expect(selected.querySelector('[role="img"]')).not.toBeInTheDocument();
+    expect(unselected.querySelector('[data-euiicon-type="check"]')).not.toBeInTheDocument();
+    expect(within(unselected).getByText('SR')).toBeInTheDocument();
+  });
+
+  it('derives the avatar of an account without initials from its name', async () => {
+    const { render } = setup();
+    await render({ directory: { accounts: [account], status: 'ready', onRetry: jest.fn() } });
+
+    const option = await screen.findByRole('option', { name: /Investigation reader/ });
+    expect(within(option).getByText('IR')).toBeInTheDocument();
   });
 
   it('does not render or fetch with the feature flag disabled', async () => {

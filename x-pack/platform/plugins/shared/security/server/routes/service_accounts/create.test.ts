@@ -15,6 +15,7 @@ import type {
   CheckPrivileges,
   CheckPrivilegesWithRequest,
 } from '@kbn/security-plugin-types-server';
+import { USER_AVATAR_MAX_INITIALS_CODE_UNITS } from '@kbn/user-profile-components/server';
 
 import { defineCreateServiceAccountRoute } from './create';
 import {
@@ -228,13 +229,16 @@ describe('Create service account route', () => {
 
     // A 413 carries no field-level message, so the largest body that the schema accepts must fit.
     // It must fit even when every role name is padded with quotes and every description character
-    // is a control character, which JSON escapes.
+    // is a control character, which JSON escapes. The initials are a control character followed by
+    // zero-width joiners, which makes two graphemes of 64 code units in all.
     it('fits the largest valid body within the body size limit', () => {
       const { routeConfig } = setup({ serverless });
       const body = {
         name: 'a'.repeat(SERVICE_ACCOUNT_NAME_MAX_LENGTH),
         roles: Array.from({ length: maxRoles }, (_, i) => `${i}`.padEnd(maxRoleNameLength, '"')),
         description: '\u0001'.repeat(SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH),
+        initials: `\u0001${'\u200d'.repeat(USER_AVATAR_MAX_INITIALS_CODE_UNITS - 1)}`,
+        color: '#abcdef',
       };
 
       expect(routeConfig.options?.body?.maxBytes).toBe(getCreateServiceAccountMaxBodyBytes(limits));
@@ -366,6 +370,38 @@ describe('Create service account route', () => {
           description: ' Relays the nightshift alerts. ',
         })
       ).toEqual({ ...requestBody, description: 'Relays the nightshift alerts.' });
+    });
+
+    it('accepts initials and a color, and trims both', () => {
+      expect(
+        createServiceAccountBodySchema.parse({
+          ...requestBody,
+          initials: ' NR ',
+          color: ' #abc ',
+        })
+      ).toEqual({ ...requestBody, initials: 'NR', color: '#abc' });
+    });
+
+    it('treats blank initials and a blank color as none', () => {
+      expect(createServiceAccountBodySchema.parse({ ...requestBody, initials: '  ' })).toEqual({
+        ...requestBody,
+        initials: undefined,
+      });
+      expect(
+        createServiceAccountBodySchema.parse({ ...requestBody, initials: '', color: '' })
+      ).toEqual({ ...requestBody, initials: undefined, color: undefined });
+      expect(createServiceAccountBodySchema.parse({ ...requestBody, color: '   ' })).toEqual({
+        ...requestBody,
+        color: undefined,
+      });
+    });
+
+    it('names the `initials` field when they hold more than two characters', () => {
+      expect(issuePathsFor({ ...requestBody, initials: 'NRX' })).toEqual(['initials']);
+    });
+
+    it('names the `color` field when it is not a hex color', () => {
+      expect(issuePathsFor({ ...requestBody, color: 'red' })).toEqual(['color']);
     });
 
     // Every account is created with explicit roles; there is no "same as me" default.

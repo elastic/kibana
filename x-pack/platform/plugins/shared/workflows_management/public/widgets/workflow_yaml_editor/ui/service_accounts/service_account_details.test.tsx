@@ -34,6 +34,27 @@ describe('ServiceAccountDetails', () => {
     expect(screen.queryByText('This account cannot run workflows.')).not.toBeInTheDocument();
   });
 
+  it('draws the avatar of the account before its name', () => {
+    render(
+      <ServiceAccountDetails
+        account={{ ...account, initials: 'AZ', color: '#1a2b3c' }}
+        environment={{ isServerless: false }}
+      />
+    );
+
+    const avatar = screen.getByText('AZ');
+    const name = screen.getByText('Investigation reader');
+    expect(avatar.closest('[role="img"]')).toHaveStyle({ backgroundColor: '#1a2b3c' });
+    // The avatar sits in the flex item before the one that holds the name.
+    expect(name.parentElement!.previousElementSibling).toContainElement(avatar);
+  });
+
+  it('derives the avatar of an account without initials from its name', () => {
+    render(<ServiceAccountDetails account={account} environment={{ isServerless: false }} />);
+
+    expect(screen.getByText('IR')).toBeInTheDocument();
+  });
+
   it.each([
     ['security', 'logoSecurity'],
     ['observability', 'logoObservability'],

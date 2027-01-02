@@ -31,6 +31,7 @@ import React, { useMemo, useState } from 'react';
 
 import { i18n } from '@kbn/i18n';
 
+import { ServiceAccountAvatar } from './service_account_avatar';
 import type {
   ServiceAccountDirectoryCreator,
   ServiceAccountDirectoryEntry,
@@ -222,12 +223,13 @@ export const ServiceAccountsTable = ({
           defaultMessage: 'Name',
         }),
         sortable: true,
-        render: (name: string, { enabled }: ServiceAccountTableItem) =>
-          enabled ? (
-            name
-          ) : (
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
-              <EuiFlexItem grow={false}>{name}</EuiFlexItem>
+        render: (name: string, account: ServiceAccountTableItem) => (
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <ServiceAccountAvatar account={account} size="s" />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{name}</EuiFlexItem>
+            {!account.enabled && (
               <EuiFlexItem grow={false}>
                 <EuiToolTip
                   content={i18n.translate(
@@ -243,8 +245,9 @@ export const ServiceAccountsTable = ({
                   </EuiBadge>
                 </EuiToolTip>
               </EuiFlexItem>
-            </EuiFlexGroup>
-          ),
+            )}
+          </EuiFlexGroup>
+        ),
       },
       {
         field: 'description',

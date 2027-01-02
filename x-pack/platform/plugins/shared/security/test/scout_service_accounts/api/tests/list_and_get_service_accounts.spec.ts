@@ -72,6 +72,8 @@ interface DirectoryEntry {
   enabled: boolean;
   assumable: boolean;
   description?: string;
+  initials?: string;
+  color?: string;
   createdBy?: DirectoryCreator;
   /** Reported by the list only. */
   workloadCount?: number;
@@ -410,6 +412,71 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
       for (const [id, description] of expected) {
         expect(accounts.find((account) => account.id === id)?.description).toBe(description);
       }
+    }
+  );
+
+  apiTest(
+    'reports the initials and color of an account, whether Kibana or Elasticsearch wrote them',
+    async ({ apiClient, esClient }) => {
+      const viaKibana = { namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name: uniqueName('avatar') };
+      created.push(viaKibana);
+      const createResponse = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
+        headers: adminHeaders,
+        responseType: 'json',
+        body: { name: viaKibana.name, roles: ['viewer'], initials: 'AZ', color: '#1a2b3c' },
+      });
+      expect(createResponse.statusCode).toBe(200);
+
+      const viaElasticsearch = { namespace: FOREIGN_NAMESPACE, name: uniqueName('avatar') };
+      created.push(viaElasticsearch);
+      await esClient.transport.request({
+        method: 'PUT',
+        path: `/_security/service/${viaElasticsearch.namespace}/${viaElasticsearch.name}`,
+        body: { roles: ['monitoring_user'], initials: '🙂', color: '#ABC' },
+        querystring: { refresh: 'wait_for' },
+      });
+
+      const expected = [
+        [idOf(viaKibana), { initials: 'AZ', color: '#1a2b3c' }],
+        [idOf(viaElasticsearch), { initials: '🙂', color: '#ABC' }],
+      ] as const;
+      const avatarOf = ({ initials, color }: DirectoryEntry) => ({ initials, color });
+
+      for (const [id, avatar] of expected) {
+        const response = await apiClient.get(getPath(id), {
+          headers: adminHeaders,
+          responseType: 'json',
+        });
+        expect(response.statusCode).toBe(200);
+        expect(avatarOf(response.body as DirectoryEntry)).toStrictEqual(avatar);
+      }
+
+      const accounts = await listAllServiceAccounts(apiClient, adminHeaders);
+      for (const [id, avatar] of expected) {
+        const entry = accounts.find((account) => account.id === id);
+        expect(entry && avatarOf(entry)).toStrictEqual(avatar);
+      }
+    }
+  );
+
+  apiTest(
+    'reports neither initials nor a color for an account that has none',
+    async ({ apiClient }) => {
+      const response = await apiClient.get(getPath(idOf(kibanaManaged)), {
+        headers: adminHeaders,
+        responseType: 'json',
+      });
+      expect(response.statusCode).toBe(200);
+      const keys = Object.keys(response.body as DirectoryEntry);
+      expect(keys).not.toContain('initials');
+      expect(keys).not.toContain('color');
+
+      const accounts = await listAllServiceAccounts(apiClient, adminHeaders);
+      const entry = accounts.find(({ id }) => id === idOf(kibanaManaged));
+      expect(entry).toBeDefined();
+      const entryKeys = Object.keys(entry as DirectoryEntry);
+      expect(entryKeys).not.toContain('initials');
+      expect(entryKeys).not.toContain('color');
     }
   );
 

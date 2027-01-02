@@ -180,6 +180,56 @@ describe('EsServiceAccounts', () => {
       );
     });
 
+    it('sends the initials and color with the account and reports them back', async () => {
+      mockHappyPath();
+
+      await expect(
+        serviceAccounts.create(request, { ...createParams, initials: ' NR ', color: '#1a2b3c' })
+      ).resolves.toEqual({ ...createdAccount, initials: 'NR', color: '#1a2b3c' });
+
+      const calls = esClient.asCurrentUser.transport.request.mock.calls;
+      expect(calls[1][0]).toEqual({
+        method: 'PUT',
+        path: ACCOUNT_PATH,
+        body: { roles: ['viewer', 'editor'], initials: 'NR', color: '#1a2b3c' },
+        querystring: { refresh: 'wait_for' },
+      });
+    });
+
+    it('sends one of the initials and the color without the other', async () => {
+      mockHappyPath();
+
+      await expect(
+        serviceAccounts.create(request, { ...createParams, initials: '🙂' })
+      ).resolves.toEqual({ ...createdAccount, initials: '🙂' });
+
+      const calls = esClient.asCurrentUser.transport.request.mock.calls;
+      expect(calls[1][0].body).toStrictEqual({ roles: ['viewer', 'editor'], initials: '🙂' });
+    });
+
+    it('sends neither the initials nor the color when there are none', async () => {
+      mockHappyPath();
+
+      const created = await serviceAccounts.create(request, {
+        ...createParams,
+        initials: '  ',
+      });
+
+      expect(Object.keys(created).sort()).toEqual(['id', 'name', 'roles']);
+      const calls = esClient.asCurrentUser.transport.request.mock.calls;
+      expect(calls[1][0].body).toStrictEqual({ roles: ['viewer', 'editor'] });
+    });
+
+    it.each([
+      ['initials of more than two characters', { initials: 'NRX' }],
+      ['a color that is not a hex color', { color: 'red' }],
+    ])('rejects %s before creating an account', async (_, avatar) => {
+      await expect(
+        serviceAccounts.create(request, { ...createParams, ...avatar })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(esClient.asCurrentUser.transport.request).not.toHaveBeenCalled();
+    });
+
     it('rejects platform assumers, which only UIAM supports', async () => {
       await expect(
         serviceAccounts.create(request, { ...createParams, platformAssumers: ['relay'] })
@@ -1458,6 +1508,40 @@ describe('EsServiceAccounts', () => {
       expect(entries[0]).not.toHaveProperty('description');
       expect(entries[1]).not.toHaveProperty('description');
     });
+
+    it('reports the initials and color of each account that has them', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce({
+        service_accounts: [
+          queried('kibana/a', { initials: 'NR', color: '#1a2b3c' }),
+          queried('kibana/b', { initials: '🙂' }),
+          queried('kibana/c', { color: '#abc' }),
+          queried('kibana/d'),
+        ],
+      });
+
+      const { serviceAccounts: entries } = await serviceAccounts.list(request);
+
+      expect(entries[0]).toMatchObject({ initials: 'NR', color: '#1a2b3c' });
+      expect(entries[1]).toMatchObject({ initials: '🙂' });
+      expect(entries[1]).not.toHaveProperty('color');
+      expect(entries[2]).toMatchObject({ color: '#abc' });
+      expect(entries[2]).not.toHaveProperty('initials');
+      expect(entries[3]).not.toHaveProperty('initials');
+      expect(entries[3]).not.toHaveProperty('color');
+    });
+
+    it.each(['', null, 42, ['NR']])('omits initials and a color of %j', async (value) => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce({
+        service_accounts: [queried('kibana/a', { initials: value, color: value })],
+      });
+
+      const {
+        serviceAccounts: [entry],
+      } = await serviceAccounts.list(request);
+
+      expect(entry).not.toHaveProperty('initials');
+      expect(entry).not.toHaveProperty('color');
+    });
   });
 
   describe('#lookupAccountAsInternalUser', () => {
@@ -1885,6 +1969,49 @@ describe('EsServiceAccounts', () => {
       );
 
       expect(await serviceAccounts.get(request, ACCOUNT_ID)).not.toHaveProperty('description');
+    });
+
+    it('reports the initials and color Elasticsearch holds for the account', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce(
+        accountEntry({ initials: 'NR', color: '#1a2b3c' })
+      );
+
+      await expect(serviceAccounts.get(request, ACCOUNT_ID)).resolves.toMatchObject({
+        initials: 'NR',
+        color: '#1a2b3c',
+      });
+    });
+
+    // Elasticsearch does not check a stored value again on read, so Kibana reports what it holds.
+    it('reports initials and a color that Kibana would refuse on create', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce(
+        accountEntry({ initials: 'NRX', color: 'red' })
+      );
+
+      await expect(serviceAccounts.get(request, ACCOUNT_ID)).resolves.toMatchObject({
+        initials: 'NRX',
+        color: 'red',
+      });
+    });
+
+    it('omits the initials and color when Elasticsearch reports none', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce(accountEntry());
+
+      const account = await serviceAccounts.get(request, ACCOUNT_ID);
+
+      expect(account).not.toHaveProperty('initials');
+      expect(account).not.toHaveProperty('color');
+    });
+
+    it('omits empty initials and an empty color', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce(
+        accountEntry({ initials: '', color: '' })
+      );
+
+      const account = await serviceAccounts.get(request, ACCOUNT_ID);
+
+      expect(account).not.toHaveProperty('initials');
+      expect(account).not.toHaveProperty('color');
     });
   });
 

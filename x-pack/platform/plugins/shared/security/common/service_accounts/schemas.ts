@@ -6,9 +6,15 @@
  */
 
 import { SERVICE_ACCOUNT_ID_MAX_LENGTH } from '@kbn/core-security-common';
+import {
+  isValidUserProfileAvatarInitials,
+  USER_AVATAR_MAX_INITIALS_CODE_UNITS,
+} from '@kbn/user-profile-components/server';
 import { lazySchema, z } from '@kbn/zod';
 
 import {
+  SERVICE_ACCOUNT_COLOR_MAX_LENGTH,
+  SERVICE_ACCOUNT_COLOR_REGEX,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_REGEX,
@@ -50,6 +56,38 @@ export const serviceAccountDescriptionSchema = z
   .transform((description) => (description === '' ? undefined : description));
 
 /**
+ * The initials of an account's avatar: at most two visible characters, so an emoji counts as one.
+ * Both backends get the same rule from Kibana. The cap on the raw input comes before the trim, so
+ * the body limit on the route covers every valid value. Blank initials become `undefined`, because
+ * UIAM refuses an empty string.
+ */
+export const serviceAccountInitialsSchema = lazySchema(() =>
+  z
+    .string()
+    .max(USER_AVATAR_MAX_INITIALS_CODE_UNITS, { abort: true })
+    .trim()
+    .refine(isValidUserProfileAvatarInitials, { message: 'must be at most 2 characters' })
+    .transform((initials) => (initials === '' ? undefined : initials))
+);
+
+/**
+ * The color of an account's avatar, as a hex color such as `#1a2b3c` or `#abc`. The cap on the raw
+ * input comes before the trim, as it does for the initials. A blank color becomes `undefined`, so
+ * a cleared form field is not sent to either backend, and UIAM, which refuses an empty string, is
+ * never asked to store one.
+ */
+export const serviceAccountColorSchema = lazySchema(() =>
+  z
+    .string()
+    .max(SERVICE_ACCOUNT_COLOR_MAX_LENGTH, { abort: true })
+    .trim()
+    .refine((color) => color === '' || SERVICE_ACCOUNT_COLOR_REGEX.test(color), {
+      message: 'must be a hex color such as #1a2b3c or #abc',
+    })
+    .transform((color) => (color === '' ? undefined : color))
+);
+
+/**
  * The role list an account is created with, held to one backend's `limits`. What Kibana reads
  * back from a backend is bounded by that backend's own limits too, but validated separately,
  * since accounts can be written there without Kibana.
@@ -80,5 +118,7 @@ export const getCreateServiceAccountParamsSchema = (limits: ServiceAccountRoleLi
   z.object({
     name: serviceAccountNameSchema,
     description: serviceAccountDescriptionSchema.optional(),
+    initials: serviceAccountInitialsSchema.optional(),
+    color: serviceAccountColorSchema.optional(),
     roles: getServiceAccountRolesSchema(limits),
   });

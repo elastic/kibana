@@ -6,6 +6,7 @@
  */
 
 import type { BuildFlavor } from '@kbn/config/src/types';
+import { USER_AVATAR_MAX_INITIALS_CODE_UNITS } from '@kbn/user-profile-components/server';
 import { z } from '@kbn/zod';
 import { BooleanFromString } from '@kbn/zod-helpers/v4';
 
@@ -39,6 +40,14 @@ const BODY_FRAMING_BYTES = 64;
 const DESCRIPTION_FRAMING_BYTES = ',"description":""'.length;
 /** The length of a `\uXXXX` escape. */
 const DESCRIPTION_CHARACTER_BYTES = 6;
+/** The key, the quotes and the comma around the initials. */
+const INITIALS_FRAMING_BYTES = ',"initials":""'.length;
+/** The length of a `\uXXXX` escape. */
+const INITIALS_CHARACTER_BYTES = 6;
+/** The longest color a request can hold, such as `#1a2b3c`. */
+const COLOR_BYTES = '#rrggbb'.length;
+/** The key, the quotes and the comma around the color. */
+const COLOR_FRAMING_BYTES = ',"color":""'.length;
 
 /**
  * The largest create body a request within `limits` can produce, used as the route's body cap so
@@ -49,7 +58,8 @@ const DESCRIPTION_CHARACTER_BYTES = 6;
  * is limited to ASCII letters, digits, hyphens and underscores, so one byte each.
  *
  * Each description character is counted as six bytes. The description cap counts UTF-16 code
- * units, and JSON writes control characters and lone surrogates as `\uXXXX` escapes.
+ * units, and JSON writes control characters and lone surrogates as `\uXXXX` escapes. The initials are
+ * counted the same way. The color is at most seven bytes: `#` and six hex digits.
  */
 export const getCreateServiceAccountMaxBodyBytes = ({
   maxRoles,
@@ -59,6 +69,10 @@ export const getCreateServiceAccountMaxBodyBytes = ({
   SERVICE_ACCOUNT_NAME_MAX_LENGTH +
   DESCRIPTION_CHARACTER_BYTES * SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH +
   DESCRIPTION_FRAMING_BYTES +
+  INITIALS_CHARACTER_BYTES * USER_AVATAR_MAX_INITIALS_CODE_UNITS +
+  INITIALS_FRAMING_BYTES +
+  COLOR_BYTES +
+  COLOR_FRAMING_BYTES +
   BODY_FRAMING_BYTES;
 
 export const getCreateServiceAccountBodySchema = (limits: ServiceAccountRoleLimits) =>

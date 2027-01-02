@@ -10,6 +10,15 @@
  */
 export const SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH = 1000;
 
+/**
+ * A service account's avatar color: `#` and then 3 or 6 hex digits, in either case. Elasticsearch
+ * and UIAM both accept this form and store it as sent.
+ */
+export const SERVICE_ACCOUNT_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+/** Maximum length of a service account's avatar color, the length of `#rrggbb`. */
+export const SERVICE_ACCOUNT_COLOR_MAX_LENGTH = 7;
+
 /** Maximum length of a service account's human-readable display name. */
 export const SERVICE_ACCOUNT_NAME_MAX_LENGTH = 128;
 

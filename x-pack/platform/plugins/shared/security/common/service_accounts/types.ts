@@ -29,6 +29,10 @@ export interface ServiceAccountDirectoryEntry {
   name: string;
   /** The account's description. It is absent when the account has none. */
   description?: string;
+  /** The initials of the account's avatar. They are absent when the account has none. */
+  initials?: string;
+  /** The color of the account's avatar, as a hex color. It is absent when the account has none. */
+  color?: string;
   /**
    * Role names assigned to the account.
    */

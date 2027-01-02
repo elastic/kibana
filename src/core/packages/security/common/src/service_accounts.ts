@@ -29,6 +29,18 @@ export interface CreateServiceAccountParams {
    */
   description?: string;
   /**
+   * Initials for the account's avatar, of at most two visible characters. Emoji are allowed. Kibana
+   * trims leading and trailing whitespace, and treats blank initials as no initials. An account
+   * without initials gets them from its name when its avatar is drawn.
+   */
+  initials?: string;
+  /**
+   * Background color of the account's avatar, as a hex color: `#rgb` or `#rrggbb`, in either case.
+   * Kibana trims leading and trailing whitespace, and treats a blank color as no color. An account
+   * without a color gets one from its name when its avatar is drawn.
+   */
+  color?: string;
+  /**
    * Role names that bound the new account's privileges. Required and non-empty: an account is
    * never given its creator's privileges by default, since a workload inheriting whatever its
    * last editor could do is the model service accounts exist to replace.
@@ -226,6 +238,17 @@ export interface ServiceAccount {
   name: string;
   /** The description the account was created with. It is absent when the account has none. */
   description?: string;
+  /**
+   * The initials the account was created with. It is absent when the account has none. See
+   * {@link CreateServiceAccountParams.initials}.
+   */
+  initials?: string;
+  /**
+   * The avatar color the account was created with, trimmed. It is absent when the account has none,
+   * because Kibana treats a blank color as no color. An account without a color gets one from its
+   * name when its avatar is drawn. See {@link CreateServiceAccountParams.color}.
+   */
+  color?: string;
   /** The role names the account was created with. See {@link CreateServiceAccountParams.roles}. */
   roles: string[];
 }

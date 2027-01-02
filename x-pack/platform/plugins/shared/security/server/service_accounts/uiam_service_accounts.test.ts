@@ -578,6 +578,86 @@ describe('UiamServiceAccounts', () => {
       expect(mockUiam.createServiceAccount.mock.calls[0][1]).not.toHaveProperty('description');
     });
 
+    it('sends the trimmed initials and the color as metadata and reports the ones UIAM stored', async () => {
+      mockUiam.createServiceAccount.mockResolvedValue({
+        ...validResponse,
+        metadata: { initials: 'NR', color: '#1a2b3c' },
+      });
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          ...createParams,
+          initials: ' NR ',
+          color: '#1a2b3c',
+        })
+      ).resolves.toEqual({ ...createdAccount, initials: 'NR', color: '#1a2b3c' });
+
+      expect(mockUiam.createServiceAccount).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ metadata: { initials: 'NR', color: '#1a2b3c' } }),
+        undefined
+      );
+    });
+
+    it.each([
+      ['initials', { initials: '🙂' }],
+      ['a color', { color: '#abc' }],
+    ])('sends %s alone as metadata', async (_, avatar) => {
+      mockUiam.createServiceAccount.mockResolvedValue({ ...validResponse, metadata: avatar });
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          ...createParams,
+          ...avatar,
+        })
+      ).resolves.toEqual({ ...createdAccount, ...avatar });
+
+      expect(mockUiam.createServiceAccount.mock.calls[0][1].metadata).toStrictEqual(avatar);
+    });
+
+    // An empty `metadata` object adds nothing, so Kibana leaves it out.
+    it.each([
+      ['neither is given', {}],
+      ['the initials are blank', { initials: '   ' }],
+    ])('sends no metadata when %s', async (_, avatar) => {
+      mockUiam.createServiceAccount.mockResolvedValue(validResponse);
+
+      const created = await serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+        ...createParams,
+        ...avatar,
+      });
+
+      expect(created).not.toHaveProperty('initials');
+      expect(created).not.toHaveProperty('color');
+      expect(mockUiam.createServiceAccount.mock.calls[0][1]).not.toHaveProperty('metadata');
+    });
+
+    it('reports no initials or color when UIAM stored none', async () => {
+      mockUiam.createServiceAccount.mockResolvedValue(validResponse);
+
+      const created = await serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+        ...createParams,
+        initials: 'NR',
+        color: '#1a2b3c',
+      });
+
+      expect(created).not.toHaveProperty('initials');
+      expect(created).not.toHaveProperty('color');
+    });
+
+    it.each([
+      ['initials of more than two characters', { initials: 'NRX' }],
+      ['a color that is not a hex color', { color: 'red' }],
+    ])('rejects %s before calling UIAM', async (_, avatar) => {
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          ...createParams,
+          ...avatar,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(mockUiam.createServiceAccount).not.toHaveBeenCalled();
+    });
+
     describe('audit', () => {
       const createEvent = (outcome: 'success' | 'failure') =>
         expect.objectContaining({
@@ -886,6 +966,42 @@ describe('UiamServiceAccounts', () => {
 
       expect(result.serviceAccounts[0]).not.toHaveProperty('description');
     });
+
+    it('reports the initials and color UIAM holds in the account metadata', async () => {
+      mockUiam.listServiceAccounts.mockResolvedValue({
+        service_accounts: [
+          { ...listedAccount, metadata: { initials: 'NR', color: '#1a2b3c' } },
+          { ...listedAccount, id: 'b', metadata: { initials: '🙂' } },
+          { ...listedAccount, id: 'c', metadata: { color: '#abc' } },
+        ],
+      });
+
+      const { serviceAccounts: entries } = await serviceAccounts.list(
+        createMockRequest('Bearer essu_my_token')
+      );
+
+      expect(entries[0]).toEqual({ ...expectedEntry, initials: 'NR', color: '#1a2b3c' });
+      expect(entries[1]).toMatchObject({ initials: '🙂' });
+      expect(entries[1]).not.toHaveProperty('color');
+      expect(entries[2]).toMatchObject({ color: '#abc' });
+      expect(entries[2]).not.toHaveProperty('initials');
+    });
+
+    it.each([
+      ['no metadata', undefined],
+      ['empty metadata', {}],
+      ['empty strings', { initials: '', color: '' }],
+      ['values that are not strings', { initials: 42, color: ['#abc'] }],
+    ])('omits the initials and color when UIAM reports %s', async (_, metadata) => {
+      mockUiam.listServiceAccounts.mockResolvedValue({
+        service_accounts: [{ ...listedAccount, metadata } as typeof listedAccount],
+      });
+
+      const result = await serviceAccounts.list(createMockRequest('Bearer essu_my_token'));
+
+      expect(result.serviceAccounts[0]).not.toHaveProperty('initials');
+      expect(result.serviceAccounts[0]).not.toHaveProperty('color');
+    });
   });
 
   describe('#lookupAccountAsInternalUser', () => {
@@ -1047,6 +1163,29 @@ describe('UiamServiceAccounts', () => {
       await expect(
         serviceAccounts.get(createMockRequest('Bearer essu_my_token'), 'service-account-id')
       ).resolves.toMatchObject({ description: 'Relays the nightshift alerts.' });
+    });
+
+    it('reports the initials and color UIAM holds in the account metadata', async () => {
+      mockUiam.getServiceAccount.mockResolvedValue({
+        ...retrievedAccount,
+        metadata: { initials: 'NR', color: '#1a2b3c' },
+      });
+
+      await expect(
+        serviceAccounts.get(createMockRequest('Bearer essu_my_token'), 'service-account-id')
+      ).resolves.toMatchObject({ initials: 'NR', color: '#1a2b3c' });
+    });
+
+    it('omits the initials and color when UIAM reports no metadata', async () => {
+      mockUiam.getServiceAccount.mockResolvedValue(retrievedAccount);
+
+      const account = await serviceAccounts.get(
+        createMockRequest('Bearer essu_my_token'),
+        'service-account-id'
+      );
+
+      expect(account).not.toHaveProperty('initials');
+      expect(account).not.toHaveProperty('color');
     });
 
     it('propagates any other UIAM refusal unchanged', async () => {

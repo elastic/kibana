@@ -15,6 +15,8 @@ export interface WorkflowServiceAccount {
   id: string;
   name: string;
   description?: string;
+  initials?: string;
+  color?: string;
   roles: string[];
   enabled: boolean;
   assumable: boolean;

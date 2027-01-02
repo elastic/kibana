@@ -25,6 +25,7 @@ import type {
 import { lazySchema, z } from '@kbn/zod';
 
 import { buildAssumableBy } from './assumable_by';
+import { toAvatarFields } from './avatar_fields';
 import { ensureClusterPrivilege } from './cluster_privilege';
 import { parseCreateServiceAccountParams } from './create_params';
 import { ServiceAccountCredentialRefusedError } from './credential_refused_error';
@@ -101,12 +102,20 @@ const toCreatedBy = (creator: UiamServiceAccountCreator): ServiceAccountDirector
  */
 const toDirectoryEntry = (
   cloudProjectContext: CloudProjectContext,
-  { id, name, description, role_assignments: roleAssignments, creator }: UiamServiceAccountDetails
+  {
+    id,
+    name,
+    description,
+    metadata,
+    role_assignments: roleAssignments,
+    creator,
+  }: UiamServiceAccountDetails
 ): ServiceAccountDirectoryEntry => ({
   id,
   name,
   roles: readApplicationRoles(cloudProjectContext, roleAssignments),
   ...toDescriptionField(description),
+  ...toAvatarFields(metadata ?? {}),
   enabled: true,
   assumable: true,
   createdBy: toCreatedBy(creator),
@@ -251,10 +260,11 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       );
     }
 
-    const { name, roles, description, platformAssumers } = parseCreateServiceAccountParams(
-      params,
-      UIAM_SERVICE_ACCOUNT_ROLE_LIMITS
-    );
+    const { name, roles, description, initials, color, platformAssumers } =
+      parseCreateServiceAccountParams(params, UIAM_SERVICE_ACCOUNT_ROLE_LIMITS);
+    // UIAM keeps the initials and color in `metadata`, and the object is left out when it would be
+    // empty, because UIAM would store it as an empty map.
+    const avatar = toAvatarFields({ initials, color });
 
     const authorization = getUiamAuthorizationHeaderFromRequest(request);
 
@@ -285,6 +295,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
           organization_id: this.cloudProjectContext.organizationId,
           name,
           ...toDescriptionField(description),
+          ...(Object.keys(avatar).length > 0 ? { metadata: avatar } : {}),
           project_type: this.cloudProjectContext.projectType,
           project_id: this.cloudProjectContext.projectId,
           role_assignments: buildRoleAssignments(this.cloudProjectContext, roles),
@@ -322,6 +333,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       name: result.name,
       roles,
       ...toDescriptionField(result.description),
+      ...toAvatarFields(result.metadata ?? {}),
     };
   }
 
