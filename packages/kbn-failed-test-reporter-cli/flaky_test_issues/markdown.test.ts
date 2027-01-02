@@ -187,6 +187,9 @@ describe('formatScope', () => {
   it('names a branch, and what sets a pipeline judged on its own apart', () => {
     expect(formatScope({ branch: 'main' })).toBe('`main`');
     expect(formatScope({ branch: '8.19', pipeline: 'kibana-fips' })).toBe('`8.19` with FIPS');
+    expect(formatScope({ branch: 'main', pipeline: 'kibana-elasticsearch-snapshot-verify' })).toBe(
+      '`main` with the latest Elasticsearch snapshot'
+    );
     expect(formatScope({ branch: 'main', pipeline: 'appex-qa-stateful-kibana-scout-tests' })).toBe(
       '`main` on Elastic Cloud (ECH)'
     );

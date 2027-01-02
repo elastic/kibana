@@ -117,9 +117,10 @@ const PIPELINE_ENVIRONMENTS: Readonly<Record<string, string>> = {
   'kibana-fips': 'FIPS',
 };
 
-/** The Elasticsearch versions of a pipeline that tests a Kibana branch against newer ones. */
+/** The Elasticsearch of a pipeline that tests a Kibana branch against a newer one. */
 const PIPELINE_ES_VERSIONS: Readonly<Record<string, string>> = {
   'kibana-es-forward-compatibility-testing-9-dot-x': 'Elasticsearch 9.x',
+  'kibana-elasticsearch-snapshot-verify': 'the latest Elasticsearch snapshot',
 };
 
 /** What frameworks without a Scout target (Jest, Cypress, some FTR runs) record as the mode. */
