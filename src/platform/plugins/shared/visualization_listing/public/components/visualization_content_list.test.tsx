@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { of } from 'rxjs';
 import { CONTENT_LIST_TEST_SUBJECTS } from '@kbn/content-list-common';
@@ -106,8 +106,7 @@ const setup = (
   };
 };
 
-// Failing: See https://github.com/elastic/kibana/issues/313342
-describe.skip('VisualizationContentList', () => {
+describe('VisualizationContentList', () => {
   afterEach(() => {
     contentListQueryClient.clear();
   });
@@ -204,10 +203,10 @@ describe.skip('VisualizationContentList', () => {
     };
     const { user, deleteItem, findItems } = setup([managedLens, pie, unsupported]);
 
-    const managedRow = await screen.findByRole('row', { name: /Managed Lens chart/ });
-    const checkbox = within(managedRow).getByRole('checkbox');
+    const checkbox = await screen.findByRole('checkbox', {
+      name: /Elastic manages this visualization/,
+    });
     expect(checkbox).toBeDisabled();
-    expect(checkbox).toHaveAccessibleName(/Elastic manages this visualization/);
 
     await user.click(screen.getByRole('checkbox', { name: /select all rows/i }));
     await user.click(await screen.findByRole('button', { name: 'Delete 2 visualizations' }));
