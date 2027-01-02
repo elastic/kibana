@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import pRetry, { AbortError } from 'p-retry';
 import type {
   ElasticsearchServiceStart,
   KibanaRequest,
@@ -226,10 +225,43 @@ const getAgentDocument = async ({
   return response.hits.hits.length > 0 ? (response.hits.hits[0] as Document) : undefined;
 };
 
+/** The `_id` of a system agent's document: one per space and agent id, so a create is its own lock. */
+const systemAgentDocumentId = (space: string, agentId: string): string => `${space}_${agentId}`;
+
+/**
+ * Reads a system agent's document by its `_id` with the storage adapter's real-time get, so a
+ * document created a moment ago, by this request or a concurrent one, is found without waiting
+ * for an index refresh. Resolves to undefined when there is no document with that `_id`.
+ */
+const getSystemAgentDocument = async ({
+  storage,
+  space,
+  agentId,
+}: {
+  storage: AgentProfileStorage;
+  space: string;
+  agentId: string;
+}): Promise<Document | undefined> => {
+  try {
+    const { _id: id, _source: source } = await storage
+      .getClient()
+      .get({ id: systemAgentDocumentId(space, agentId) });
+    return { _id: id, _source: source };
+  } catch (error) {
+    if (isNotFoundError(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+const isNotFoundError = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 404;
+
 /**
  * Ensures a system agent exists, treating a concurrent create as success. Guarantees
  * existence, not searchability: the document may not be visible to searches yet when
- * this resolves.
+ * this resolves. Read it back with {@link getSystemAgentDocument}.
  */
 const ensureSystemAgent = async ({
   storage,
@@ -269,7 +301,7 @@ const ensureSystemAgent = async ({
 
   try {
     await storage.getClient().index({
-      id: `${space}_${profile.id}`,
+      id: systemAgentDocumentId(space, profile.id),
       op_type: 'create',
       document,
     });
@@ -547,27 +579,27 @@ class AgentClientImpl implements AgentClient {
   }
 
   /**
-   * A concurrently created agent may not be searchable right away,
-   * so the read is retried until it becomes visible.
+   * Creates the default agent if it is missing, then reads it back by its `_id` with a real-time
+   * get, so an agent this request or a concurrent one just created is found at once. An agent
+   * stored before system agents had a fixed `_id` is found by search instead.
    */
   async ensureDefaultAgent(
     profile: AgentCreateRequest
   ): Promise<PersistedAgentDefinitionWithPermissions> {
     await ensureSystemAgent({ storage: this.storage, space: this.space, profile });
 
-    return pRetry(
-      async () => {
-        try {
-          return await this.get(profile.id);
-        } catch (error) {
-          if (isAgentNotFoundError(error)) {
-            throw error;
-          }
-          throw new AbortError(error);
-        }
-      },
-      { retries: 9, factor: 1, minTimeout: 300 }
-    );
+    const document =
+      (await getSystemAgentDocument({
+        storage: this.storage,
+        space: this.space,
+        agentId: profile.id,
+      })) ?? (await this._get(profile.id));
+    const readable = this.assertDocumentAccess({
+      agentId: profile.id,
+      document,
+      access: 'read',
+    });
+    return withPermissions({ document: readable, user: this.user });
   }
 
   async update(
@@ -768,6 +800,21 @@ class AgentClientImpl implements AgentClient {
     runAs?: string;
   }): Promise<Required<Document>> {
     const document = await this._get(agentId);
+    return this.assertDocumentAccess({ agentId, document, access, runAs });
+  }
+
+  /** The document, if the current user (or the bound service account) has the access asked for. */
+  private assertDocumentAccess({
+    agentId,
+    document,
+    access,
+    runAs,
+  }: {
+    agentId: string;
+    document: Document | undefined;
+    access: AgentAccess;
+    runAs?: string;
+  }): Required<Document> {
     if (!hasRequiredDocumentFields(document)) {
       throw createAgentNotFoundError({ agentId });
     }

@@ -16,7 +16,6 @@ import type {
   IndicesIndexTemplate,
   IndicesPutIndexTemplateIndexTemplateMapping,
   MappingProperty,
-  SearchHit,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
@@ -87,6 +86,34 @@ function catchConflictError(error: Error) {
 
 function isNotFoundError(error: Error): error is errors.ResponseError & { statusCode: 404 } {
   return isResponseError(error) && error.statusCode === 404;
+}
+
+/**
+ * The error `get` throws for a missing document or index. It keeps the shape the search-based
+ * `get` threw before, so callers that check the status or the body keep working.
+ */
+function createNotFoundError() {
+  return new errors.ResponseError({
+    meta: {
+      aborted: false,
+      attempts: 1,
+      connection: null,
+      context: null,
+      name: 'resource_not_found_exception',
+      request: {} as unknown as DiagnosticResult['meta']['request'],
+    },
+    warnings: [],
+    body: 'resource_not_found_exception',
+    statusCode: 404,
+  });
+}
+
+function assertOccPair(ifSeqNo: unknown, ifPrimaryTerm: unknown, operation: string) {
+  if ((ifSeqNo != null) !== (ifPrimaryTerm != null)) {
+    throw new Error(
+      `${operation} OCC requires both if_seq_no and if_primary_term to be set together`
+    );
+  }
 }
 
 // ES|QL signals a missing index as a 400 `verification_exception` with
@@ -184,6 +211,7 @@ export class StorageIndexAdapter<
   private readonly logger: Logger;
   private updateMappingsPromise: Promise<void> | undefined;
   private serverlessCheck: Promise<boolean | undefined> | undefined;
+  private reportedMultipleIndices = false;
   private isServerless: boolean | undefined;
 
   constructor(
@@ -304,6 +332,14 @@ export class StorageIndexAdapter<
   private async getCurrentWriteIndex(): Promise<
     { name: string; state: IndicesIndexState } | undefined
   > {
+    return (await this.resolveAlias()).writeIndex;
+  }
+
+  /** The indices the storage alias resolves to, and which of them is the write index. */
+  private async resolveAlias(): Promise<{
+    writeIndex: { name: string; state: IndicesIndexState } | undefined;
+    indexNames: string[];
+  }> {
     const aliasName = getAliasName(this.storage.name);
 
     const indices = await this.retryBootstrap('write index lookup', () =>
@@ -318,11 +354,74 @@ export class StorageIndexAdapter<
       throw error;
     });
 
+    const indexNames = Object.keys(indices).sort();
+    this.checkSingleBackingIndex(indexNames);
+
     const writeIndex = Object.entries(indices).find(
       ([, state]) => state.aliases?.[aliasName]?.is_write_index === true
     );
 
-    return writeIndex ? { name: writeIndex[0], state: writeIndex[1] } : undefined;
+    return {
+      writeIndex: writeIndex ? { name: writeIndex[0], state: writeIndex[1] } : undefined,
+      indexNames,
+    };
+  }
+
+  /**
+   * `get`, `delete` and bulk `delete` address a document by `_id`, which only works while the
+   * alias resolves to exactly 1 index. The adapter never rolls over, so more than 1 index means
+   * something outside the adapter changed the alias. This logs the indices once per adapter;
+   * {@link assertSingleBackingIndex} makes each delete fail.
+   */
+  private checkSingleBackingIndex(indexNames: string[]) {
+    if (indexNames.length <= 1 || this.reportedMultipleIndices) {
+      return;
+    }
+    this.reportedMultipleIndices = true;
+    this.logger.error(
+      `${this.describeMultipleIndices(indexNames)} ` +
+        `Reads by id (get) and deletes (delete, bulk delete) fail until only 1 index remains behind the alias.`
+    );
+  }
+
+  /**
+   * Fails a delete while the alias resolves to more than 1 index. The delete would only reach the
+   * write index and report a document in an older index as not found while it still exists.
+   */
+  private assertSingleBackingIndex(indexNames: string[], operation: string) {
+    if (indexNames.length > 1) {
+      throw new Error(
+        `${operation} refused: ${this.describeMultipleIndices(indexNames)} Nothing was deleted.`
+      );
+    }
+  }
+
+  /**
+   * Fails a delete when the alias resolves to 1 index that isn't marked `is_write_index: true`.
+   * Elasticsearch still writes through a single-index alias without the flag, but the adapter
+   * always sets it, so a missing flag means something outside the adapter changed the alias.
+   * Reporting the document as not found would hide that while `get` can still find it.
+   */
+  private assertWriteIndex<TWriteIndex>(
+    writeIndex: TWriteIndex | undefined,
+    indexNames: string[],
+    operation: string
+  ): asserts writeIndex is TWriteIndex {
+    if (!writeIndex) {
+      throw new Error(
+        `${operation} refused: Storage alias [${getAliasName(
+          this.storage.name
+        )}] resolves to [${indexNames.join(
+          ', '
+        )}], but no index is marked as its write index (is_write_index: true). Nothing was deleted.`
+      );
+    }
+  }
+
+  private describeMultipleIndices(indexNames: string[]) {
+    return `Storage alias [${getAliasName(this.storage.name)}] resolves to ${
+      indexNames.length
+    } indices [${indexNames.join(', ')}], but it must resolve to exactly 1.`;
   }
 
   private async getExistingIndices() {
@@ -418,11 +517,16 @@ export class StorageIndexAdapter<
    * - the index exists (if it doesn't, create it)
    * - the index has the right version (if not, update it)
    */
-  private async validateComponentsBeforeWriting<T>(cb: () => Promise<T>): Promise<T> {
+  private async validateComponentsBeforeWriting<T>(
+    cb: (resolved: {
+      indexNames: string[];
+      writeIndex: { name: string; state: IndicesIndexState } | undefined;
+    }) => Promise<T>
+  ): Promise<T> {
     const expectedSchemaVersion = getSchemaVersion(this.storage);
     await this.createOrUpdateIndexTemplate();
 
-    const writeIndex = await this.getCurrentWriteIndex();
+    const { writeIndex, indexNames } = await this.resolveAlias();
     if (!writeIndex) {
       this.logger.debug(`Creating index`);
       await this.createIndex();
@@ -435,7 +539,7 @@ export class StorageIndexAdapter<
       }
     }
 
-    return await cb();
+    return await cb({ indexNames, writeIndex });
   }
 
   private async ensureMappingsBeforeReading<T>(cb: () => Promise<T>): Promise<T> {
@@ -565,6 +669,19 @@ export class StorageIndexAdapter<
         ];
       }
 
+      if ('delete' in operation) {
+        const { _id: id, if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm } = operation.delete;
+        assertOccPair(ifSeqNo, ifPrimaryTerm, 'Bulk delete');
+        return [
+          {
+            delete: {
+              _id: id,
+              ...(ifSeqNo != null ? { if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm } : {}),
+            },
+          },
+        ];
+      }
+
       if ('create' in operation) {
         return [
           {
@@ -579,7 +696,21 @@ export class StorageIndexAdapter<
       return [operation];
     });
 
-    const attemptBulk = async () => {
+    const hasDelete = operations.some((operation) => 'delete' in operation);
+
+    const attemptBulk = async ({
+      indexNames,
+      writeIndex,
+    }: {
+      indexNames: string[];
+      writeIndex: { name: string; state: IndicesIndexState } | undefined;
+    }) => {
+      // With no index yet, the index was just created with its write alias, so there is
+      // nothing to check.
+      if (hasDelete && indexNames.length > 0) {
+        this.assertSingleBackingIndex(indexNames, 'Bulk delete');
+        this.assertWriteIndex(writeIndex, indexNames, 'Bulk delete');
+      }
       return wrapEsCall(
         this.esClient.bulk(
           {
@@ -644,103 +775,91 @@ export class StorageIndexAdapter<
     };
   };
 
+  /**
+   * Deletes by `_id` directly, so an unrefreshed document is deleted too. The write index is
+   * resolved first: a delete must never target a missing alias, because Elasticsearch could then
+   * auto-create a concrete index under the alias name. It returns `not_found` only when the alias
+   * resolves to no index. It throws, and deletes nothing, while the alias resolves to more than 1
+   * index or to an index that isn't marked as the write index.
+   *
+   * A versioned delete (`if_seq_no` + `if_primary_term`) of a document that no longer exists
+   * throws a 409, not `not_found`: Elasticsearch treats a missing document as a version conflict.
+   */
   private delete: StorageClientDelete = async (
-    { id, refresh = 'wait_for', ...request },
+    { id, refresh = 'wait_for', if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm, ...request },
     transportOptions
   ): Promise<StorageClientDeleteResponse> => {
+    assertOccPair(ifSeqNo, ifPrimaryTerm, 'Delete');
     this.logger.debug(`Deleting document with id ${id}`);
-    const searchResponse = await this.search({
-      track_total_hits: false,
-      size: 1,
-      query: {
-        bool: {
-          filter: [
-            {
-              term: {
-                _id: id,
-              },
-            },
-          ],
-        },
-      },
-    });
 
-    const document = searchResponse.hits.hits[0];
+    const { writeIndex, indexNames } = await this.resolveAlias();
+    if (indexNames.length === 0) {
+      return { acknowledged: true, result: 'not_found' };
+    }
+    this.assertSingleBackingIndex(indexNames, 'Delete');
+    this.assertWriteIndex(writeIndex, indexNames, 'Delete');
 
-    if (document) {
+    try {
       await wrapEsCall(
         this.esClient.delete(
           {
             ...request,
             refresh,
             id,
-            index: document._index,
+            index: writeIndex.name,
+            ...(ifSeqNo != null ? { if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm } : {}),
           },
           ...optionalTransportArgs(transportOptions)
         )
       );
-
-      return { acknowledged: true, result: 'deleted' };
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return { acknowledged: true, result: 'not_found' };
+      }
+      throw error;
     }
 
-    return { acknowledged: true, result: 'not_found' };
+    return { acknowledged: true, result: 'deleted' };
   };
 
+  /**
+   * A realtime GET by `_id` through the alias. It sees a document as soon as it is written, and it
+   * returns `_seq_no` and `_primary_term` for versioned writes. A missing document or index throws
+   * the same 404 `ResponseError` as before, so `isNotFoundError` checks keep working.
+   */
   private get: StorageClientGet<TApplicationType> = async (
     { id, ...request },
     transportOptions
   ) => {
-    const response = await this.search(
-      {
-        track_total_hits: false,
-        size: 1,
-        terminate_after: 1,
-        query: {
-          bool: {
-            filter: [
-              {
-                term: {
-                  _id: id,
-                },
-              },
-            ],
+    return this.ensureMappingsBeforeReading(async () => {
+      const response = await wrapEsCall(
+        this.esClient.get<TApplicationType>(
+          {
+            ...request,
+            id,
+            index: getAliasName(this.storage.name),
           },
-        },
-        ...request,
-      },
-      transportOptions
-    );
-
-    const hit: SearchHit = response.hits.hits[0];
-
-    if (!hit) {
-      throw new errors.ResponseError({
-        meta: {
-          aborted: false,
-          attempts: 1,
-          connection: null,
-          context: null,
-          name: 'resource_not_found_exception',
-          request: {} as unknown as DiagnosticResult['meta']['request'],
-        },
-        warnings: [],
-        body: 'resource_not_found_exception',
-        statusCode: 404,
+          ...optionalTransportArgs(transportOptions)
+        )
+      ).catch((error) => {
+        if (isNotFoundError(error)) {
+          throw createNotFoundError();
+        }
+        throw error;
       });
-    }
 
-    return {
-      _id: hit._id!,
-      _index: hit._index,
-      found: true,
-      _source: this.maybeMigrateSource(hit._source),
-      _ignored: hit._ignored,
-      _primary_term: hit._primary_term,
-      _routing: hit._routing,
-      _seq_no: hit._seq_no,
-      _version: hit._version,
-      fields: hit.fields,
-    };
+      if (!response.found) {
+        throw createNotFoundError();
+      }
+
+      return {
+        ...response,
+        found: true as const,
+        _seq_no: response._seq_no!,
+        _primary_term: response._primary_term!,
+        _source: this.maybeMigrateSource(response._source),
+      };
+    });
   };
 
   private maybeMigrateSource = (_source: unknown): TApplicationType => {

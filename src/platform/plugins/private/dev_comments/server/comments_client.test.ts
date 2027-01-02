@@ -197,7 +197,7 @@ describe('CommentsClient', () => {
     it('writes the changed comment back only if it is still as it was read', async () => {
       const updated = await client().update('a', { resolved: true, reply });
 
-      expect(comments.get).toHaveBeenCalledWith({ id: 'a', seq_no_primary_term: true });
+      expect(comments.get).toHaveBeenCalledWith({ id: 'a' });
       expect(comments.index).toHaveBeenCalledWith({
         id: 'a',
         document: {
