@@ -203,6 +203,9 @@ export async function getDataTelemetry(esClient: ElasticsearchClient) {
         '*.mappings.properties.data_stream.properties.type.value',
         // If `data_stream.dataset` is a `constant_keyword`, it can be reported as the dataset
         '*.mappings.properties.data_stream.properties.dataset.value',
+        // Same fields in `subobjects: false` mappings, where they are flat keys with a literal dot
+        '*.mappings.properties.data_stream\\.type.value',
+        '*.mappings.properties.data_stream\\.dataset.value',
       ],
     };
     const indicesStatsParams = {
@@ -228,11 +231,17 @@ export async function getDataTelemetry(esClient: ElasticsearchClient) {
         packageName: indexMappings[name]?.mappings?._meta?.package?.name,
         managedBy: indexMappings[name]?.mappings?._meta?.managed_by,
         dataStreamDataset:
-          // @ts-expect-error @elastic/elasticsearch PropertyBase doesn't decalre value
-          indexMappings[name]?.mappings?.properties?.data_stream?.properties?.dataset?.value,
+          // @ts-expect-error @elastic/elasticsearch PropertyBase doesn't declare value
+          indexMappings[name]?.mappings?.properties?.data_stream?.properties?.dataset?.value ??
+          // `subobjects: false` mappings store it as a flat key
+          // @ts-expect-error @elastic/elasticsearch PropertyBase doesn't declare value
+          indexMappings[name]?.mappings?.properties?.['data_stream.dataset']?.value,
         dataStreamType:
-          // @ts-expect-error @elastic/elasticsearch PropertyBase doesn't decalre value
-          indexMappings[name]?.mappings?.properties?.data_stream?.properties?.type?.value,
+          // @ts-expect-error @elastic/elasticsearch PropertyBase doesn't declare value
+          indexMappings[name]?.mappings?.properties?.data_stream?.properties?.type?.value ??
+          // `subobjects: false` mappings store it as a flat key
+          // @ts-expect-error @elastic/elasticsearch PropertyBase doesn't declare value
+          indexMappings[name]?.mappings?.properties?.['data_stream.type']?.value,
       };
 
       const stats = (indexStats?.indices ?? {})[name];
