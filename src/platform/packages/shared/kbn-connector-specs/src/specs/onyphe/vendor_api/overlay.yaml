@@ -1,0 +1,124 @@
+# The snapshot in this folder is an extract of the OpenAPI file that ONYPHE publishes under the
+# following license (https://github.com/onyphe/material/blob/master/openapi/LICENSE). Recording drops
+# the license from the snapshot, so the notice is kept here.
+#
+# BSD 3-Clause License
+#
+# Copyright (c) 2026, ONYPHE SAS
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+#
+# * Neither the name of the copyright holder nor the names of its
+#   contributors may be used to endorse or promote products derived from
+#   this software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+# FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+# OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+# OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+overlay: 1.0.0
+info:
+  title: ONYPHE API corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas.SearchResponse.properties.error
+    description: >-
+      The spec says of the HTTP 200 response of GET /search/: "`error` is 0 and `status` is `ok` on
+      success", and that errors are HTTP 400. Its schema allows any integer.
+    update:
+      enum: [0]
+
+  - target: $.components.schemas
+    description: >-
+      The spec covers neither Summary, nor Simple Best, nor User. Their pages (see the next actions)
+      show the envelope of GET /search/, with error 0. The results are free objects, because their
+      categories (whois, resolver, threatlist, user) are not in the lists of the search documents.
+    update:
+      EnvelopeResponse:
+        type: object
+        properties:
+          count: { type: integer }
+          error: { type: integer, enum: [0] }
+          max_page: { type: integer }
+          myip: { type: string }
+          page: { type: integer }
+          page_size: { type: integer }
+          results:
+            type: array
+            items: { type: object, additionalProperties: true }
+          status: { type: string }
+          text: { type: string }
+          took:
+            oneOf:
+              - { type: number }
+              - { type: string }
+          total: { type: integer }
+        required: [error, results]
+
+  - target: $.paths
+    description: >-
+      https://search.onyphe.io/docs/general-apis/summary documents GET /summary/ip/{IP},
+      /summary/domain/{DOMAIN} and /summary/hostname/{HOSTNAME}. They return the last 10 or 100
+      results of each category, and the page gives no parameter to read more.
+    update:
+      /summary/{type}/{value}:
+        get:
+          parameters:
+            - { name: type, in: path, required: true, schema: { type: string, enum: [ip, domain, hostname] } }
+            - { name: value, in: path, required: true, schema: { type: string } }
+          responses:
+            '200':
+              description: The latest documents of each category
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/EnvelopeResponse' }
+
+  - target: $.paths
+    description: >-
+      https://search.onyphe.io/docs/general-apis/simple-best documents
+      GET /simple/{category}/best/{IP} for geoloc, inetnum, whois and threatlist. It returns "a single
+      result, the best matching one", for an IPv4 or IPv6 address.
+    update:
+      /simple/{category}/best/{ip}:
+        get:
+          parameters:
+            - name: category
+              in: path
+              required: true
+              schema: { type: string, enum: [geoloc, inetnum, whois, threatlist] }
+            - { name: ip, in: path, required: true, schema: { type: string } }
+          responses:
+            '200':
+              description: The best match, or no result
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/EnvelopeResponse' }
+
+  - target: $.paths
+    description: >-
+      https://search.onyphe.io/docs/general-apis/user documents GET /user, without a parameter. It
+      returns one result, the license of the API key.
+    update:
+      /user:
+        get:
+          responses:
+            '200':
+              description: The license of the API key
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/EnvelopeResponse' }

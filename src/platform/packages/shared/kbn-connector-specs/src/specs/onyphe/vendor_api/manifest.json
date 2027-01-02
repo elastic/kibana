@@ -1,0 +1,65 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/user",
+        "source": "v2"
+      }
+    ],
+    "getAccount": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/user",
+        "source": "v2"
+      }
+    ],
+    "getBestMatch": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/simple/{category}/best/{ip}",
+        "source": "v2"
+      }
+    ],
+    "getSummary": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/summary/{type}/{value}",
+        "source": "v2"
+      }
+    ],
+    "search": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page",
+            "sizeParam": "size"
+          },
+          "response": {
+            "itemsPath": "results",
+            "totalPath": "total"
+          },
+          "style": "page"
+        },
+        "path": "/search/",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "v2": {
+      "apiVersion": "2026-10-21",
+      "fetchedAt": "2026-12-29T02:17:47.000Z",
+      "format": "openapi",
+      "note": "ONYPHE publishes this file under the BSD 3-Clause license, whose notice is at the top of overlay.yaml. It does not cover Summary, Simple Best and User, which overlay.yaml adds from their documentation pages.",
+      "url": "https://raw.githubusercontent.com/onyphe/material/master/openapi/onyphe-openapi.yaml"
+    }
+  }
+}
