@@ -1051,11 +1051,14 @@ export const getStepFormSchema = (
   };
 };
 
-/** How a dropdown shows a value: its text, in quotes when another option reads the same (`1` and `"1"`). */
+/**
+ * How a dropdown shows a value: its text. When two options read the same (`1` and `"1"`), every text
+ * is shown as JSON, so that each label stands for one option.
+ */
 export const optionLabelOf = (field: StepFormField, value: unknown): string => {
-  const text = String(value);
-  const sameText = field.options?.filter((option) => String(option) === text) ?? [];
-  return typeof value === 'string' && sameText.length > 1 ? `"${text}"` : text;
+  const options = field.options ?? [];
+  const someReadTheSame = new Set(options.map(String)).size < options.length;
+  return typeof value === 'string' && someReadTheSame ? JSON.stringify(value) : String(value);
 };
 
 /** The option a dropdown label stands for, with its own type; any other text stays text. */
