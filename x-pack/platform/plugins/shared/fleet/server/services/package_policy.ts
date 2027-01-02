@@ -197,6 +197,7 @@ import {
   mapPackagePolicySavedObjectToPackagePolicy,
   preflightCheckPackagePolicy,
 } from './package_policies';
+import { deletePrevRevisions, writePrevRevisions } from './package_policies/prev_revision';
 import type {
   PackagePolicyClient,
   PackagePolicyClientBulkUpdateOptions,
@@ -2152,33 +2153,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         savedObjectType,
         id
       );
-      const previousRevisionSO = {
-        ...currentPackagePolicySO,
-        id: `${id}:prev`,
-        attributes: {
-          ...currentPackagePolicySO.attributes,
-          latest_revision: false,
-        },
-      };
-      try {
-        await soClient.update<PackagePolicySOAttributes>(
-          savedObjectType,
-          `${id}:prev`,
-          previousRevisionSO.attributes
-        );
-      } catch (error) {
-        if (error.output.statusCode === 404) {
-          await soClient.create<PackagePolicySOAttributes>(
-            savedObjectType,
-            previousRevisionSO.attributes,
-            {
-              id: `${id}:prev`,
-            }
-          );
-        } else {
-          throw error;
-        }
-      }
+      await writePrevRevisions(savedObjectType, [currentPackagePolicySO]);
     }
 
     logger.debug(`Updating SO with revision ${oldPackagePolicy.revision + 1}`);
@@ -2491,12 +2466,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       packagePolicy: NewPackagePolicyWithId;
       error: Error | SavedObjectError;
     }> = [];
-    const previousPolicyRevisionsToCreate: Array<
-      SavedObjectsBulkCreateObject<PackagePolicySOAttributes>
-    > = [];
-    const previousPolicyRevisionsToUpdate: Array<
-      SavedObjectsBulkUpdateObject<PackagePolicySOAttributes>
-    > = [];
+    const currentPackagePolicySOsToSnapshot: Array<SavedObject<PackagePolicySOAttributes>> = [];
 
     const assetsToInstallFn: Array<() => Promise<void>> = [];
     let agentVersionConditionsUnchanged = true;
@@ -2577,24 +2547,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
               savedObjectType,
               id
             );
-            const previousRevisionSO = {
-              ...currentPackagePolicySO,
-              id: `${id}:prev`,
-              attributes: {
-                ...currentPackagePolicySO.attributes,
-                latest_revision: false,
-              },
-            };
-            try {
-              await soClient.get<PackagePolicySOAttributes>(savedObjectType, `${id}:prev`);
-              previousPolicyRevisionsToUpdate.push(previousRevisionSO);
-            } catch (error) {
-              if (error.output.statusCode === 404) {
-                previousPolicyRevisionsToCreate.push(previousRevisionSO);
-              } else {
-                throw error;
-              }
-            }
+            currentPackagePolicySOsToSnapshot.push(currentPackagePolicySO);
           }
         }
 
@@ -2785,24 +2738,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
     // Store previous revision.
     if (appContextService.getExperimentalFeatures().enablePackageRollback) {
-      if (previousPolicyRevisionsToCreate.length > 0) {
-        await soClient
-          .bulkCreate<PackagePolicySOAttributes>(previousPolicyRevisionsToCreate)
-          .catch(
-            catchAndSetErrorStackTrace.withMessage(
-              'Saved objects bulk create of previous package policy revisions failed'
-            )
-          );
-      }
-      if (previousPolicyRevisionsToUpdate.length > 0) {
-        await soClient
-          .bulkUpdate<PackagePolicySOAttributes>(previousPolicyRevisionsToUpdate)
-          .catch(
-            catchAndSetErrorStackTrace.withMessage(
-              'Saved objects bulk update of previous package policy revisions failed'
-            )
-          );
-      }
+      await writePrevRevisions(savedObjectType, currentPackagePolicySOsToSnapshot).catch(
+        catchAndSetErrorStackTrace.withMessage('Saving previous package policy revisions failed')
+      );
     }
 
     // Update package policies SO.
@@ -3143,16 +3081,11 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           )
         );
 
-      // delete previous versions
-      const response = await soClient
-        .bulkDelete(
-          idsToDelete.map((id) => ({ id: `${id}:prev`, type: savedObjectType })),
-          {
-            force: true, // need to delete through multiple space
-          }
-        )
-        .catch((error) => logger.error(`Error deleting previous versions: ${error}`));
-      logger.debug(`Attempted to delete previous versions ${JSON.stringify(response)}`);
+      // delete previous versions of the deleted package policies, from every space they are in
+      await deletePrevRevisions(
+        savedObjectType,
+        statuses.filter(({ success }) => success).map(({ id }) => id)
+      );
 
       statuses.forEach(({ id, success, error }) => {
         const packagePolicy = packagePolicies.find((p) => p.id === id);

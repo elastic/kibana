@@ -74,6 +74,7 @@ import {
 } from '../errors';
 
 import { mapPackagePolicySavedObjectToPackagePolicy } from './package_policies';
+import { deletePrevRevisions, writePrevRevisions } from './package_policies/prev_revision';
 
 import {
   preconfigurePackageInputs,
@@ -410,6 +411,10 @@ jest.mock('./upgrade_sender', () => {
 });
 
 jest.mock('./audit_logging');
+jest.mock('./package_policies/prev_revision', () => ({
+  writePrevRevisions: jest.fn().mockResolvedValue(undefined),
+  deletePrevRevisions: jest.fn().mockResolvedValue(undefined),
+}));
 const mockedAuditLoggingService = auditLoggingService as jest.Mocked<typeof auditLoggingService>;
 
 jest.mock('./secrets', () => ({
@@ -4666,6 +4671,62 @@ describe('Package policy service', () => {
       expect(result.name).toEqual('endpoint-1');
     });
 
+    it('should save the previous revision when the package version increases', async () => {
+      appContextService.start(
+        createAppContextStartContractMock({}, false, {}, { enablePackageRollback: true })
+      );
+      const savedObjectsClient = createSavedObjectClientMock();
+      const oldAttributes = {
+        name: 'endpoint-1',
+        description: '',
+        namespace: 'default',
+        enabled: true,
+        policy_ids: ['93c46720-c217-11ea-9906-b5b8a21b268e'],
+        package: { name: 'endpoint', title: 'Elastic Endpoint', version: '0.8.0' },
+        inputs: [],
+        revision: 1,
+      };
+      const currentSO = {
+        id: 'the-package-policy-id',
+        type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'test',
+        namespaces: ['default', 't1'],
+        attributes: oldAttributes,
+      };
+      savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [currentSO] });
+      savedObjectsClient.get.mockResolvedValue(currentSO);
+      savedObjectsClient.update.mockImplementation(
+        async (
+          type: string,
+          id: string,
+          attrs: any
+        ): Promise<SavedObjectsUpdateResponse<PackagePolicySOAttributes>> => {
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [{ ...currentSO, attributes: attrs }],
+          });
+          return attrs;
+        }
+      );
+      const elasticsearchClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      await packagePolicyService.update(
+        savedObjectsClient,
+        elasticsearchClient,
+        'the-package-policy-id',
+        {
+          ...oldAttributes,
+          policy_id: '93c46720-c217-11ea-9906-b5b8a21b268e',
+          package: { name: 'endpoint', title: 'Elastic Endpoint', version: '0.9.0' },
+        },
+        { skipUniqueNameVerification: true }
+      );
+
+      expect(writePrevRevisions).toHaveBeenCalledWith(LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE, [
+        currentSO,
+      ]);
+    });
+
     it('should not fail to update if skipUniqueNameVerification: false when the name is not updated but duplicates exists', async () => {
       const savedObjectsClient = createSavedObjectClientMock();
       savedObjectsClient.find.mockResolvedValue({
@@ -6859,6 +6920,48 @@ describe('Package policy service', () => {
       expect(modifiedStream.vars!.period.value).toEqual('12mo');
     });
 
+    it('should save the previous revisions when the package version increases', async () => {
+      appContextService.start(
+        createAppContextStartContractMock({}, false, {}, { enablePackageRollback: true })
+      );
+      jest.mocked(agentPolicyService.getByIds).mockResolvedValue([]);
+      const savedObjectsClient = createSavedObjectClientMock();
+      const mockPackagePolicy = createPackagePolicyMock();
+      const currentSO = {
+        id: mockPackagePolicy.id,
+        type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'test',
+        namespaces: ['default', 't1'],
+        attributes: {
+          ...mockPackagePolicy,
+          package: { name: 'endpoint', title: 'Elastic Endpoint', version: '0.8.0' },
+          inputs: [],
+        },
+      };
+      savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [currentSO] });
+      savedObjectsClient.get.mockResolvedValue(currentSO);
+      savedObjectsClient.bulkUpdate.mockImplementation(
+        async (objs: Array<{ type: string; id: string; attributes: any }>) => {
+          const newObjs = objs.map((obj) => ({ ...currentSO, attributes: obj.attributes }));
+          savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: newObjs });
+          return { saved_objects: newObjs };
+        }
+      );
+      const elasticsearchClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      const { failedPolicies } = await packagePolicyService.bulkUpdate(
+        savedObjectsClient,
+        elasticsearchClient,
+        [{ ...mockPackagePolicy, inputs: [] }]
+      );
+
+      expect(failedPolicies).toEqual([]);
+      expect(writePrevRevisions).toHaveBeenCalledWith(LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE, [
+        currentSO,
+      ]);
+    });
+
     it('should update elasticsearch.privileges.cluster when updating', async () => {
       const savedObjectsClient = createSavedObjectClientMock();
       const mockPackagePolicy = createPackagePolicyMock();
@@ -8257,10 +8360,56 @@ describe('Package policy service', () => {
         [{ id: idToDelete, type: 'ingest-package-policies' }],
         { force: true }
       );
-      expect(soClient.bulkDelete).toHaveBeenCalledWith(
-        [{ id: `${idToDelete}:prev`, type: 'ingest-package-policies' }],
-        { force: true }
-      );
+      expect(deletePrevRevisions).toHaveBeenCalledWith('ingest-package-policies', [idToDelete]);
+    });
+
+    it('should not delete the previous revision of a package policy that failed to be deleted', async () => {
+      const soClient = createSavedObjectClientMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'test',
+            type: 'abcd',
+            references: [],
+            version: 'test',
+            attributes: createPackagePolicyMock(),
+          },
+        ],
+      });
+
+      soClient.get.mockResolvedValueOnce({
+        ...mockPackagePolicy,
+      });
+
+      mockAgentPolicyGet();
+
+      (getPackageInfo as jest.Mock).mockImplementation(async (params) => {
+        return Promise.resolve({
+          ...(await mockedGetPackageInfo(params)),
+          elasticsearch: {
+            privileges: {
+              cluster: ['monitor'],
+            },
+          },
+        } as PackageInfo);
+      });
+      const idToDelete = 'c6d16e42-c32d-4dce-8a88-113cfe276ad1';
+      soClient.bulkDelete.mockResolvedValue({
+        statuses: [
+          {
+            id: idToDelete,
+            type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            success: false,
+            error: { statusCode: 500, error: 'Internal Server Error', message: 'boom' },
+          },
+        ],
+      });
+
+      await packagePolicyService.delete(soClient, esClient, [idToDelete]);
+
+      expect(deletePrevRevisions).toHaveBeenCalledWith('ingest-package-policies', []);
     });
 
     it('should forward asyncDeploy to the agent policy revision bump', async () => {
