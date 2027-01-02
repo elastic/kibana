@@ -16,6 +16,7 @@ export type {
 } from './src/events/connector_event_topic';
 export { getConnectorEventTopicName } from './src/events/connector_event_topic';
 export { datadogAlert } from './src/events/datadog';
+export { dynatraceAlert } from './src/events/dynatrace';
 export {
   githubCheckRun,
   githubDeploymentStatus,

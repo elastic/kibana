@@ -7,8 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { dynatraceAlert } from '@kbn/connector-topics';
+import { loggerMock } from '@kbn/logging-mocks';
 import type { ActionContext } from '../../connector_spec';
+import type { ConnectorIngressContext, HandleEventsResult } from '../../connector_spec_events';
+import { buildEventId } from '../../event_type_id';
+import { SPECS_ALLOWED_EVENTS } from '../../specs_allowed_events';
+import { validateEmittedEvents } from '../../validate_emitted_events';
 import { getConnectorSpec } from '../../..';
+import { DYNATRACE_ALERT_EVENT_KEY, DYNATRACE_CONNECTOR_TYPE_ID } from './constants';
 import { Dynatrace } from './dynatrace';
 import {
   DynatraceCreateMaintenanceWindowInputSchema,
@@ -464,6 +471,102 @@ describe('Dynatrace', () => {
         { headers: authHeaders }
       );
       expect(result).toEqual({ deleted: true, objectId: 'obj/1' });
+    });
+  });
+
+  describe('inbound events', () => {
+    const { events } = Dynatrace;
+    if (events === undefined) {
+      throw new Error('Dynatrace must declare events');
+    }
+
+    const createContext = (rawBody: unknown): ConnectorIngressContext => ({
+      spaceId: 'default',
+      log: loggerMock.create(),
+      connectorId: 'dynatrace-connector',
+      connectorTypeId: DYNATRACE_CONNECTOR_TYPE_ID,
+      config: { environmentUrl: 'https://abc123.live.dynatrace.com' },
+      rawBody,
+    });
+
+    const expectEmit = (result: HandleEventsResult) => {
+      expect(result.type).toBe('emit');
+      if (result.type !== 'emit') {
+        throw new Error('expected emit');
+      }
+      return result;
+    };
+
+    it('is allowlisted and uses the connector event id convention', () => {
+      expect(SPECS_ALLOWED_EVENTS.has(DYNATRACE_CONNECTOR_TYPE_ID)).toBe(true);
+      expect(dynatraceAlert.name).toBe(
+        buildEventId(DYNATRACE_CONNECTOR_TYPE_ID, DYNATRACE_ALERT_EVENT_KEY)
+      );
+      expect(dynatraceAlert.name).toBe('dynatrace.alert');
+    });
+
+    it('accepts partial problem payloads with custom properties and value types', () => {
+      const result = events.definitions[DYNATRACE_ALERT_EVENT_KEY].eventSchema.safeParse({
+        body: {
+          PID: 123,
+          ImpactedEntities: [{ type: 'HOST', name: 'web-01', entity: 'HOST-1' }],
+          custom_property: { nested: true },
+        },
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body).toEqual(
+          expect.objectContaining({ custom_property: { nested: true } })
+        );
+      }
+    });
+
+    it('emits the raw webhook body with a correlation key', async () => {
+      const rawBody = {
+        State: 'OPEN',
+        PID: '-5125468176648254814_1684144800000V2',
+        ProblemID: 'P-2307288',
+        ProblemTitle: 'High CPU on web-01',
+        ProblemSeverity: 'RESOURCE_CONTENTION',
+        ImpactedEntities: [{ type: 'HOST', name: 'web-01', entity: 'HOST-1' }],
+      };
+      const result = expectEmit(await events.handleEvents(createContext(rawBody)));
+
+      expect(result.events).toEqual([
+        {
+          eventId: dynatraceAlert.name,
+          correlationKey: expect.any(String),
+          payload: { body: rawBody },
+        },
+      ]);
+      expect(validateEmittedEvents(events.definitions, result.events)).toEqual({ ok: true });
+    });
+
+    it.each([
+      ['a missing PID', { State: 'OPEN' }],
+      ['a missing State', { PID: '123' }],
+      ['a null PID', { PID: null, State: 'OPEN' }],
+      ['a null State', { PID: '123', State: null }],
+      ['an empty PID', { PID: '', State: 'OPEN' }],
+      ['an empty State', { PID: '123', State: '' }],
+      ['an empty body', {}],
+      ['an array body', [{ PID: '123', State: 'OPEN' }]],
+      ['a non-object body', 'PID=123&State=OPEN'],
+      ['no body', undefined],
+    ])('does not emit a problem notification with %s', async (_label, rawBody) => {
+      await expect(events.handleEvents(createContext(rawBody))).resolves.toEqual({
+        type: 'emit',
+        events: [],
+      });
+    });
+
+    it('assigns a distinct correlation key to each request', async () => {
+      const context = createContext({ PID: '123', State: 'OPEN' });
+      const first = expectEmit(await events.handleEvents(context));
+      const second = expectEmit(await events.handleEvents(context));
+
+      expect(first.events[0].correlationKey).not.toBe(second.events[0].correlationKey);
     });
   });
 
