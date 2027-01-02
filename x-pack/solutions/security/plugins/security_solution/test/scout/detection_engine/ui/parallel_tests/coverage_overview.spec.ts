@@ -13,8 +13,11 @@
 
 import { spaceTest, tags, CUSTOM_QUERY_RULE } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import {
   SEEDED_ATLAS_TACTIC,
+  SEEDED_ICS_TACTIC,
+  SEEDED_ICS_TECHNIQUE,
   SEEDED_ATLAS_TECHNIQUE,
   SEEDED_TACTIC_ALPHA,
   SEEDED_TACTIC_BETA,
@@ -120,6 +123,75 @@ spaceTest.describe(
         await coverageOverviewPage.selectFramework('enterprise');
         await expect(coverageOverviewPage.tacticGroup(SEEDED_TACTIC_ALPHA.id)).toBeVisible();
         await expect(coverageOverviewPage.tacticGroup(SEEDED_ATLAS_TACTIC.id)).toHaveCount(0);
+      }
+    );
+
+    spaceTest(
+      'shows the ICS matrix on the MITRE ATT&CK for ICS tab with the seeded ICS tactic',
+      async ({ pageObjects: { coverageOverviewPage } }) => {
+        await coverageOverviewPage.navigate();
+
+        await expect(coverageOverviewPage.frameworkTab('ics')).toHaveText('MITRE ATT&CK® for ICS');
+
+        await coverageOverviewPage.selectFramework('ics');
+        await expect(coverageOverviewPage.frameworkTab('ics')).toHaveAttribute(
+          'aria-selected',
+          'true'
+        );
+        await expect(coverageOverviewPage.tacticGroup(SEEDED_ICS_TACTIC.id)).toBeVisible();
+        await expect(coverageOverviewPage.tacticGroup(SEEDED_TACTIC_ALPHA.id)).toHaveCount(0);
+        await expect(coverageOverviewPage.tacticGroup(SEEDED_ATLAS_TACTIC.id)).toHaveCount(0);
+        // The ICS fixture set holds a single tactic (position 0), so it must be the only column.
+        await expect(coverageOverviewPage.tacticPanels).toHaveText([
+          new RegExp(SEEDED_ICS_TACTIC.name),
+        ]);
+
+        await coverageOverviewPage.selectFramework('enterprise');
+        await expect(coverageOverviewPage.tacticGroup(SEEDED_TACTIC_ALPHA.id)).toBeVisible();
+        await expect(coverageOverviewPage.tacticGroup(SEEDED_ICS_TACTIC.id)).toHaveCount(0);
+      }
+    );
+
+    spaceTest(
+      'places a rule mapped only to ICS in its ICS technique cell',
+      async ({ apiServices, scoutSpace, page, pageObjects: { coverageOverviewPage } }) => {
+        const ruleName = `scout-coverage-ics-${scoutSpace.id}`;
+        await apiServices.detectionRule.createCustomQueryRule({
+          ...CUSTOM_QUERY_RULE,
+          name: ruleName,
+          rule_id: ruleName,
+          enabled: false,
+          threat: [
+            {
+              framework: THREAT_FRAMEWORK_NAME.ics,
+              tactic: {
+                id: SEEDED_ICS_TACTIC.id,
+                name: SEEDED_ICS_TACTIC.name,
+                reference: SEEDED_ICS_TACTIC.reference,
+              },
+              technique: [
+                {
+                  id: SEEDED_ICS_TECHNIQUE.id,
+                  name: SEEDED_ICS_TECHNIQUE.name,
+                  reference: SEEDED_ICS_TECHNIQUE.reference,
+                },
+              ],
+            },
+          ],
+        });
+
+        await coverageOverviewPage.navigate();
+        await coverageOverviewPage.selectActivityFilterOption('Disabled rules');
+
+        await coverageOverviewPage.selectFramework('ics');
+        await coverageOverviewPage.openTechniquePopover(SEEDED_ICS_TECHNIQUE.id);
+        await expect(page.testSubj.locator('coverageOverviewDisabledRulesList')).toContainText(
+          ruleName
+        );
+        await page.keyboard.press('Escape');
+
+        await coverageOverviewPage.selectFramework('enterprise');
+        await expect(coverageOverviewPage.techniqueTitle(SEEDED_ICS_TECHNIQUE.id)).toHaveCount(0);
       }
     );
 

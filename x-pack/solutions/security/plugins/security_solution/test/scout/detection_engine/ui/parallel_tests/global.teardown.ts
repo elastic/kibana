@@ -21,7 +21,7 @@ import {
  * Removes the synthetic MITRE fixture entities seeded by global.setup.ts.
  * Deletes only the exact seeded documents, matched by `_id`, so real populated data
  * (from any bundled MITRE artifact) and any other document at the seeded versions
- * is untouched. Both the enterprise and the atlas fixtures are removed.
+ * is untouched. The enterprise, atlas and ics fixtures are all removed.
  */
 globalTeardownHook(
   `Remove synthetic MITRE entities (versions ${SEEDED_MITRE_FRAMEWORK_VERSION}, ${SEEDED_ATLAS_FRAMEWORK_VERSION})`,

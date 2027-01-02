@@ -7,6 +7,7 @@
 
 import { platformCoreTools } from '@kbn/agent-builder-common';
 import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definition';
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import {
   SECURITY_CREATE_DETECTION_RULE_TOOL_ID,
   SECURITY_LABS_SEARCH_TOOL_ID,
@@ -45,7 +46,7 @@ const buildSkillContent = ({
 Use this skill when the user asks to:
 - Create a detection rule (e.g., "create a rule that detects ...", "build a SIEM rule for ...", "create a security detection rule to find ...", "create a security detection rule that ...")
 - Edit an existing rule's fields (e.g., "change the severity to high", "update the query", "set the interval to 10m", "add tags to the rule")
-- Modify rule logic or metadata (e.g., "add MITRE ATT&CK or ATLAS mappings", "update the description", "update the query")
+- Modify rule logic or metadata (e.g., "add MITRE ATT&CK, ATT&CK for ICS or ATLAS mappings", "update the description", "update the query")
 
 Do NOT use this skill when the user:
 - Asks about alerts or alert triage (use the alert analysis skill instead)
@@ -105,7 +106,7 @@ Before creating or editing a rule, use the available research tools to ensure ac
 This is especially important when:
 - Creating a new rule from scratch (search for similar detections or threat context).
 - Editing queries or detection logic (verify correct ES|QL syntax).
-- Adding MITRE ATT&CK or ATLAS mappings (confirm correct tactic/technique IDs and names).
+- Adding MITRE ATT&CK, ATT&CK for ICS or ATLAS mappings (confirm correct tactic/technique IDs and names).
 
 ### Step 3: Create or Modify the Rule
 
@@ -248,7 +249,7 @@ Use the following fields to update the rule, modify or add only fields that expl
 2. Set \`tags\`: \`["Network", "Threat Detection", "T1059"]\`
 3. Stringify full rule and call \`attachment_update\`.
 
-To add an ATLAS mapping, append a separate entry with \`"framework": "MITRE ATLAS"\`.
+To add an ATLAS mapping, append a separate entry with \`"framework": "MITRE ATLAS"\`. To add an ATT&CK for ICS mapping (industrial control systems / OT), append a separate entry with \`"framework": "${THREAT_FRAMEWORK_NAME.ics}"\`.
 
 Before:
 \`\`\`json
@@ -278,7 +279,7 @@ Common mappings:
 
 ### MITRE threat mappings (threat field)
 
-\`threat\` (array): MITRE ATT&CK or MITRE ATLAS mappings. Each entry has a \`framework\`, a tactic and optional techniques/subtechniques. Never mix frameworks inside one entry: an ATLAS technique belongs under an ATLAS tactic in an entry with \`"framework": "MITRE ATLAS"\`.
+\`threat\` (array): MITRE ATT&CK, MITRE ATT&CK for ICS or MITRE ATLAS mappings. Each entry has a \`framework\`, a tactic and optional techniques/subtechniques. Never mix frameworks inside one entry: an ATLAS technique belongs under an ATLAS tactic in an entry with \`"framework": "MITRE ATLAS"\`, and an ICS technique belongs under an ICS tactic in an entry with \`"framework": "${THREAT_FRAMEWORK_NAME.ics}"\`. ICS ids (T0xxx, TA01xx) have no prefix and a few look like Enterprise ids, so always set \`framework\` explicitly.
 
 **Structure**:
 \`\`\`json
@@ -318,6 +319,22 @@ Common mappings:
           "id": "AML.T0044",
           "name": "Full AI Model Access",
           "reference": "https://atlas.mitre.org/techniques/AML.T0044/",
+          "subtechnique": []
+        }
+      ]
+    },
+    {
+      "framework": "${THREAT_FRAMEWORK_NAME.ics}",
+      "tactic": {
+        "id": "TA0108",
+        "name": "Initial Access",
+        "reference": "https://attack.mitre.org/tactics/TA0108/"
+      },
+      "technique": [
+        {
+          "id": "T0817",
+          "name": "Drive-by Compromise",
+          "reference": "https://attack.mitre.org/techniques/T0817/",
           "subtechnique": []
         }
       ]

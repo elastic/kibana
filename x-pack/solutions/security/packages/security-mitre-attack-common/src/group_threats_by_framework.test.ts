@@ -52,7 +52,7 @@ describe('groupThreatsByFramework', () => {
     expect(groups[1].threats[0]).toBe(atlas);
   });
 
-  it('treats ICS as an unrecognized group labelled with the raw string until consumers enable it', () => {
+  it('groups ICS as a known framework with its display label, ordered after Enterprise', () => {
     const ics = buildThreat(MITRE_ICS_FRAMEWORK);
     const attack = buildThreat(MITRE_ATTACK_FRAMEWORK);
 
@@ -64,7 +64,7 @@ describe('groupThreatsByFramework', () => {
         label: THREAT_FRAMEWORK_DISPLAY_NAME.enterprise,
         threats: [attack],
       },
-      { framework: undefined, label: MITRE_ICS_FRAMEWORK, threats: [ics] },
+      { framework: 'ics', label: THREAT_FRAMEWORK_DISPLAY_NAME.ics, threats: [ics] },
     ]);
     expect(groups[1].threats[0]).toBe(ics);
   });

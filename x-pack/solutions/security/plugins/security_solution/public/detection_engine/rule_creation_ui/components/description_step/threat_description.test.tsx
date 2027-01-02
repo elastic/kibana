@@ -8,6 +8,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import type { Threats } from '@kbn/securitysolution-io-ts-alerting-types';
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import type {
   MitreTacticSummary,
   MitreTechniqueSummary,
@@ -97,8 +98,39 @@ const atlasTechniques: MitreTechniqueSummary[] = [
   },
 ];
 
+const ICS_BASE = {
+  framework: 'ics' as const,
+  framework_version: '20.1',
+  revoked: false,
+  deprecated: false,
+};
+
+const icsTactics: MitreTacticSummary[] = [
+  {
+    ...ICS_BASE,
+    type: 'tactic',
+    id: 'TA0108',
+    name: 'Initial Access',
+    reference: 'https://attack.mitre.org/tactics/TA0108/',
+    position: 0,
+  },
+];
+
+// T1691 is an ICS id that looks like an Enterprise id and is absent from the Enterprise fixtures.
+const icsTechniques: MitreTechniqueSummary[] = [
+  {
+    ...ICS_BASE,
+    type: 'technique',
+    id: 'T1691',
+    name: 'Some ICS Technique',
+    reference: 'https://attack.mitre.org/techniques/T1691/',
+    tactic_ids: ['TA0108'],
+  },
+];
+
 const MITRE_FRAMEWORK = 'MITRE ATT&CK';
 const ATLAS_FRAMEWORK = 'MITRE ATLAS';
+const ICS_FRAMEWORK = THREAT_FRAMEWORK_NAME.ics;
 
 const renderThreat = (threat: Threats) =>
   render(
@@ -108,25 +140,36 @@ const renderThreat = (threat: Threats) =>
   );
 
 beforeEach(() => {
-  mockUseMitreConfiguration.mockImplementation((params?: { framework?: string }) =>
-    params?.framework === 'atlas'
-      ? {
-          tactics: atlasTactics,
-          techniques: atlasTechniques,
-          subtechniques: [],
-          frameworkVersion: '5.1',
-          isLoading: false,
-          isError: false,
-        }
-      : {
-          tactics: testTactics,
-          techniques: testTechniques,
-          subtechniques: testSubtechniques,
-          frameworkVersion: '16.1',
-          isLoading: false,
-          isError: false,
-        }
-  );
+  mockUseMitreConfiguration.mockImplementation((params?: { framework?: string }) => {
+    if (params?.framework === 'atlas') {
+      return {
+        tactics: atlasTactics,
+        techniques: atlasTechniques,
+        subtechniques: [],
+        frameworkVersion: '5.1',
+        isLoading: false,
+        isError: false,
+      };
+    }
+    if (params?.framework === 'ics') {
+      return {
+        tactics: icsTactics,
+        techniques: icsTechniques,
+        subtechniques: [],
+        frameworkVersion: '20.1',
+        isLoading: false,
+        isError: false,
+      };
+    }
+    return {
+      tactics: testTactics,
+      techniques: testTechniques,
+      subtechniques: testSubtechniques,
+      frameworkVersion: '16.1',
+      isLoading: false,
+      isError: false,
+    };
+  });
 });
 
 describe('ThreatEuiFlexGroup', () => {
@@ -462,6 +505,48 @@ describe('ThreatEuiFlexGroup', () => {
 
       const warning = await screen.findByTestId('threatUnsupportedMitreIdWarning-AML.T9999');
       expect(warning).toHaveTextContent('MITRE ATLAS™');
+    });
+
+    const icsEntry = (techniqueId: string) => ({
+      framework: ICS_FRAMEWORK,
+      tactic: {
+        id: 'TA0108',
+        name: 'Initial Access',
+        reference: 'https://attack.mitre.org/tactics/TA0108/',
+      },
+      technique: [
+        {
+          id: techniqueId,
+          name: 'Some ICS Technique',
+          reference: `https://attack.mitre.org/techniques/${techniqueId}/`,
+        },
+      ],
+    });
+
+    it('renders an ICS group with its display name, not as an unrecognized framework', async () => {
+      renderThreat([icsEntry('T1691'), attackEntry] as Threats);
+
+      const titles = await screen.findAllByTestId('threatFrameworkGroupTitle');
+      expect(titles.map((title) => title.textContent)).toEqual([
+        'MITRE ATT&CK®',
+        'MITRE ATT&CK® for ICS',
+      ]);
+      expect(screen.getByTestId('threatFrameworkGroup-ics')).toBeInTheDocument();
+      expect(screen.queryByTestId('threatUnknownFrameworkWarning')).not.toBeInTheDocument();
+    });
+
+    it('validates an Enterprise-shaped ICS id against the ICS dataset, not Enterprise', async () => {
+      renderThreat([icsEntry('T1691')] as Threats);
+
+      expect(await screen.findByText('Initial Access (TA0108)')).toBeInTheDocument();
+      expect(screen.queryByTestId('threatUnsupportedMitreIdWarning-T1691')).not.toBeInTheDocument();
+    });
+
+    it('warns, naming the ICS framework, for an ICS id absent from the ICS dataset', async () => {
+      renderThreat([icsEntry('T0999')] as Threats);
+
+      const warning = await screen.findByTestId('threatUnsupportedMitreIdWarning-T0999');
+      expect(warning).toHaveTextContent('MITRE ATT&CK® for ICS');
     });
 
     it('renders an unknown framework as its own group with a warning and no id warnings', async () => {

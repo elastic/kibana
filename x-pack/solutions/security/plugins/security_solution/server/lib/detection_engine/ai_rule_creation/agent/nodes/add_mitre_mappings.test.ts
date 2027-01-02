@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { MitreDataUnavailableError } from '@kbn/security-mitre-attack-common';
+import {
+  MitreDataUnavailableError,
+  THREAT_FRAMEWORK_DISPLAY_NAME,
+  THREAT_FRAMEWORK_NAME,
+} from '@kbn/security-mitre-attack-common';
 import { formatMitreMapping, addMitreMappingsNode } from './add_mitre_mappings';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import {
@@ -130,6 +134,47 @@ const atlasBuckets = buildMockMitreEntitySummaryBuckets({
   ],
 });
 
+// ICS reuses Enterprise-shaped ids (T1691 is a real ICS id) so ICS fixtures deliberately collide
+// with an Enterprise technique to prove lookups stay per framework.
+const icsBuckets = buildMockMitreEntitySummaryBuckets({
+  tactics: [
+    buildMockMitreTacticSummary({
+      id: 'TA0108',
+      name: 'Initial Access',
+      reference: 'https://attack.mitre.org/tactics/TA0108/',
+      position: 0,
+    }),
+    buildMockMitreTacticSummary({
+      id: 'TA0104',
+      name: 'Execution',
+      reference: 'https://attack.mitre.org/tactics/TA0104/',
+      position: 1,
+    }),
+  ],
+  techniques: [
+    buildMockMitreTechniqueSummary({
+      id: 'T0817',
+      name: 'Drive-by Compromise',
+      reference: 'https://attack.mitre.org/techniques/T0817/',
+      tactic_ids: ['TA0108'],
+    }),
+    buildMockMitreTechniqueSummary({
+      id: 'T1078',
+      name: 'ICS Lookalike',
+      reference: 'https://attack.mitre.org/techniques/T1078/',
+      tactic_ids: ['TA0104'],
+    }),
+  ],
+  subtechniques: [
+    buildMockMitreSubtechniqueSummary({
+      id: 'T0843.001',
+      name: 'ICS Sub',
+      reference: 'https://attack.mitre.org/techniques/T0843/001/',
+      technique_id: 'T0817',
+    }),
+  ],
+});
+
 const buildNode = (list: jest.Mock) =>
   addMitreMappingsNode({
     model: {} as Parameters<typeof addMitreMappingsNode>[0]['model'],
@@ -153,14 +198,16 @@ const mockModelResponse = (response: unknown): void => {
   });
 };
 
-const listByFramework = (atlas: () => Promise<unknown>) =>
-  jest
-    .fn()
-    .mockImplementation((params: { framework: string }) =>
-      params.framework === 'atlas'
-        ? atlas()
-        : Promise.resolve({ framework: 'enterprise', ...testBuckets })
-    );
+const listByFramework = (atlas: () => Promise<unknown>, ics?: () => Promise<unknown>) =>
+  jest.fn().mockImplementation((params: { framework: string }) => {
+    if (params.framework === 'atlas') {
+      return atlas();
+    }
+    if (params.framework === 'ics') {
+      return ics ? ics() : Promise.resolve({ framework: 'ics', ...icsBuckets });
+    }
+    return Promise.resolve({ framework: 'enterprise', ...testBuckets });
+  });
 
 describe('formatMitreMapping', () => {
   it('formats a tactic with a matching technique and subtechnique', () => {
@@ -349,6 +396,88 @@ describe('formatMitreMapping', () => {
     ]);
   });
 
+  it('maps the ics block to ICS entries and the top-level arrays to Enterprise/ATLAS', () => {
+    const result = formatMitreMapping(
+      {
+        tactics: ['TA0001'],
+        techniques: [{ id: 'T1078' }],
+        ics: { tactics: ['TA0108'], techniques: [{ id: 'T0817', subtechnique: ['T0843.001'] }] },
+      },
+      { enterprise: testBuckets, ics: icsBuckets }
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        framework: 'MITRE ATT&CK',
+        tactic: expect.objectContaining({ id: 'TA0001' }),
+        technique: [expect.objectContaining({ id: 'T1078', name: 'Valid Accounts' })],
+      }),
+      expect.objectContaining({
+        framework: THREAT_FRAMEWORK_NAME.ics,
+        tactic: expect.objectContaining({ id: 'TA0108' }),
+        technique: [
+          expect.objectContaining({
+            id: 'T0817',
+            subtechnique: [expect.objectContaining({ id: 'T0843.001' })],
+          }),
+        ],
+      }),
+    ]);
+  });
+
+  it('re-homes an ICS technique under its own ICS tactic, never an Enterprise tactic', () => {
+    const result = formatMitreMapping(
+      { tactics: [], techniques: [], ics: { tactics: ['TA0104'], techniques: [{ id: 'T0817' }] } },
+      { enterprise: testBuckets, ics: icsBuckets }
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        framework: THREAT_FRAMEWORK_NAME.ics,
+        tactic: expect.objectContaining({ id: 'TA0104' }),
+        technique: [],
+      }),
+      expect.objectContaining({
+        framework: THREAT_FRAMEWORK_NAME.ics,
+        tactic: expect.objectContaining({ id: 'TA0108' }),
+        technique: [expect.objectContaining({ id: 'T0817' })],
+      }),
+    ]);
+  });
+
+  it('resolves an Enterprise-shaped id inside the ics block against ICS data only', () => {
+    const result = formatMitreMapping(
+      { tactics: [], techniques: [], ics: { tactics: ['TA0104'], techniques: [{ id: 'T1078' }] } },
+      { enterprise: testBuckets, ics: icsBuckets }
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        framework: THREAT_FRAMEWORK_NAME.ics,
+        tactic: expect.objectContaining({ id: 'TA0104' }),
+        technique: [expect.objectContaining({ id: 'T1078', name: 'ICS Lookalike' })],
+      }),
+    ]);
+  });
+
+  it('ignores ICS tactics and techniques placed in the top-level arrays', () => {
+    const result = formatMitreMapping(
+      { tactics: ['TA0108'], techniques: [{ id: 'T0817' }] },
+      { enterprise: testBuckets, ics: icsBuckets }
+    );
+
+    expect(result).toEqual([]);
+  });
+
+  it('omits the ICS entries when ICS data is unavailable', () => {
+    const result = formatMitreMapping(
+      { tactics: ['TA0001'], techniques: [], ics: { tactics: ['TA0108'], techniques: [] } },
+      { enterprise: testBuckets }
+    );
+
+    expect(result).toEqual([expect.objectContaining({ framework: 'MITRE ATT&CK' })]);
+  });
+
   it('tolerates missing arrays in a malformed model response', () => {
     expect(
       formatMitreMapping({} as Parameters<typeof formatMitreMapping>[0], {
@@ -395,7 +524,7 @@ describe('addMitreMappingsNode', () => {
 
     const result = await node(state);
 
-    expect(mockList).toHaveBeenCalledTimes(2);
+    expect(mockList).toHaveBeenCalledTimes(3);
     expect(result.rule?.threat).toEqual([
       expect.objectContaining({
         framework: 'MITRE ATT&CK',
@@ -465,6 +594,25 @@ describe('addMitreMappingsNode', () => {
     ]);
   });
 
+  it('returns ICS mappings from the ics block alongside ATT&CK', async () => {
+    mockModelResponse({
+      tactics: ['TA0001'],
+      techniques: [{ id: 'T1078' }],
+      ics: { tactics: ['TA0108'], techniques: [{ id: 'T0817' }] },
+    });
+    const node = buildNode(
+      listByFramework(() => Promise.resolve({ framework: 'atlas', ...atlasBuckets }))
+    );
+
+    const result = await node(buildState());
+
+    expect(result.warnings).toBeUndefined();
+    expect(result.rule?.threat?.map(({ framework }) => framework)).toEqual([
+      'MITRE ATT&CK',
+      THREAT_FRAMEWORK_NAME.ics,
+    ]);
+  });
+
   it('keeps the ATT&CK mapping without a warning when ATLAS fails to resolve', async () => {
     mockModelResponse({ tactics: ['TA0001'], techniques: [{ id: 'T1078' }] });
     const node = buildNode(listByFramework(() => Promise.reject(new Error('atlas down'))));
@@ -473,6 +621,58 @@ describe('addMitreMappingsNode', () => {
 
     expect(result.warnings).toBeUndefined();
     expect(result.rule?.threat).toEqual([expect.objectContaining({ framework: 'MITRE ATT&CK' })]);
+  });
+
+  it('warns and adds no ICS mapping when only ICS is selected and ICS fails to resolve', async () => {
+    mockModelResponse({
+      tactics: [],
+      techniques: [],
+      ics: { tactics: ['TA0108'], techniques: [{ id: 'T0817' }] },
+    });
+    const node = buildNode(
+      listByFramework(
+        () => Promise.resolve({ framework: 'atlas', ...atlasBuckets }),
+        () => Promise.reject(new Error('ics down'))
+      )
+    );
+
+    const result = await node(buildState());
+
+    expect(result.warnings).toEqual([
+      `MITRE ${THREAT_FRAMEWORK_DISPLAY_NAME.ics} data is unavailable; its selected mappings were not added`,
+    ]);
+    expect(result.rule?.threat).toEqual([]);
+  });
+
+  it('keeps the ATT&CK mapping and warns for ATLAS when a mixed selection loses ATLAS', async () => {
+    mockModelResponse({
+      tactics: ['TA0001', 'AML.TA0000'],
+      techniques: [{ id: 'T1078' }, { id: 'AML.T0044' }],
+    });
+    const node = buildNode(listByFramework(() => Promise.reject(new Error('atlas down'))));
+
+    const result = await node(buildState());
+
+    expect(result.warnings).toEqual([
+      `MITRE ${THREAT_FRAMEWORK_DISPLAY_NAME.atlas} data is unavailable; its selected mappings were not added`,
+    ]);
+    expect(result.rule?.threat).toEqual([expect.objectContaining({ framework: 'MITRE ATT&CK' })]);
+  });
+
+  it('does not warn when every selected framework resolves', async () => {
+    mockModelResponse({
+      tactics: ['TA0001', 'AML.TA0000'],
+      techniques: [{ id: 'T1078' }, { id: 'AML.T0044' }],
+      ics: { tactics: ['TA0108'], techniques: [{ id: 'T0817' }] },
+    });
+    const node = buildNode(
+      listByFramework(() => Promise.resolve({ framework: 'atlas', ...atlasBuckets }))
+    );
+
+    const result = await node(buildState());
+
+    expect(result.warnings).toBeUndefined();
+    expect(result.rule?.threat).toHaveLength(3);
   });
 
   it('warns and omits threat when every framework fails to resolve', async () => {

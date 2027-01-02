@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { isMitreFrameworkEnabledInConsumers } from '@kbn/security-mitre-attack-common';
+import { getMitreFrameworkByThreatName } from '@kbn/security-mitre-attack-common';
 import type { StartServicesAccessor } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { ToolType } from '@kbn/agent-builder-common';
@@ -43,17 +43,18 @@ const byCountDescThenId = (a: MitreCoverageEntry, b: MitreCoverageEntry): number
   b.count - a.count || a.id.localeCompare(b.id);
 
 /**
- * Tallies MITRE (ATT&CK and ATLAS) coverage from installed rules. All counts — including
+ * Tallies MITRE (ATT&CK, ATT&CK for ICS and ATLAS) coverage from installed rules. All counts — including
  * `total_installed_rules` — are derived from the rules actually passed in, so the mapping
  * total and the rule total always share the same base.
  */
 export const buildMitreCoverageFromRules = (
   rules: Array<{ params: RuleWithThreat }>
 ): MitreCoverageData => {
+  // Entries are keyed by (framework, id): ICS and Enterprise ids can share a shape and collide.
   const tacticCounts = new Map<string, number>();
   const techniqueCounts = new Map<string, number>();
-  const tacticInfo = new Map<string, { name: string; framework: string }>();
-  const techniqueInfo = new Map<string, { name: string; framework: string }>();
+  const tacticInfo = new Map<string, { id: string; name: string; framework: string }>();
+  const techniqueInfo = new Map<string, { id: string; name: string; framework: string }>();
   let totalWithMitreMapping = 0;
 
   for (const rule of rules) {
@@ -62,15 +63,18 @@ export const buildMitreCoverageFromRules = (
     const ruleTactics = new Set<string>();
     const ruleTechniques = new Set<string>();
 
-    const mitreThreats = threat.filter((threatItem) =>
-      isMitreFrameworkEnabledInConsumers(threatItem.framework)
-    );
-    for (const threatItem of mitreThreats) {
+    const mitreThreats = threat.flatMap((threatItem) => {
+      const frameworkId = getMitreFrameworkByThreatName(threatItem.framework);
+      return frameworkId === undefined ? [] : [{ threatItem, frameworkId }];
+    });
+    for (const { threatItem, frameworkId } of mitreThreats) {
       const tacticId = threatItem.tactic?.id;
       if (tacticId) {
-        ruleTactics.add(tacticId);
-        if (!tacticInfo.has(tacticId)) {
-          tacticInfo.set(tacticId, {
+        const tacticKey = `${frameworkId}:${tacticId}`;
+        ruleTactics.add(tacticKey);
+        if (!tacticInfo.has(tacticKey)) {
+          tacticInfo.set(tacticKey, {
+            id: tacticId,
             name: threatItem.tactic?.name || tacticId,
             framework: threatItem.framework,
           });
@@ -79,9 +83,11 @@ export const buildMitreCoverageFromRules = (
 
       for (const technique of threatItem.technique ?? []) {
         if (technique.id) {
-          ruleTechniques.add(technique.id);
-          if (!techniqueInfo.has(technique.id)) {
-            techniqueInfo.set(technique.id, {
+          const techniqueKey = `${frameworkId}:${technique.id}`;
+          ruleTechniques.add(techniqueKey);
+          if (!techniqueInfo.has(techniqueKey)) {
+            techniqueInfo.set(techniqueKey, {
+              id: technique.id,
               name: technique.name || technique.id,
               framework: threatItem.framework,
             });
@@ -102,19 +108,19 @@ export const buildMitreCoverageFromRules = (
   }
 
   const tactics = Array.from(tacticInfo.entries())
-    .map(([id, { name, framework }]) => ({
+    .map(([key, { id, name, framework }]) => ({
       id,
       name,
-      count: tacticCounts.get(id) ?? 0,
+      count: tacticCounts.get(key) ?? 0,
       framework,
     }))
     .sort(byCountDescThenId);
 
   const techniques = Array.from(techniqueInfo.entries())
-    .map(([id, { name, framework }]) => ({
+    .map(([key, { id, name, framework }]) => ({
       id,
       name,
-      count: techniqueCounts.get(id) ?? 0,
+      count: techniqueCounts.get(key) ?? 0,
       framework,
     }))
     .sort(byCountDescThenId);
@@ -141,12 +147,12 @@ export const createGetInstalledRulesMitreCoverageTool = ({
   id: GET_INSTALLED_RULES_MITRE_COVERAGE_INLINE_TOOL_ID,
   type: ToolType.builtin,
   description:
-    "Returns MITRE coverage (ATT&CK and ATLAS) across the user's currently-installed detection rules. " +
+    "Returns MITRE coverage (ATT&CK, ATT&CK for ICS and ATLAS) across the user's currently-installed detection rules. " +
     'Includes total rule count, count with MITRE mappings, and per-tactic and per-technique ' +
     'rule counts, each tagged with its framework. ' +
-    '`total_with_mitre_mapping` counts rules mapped to either framework. ' +
+    '`total_with_mitre_mapping` counts rules mapped to any MITRE framework. ' +
     'Only returns tactics and techniques with count > 0 — absence means zero coverage. ' +
-    'The canonical ATT&CK tactic list is in the skill prompt; use it to identify missing ATT&CK tactics (ATLAS tactics are listed only when covered). ' +
+    'The canonical ATT&CK tactic list is in the skill prompt; use it to identify missing ATT&CK tactics (ICS and ATLAS tactics are listed only when covered). ' +
     'Session-cached — do not call again in the same conversation.',
   schema: getInstalledRulesMitreCoverageSchema,
   handler: async (_input, { request }) => {

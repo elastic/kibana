@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
 import {
   createToolHandlerContext,
@@ -127,7 +128,7 @@ describe('reduceMitreToTacticsOnly', () => {
     });
   });
 
-  it('keeps ATLAS entries with their framework and drops unknown frameworks', () => {
+  it('keeps ATLAS and ICS entries with their framework and drops unknown frameworks', () => {
     const result = reduceMitreToTacticsOnly(
       makeRule({
         threat: [
@@ -155,12 +156,12 @@ describe('reduceMitreToTacticsOnly', () => {
     ]);
   });
 
-  it('drops ICS entries until ICS is enabled for consumers', () => {
+  it('keeps ICS entries tagged with the ICS framework', () => {
     const result = reduceMitreToTacticsOnly(
       makeRule({
         threat: [
           {
-            framework: 'MITRE ATT&CK ICS',
+            framework: THREAT_FRAMEWORK_NAME.ics,
             tactic: {
               id: 'TA0107',
               name: 'Inhibit Response Function',
@@ -177,6 +178,10 @@ describe('reduceMitreToTacticsOnly', () => {
       })
     );
     expect(result.threat).toEqual([
+      {
+        framework: THREAT_FRAMEWORK_NAME.ics,
+        tactic: { id: 'TA0107', name: 'Inhibit Response Function' },
+      },
       { framework: 'MITRE ATT&CK', tactic: { id: 'TA0001', name: 'Initial Access' } },
     ]);
   });
@@ -204,6 +209,15 @@ describe('findPrebuiltRulesSchema', () => {
     expect(findPrebuiltRulesSchema.safeParse({ fields: ['description', 'threat'] }).success).toBe(
       true
     );
+  });
+
+  it('accepts ICS tactic and technique IDs', () => {
+    expect(findPrebuiltRulesSchema.safeParse({ filter: { mitreTactic: ['TA0108'] } }).success).toBe(
+      true
+    );
+    expect(
+      findPrebuiltRulesSchema.safeParse({ filter: { mitreTechnique: ['T0813'] } }).success
+    ).toBe(true);
   });
 
   it('accepts ATLAS tactic and technique IDs', () => {

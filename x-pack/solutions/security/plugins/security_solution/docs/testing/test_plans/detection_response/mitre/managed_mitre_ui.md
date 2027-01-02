@@ -45,6 +45,7 @@ https://marketplace.visualstudio.com/items?itemName=yzhang.markdown-all-in-one
     - [**Scenario: User can view the coverage overview with the flag off**](#scenario-user-can-view-the-coverage-overview-with-the-flag-off)
   - [Coverage overview framework tabs](#coverage-overview-framework-tabs)
     - [**Scenario: The coverage overview shows ATT&CK by default and ATLAS on the MITRE ATLAS tab**](#scenario-the-coverage-overview-shows-attck-by-default-and-atlas-on-the-mitre-atlas-tab)
+    - [**Scenario: The MITRE ATT&CK for ICS tab shows ICS tactics**](#scenario-the-mitre-attck-for-ics-tab-shows-ics-tactics)
     - [**Scenario: Switching framework tabs does not refetch rules**](#scenario-switching-framework-tabs-does-not-refetch-rules)
     - [**Scenario: Unmapped rules are identical on both framework tabs**](#scenario-unmapped-rules-are-identical-on-both-framework-tabs)
     - [**Scenario: The invalid-id callout lists only the active framework's ids**](#scenario-the-invalid-id-callout-lists-only-the-active-frameworks-ids)
@@ -53,6 +54,8 @@ https://marketplace.visualstudio.com/items?itemName=yzhang.markdown-all-in-one
     - [**Scenario: User can add and remove a framework section**](#scenario-user-can-add-and-remove-a-framework-section)
     - [**Scenario: An unknown framework is preserved read-only**](#scenario-an-unknown-framework-is-preserved-read-only)
     - [**Scenario: Selecting an ATLAS tactic stamps the MITRE ATLAS framework**](#scenario-selecting-an-atlas-tactic-stamps-the-mitre-atlas-framework)
+    - [**Scenario: Selecting an ICS tactic stamps the MITRE ATT&CK ICS framework**](#scenario-selecting-an-ics-tactic-stamps-the-mitre-attck-ics-framework)
+    - [**Scenario: An ICS technique with an Enterprise-shaped id keeps the ICS framework**](#scenario-an-ics-technique-with-an-enterprise-shaped-id-keeps-the-ics-framework)
   - [Rule details and alert flyout](#rule-details-and-alert-flyout)
     - [**Scenario: Threat mappings are grouped by framework**](#scenario-threat-mappings-are-grouped-by-framework)
   - [AI rule creation](#ai-rule-creation)
@@ -60,6 +63,7 @@ https://marketplace.visualstudio.com/items?itemName=yzhang.markdown-all-in-one
     - [**Scenario: Creating a rule that detects LLM prompt injection yields an ATLAS mapping**](#scenario-creating-a-rule-that-detects-llm-prompt-injection-yields-an-atlas-mapping)
     - [**Scenario: Creating a conventional credential-access rule yields ATT&CK mappings only**](#scenario-creating-a-conventional-credential-access-rule-yields-attck-mappings-only)
     - [**Scenario: ATT&CK mappings are still produced when ATLAS data fails to load**](#scenario-attck-mappings-are-still-produced-when-atlas-data-fails-to-load)
+    - [**Scenario: Creating a rule that detects attacks on industrial control systems yields an ICS mapping**](#scenario-creating-a-rule-that-detects-attacks-on-industrial-control-systems-yields-an-ics-mapping)
 
 ## Useful information
 
@@ -327,6 +331,17 @@ When user selects the MITRE ATT&CK tab again
 Then the ATT&CK matrix should be shown
 ```
 
+#### **Scenario: The MITRE ATT&CK for ICS tab shows ICS tactics**
+
+**Automation**: 1 Scout UI test.
+
+```Gherkin
+Given the managed MITRE data source is enabled
+When user selects the MITRE ATT&CK® for ICS tab
+Then the matrix should show only ICS tactics, in the official ICS tactic order given by each tactic's position
+And the ICS tab should be selected
+```
+
 #### **Scenario: Switching framework tabs does not refetch rules**
 
 **Automation**: 1 Scout UI test or React unit test.
@@ -357,6 +372,8 @@ When user views the ATT&CK tab
 Then the callout should list only the unknown ATT&CK ids
 When user views the ATLAS tab
 Then the callout should list only the unknown ATLAS ids
+When user views the ICS tab
+Then the callout should list only the unknown ICS ids
 ```
 
 ### Rule form framework sections
@@ -388,7 +405,7 @@ Then the section should disappear and its selections should not be saved
 **Automation**: 1 React unit test.
 
 ```Gherkin
-Given a rule has a threat entry whose framework is not ATT&CK or ATLAS
+Given a rule has a threat entry whose framework is not ATT&CK, ATLAS or ATT&CK for ICS
 When user opens the rule edit page and saves the rule
 Then the unknown framework entry should be shown read-only
 And it should be saved unchanged
@@ -405,6 +422,31 @@ Then the saved threat entry should have framework "MITRE ATLAS"
 And the entry should contain the selected ATLAS ids
 ```
 
+#### **Scenario: Selecting an ICS tactic stamps the MITRE ATT&CK ICS framework**
+
+**Automation**: 1 Scout UI test and 1 React unit test.
+
+```Gherkin
+Given a user is on the rule create/edit page
+When user clicks "Add framework" and chooses MITRE ATT&CK® for ICS
+And user selects an ICS tactic, technique and subtechnique and saves the rule
+Then the saved threat entry should have framework "MITRE ATT&CK ICS"
+And the entry should contain the selected ICS ids
+And a rule with an existing "MITRE ATT&CK ICS" entry should show it as an editable ICS section, not as an unrecognized framework
+```
+
+#### **Scenario: An ICS technique with an Enterprise-shaped id keeps the ICS framework**
+
+**Automation**: 1 React unit test.
+
+```Gherkin
+Given a rule has a threat entry with framework "MITRE ATT&CK ICS" and technique id T1691
+When user views the rule details or opens the rule edit page
+Then the entry should be validated and displayed against the ICS data
+And it should not be reported as an unsupported id
+And the framework should never be inferred from the id shape
+```
+
 ### Rule details and alert flyout
 
 #### **Scenario: Threat mappings are grouped by framework**
@@ -412,10 +454,10 @@ And the entry should contain the selected ATLAS ids
 **Automation**: 1 Scout UI test and 1 React unit test.
 
 ```Gherkin
-Given a rule has both MITRE ATT&CK and MITRE ATLAS threat entries
+Given a rule has MITRE ATT&CK, MITRE ATLAS and MITRE ATT&CK ICS threat entries
 When user views the rule details page or the alert details flyout
 Then the field should be labeled "Threat mappings"
-And the entries should be grouped under a heading per framework
+And the entries should be grouped under a heading per framework, with the ICS heading "MITRE ATT&CK® for ICS"
 ```
 
 ### AI rule creation
@@ -460,4 +502,16 @@ Given the ATLAS data fails to load
 When user asks the AI rule creation workflow for a rule
 Then the workflow should still produce MITRE ATT&CK mappings
 And the rule creation should not fail
+```
+
+#### **Scenario: Creating a rule that detects attacks on industrial control systems yields an ICS mapping**
+
+**Automation**: 1 unit test.
+
+```Gherkin
+When user asks the AI rule creation workflow for a rule that detects unauthorized PLC program downloads
+Then the generated rule should contain a threat entry with framework "MITRE ATT&CK ICS"
+And that entry should contain ICS tactic and technique ids resolved from the ICS data
+And an ICS technique selected under the wrong tactic should be moved under its own ICS tactic
+And no ICS technique should appear under an ATT&CK tactic, even when its id looks like an Enterprise id
 ```

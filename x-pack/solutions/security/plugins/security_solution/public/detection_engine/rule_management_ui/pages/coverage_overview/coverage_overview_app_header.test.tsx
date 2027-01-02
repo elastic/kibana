@@ -56,7 +56,7 @@ describe('CoverageOverviewAppHeader', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockContext('enterprise');
-    mockUseAvailableMitreFrameworks.mockReturnValue(['enterprise', 'atlas']);
+    mockUseAvailableMitreFrameworks.mockReturnValue(['enterprise', 'atlas', 'ics']);
   });
 
   it('renders the page title', () => {
@@ -106,6 +106,27 @@ describe('CoverageOverviewAppHeader', () => {
       'aria-selected',
       'true'
     );
+  });
+
+  it('renders the ICS tab with its display name and selects it when active', () => {
+    mockContext('ics');
+    renderHeader();
+
+    expect(screen.getByTestId('coverageOverviewFrameworkTab-ics')).toHaveTextContent(
+      'MITRE ATT&CK® for ICS'
+    );
+    expect(screen.getByTestId('coverageOverviewFrameworkTab-ics')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+  });
+
+  it('selects the clicked ICS framework', async () => {
+    renderHeader();
+
+    await userEvent.click(screen.getByTestId('coverageOverviewFrameworkTab-ics'));
+
+    expect(setFramework).toHaveBeenCalledWith('ics');
   });
 
   it('selects the clicked framework', async () => {

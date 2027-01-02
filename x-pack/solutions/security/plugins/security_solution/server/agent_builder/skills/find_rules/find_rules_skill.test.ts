@@ -248,6 +248,8 @@ describe('findRulesSchema', () => {
   it('accepts ATLAS technique IDs and rejects malformed ones', () => {
     expect(findRulesSchema.safeParse({ mitreTechnique: 'AML.T0044' }).success).toBe(true);
     expect(findRulesSchema.safeParse({ mitreTechnique: 'AML.T0024.002' }).success).toBe(true);
+    expect(findRulesSchema.safeParse({ mitreTechnique: 'T0813' }).success).toBe(true);
+    expect(findRulesSchema.safeParse({ mitreTechnique: 'T0843.001' }).success).toBe(true);
     expect(findRulesSchema.safeParse({ mitreTechnique: 'AML.X1' }).success).toBe(false);
     expect(findRulesSchema.safeParse({ mitreTechnique: 'AML.' }).success).toBe(false);
     expect(findRulesSchema.safeParse({ mitreTechnique: 'AML.T12' }).success).toBe(false);
@@ -362,6 +364,19 @@ describe('buildToolFilter', () => {
     );
     expect(buildToolFilter({ mitreTactic: 'AML.TA0000' })).toContain(
       'alert.attributes.params.threat.tactic.id: "AML.TA0000"'
+    );
+  });
+
+  it('builds technique and tactic id clauses for ICS ids without a framework clause', () => {
+    const technique = buildToolFilter({ mitreTechnique: 'T0813' });
+    expect(technique).toContain('alert.attributes.params.threat.technique.id: "T0813"');
+    expect(technique).not.toContain('framework');
+    const subtechnique = buildToolFilter({ mitreTechnique: 'T0843.001' });
+    expect(subtechnique).toContain(
+      'alert.attributes.params.threat.technique.subtechnique.id: "T0843.001"'
+    );
+    expect(buildToolFilter({ mitreTactic: 'TA0108' })).toContain(
+      'alert.attributes.params.threat.tactic.id: "TA0108"'
     );
   });
 

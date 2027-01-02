@@ -11,7 +11,8 @@ import { APP_LOAD_TIMEOUT_MS, DATA_LOAD_TIMEOUT_MS } from '../../../constants/ti
 import { expect } from '../../../../../ui';
 import { getSaveWithErrorsModal } from './helpers/save_with_errors_modal';
 
-export type MitreFramework = 'enterprise' | 'atlas';
+/** Mirrors `MitreFramework` from `@kbn/security-mitre-attack-common`; widened locally to avoid a dependency from this test helper package on a product package. */
+export type MitreFramework = 'enterprise' | 'atlas' | 'ics';
 
 /**
  * Custom query rule create wizard: Define → About → Schedule → Actions.

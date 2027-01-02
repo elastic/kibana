@@ -18,6 +18,7 @@ import {
   createPopulatedMitreConfiguration,
 } from '../../../../common/hooks/mitre/use_mitre_configuration.mock';
 import { threatDefault } from '../step_about_rule/default_value';
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import { buildMockMitreTacticSummary } from '../../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
 
 jest.mock('../../../../common/hooks/use_experimental_features', () => ({
@@ -44,11 +45,21 @@ const ATLAS_ROW = {
   tactic: { id: 'AML.TA0000', name: 'Atlas Tactic', reference: 'https://atlas.mitre.org/' },
   technique: [],
 };
+const ICS_ROW = {
+  framework: THREAT_FRAMEWORK_NAME.ics,
+  tactic: { id: 'TA0108', name: 'Ics Tactic', reference: 'https://attack.mitre.org/' },
+  technique: [],
+};
 const NONE_TACTIC = { id: 'none', name: 'none', reference: 'none' };
 
 const atlasTactics = [
   buildMockMitreTacticSummary({ id: 'AML.TA0000', name: 'Atlas Tactic', position: 0 }),
   buildMockMitreTacticSummary({ id: 'AML.TA0001', name: 'Atlas Other', position: 1 }),
+];
+
+const icsTactics = [
+  buildMockMitreTacticSummary({ id: 'TA0108', name: 'Ics Tactic', position: 0 }),
+  buildMockMitreTacticSummary({ id: 'TA0104', name: 'Ics Other', position: 1 }),
 ];
 
 const renderWithValue = (value: unknown, isDisabled = false) => {
@@ -76,19 +87,24 @@ describe('AddMitreThreat', () => {
 
   const mockByFramework = (
     enterprise: Partial<MitreConfiguration> = {},
-    atlas: Partial<MitreConfiguration> = {}
+    atlas: Partial<MitreConfiguration> = {},
+    ics: Partial<MitreConfiguration> = {}
   ) => {
-    mockUseMitreConfiguration.mockImplementation((params?: { framework?: string }) =>
-      params?.framework === 'atlas'
-        ? createPopulatedMitreConfiguration({ tactics: atlasTactics, ...atlas })
-        : createPopulatedMitreConfiguration({ tactics: enterpriseTactics, ...enterprise })
-    );
+    mockUseMitreConfiguration.mockImplementation((params?: { framework?: string }) => {
+      if (params?.framework === 'atlas') {
+        return createPopulatedMitreConfiguration({ tactics: atlasTactics, ...atlas });
+      }
+      if (params?.framework === 'ics') {
+        return createPopulatedMitreConfiguration({ tactics: icsTactics, ...ics });
+      }
+      return createPopulatedMitreConfiguration({ tactics: enterpriseTactics, ...enterprise });
+    });
   };
 
   beforeEach(() => {
     mockUseMitreConfiguration.mockReset();
     mockByFramework();
-    mockUseAvailableMitreFrameworks.mockReturnValue(['enterprise', 'atlas']);
+    mockUseAvailableMitreFrameworks.mockReturnValue(['enterprise', 'atlas', 'ics']);
   });
 
   it('renders the add tactic button inside the enterprise section', () => {
@@ -117,6 +133,13 @@ describe('AddMitreThreat', () => {
       renderWithValue([ENTERPRISE_ROW, ATLAS_ROW]);
 
       expect(screen.getByTestId('mitreUnavailableFrameworkSection-atlas')).toBeInTheDocument();
+    });
+
+    it('renders an existing ICS section as read-only', () => {
+      renderWithValue([ENTERPRISE_ROW, ICS_ROW]);
+
+      expect(screen.getByTestId('mitreUnavailableFrameworkSection-ics')).toBeInTheDocument();
+      expect(screen.queryByTestId('mitreFrameworkSection-ics')).not.toBeInTheDocument();
     });
   });
 
@@ -159,16 +182,17 @@ describe('AddMitreThreat', () => {
 
   describe('framework sections', () => {
     it('renders one section per present framework with ATT&CK first', () => {
-      renderWithValue([ATLAS_ROW, ENTERPRISE_ROW]);
+      renderWithValue([ICS_ROW, ATLAS_ROW, ENTERPRISE_ROW]);
 
       const sections = screen.getAllByTestId(/^mitreFrameworkSection-/);
       expect(sections.map((el) => el.getAttribute('data-test-subj'))).toEqual([
         'mitreFrameworkSection-enterprise',
         'mitreFrameworkSection-atlas',
+        'mitreFrameworkSection-ics',
       ]);
     });
 
-    it('renders only the enterprise section for the default value and offers ATLAS to add', async () => {
+    it('renders only the enterprise section for the default value and offers ATLAS and ICS to add', async () => {
       renderWithValue(threatDefault);
 
       expect(screen.getByTestId('mitreFrameworkSection-enterprise')).toBeInTheDocument();
@@ -177,6 +201,9 @@ describe('AddMitreThreat', () => {
       await userEvent.click(screen.getByTestId('addMitreFramework'));
 
       expect(screen.getByTestId('addMitreFramework-atlas')).toBeInTheDocument();
+      expect(screen.getByTestId('addMitreFramework-ics')).toHaveTextContent(
+        'MITRE ATT&CK® for ICS'
+      );
       expect(screen.queryByTestId('addMitreFramework-enterprise')).not.toBeInTheDocument();
     });
 
@@ -208,8 +235,20 @@ describe('AddMitreThreat', () => {
       ]);
     });
 
+    it('adds an empty ICS row stamped with the ICS framework string from the add framework menu', async () => {
+      const field = renderWithValue([ENTERPRISE_ROW]);
+
+      await userEvent.click(screen.getByTestId('addMitreFramework'));
+      fireEvent.click(screen.getByTestId('addMitreFramework-ics'));
+
+      expect(field.setValue).toHaveBeenCalledWith([
+        ENTERPRISE_ROW,
+        { framework: THREAT_FRAMEWORK_NAME.ics, tactic: NONE_TACTIC, technique: [] },
+      ]);
+    });
+
     it('disables the add framework button when every framework is present', () => {
-      renderWithValue([ENTERPRISE_ROW, ATLAS_ROW]);
+      renderWithValue([ENTERPRISE_ROW, ATLAS_ROW, ICS_ROW]);
 
       expect(screen.getByTestId('addMitreFramework')).toBeDisabled();
     });
@@ -243,6 +282,25 @@ describe('AddMitreThreat', () => {
       expect(labels).toEqual(['Atlas Tactic (AML.TA0000)', 'Atlas Other (AML.TA0001)']);
     });
 
+    it('uses the ICS tactic options in the ICS section', async () => {
+      renderWithValue([ICS_ROW]);
+
+      await userEvent.click(screen.getByTestId('mitreAttackTactic'));
+
+      const labels = screen.getAllByRole('option').map((option) => option.textContent);
+      expect(labels).toEqual(['Ics Tactic (TA0108)', 'Ics Other (TA0104)']);
+    });
+
+    it('removes only the ICS rows when removing the ICS section', async () => {
+      const field = renderWithValue([ENTERPRISE_ROW, ICS_ROW]);
+
+      await userEvent.click(
+        within(screen.getByTestId('mitreFrameworkSection-ics')).getByTestId('removeMitreFramework')
+      );
+
+      expect(field.setValue).toHaveBeenCalledWith([ENTERPRISE_ROW]);
+    });
+
     it('includes the framework label in the unsupported id error', () => {
       (useIsExperimentalFeatureEnabled as jest.Mock).mockReturnValue(true);
       try {
@@ -270,6 +328,21 @@ describe('AddMitreThreat', () => {
         expect.objectContaining({
           framework: 'MITRE ATLAS',
           tactic: expect.objectContaining({ id: 'AML.TA0001', name: 'Atlas Other' }),
+          technique: [],
+        }),
+      ]);
+    });
+
+    it('keeps the ICS framework string when a tactic in the ICS section changes', async () => {
+      const field = renderWithValue([ICS_ROW]);
+
+      await userEvent.click(screen.getByTestId('mitreAttackTactic'));
+      await userEvent.click(screen.getByRole('option', { name: /Ics Other/ }));
+
+      expect(field.setValue).toHaveBeenCalledWith([
+        expect.objectContaining({
+          framework: THREAT_FRAMEWORK_NAME.ics,
+          tactic: expect.objectContaining({ id: 'TA0104', name: 'Ics Other' }),
           technique: [],
         }),
       ]);

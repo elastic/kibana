@@ -36,6 +36,10 @@ describe('coverage overview dashboard reducer', () => {
     expect(next.filter).toBe(baseState.filter);
   });
 
+  it('SET_FRAMEWORK accepts the ICS framework', () => {
+    expect(reducer(baseState, { type: SET_FRAMEWORK, value: 'ics' }).framework).toBe('ics');
+  });
+
   const otherActions: Action[] = [
     { type: SET_RULE_ACTIVITY_FILTER, value: [CoverageOverviewRuleActivity.Disabled] },
     { type: SET_RULE_SOURCE_FILTER, value: [] },

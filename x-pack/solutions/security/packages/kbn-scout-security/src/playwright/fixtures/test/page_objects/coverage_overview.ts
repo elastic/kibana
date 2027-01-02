@@ -7,6 +7,7 @@
 
 import type { Locator, ScoutPage } from '@kbn/scout';
 import { DATA_LOAD_TIMEOUT_MS } from '../../../constants/timeouts';
+import type { MitreFramework } from './rule_create_wizard';
 
 /**
  * Coverage Overview dashboard page — the MITRE ATT&CK matrix showing rule coverage.
@@ -67,8 +68,8 @@ export class CoverageOverviewPage {
     return this.page.testSubj.locator(`coverageOverviewTacticGroup-${tacticId}`);
   }
 
-  /** Returns the framework tab (`enterprise` is MITRE ATT&CK, `atlas` is MITRE ATLAS). */
-  frameworkTab(framework: 'enterprise' | 'atlas'): Locator {
+  /** Returns the framework tab (`enterprise` is MITRE ATT&CK, `atlas` is MITRE ATLAS, `ics` is MITRE ATT&CK for ICS). */
+  frameworkTab(framework: MitreFramework): Locator {
     return this.page.testSubj.locator(`coverageOverviewFrameworkTab-${framework}`);
   }
 
@@ -76,7 +77,7 @@ export class CoverageOverviewPage {
    * Switches the matrix to the given framework. Tab switches reuse the fetched
    * rules, so this waits on the matrix rather than a network response.
    */
-  async selectFramework(framework: 'enterprise' | 'atlas'): Promise<void> {
+  async selectFramework(framework: MitreFramework): Promise<void> {
     const tab = this.frameworkTab(framework);
     await tab.click();
     await tab.and(this.page.locator('[aria-selected="true"]')).waitFor({ state: 'visible' });

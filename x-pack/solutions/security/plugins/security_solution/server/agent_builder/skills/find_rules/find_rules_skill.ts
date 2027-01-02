@@ -112,6 +112,8 @@ Canonical MITRE tactics (Enterprise ATT&CK):
 | TA0043 | Reconnaissance |
 | TA0112 | Defense Impairment |
 
+Rules may also map to MITRE ATT&CK for ICS (industrial control systems / OT; technique IDs like \`T0813\`, tactic IDs TA0100-TA0111) or MITRE ATLAS (IDs prefixed \`AML.\`). Pass those IDs through the same \`mitreTechnique\` / \`mitreTactic\` parameters. A few ICS technique IDs (T1691-T1695, T1701) look like Enterprise IDs; the match is by ID only and can return rules from either framework.
+
 Examples:
 - "rules for T1059" -> \`{ mitreTechnique: "T1059" }\`
 - "rules for Stealth" -> \`{ mitreTactic: "TA0005" }\`

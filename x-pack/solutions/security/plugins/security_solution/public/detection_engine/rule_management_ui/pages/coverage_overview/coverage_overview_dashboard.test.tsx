@@ -58,7 +58,7 @@ const renderCoverageOverviewDashboard = () => {
 describe('CoverageOverviewDashboard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseAvailableMitreFrameworks.mockReturnValue(['enterprise', 'atlas']);
+    mockUseAvailableMitreFrameworks.mockReturnValue(['enterprise', 'atlas', 'ics']);
     (useFetchCoverageOverviewQuery as jest.Mock).mockReturnValue({
       data: getMockCoverageOverviewDashboard(),
       isLoading: false,
@@ -71,6 +71,7 @@ describe('CoverageOverviewDashboard', () => {
   test.each([
     ['enterprise', 'MITRE ATT&CK®'],
     ['atlas', 'MITRE ATLAS™'],
+    ['ics', 'MITRE ATT&CK® for ICS'],
   ])('describes the coverage of the %s framework below the tabs', async (framework, label) => {
     const user = userEvent.setup();
     renderCoverageOverviewDashboard();
@@ -131,6 +132,31 @@ describe('CoverageOverviewDashboard', () => {
       'aria-selected',
       'true'
     );
+  });
+
+  test('clicking the ICS tab switches the matrix to the ICS framework', async () => {
+    const user = userEvent.setup();
+    const enterpriseData = getMockCoverageOverviewDashboard();
+    enterpriseData.mitreTactics = [{ ...enterpriseData.mitreTactics[0], id: 'TA0001' }];
+    const icsData = getMockCoverageOverviewDashboard();
+    icsData.mitreTactics = [{ ...icsData.mitreTactics[0], id: 'TA0108' }];
+
+    (useFetchCoverageOverviewQuery as jest.Mock).mockImplementation(
+      (_filter: unknown, framework: string) => ({
+        data: framework === 'ics' ? icsData : enterpriseData,
+        isLoading: false,
+        isMitreError: false,
+        frameworkVersion: '20.1',
+        refetch: jest.fn(),
+      })
+    );
+
+    renderCoverageOverviewDashboard();
+    await user.click(screen.getByTestId('coverageOverviewFrameworkTab-ics'));
+
+    expect(screen.getByTestId('coverageOverviewTacticGroup-TA0108')).toBeInTheDocument();
+    expect(screen.queryByTestId('coverageOverviewTacticGroup-TA0001')).not.toBeInTheDocument();
+    expect(useFetchCoverageOverviewQuery).toHaveBeenLastCalledWith(expect.anything(), 'ics');
   });
 
   test('it renders', () => {
