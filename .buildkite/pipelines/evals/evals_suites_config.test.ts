@@ -241,12 +241,98 @@ const weeklySuiteModelGroups = (steps: WeeklyStep[]): Array<[string, Set<string>
     ...weeklySuiteModelGroups(nested),
   ]);
 
-const weeklyModelGroupsBySuite = new Map(
-  weeklySuiteModelGroups(
-    (parseYaml(Fs.readFileSync(Path.join(__dirname, 'llm_evals.yml'), 'utf-8')) as WeeklyStep)
-      .steps ?? []
-  )
-);
+const weeklyPipeline = parseYaml(
+  Fs.readFileSync(Path.join(__dirname, 'llm_evals.yml'), 'utf-8')
+) as WeeklyStep;
+
+const weeklyModelGroupsBySuite = new Map(weeklySuiteModelGroups(weeklyPipeline.steps ?? []));
+
+// The weekly LLM evals pipeline (`bk-kibana-evals-weekly-llm-evals`, Saturdays 20:00 GMT on `main`)
+// is a hand-maintained step list in `llm_evals.yml`, not generated from the registry, so a
+// registered suite without a step here silently never gets a main-branch baseline.
+const weeklySuiteIds = new Set(weeklyModelGroupsBySuite.keys());
+
+// Suites deliberately excluded from the weekly run. Every entry needs a reason; a new registry
+// entry that is not listed here must get a weekly step (or be added here with justification).
+const WEEKLY_EXCLUDED_SUITES: Record<string, string> = {
+  'smoke-tests': 'PR-only by design',
+  'agent-builder-regression': 'needs product input on cadence/cost (pinned-baseline compare)',
+  'automatic-import': 'needs product input on cadence/cost',
+  'entity-analytics': 'superseded by entity-analytics-v2, which has a weekly step',
+  'lead-generation': 'needs product input on cadence/cost',
+  ml: 'needs product input on cadence/cost',
+  'nightshift-investigations-writeup': 'runs in daily_evals.yml, not weekly',
+  'observability-ai': 'removed from the weekly run (#289834)',
+  'security-alert-analysis-workflow-batch': 'needs product input on cadence/cost',
+  'security-alert-analysis-workflow-behavior':
+    'long; runs on request via its ciLabel, not on a schedule (#308308)',
+  'security-attack-discovery-fp-tp': 'needs product input on cadence/cost',
+  'security-automatic-migrations': 'needs product input on cadence/cost',
+  'security-persona-matrix': 'needs product input on cadence/cost',
+  'security-persona-matrix-attack-discovery': 'needs product input on cadence/cost',
+  'significant-events': 'removed from the weekly run while the evals are reworked (#300817)',
+};
+
+describe('the weekly eval pipeline membership', () => {
+  it('pins every registered suite into llm_evals.yml, or onto the intentional-exclusion list', () => {
+    const problems: string[] = [];
+
+    for (const { id: suiteId } of suites) {
+      if (!weeklySuiteIds.has(suiteId) && !WEEKLY_EXCLUDED_SUITES[suiteId]) {
+        problems.push(
+          `${suiteId}: registered in evals.suites.json but has no weekly step in llm_evals.yml ` +
+            `(add one, or list it in WEEKLY_EXCLUDED_SUITES with a reason)`
+        );
+      }
+    }
+
+    // Every exclusion must still be a real registry entry, so stale entries cannot pile up.
+    for (const suiteId of Object.keys(WEEKLY_EXCLUDED_SUITES)) {
+      if (!suites.some(({ id }) => id === suiteId)) {
+        problems.push(
+          `WEEKLY_EXCLUDED_SUITES lists "${suiteId}", which is not in evals.suites.json`
+        );
+      }
+      if (weeklySuiteIds.has(suiteId)) {
+        problems.push(`WEEKLY_EXCLUDED_SUITES lists "${suiteId}", which has a weekly step`);
+      }
+    }
+
+    // Guards against the whole check going vacuous on a parse/walk regression.
+    expect(suites.length).toBeGreaterThan(0);
+    expect(weeklySuiteIds.size).toBeGreaterThan(0);
+    expect(weeklySuiteIds.has('threat-intel-enrichment')).toBe(true);
+    expect(problems).toEqual([]);
+  });
+
+  it('gives every weekly suite an owner channel to post failures to, or lists the omission', () => {
+    // `run_suite.sh` only uploads the suite-owner notify step for a weekly run when the suite's
+    // `slackChannel` is set, so a weekly suite without one fails every week without telling anyone.
+    // Every entry here needs a reason; a weekly suite that is not listed must name its channel.
+    const WEEKLY_SUITES_WITHOUT_OWNER_CHANNEL: Record<string, string> = {
+      'attack-discovery': 'no owner channel has been chosen for this suite yet',
+      workflows: 'no owner channel has been chosen for this suite yet',
+    };
+
+    const problems = [...weeklySuiteIds].flatMap((suiteId) => {
+      const suite = suites.find(({ id }) => id === suiteId);
+      if (!suite || suite.slackChannel) {
+        return [];
+      }
+      return WEEKLY_SUITES_WITHOUT_OWNER_CHANNEL[suiteId]
+        ? []
+        : [
+            `${suiteId}: has a weekly step in llm_evals.yml but no "slackChannel" in ` +
+              `evals.suites.json, so its weekly failures are not posted to any team ` +
+              `(add the channel, or list it here with a reason)`,
+          ];
+    });
+
+    // Guards against the whole check going vacuous on a parse/walk regression.
+    expect(weeklySuiteIds.size).toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+  });
+});
 
 describe('evals.suites.json weeklyEisModelGroups', () => {
   it('is covered by the EVAL_MODEL_GROUPS of the suite step in llm_evals.yml', () => {
