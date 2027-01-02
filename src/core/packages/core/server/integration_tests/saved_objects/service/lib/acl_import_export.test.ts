@@ -201,4 +201,42 @@ describe('ACLs in Saved Objects import and export', () => {
     expect(source[TYPE]).toEqual({ title: 'from the file' });
     expect(source.acl).toEqual(EDITABLE_ACL);
   });
+
+  it('ignores the initial access that an import file requests', async () => {
+    await client.create(TYPE, { title: 'stored' }, { id: 'requested-overwrite' });
+    await setAcl('requested-overwrite', EDITABLE_ACL);
+    const initialAcl = {
+      general: { access: 'none' },
+      entries: [{ type: 'user', id: 'u_grantee', access: 'use' }],
+    };
+
+    const result = await importer.import({
+      readStream: Readable.from([
+        {
+          type: TYPE,
+          id: 'requested-new',
+          attributes: { title: 'imported' },
+          references: [],
+          initialAcl,
+        },
+        {
+          type: TYPE,
+          id: 'requested-overwrite',
+          attributes: { title: 'from the file' },
+          references: [],
+          initialAcl,
+        },
+      ]),
+      overwrite: true,
+      createNewCopies: false,
+    });
+
+    // A file never sets who can use an imported object. A new object gets the access that any
+    // other create gets, and an overwrite keeps the stored ACL.
+    expect(result).toMatchObject({ success: true, successCount: 2 });
+    expect(await getRawSource('requested-new')).not.toHaveProperty('acl');
+    const overwritten = await getRawSource('requested-overwrite');
+    expect(overwritten[TYPE]).toEqual({ title: 'from the file' });
+    expect(overwritten.acl).toEqual(EDITABLE_ACL);
+  });
 });

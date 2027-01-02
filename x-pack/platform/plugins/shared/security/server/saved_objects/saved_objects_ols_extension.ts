@@ -13,6 +13,7 @@ import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { AclChangeError, type AclObjectDecision } from '@kbn/ols';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 
+import { accessChangeWithUnknownOutcome } from '../authorization/ols/audit';
 import type { ScopedOlsServiceContract } from '../authorization/ols/scoped_ols_service';
 
 type OlsExtensionParams<K extends keyof ISavedObjectsOlsExtension> =
@@ -131,12 +132,15 @@ export class SavedObjectsOlsExtension implements ISavedObjectsOlsExtension {
     return {
       next,
       warnings,
-      // Core calls it once the change is stored, so a change that fails to store logs nothing. The
-      // change is stored by then, so a failure to log must not fail the request.
-      commitAudit: () => {
+      // Core calls it once the change is stored, so a change that fails to store logs nothing, or
+      // with `unknown` when the reply of the write was lost. The write was sent by then, so a
+      // failure to log must not fail the request.
+      commitAudit: (outcome: 'success' | 'unknown' = 'success') => {
         try {
           for (const event of auditEvents) {
-            this.auditLogger.log(event);
+            this.auditLogger.log(
+              outcome === 'unknown' ? accessChangeWithUnknownOutcome(event) : event
+            );
           }
         } catch (error) {
           this.logger.error(

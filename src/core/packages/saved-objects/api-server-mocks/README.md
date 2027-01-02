@@ -5,3 +5,4 @@ This package contains mocks for core's server-side savedObjects client (and repo
 - savedObjectsClientMock
 - savedObjectsClientProviderMock
 - savedObjectsPointInTimeFinderMock
+- createOlsTestExtension, an OLS extension that decides with the rules of `@kbn/ols` for a caller that the test sets

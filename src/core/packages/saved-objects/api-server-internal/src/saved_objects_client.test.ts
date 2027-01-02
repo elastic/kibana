@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AclChange } from '@kbn/ols';
 import type {
   SavedObjectsBulkCreateObject,
   SavedObjectsBulkGetObject,
@@ -18,6 +19,7 @@ import type {
   SavedObjectsOpenPointInTimeOptions,
   SavedObjectsUpdateOptions,
   SavedObjectsBaseOptions,
+  SavedObjectsChangeAclOptions,
   SavedObjectsCollectMultiNamespaceReferencesObject,
   SavedObjectsCollectMultiNamespaceReferencesOptions,
   SavedObjectsCreatePointInTimeFinderOptions,
@@ -338,6 +340,19 @@ describe('SavedObjectsClient', () => {
       spacesToRemove,
       options
     );
+    expect(result).toBe(returnValue);
+  });
+
+  test(`#changeAcl`, async () => {
+    const returnValue: any = Symbol();
+    mockRepository.changeAcl.mockResolvedValueOnce(returnValue);
+    const client = new SavedObjectsClient(mockRepository);
+
+    const change: AclChange = { kind: 'replace', general: { access: 'none' }, entries: [] };
+    const options: SavedObjectsChangeAclOptions = { namespace: 'ns-1', version: 'version' };
+    const result = await client.changeAcl('foo', '1', change, options);
+
+    expect(mockRepository.changeAcl).toHaveBeenCalledWith('foo', '1', change, options);
     expect(result).toBe(returnValue);
   });
 

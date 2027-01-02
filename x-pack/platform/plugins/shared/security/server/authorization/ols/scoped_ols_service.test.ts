@@ -1384,6 +1384,30 @@ describe('ScopedOlsService', () => {
       expect(getAuditActions()).toEqual(['ols_denied']);
     });
 
+    it('rejects a change from the owner without the privileges for the type or the space', async () => {
+      const change: AclChange = { kind: 'replace', general: { access: 'edit' }, entries: [] };
+
+      // No feature privileges for the type: the object is reported as missing, also to its owner.
+      grantedActions = new Set([LOGIN_ACTION]);
+      await expect(authorizeChange(change, PRIVATE_ACL)).rejects.toEqual(
+        expect.objectContaining({ code: 'not_found' })
+      );
+
+      // No access to the space: without the login action, no feature privilege counts.
+      grantedActions = new Set(FEATURE_ACTIONS);
+      await expect(authorizeChange(change, PRIVATE_ACL)).rejects.toEqual(
+        expect.objectContaining({ code: 'not_found' })
+      );
+
+      // The owner can view the object, but access management needs the privileges of `edit`.
+      grantedActions = new Set([VIEW_ACTION, USE_ACTION, LOGIN_ACTION]);
+      await expect(authorizeChange(change, PRIVATE_ACL)).rejects.toEqual(
+        expect.objectContaining({ code: 'forbidden' })
+      );
+
+      expect(getAuditActions()).toEqual(['ols_denied', 'ols_denied', 'ols_denied']);
+    });
+
     it('looks up each recipient once when several changes are prepared at once', async () => {
       const olsService = createOlsService();
       const change: AclChange = {

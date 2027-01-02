@@ -50,6 +50,14 @@ const MESSAGES: Record<OlsAuditAction, string> = {
   ols_access: 'User has accessed a restricted',
 };
 
+/**
+ * Messages of the access changes whose write was sent, but whose result is not known.
+ */
+const UNKNOWN_OUTCOME_MESSAGES: Partial<Record<OlsAuditAction, string>> = {
+  ols_update: 'User is changing access to',
+  ols_transfer: 'User is changing the owner of',
+};
+
 const EVENT_TYPES: Record<OlsAuditAction, 'creation' | 'change' | 'access'> = {
   ols_create: 'creation',
   ols_update: 'change',
@@ -104,5 +112,26 @@ export const olsAuditEvent = ({
     },
     // ECS `user.entity.type` keeps a service account from reading as a user.
     ...(principal && { user: { id: principal.id, entity: { type: principal.type } } }),
+  };
+};
+
+/**
+ * Returns the event of an access change with an unknown outcome, for a write that was sent but
+ * whose result is not known. Other events, such as `ols_admin_override`, record a decision that was
+ * made, so they are returned unchanged.
+ *
+ * @param event An event from {@link olsAuditEvent}.
+ * @returns The event with outcome `unknown` and a message that does not claim the change is stored.
+ */
+export const accessChangeWithUnknownOutcome = (event: AuditEvent): AuditEvent => {
+  const action = event.event?.action as OlsAuditAction | undefined;
+  const message = action && UNKNOWN_OUTCOME_MESSAGES[action];
+  if (!action || !message || !event.message.startsWith(MESSAGES[action])) {
+    return event;
+  }
+  return {
+    ...event,
+    message: `${message}${event.message.slice(MESSAGES[action].length)}`,
+    event: { ...event.event, outcome: 'unknown' },
   };
 };

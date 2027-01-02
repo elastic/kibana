@@ -12,4 +12,7 @@ export {
   savedObjectsRepositoryMock,
   savedObjectsClientProviderMock,
   savedObjectsExtensionsMock,
+  createOlsTestExtension,
+  type OlsTestExtensionParams,
+  type OlsTestAuditedChange,
 } from './src';

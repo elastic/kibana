@@ -106,8 +106,9 @@ export interface ISavedObjectsOlsExtension {
   /**
    * Authorizes an access change on an object and returns the ACL to store, with warnings about
    * principals who cannot use their access yet. It logs nothing about an allowed change itself: the
-   * caller calls `commitAudit` once the change is stored. Throws a Saved Objects error when the
-   * change is not allowed.
+   * caller calls `commitAudit` once the change is stored, or with `unknown` when it cannot tell
+   * whether the change was stored, for example when the reply of the write was lost. Throws a Saved
+   * Objects error when the change is not allowed.
    */
   authorizeAclChange(params: {
     type: string;
@@ -116,8 +117,14 @@ export interface ISavedObjectsOlsExtension {
     name?: string;
     current?: StoredAcl;
     change: AclChange;
-  }): Promise<{ next: Acl; warnings: AclWarning[]; commitAudit: () => void }>;
+  }): Promise<{ next: Acl; warnings: AclWarning[]; commitAudit: OlsCommitAudit }>;
 }
+
+/**
+ * Writes the audit events of an access change. `success`, the default, means that the change is
+ * stored. `unknown` means that the write was sent but its result is not known.
+ */
+export type OlsCommitAudit = (outcome?: 'success' | 'unknown') => void;
 
 /**
  * Key of an object in the decisions returned by {@link ISavedObjectsOlsExtension.authorizeObjects}.

@@ -8,10 +8,14 @@
  */
 
 import { URL } from 'url';
-import type { AccessPolicy, GeneralAccess } from '@kbn/ols';
+import type { AccessPolicy, GeneralAccess, Principal } from '@kbn/ols';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 import { createFailClosedOlsExtension } from '@kbn/core-saved-objects-api-server-internal/src/lib/fail_closed_ols_extension';
+import {
+  createOlsTestExtension,
+  type OlsTestExtensionParams,
+} from '@kbn/core-saved-objects-api-server-mocks';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { Root } from '@kbn/core-root-server-internal';
 import {
@@ -35,6 +39,11 @@ const POLICY: AccessPolicy = {
   },
 };
 
+/** The caller that the test OLS extension decides for. */
+type TestCaller = Pick<OlsTestExtensionParams, 'principal' | 'recovery'>;
+
+const asUser = (id: string): Principal => ({ type: 'user', id });
+
 /** The Elasticsearch write methods that the repository sends its final write with. */
 type WriteMethod = 'index' | 'create' | 'delete' | 'bulk';
 
@@ -55,6 +64,10 @@ describe('races in Saved Objects writes with object-level security', () => {
   let repository: ISavedObjectsRepository;
   /** A repository without an OLS extension, as `createInternalRepository` builds by default. */
   let repositoryWithoutOls: ISavedObjectsRepository;
+  /** Returns a repository whose OLS extension decides for the given caller. */
+  let createRepositoryAs: (caller: TestCaller) => ISavedObjectsRepository;
+  /** The audit events of stored access changes, in the order the extension wrote them. */
+  let changeEvents: string[];
 
   beforeAll(async () => {
     const { startES } = createTestServers({ adjustTimeout: (t: number) => jest.setTimeout(t) });
@@ -77,6 +90,19 @@ describe('races in Saved Objects writes with object-level security', () => {
       olsExtension: createFailClosedOlsExtension(start.savedObjects.getTypeRegistry()),
     });
     repositoryWithoutOls = start.savedObjects.createInternalRepository();
+    createRepositoryAs = (caller) =>
+      start.savedObjects.createInternalRepository([], {
+        olsExtension: createOlsTestExtension({
+          typeRegistry: start.savedObjects.getTypeRegistry(),
+          ...caller,
+          onCommitAudit: ({ change, id, principal }) =>
+            void changeEvents.push(`${change.kind}:${id}:${principal?.id}`),
+        }),
+      });
+  });
+
+  beforeEach(() => {
+    changeEvents = [];
   });
 
   afterAll(async () => {
@@ -354,6 +380,162 @@ describe('races in Saved Objects writes with object-level security', () => {
         acl: { general: { access: 'none' } },
         [TYPE]: { title: 'Theirs' },
       });
+    });
+  });
+
+  describe('access changes', () => {
+    const NOT_FOUND = { output: { statusCode: 404 } };
+    const OTHER = asUser('u_other');
+
+    /** Returns the stored document source, with every root key. */
+    const getSource = async (id: string) => {
+      const { _source: source } = await esClient.get<Record<string, unknown>>({
+        index: MAIN_SAVED_OBJECT_INDEX,
+        id: `${TYPE}:${id}`,
+      });
+      return source ?? {};
+    };
+
+    /** Returns the source without the ACL: the `acl` object and dotted `acl.*` root keys. */
+    const withoutAcl = (source: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(source).filter(([key]) => key !== 'acl' && !key.startsWith('acl.'))
+      );
+
+    /** Returns the version of an object that the caller of `repo` can view. */
+    const getVersion = async (repo: ISavedObjectsRepository, id: string) => {
+      const { version } = await repo.get(TYPE, id);
+      if (!version) {
+        throw new Error(`No version for ${id}`);
+      }
+      return version;
+    };
+
+    it('replaces the ACL with its dotted root keys, and leaves the rest of the document as stored', async () => {
+      await seed('replace', 'edit');
+      // A grant in a dotted root key is part of the stored ACL.
+      await esClient.update({
+        index: MAIN_SAVED_OBJECT_INDEX,
+        id: `${TYPE}:replace`,
+        doc: {
+          'acl.entries': [
+            { type: 'user', id: OTHER.id, access: 'use', added_at: '2020-01-01T00:00:00.000Z' },
+          ],
+        },
+        refresh: 'wait_for',
+      });
+      const before = await getSource('replace');
+      expect(Object.keys(before)).toContain('acl.entries');
+      const asOwner = createRepositoryAs({ principal: asUser(OWNER.id) });
+
+      const result = await asOwner.changeAcl(
+        TYPE,
+        'replace',
+        { kind: 'replace', general: { access: 'none' }, entries: [] },
+        { version: await getVersion(asOwner, 'replace') }
+      );
+
+      const after = await getSource('replace');
+      // The revoked grant is gone, in the object and in the dotted root key.
+      expect(Object.keys(after).filter((key) => key.startsWith('acl.'))).toEqual([]);
+      expect(after.acl).toEqual({ version: 1, owner: OWNER, general: { access: 'none' } });
+      // An access change is not a content edit: attributes and `updated_at` are untouched.
+      expect(withoutAcl(after)).toEqual(withoutAcl(before));
+      expect(result).toMatchObject({
+        type: TYPE,
+        id: 'replace',
+        version: await getVersion(asOwner, 'replace'),
+        warnings: [],
+      });
+      // The response carries no ACL contents: plugin code never handles them.
+      expect(result).not.toHaveProperty('acl');
+      expect(changeEvents).toEqual([`replace:replace:${OWNER.id}`]);
+      await expect(
+        createRepositoryAs({ principal: OTHER }).get(TYPE, 'replace')
+      ).rejects.toMatchObject(NOT_FOUND);
+    });
+
+    it('lets one of two concurrent claims win, and audits only that one', async () => {
+      await repositoryWithoutOls.create(TYPE, { title: 'Original' }, { id: 'claim' });
+      const asOwner = createRepositoryAs({ principal: asUser(OWNER.id) });
+      const asOther = createRepositoryAs({ principal: OTHER });
+      // Both callers prepared their claim against the same version.
+      const version = await getVersion(asOwner, 'claim');
+      raceBefore('index', () => asOther.changeAcl(TYPE, 'claim', { kind: 'claim' }, { version }));
+
+      await expect(
+        asOwner.changeAcl(TYPE, 'claim', { kind: 'claim' }, { version })
+      ).rejects.toMatchObject(STALE_CONFLICT);
+
+      expect(await getStored('claim')).toMatchObject({ acl: { owner: OTHER } });
+      expect(changeEvents).toEqual([`claim:claim:${OTHER.id}`]);
+    });
+
+    it('removes the rights of the former owner with a transfer', async () => {
+      await seed('transfer', 'none');
+      const asOwner = createRepositoryAs({ principal: asUser(OWNER.id) });
+      const asOther = createRepositoryAs({ principal: OTHER });
+      await expect(asOther.get(TYPE, 'transfer')).rejects.toMatchObject(NOT_FOUND);
+
+      const { version } = await asOwner.changeAcl(
+        TYPE,
+        'transfer',
+        { kind: 'transfer', owner: OTHER },
+        { version: await getVersion(asOwner, 'transfer') }
+      );
+
+      expect(await getStored('transfer')).toMatchObject({
+        acl: { owner: OTHER, general: { access: 'none' } },
+      });
+      // The former owner keeps nothing: the object is hidden, and its access cannot be changed.
+      await expect(asOwner.get(TYPE, 'transfer')).rejects.toMatchObject(NOT_FOUND);
+      await expect(
+        asOwner.changeAcl(
+          TYPE,
+          'transfer',
+          { kind: 'transfer', owner: asUser(OWNER.id) },
+          { version }
+        )
+      ).rejects.toMatchObject(NOT_FOUND);
+      await expect(asOther.get(TYPE, 'transfer')).resolves.toMatchObject({ id: 'transfer' });
+      expect(changeEvents).toEqual([`transfer:transfer:${OWNER.id}`]);
+    });
+
+    it('keeps an ACL of an unsupported version invalid until recovery replaces it', async () => {
+      await seed('unsupported', 'edit');
+      await esClient.update({
+        index: MAIN_SAVED_OBJECT_INDEX,
+        id: `${TYPE}:unsupported`,
+        doc: { acl: { version: 2 } },
+        refresh: 'wait_for',
+      });
+      const asOwner = createRepositoryAs({ principal: asUser(OWNER.id) });
+      const asRecovery = createRepositoryAs({ principal: OTHER, recovery: true });
+      // An invalid ACL grants nothing, not even to its owner or through general access.
+      await expect(asOwner.get(TYPE, 'unsupported')).rejects.toMatchObject(NOT_FOUND);
+      const version = await getVersion(asRecovery, 'unsupported');
+      await expect(
+        asOwner.changeAcl(
+          TYPE,
+          'unsupported',
+          { kind: 'replace', general: { access: 'edit' }, entries: [] },
+          { version }
+        )
+      ).rejects.toMatchObject(NOT_FOUND);
+      expect(await getStored('unsupported')).toMatchObject({ acl: { version: 2 } });
+
+      await asRecovery.changeAcl(
+        TYPE,
+        'unsupported',
+        { kind: 'replace', general: { access: 'none' }, entries: [] },
+        { version }
+      );
+
+      expect(await getStored('unsupported')).toMatchObject({
+        acl: { version: 1, owner: OWNER, general: { access: 'none' } },
+      });
+      await expect(asOwner.get(TYPE, 'unsupported')).resolves.toMatchObject({ id: 'unsupported' });
+      expect(changeEvents).toEqual([`replace:unsupported:${OTHER.id}`]);
     });
   });
 });

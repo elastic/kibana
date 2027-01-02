@@ -14,6 +14,7 @@ import type {
   StartServicesAccessor,
 } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { createOlsTestExtension } from '@kbn/core-saved-objects-api-server-mocks';
 import { isSavedObjectErrorResult, MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import {
   createRootWithCorePlugins,
@@ -21,6 +22,7 @@ import {
   type TestElasticsearchUtils,
 } from '@kbn/core-test-helpers-kbn-server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
+import type { Principal } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { systemIndicesSuperuser } from '@kbn/test';
 
@@ -28,7 +30,7 @@ import { EncryptedSavedObjectsService } from '../../server/crypto';
 import { setupSavedObjects } from '../../server/saved_objects';
 
 const TYPE = 'ols_encrypted';
-const OWNER = { type: 'user', id: 'u_owner' };
+const OWNER: Principal = { type: 'user', id: 'u_owner' };
 /** Nobody without a principal can view the object. */
 const PRIVATE_ACL = { version: 1, owner: OWNER, general: { access: 'none' }, entries: [] };
 /** Everybody can view and use the object. */
@@ -184,5 +186,48 @@ describe('object-level security on reads of an encrypted type', () => {
     const hidden = await esoClient.getDecryptedAsInternalUser<Attributes>(TYPE, ids.hidden);
 
     expect(hidden.attributes).toEqual(attributesOf('hidden'));
+  });
+
+  // An access change rewrites the whole document. It must keep the encrypted attributes and
+  // everything they are bound to exactly as stored, so that they still decrypt.
+  it('still decrypts an object after its access is changed', async () => {
+    const { id } = await client.create<Attributes>(TYPE, attributesOf('changed'));
+    await setAcl(id, RUN_ONLY_ACL);
+    // A grant in a dotted root key is part of the stored ACL, and the change removes it.
+    await esClient.update({
+      index: MAIN_SAVED_OBJECT_INDEX,
+      id: `${TYPE}:${id}`,
+      doc: {
+        'acl.entries': [
+          { type: 'user', id: 'u_grantee', access: 'use', added_at: '2020-01-01T00:00:00.000Z' },
+        ],
+      },
+      refresh: 'wait_for',
+    });
+    // Core's fail-closed extension refuses every access change, so the owner changes access
+    // through a repository whose test extension decides for the owner.
+    const asOwner = startServices[0].savedObjects.createInternalRepository([], {
+      olsExtension: createOlsTestExtension({
+        typeRegistry: startServices[0].savedObjects.getTypeRegistry(),
+        principal: OWNER,
+      }),
+    });
+    const { version } = await asOwner.get(TYPE, id);
+
+    await asOwner.changeAcl(
+      TYPE,
+      id,
+      { kind: 'replace', general: { access: 'none' }, entries: [] },
+      { version: version! }
+    );
+
+    const { _source: source = {} } = await esClient.get<Record<string, unknown>>({
+      index: MAIN_SAVED_OBJECT_INDEX,
+      id: `${TYPE}:${id}`,
+    });
+    expect(source.acl).toEqual({ version: 1, owner: OWNER, general: { access: 'none' } });
+    expect(Object.keys(source).filter((key) => key.startsWith('acl.'))).toEqual([]);
+    const changed = await esoClient.getDecryptedAsInternalUser<Attributes>(TYPE, id);
+    expect(changed.attributes).toEqual(attributesOf('changed'));
   });
 });

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { olsAuditEvent } from './audit';
+import { accessChangeWithUnknownOutcome, olsAuditEvent } from './audit';
 
 describe('olsAuditEvent', () => {
   it('describes a single object without its title', () => {
@@ -107,6 +107,43 @@ describe('olsAuditEvent', () => {
     expect(event.event).toEqual(
       expect.objectContaining({ type: ['creation'], outcome: 'unknown' })
     );
+  });
+
+  describe('accessChangeWithUnknownOutcome', () => {
+    const params = { type: 'action', id: 'connector-1', spaceId: 'default' };
+
+    it('reports an access change whose result is not known as an unknown change', () => {
+      const update = accessChangeWithUnknownOutcome(
+        olsAuditEvent({
+          ...params,
+          action: 'ols_update',
+          operation: 'manage_access',
+          details: '(x)',
+        })
+      );
+      const transfer = accessChangeWithUnknownOutcome(
+        olsAuditEvent({ ...params, action: 'ols_transfer', operation: 'transfer' })
+      );
+
+      expect(update.message).toBe(
+        'User is changing access to action [id=connector-1] (operation: manage_access) (x)'
+      );
+      expect(transfer.message).toBe(
+        'User is changing the owner of action [id=connector-1] (operation: transfer)'
+      );
+      expect([update.event?.outcome, transfer.event?.outcome]).toEqual(['unknown', 'unknown']);
+      expect(update.event?.type).toEqual(['change']);
+    });
+
+    it('leaves a decision event unchanged', () => {
+      const override = olsAuditEvent({
+        ...params,
+        action: 'ols_admin_override',
+        operation: 'manage_access',
+      });
+
+      expect(accessChangeWithUnknownOutcome(override)).toBe(override);
+    });
   });
 
   it('sets the user ID and the principal type only when a principal is passed', () => {

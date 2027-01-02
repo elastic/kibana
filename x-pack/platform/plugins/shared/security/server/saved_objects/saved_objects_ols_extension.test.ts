@@ -13,6 +13,7 @@ import type { AuditEvent } from '@kbn/security-plugin-types-server';
 
 import { SavedObjectsOlsExtension } from './saved_objects_ols_extension';
 import { auditLoggerMock } from '../audit/mocks';
+import { olsAuditEvent } from '../authorization/ols/audit';
 import { scopedOlsServiceMock } from '../authorization/ols/scoped_ols_service.mock';
 
 const ACL: Acl = {
@@ -194,6 +195,48 @@ describe('SavedObjectsOlsExtension', () => {
       expect(auditLogger.log).not.toHaveBeenCalled();
       commitAudit();
       expect(auditLogger.log).toHaveBeenCalledWith(event);
+    });
+
+    it('logs the change with an unknown outcome when Core cannot tell if it is stored', async () => {
+      const update = olsAuditEvent({
+        action: 'ols_update',
+        type: 'widget',
+        id: '1',
+        spaceId: 'default',
+        operation: 'manage_access',
+      });
+      const override = olsAuditEvent({
+        action: 'ols_admin_override',
+        type: 'widget',
+        id: '1',
+        spaceId: 'default',
+        operation: 'manage_access',
+      });
+      olsService.authorizeChange.mockResolvedValue({
+        next: ACL,
+        warnings: [],
+        auditEvents: [update, override],
+      });
+
+      const { commitAudit } = await extension.authorizeAclChange({
+        type: 'widget',
+        id: '1',
+        current: undefined,
+        change,
+      });
+      commitAudit('unknown');
+
+      expect(
+        auditLogger.log.mock.calls.map(([logged]) => [
+          logged?.event?.action,
+          logged?.event?.outcome,
+        ])
+      ).toEqual([
+        ['ols_update', 'unknown'],
+        // Recovery authorized the change, so the override is a decision that did happen.
+        ['ols_admin_override', 'success'],
+      ]);
+      expect(auditLogger.log.mock.calls[0][0]?.message).toMatch(/^User is changing access to /);
     });
 
     // The change is stored when Core commits, so the request must not fail.

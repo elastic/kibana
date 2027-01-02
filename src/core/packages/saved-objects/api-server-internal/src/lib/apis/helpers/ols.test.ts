@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { normalizeAclSource, type Acl } from '@kbn/ols';
+import { normalizeAclSource, type Acl, type AclChange, type InitialAccess } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
@@ -206,6 +206,116 @@ describe('OlsHelper', () => {
     });
   });
 
+  describe('#ensureAclSupported', () => {
+    it('accepts a type with an access policy on a repository with the extension', () => {
+      expect(() => helper.ensureAclSupported(ACL_TYPE)).not.toThrow();
+    });
+
+    it('refuses a type with an access policy while the extension is disabled', () => {
+      Object.assign(olsExtension, { enabled: false });
+      expect(() => helper.ensureAclSupported(ACL_TYPE)).toThrow(
+        'Object-level security (OLS) is disabled'
+      );
+    });
+
+    it('refuses a type without an access policy, and a repository without the extension', () => {
+      expect(() => helper.ensureAclSupported(OTHER_TYPE)).toThrow(
+        `Type ${OTHER_TYPE} does not support object-level security (OLS)`
+      );
+      expect(() => new OlsHelper({ registry }).ensureAclSupported(ACL_TYPE)).toThrow(
+        'Object-level security (OLS) is unavailable for this repository'
+      );
+    });
+  });
+
+  describe('#authorizeChange', () => {
+    const change: AclChange = { kind: 'replace', general: { access: 'none' }, entries: [] };
+    const current = { version: 1, owner: { type: 'user', id: 'u_1' }, general: { access: 'use' } };
+    const next = { version: 1, owner: { type: 'user', id: 'u_1' }, general: { access: 'none' } };
+    const source = { type: ACL_TYPE, [ACL_TYPE]: { name: 'A' }, acl: current };
+
+    it('passes the current ACL and the name from the source, and returns the stored shape', async () => {
+      const commitAudit = jest.fn();
+      olsExtension.authorizeAclChange.mockResolvedValue({
+        next: next as Acl,
+        warnings: [],
+        commitAudit,
+      });
+
+      const result = await helper.authorizeChange(
+        'space',
+        { type: ACL_TYPE, id: 'a', source },
+        change
+      );
+
+      expect(olsExtension.authorizeAclChange).toHaveBeenCalledWith({
+        type: ACL_TYPE,
+        id: 'a',
+        namespace: 'space',
+        name: 'A',
+        current: normalizeAclSource({ acl: current }),
+        change,
+      });
+      // In the shape that a read returns, so that every ACL in the repository has one shape.
+      expect(result).toEqual({
+        next: normalizeAclSource({ acl: next }),
+        warnings: [],
+        commitAudit,
+      });
+      // The caller writes the audit events, once the change is stored.
+      expect(commitAudit).not.toHaveBeenCalled();
+    });
+
+    it('refuses the change while the extension is disabled, without asking it', async () => {
+      Object.assign(olsExtension, { enabled: false });
+
+      await expect(
+        helper.authorizeChange(undefined, { type: ACL_TYPE, id: 'a', source }, change)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
+    });
+
+    it('refuses a type without an access policy, and a repository without the extension', async () => {
+      await expect(
+        helper.authorizeChange(undefined, { type: OTHER_TYPE, id: 'b', source }, change)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      await expect(
+        new OlsHelper({ registry }).authorizeChange(
+          undefined,
+          { type: ACL_TYPE, id: 'a', source },
+          change
+        )
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
+    });
+
+    it('fails, rather than changing it as an object without an ACL, when the object has no document', async () => {
+      await expect(
+        helper.authorizeChange(undefined, { type: ACL_TYPE, id: 'a' }, change)
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(`No stored document for ${ACL_TYPE}:a`),
+        output: { statusCode: 500 },
+      });
+      expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
+    });
+
+    it('fails, rather than erasing the ACL, when the extension returns none to store', async () => {
+      olsExtension.authorizeAclChange.mockResolvedValue({
+        // @ts-expect-error a provider bug
+        next: undefined,
+        warnings: [],
+        commitAudit: jest.fn(),
+      });
+
+      await expect(
+        helper.authorizeChange(undefined, { type: ACL_TYPE, id: 'a', source }, change)
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(`No ACL to store for the access change of ${ACL_TYPE}:a`),
+        output: { statusCode: 500 },
+      });
+    });
+  });
+
   describe('#getInitialAcl', () => {
     it('asks the extension only for a type with an access policy, and stores its ACL', async () => {
       const acl = { version: 1, owner: { type: 'user', id: 'u_1' }, general: { access: 'none' } };
@@ -228,6 +338,38 @@ describe('OlsHelper', () => {
       Object.assign(olsExtension, { enabled: false });
       await helper.getInitialAcl(ACL_TYPE, 'id', undefined);
       expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses requested access while the extension is disabled, without asking it', async () => {
+      Object.assign(olsExtension, { enabled: false });
+      const requested: InitialAccess = { general: { access: 'none' } };
+
+      await expect(
+        helper.getInitialAcl(ACL_TYPE, 'id', undefined, requested)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
+    });
+
+    it('passes the requested access to the extension', async () => {
+      const requested: InitialAccess = { general: { access: 'none' } };
+      await helper.getInitialAcl(ACL_TYPE, 'id', 'space', requested);
+      expect(olsExtension.getInitialAcl).toHaveBeenCalledWith({
+        type: ACL_TYPE,
+        id: 'id',
+        namespace: 'space',
+        requested,
+      });
+    });
+
+    it('refuses requested access that would be lost, rather than creating the object without it', async () => {
+      const requested: InitialAccess = { general: { access: 'none' } };
+      await expect(
+        helper.getInitialAcl(OTHER_TYPE, 'id', undefined, requested)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      await expect(
+        new OlsHelper({ registry }).getInitialAcl(ACL_TYPE, 'id', undefined, requested)
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
     });
   });
 

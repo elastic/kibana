@@ -275,11 +275,24 @@ export const performBulkCreate = async <T>(
   // A new object gets the ACL that the OLS extension creates for it. The ACLs are decided before the
   // writes are prepared, so that the writes keep the order of the objects. A new object with a
   // caller's version gets none when OLS enforces its type: `getWriteVersion` refuses that write
-  // below, and a refused write must not log the creation of its ACL.
+  // below, and a refused write must not log the creation of its ACL. An overwrite always keeps the
+  // stored access, so it cannot request initial access. The access that an object requests wins
+  // over the access that the call requests for every object, as for `accessControl`.
   const initialAcls: Array<{ acl?: StoredAcl } | { error: Payload }> = [];
   for (const result of authorizedResults) {
+    if (isLeft(result)) {
+      initialAcls.push({});
+      continue;
+    }
+    const initialAcl = result.value.object.initialAcl ?? options.initialAcl;
+    if (!isNewObject(result.value.esRequestIndex) && initialAcl) {
+      const error = SavedObjectsErrorHelpers.createBadRequestError(
+        'Cannot set the initial access of an object that already exists'
+      );
+      initialAcls.push({ error: errorContent(error) });
+      continue;
+    }
     if (
-      isLeft(result) ||
       !isNewObject(result.value.esRequestIndex) ||
       (overwrite && result.value.object.version && olsHelper.isEnforced(result.value.object.type))
     ) {
@@ -291,7 +304,8 @@ export const performBulkCreate = async <T>(
       const acl = await olsHelper.getInitialAcl(
         type,
         id,
-        getCreateNamespace(namespace, initialNamespaces)
+        getCreateNamespace(namespace, initialNamespaces),
+        initialAcl
       );
       initialAcls.push({ acl });
     } catch (error) {
@@ -365,10 +379,9 @@ export const performBulkCreate = async <T>(
           }
           existingOriginId = existingDocument?._source?.originId;
           accessControl = existingDocument?._source?.accessControl;
-          // An overwrite keeps the stored ACL. Callers cannot set an ACL through bulk create. The
-          // preflight reads only multi-namespace objects, so an overwrite of any other object (the
-          // branch below) carries no ACL: a type that stores ACLs has to be multi-namespace until
-          // those overwrites read the existing document.
+          // An overwrite keeps the stored ACL. The preflight reads only multi-namespace objects, so
+          // an overwrite of any other object (the branch below) carries no ACL: a type that stores
+          // ACLs has to be multi-namespace until those overwrites read the existing document.
           existingAcl = readAclFromRawSource(existingDocument?._source);
         } else {
           if (registry.isSingleNamespace(object.type)) {

@@ -8,7 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { AclObjectDecision, StoredAcl } from '@kbn/ols';
+import type { AclChange, AclObjectDecision, AclWarning, InitialAccess, StoredAcl } from '@kbn/ols';
 import {
   decodeRequestVersion,
   readAclFromRawSource,
@@ -18,6 +18,7 @@ import {
   getOlsObjectKey,
   type ISavedObjectsOlsExtension,
   type ISavedObjectTypeRegistry,
+  type OlsCommitAudit,
   type OlsRepositoryOperation,
   type SavedObjectsRawDocSource,
 } from '@kbn/core-saved-objects-server';
@@ -231,28 +232,115 @@ export class OlsHelper {
   }
 
   /**
+   * Refuses requested access and access changes that the repository cannot authorize or store. It
+   * reads no object, so the answer says nothing about one.
+   *
+   * @param type The object type.
+   * @throws A bad request error when the repository has no OLS extension, when the type has no
+   *   access policy, or when OLS is disabled.
+   */
+  public ensureAclSupported(type: string) {
+    if (!this.olsExtension) {
+      throw SavedObjectsErrorHelpers.createBadRequestError(
+        'Object-level security (OLS) is unavailable for this repository'
+      );
+    }
+    if (!this.hasAccessPolicy(type)) {
+      throw SavedObjectsErrorHelpers.createBadRequestError(
+        `Type ${type} does not support object-level security (OLS)`
+      );
+    }
+    if (!this.olsExtension.enabled) {
+      throw SavedObjectsErrorHelpers.createBadRequestError(
+        'Object-level security (OLS) is disabled'
+      );
+    }
+  }
+
+  /**
    * Returns the ACL to store with a new object. The OLS extension decides it: while OLS is
-   * enabled, the caller becomes the owner, and the type's default general access applies.
+   * enabled, the caller becomes the owner, and the type's default general access applies unless
+   * the caller requested initial access.
    *
    * @param type The object type.
    * @param id The ID the object is stored with, generated or not.
    * @param namespace The namespace of the call.
+   * @param requested The initial access the caller requested, if any.
    * @returns The ACL to store, in the stored shape, or `undefined` when the object is stored without
    *   one: the type has no access policy, the repository has no OLS extension, or the extension
    *   creates no ACL.
-   * @throws The extension's error when it refuses to create the object.
+   * @throws A bad request error when access is requested on a repository without the OLS
+   *   extension, for a type without an access policy, or while OLS is disabled. The extension's
+   *   error when it refuses to create the object.
    */
   public async getInitialAcl(
     type: string,
     id: string,
-    namespace: string | undefined
+    namespace: string | undefined,
+    requested?: InitialAccess
   ): Promise<StoredAcl | undefined> {
+    if (requested) {
+      // The requested access would be lost without a word, so the create is refused.
+      this.ensureAclSupported(type);
+    }
     if (!this.olsExtension || !this.hasAccessPolicy(type)) {
       return undefined;
     }
-    const acl = await this.olsExtension.getInitialAcl({ type, id, namespace });
+    const acl = await this.olsExtension.getInitialAcl({ type, id, namespace, requested });
     // Normalized here, so that every ACL in the repository has the shape that a read returns.
     return acl === undefined ? undefined : readAclFromRawSource({ acl });
+  }
+
+  /**
+   * Authorizes an access change on an object the caller can view, and returns the ACL to store.
+   * The OLS extension decides the change. While OLS is disabled, the change is refused before that.
+   * It logs nothing about an allowed change, so the caller calls `commitAudit` once the change is
+   * stored.
+   *
+   * @param namespace The namespace of the call.
+   * @param object The object, with the raw source that its current ACL and name are read from.
+   * @param change The requested change.
+   * @returns The next ACL in the stored shape, its warnings, and the callback that writes the audit
+   *   events of the change.
+   * @throws A bad request error when the repository has no OLS extension or the type has no access
+   *   policy. A general error when the object has no stored document, or when the extension returns
+   *   no ACL to store. The extension's error when it refuses the change.
+   */
+  public async authorizeChange(
+    namespace: string | undefined,
+    { type, id, source }: OlsHelperObject,
+    change: AclChange
+  ): Promise<{ next: StoredAcl; warnings: AclWarning[]; commitAudit: OlsCommitAudit }> {
+    this.ensureAclSupported(type);
+    // An object without its stored document has no ACL to read. Changing it as an object without
+    // an ACL would let the caller claim it, so it would fail open.
+    if (!this.olsExtension || !source) {
+      throw SavedObjectsErrorHelpers.decorateGeneralError(
+        new Error(`No stored document for ${type}:${id}`)
+      );
+    }
+
+    const { next, warnings, commitAudit } = await this.olsExtension.authorizeAclChange({
+      type,
+      id,
+      namespace,
+      name: SavedObjectsUtils.getName(this.registry.getNameAttribute(type), {
+        attributes: source[type],
+      }),
+      current: readAclFromRawSource(source),
+      change,
+    });
+
+    // Normalized here, so that every ACL in the repository has the shape that a read returns.
+    const storedAcl = readAclFromRawSource({ acl: next });
+    if (!storedAcl) {
+      // Storing the document without an ACL would erase the object's access. That is a provider
+      // bug, and writing anyway would fail open.
+      throw SavedObjectsErrorHelpers.decorateGeneralError(
+        new Error(`No ACL to store for the access change of ${type}:${id}`)
+      );
+    }
+    return { next: storedAcl, warnings, commitAudit };
   }
 
   /**
