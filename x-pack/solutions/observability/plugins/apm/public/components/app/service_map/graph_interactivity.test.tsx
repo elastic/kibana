@@ -34,6 +34,15 @@ jest.mock('./use_service_map_alerts_tab_href', () =>
 
 const mockReactFlow = jest.fn<void, [Record<string, unknown>]>();
 
+// What React Flow's `getNodes` returns: the nodes the map last rendered.
+let mockGetNodes: () => ServiceMapNode[] = () => [];
+
+const mockSlideNodes = jest.fn();
+const mockFinishSlide = jest.fn();
+jest.mock('./use_node_slide_animation', () => ({
+  useNodeSlideAnimation: () => ({ slideNodes: mockSlideNodes, finishSlide: mockFinishSlide }),
+}));
+
 // Rendered inside the mocked ReactFlow, so it is under the graph's own hover provider.
 let mockReactFlowProbe: React.ReactNode = null;
 
@@ -67,7 +76,7 @@ jest.mock('@xyflow/react', () => {
       zoomIn: jest.fn(),
       zoomOut: jest.fn(),
       setCenter: jest.fn(),
-      getNodes: jest.fn(() => []),
+      getNodes: jest.fn(() => mockGetNodes()),
       getNodesBounds: jest.fn(() => ({ x: 0, y: 0, width: 0, height: 0 })),
     })),
   };
@@ -168,6 +177,7 @@ describe('ServiceMapGraph interactivity', () => {
     expect(typeof lastProps?.onPaneClick).toBe('function');
     expect(typeof lastProps?.onMoveStart).toBe('function');
     expect(typeof lastProps?.onNodeDragStart).toBe('function');
+    expect(typeof lastProps?.onNodeDragStop).toBe('function');
     expect(lastProps?.nodesDraggable).toBe(true);
     expect(lastProps?.nodesFocusable).toBe(true);
   });
@@ -189,8 +199,70 @@ describe('ServiceMapGraph interactivity', () => {
     expect(lastProps?.onPaneClick).toBeUndefined();
     expect(lastProps?.onMoveStart).toBeUndefined();
     expect(lastProps?.onNodeDragStart).toBeUndefined();
+    expect(lastProps?.onNodeDragStop).toBeUndefined();
     expect(lastProps?.nodesDraggable).toBe(false);
     expect(lastProps?.nodesFocusable).toBe(false);
+  });
+
+  describe('dragging and dropping nodes', () => {
+    const measured = { width: 100, height: 50 };
+    const dropped = { ...createMockNode('service-1', 'Service One'), measured };
+    const overlapped = {
+      ...createMockNode('service-2', 'Service Two'),
+      position: { x: 158, y: 120 },
+      measured,
+    };
+
+    type NodeDragHandler = (event: unknown, node: ServiceMapNode, nodes: ServiceMapNode[]) => void;
+    const getDragHandler = (name: 'onNodeDragStart' | 'onNodeDragStop') =>
+      mockReactFlow.mock.calls.at(-1)?.[0]?.[name] as NodeDragHandler;
+
+    const renderGraph = () =>
+      render(
+        <ReactFlowProvider>
+          <ServiceMapGraph {...defaultProps} nodes={[dropped, overlapped]} isInteractive />
+        </ReactFlowProvider>
+      );
+
+    beforeEach(() => {
+      mockSlideNodes.mockClear();
+      mockFinishSlide.mockClear();
+    });
+
+    afterEach(() => {
+      mockGetNodes = () => [];
+    });
+
+    it('slides the node that a dropped node overlaps out of the way, and keeps the dropped node where it was dropped', () => {
+      renderGraph();
+      // React Flow has not rendered the end of the drag yet, so the map has the dropped node elsewhere.
+      mockGetNodes = () => [{ ...dropped, position: { x: 0, y: 400 } }, overlapped];
+
+      act(() => getDragHandler('onNodeDragStop')({}, dropped, [dropped]));
+
+      // Pushed away along the line between the centres, until it is 16 px clear of the dropped node
+      expect(mockSlideNodes).toHaveBeenCalledTimes(1);
+      expect(mockSlideNodes).toHaveBeenCalledWith(
+        new Map([['service-2', { from: { x: 158, y: 120 }, to: { x: 216, y: 140 } }]])
+      );
+    });
+
+    it('slides no node when every node of a dragged selection is dropped', () => {
+      renderGraph();
+      mockGetNodes = () => [dropped, overlapped];
+
+      act(() => getDragHandler('onNodeDragStop')({}, dropped, [dropped, overlapped]));
+
+      expect(mockSlideNodes).toHaveBeenCalledWith(new Map());
+    });
+
+    it('puts the nodes that are still sliding in place when a drag starts, except the dragged ones', () => {
+      renderGraph();
+
+      act(() => getDragHandler('onNodeDragStart')({}, dropped, [dropped]));
+
+      expect(mockFinishSlide).toHaveBeenCalledWith(new Set(['service-1']));
+    });
   });
 
   describe('hover of the calls inside an open group', () => {

@@ -27,7 +27,8 @@ import {
   isServiceGroupNodeData,
   isServiceNodeData,
 } from '../../../../common/service_map';
-import { NODE_WIDTH, NODE_HEIGHT, CENTER_ANIMATION_DURATION_MS } from './constants';
+import { NODE_HEIGHT, NODE_WIDTH } from '../../../../common/service_map/constants';
+import { CENTER_ANIMATION_DURATION_MS } from './constants';
 import { getAbsoluteNodePosition } from './get_absolute_node_position';
 import { useServiceMapHighlight } from '../../shared/service_map/service_map_search_context';
 

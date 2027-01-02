@@ -12,8 +12,8 @@ import {
   applyServiceMapVisibility,
   type ServiceMapViewFilters,
 } from './apply_service_map_visibility';
+import { NODE_HEIGHT, NODE_WIDTH } from '../../../../common/service_map/constants';
 import { applyServiceMapLayout } from '../../shared/service_map/layout';
-import { NODE_HEIGHT, NODE_WIDTH } from './constants';
 import { applyServiceMapRelayoutForFilteredView } from './relayout_service_map_for_filters';
 
 const mkService = (
