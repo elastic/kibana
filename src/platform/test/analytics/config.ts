@@ -38,7 +38,6 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
       serverArgs: [
         ...functionalConfig.get('kbnTestServer.serverArgs'),
         '--telemetry.optIn=true',
-        '--server.restrictInternalApis=false',
         `--plugin-path=${path.resolve(
           __dirname,
           '../../test_plugins/analytics/analytics_plugin_a'

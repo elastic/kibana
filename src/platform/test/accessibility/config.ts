@@ -20,6 +20,16 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
     pageObjects,
     services,
 
+    kbnTestServer: {
+      ...functionalConfig.get('kbnTestServer'),
+      serverArgs: [
+        ...functionalConfig.get('kbnTestServer.serverArgs'),
+        // FIXME: this suite calls internal APIs without the `x-elastic-internal-origin` header.
+        // Drop once the suite is fixed: https://github.com/elastic/apps-dx/issues/308
+        '--server.restrictInternalApis=false',
+      ],
+    },
+
     junit: {
       reportName: 'Accessibility Tests',
     },
