@@ -83,6 +83,15 @@ export const chunkIdsForRequestPath = (
   return batches;
 };
 
+/**
+ * How far both edges of the `event.ingested` window trail the run times, so results that become
+ * searchable after a refresh (or are stamped by a slightly skewed ES clock) still land in a later run.
+ */
+export const ANOMALY_RESULT_VISIBILITY_DELAY_MS = 30_000;
+
+const toDelayedISOString = (date: Date): string =>
+  new Date(date.getTime() - ANOMALY_RESULT_VISIBILITY_DELAY_MS).toISOString();
+
 export const buildAnomalyAlertTimeFilter = ({
   lastRunTime,
   startedAt,
@@ -115,9 +124,9 @@ export const buildAnomalyAlertTimeFilter = ({
               {
                 range: {
                   'event.ingested': {
-                    gte: lastRunTime.toISOString(),
-                    // Exclude docs indexed during this run so the next run (gte: this startedAt) does not match them again.
-                    lt: startedAt.toISOString(),
+                    gte: toDelayedISOString(lastRunTime),
+                    // Exclude docs the next run's window (gte: this run's upper bound) will match.
+                    lt: toDelayedISOString(startedAt),
                   },
                 },
               },

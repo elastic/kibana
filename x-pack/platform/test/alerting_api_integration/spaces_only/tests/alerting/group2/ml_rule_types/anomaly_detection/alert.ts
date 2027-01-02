@@ -12,6 +12,7 @@ import type { Datafeed } from '@kbn/ml-common-types/anomaly_detection_jobs/dataf
 import type { Job } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
 import type { MlAnomalyDetectionAlertParams } from '@kbn/ml-common-types/alerts';
 import { ANOMALY_SCORE_MATCH_GROUP_ID } from '@kbn/ml-plugin/server/lib/alerts/register_anomaly_detection_alert_type';
+import { ANOMALY_RESULT_VISIBILITY_DELAY_MS } from '@kbn/ml-plugin/server/lib/alerts/utils';
 import { ML_ALERT_TYPES } from '@kbn/ml-plugin/common/constants/alerts';
 import { DISABLE_FLAPPING_SETTINGS } from '@kbn/alerting-plugin/common';
 import { ESTestIndexTool, ES_TEST_INDEX_NAME } from '@kbn/alerting-api-integration-helpers';
@@ -242,11 +243,14 @@ export default function alertTests({ getService }: FtrProviderContext) {
           kqlQueryString: 'partition_field_value: "non-existent-key"',
         });
 
+        const ingestedAt = Date.now();
         await ingestAnomalousDocWithKey(BASIC_TEST_DATA_INDEX, 'first-key');
 
+        log.debug('Waiting for the anomalous record result to be written...');
+        await waitForRecordResult('first-key', ingestedAt);
+
         log.debug('Waiting for potential alerts to be created...');
-        // wait 15s - 5x alert interval
-        await sleep(ALERT_INTERVAL_SECONDS * 5 * 1000);
+        await sleep(ANOMALY_RESULT_VISIBILITY_DELAY_MS + ALERT_INTERVAL_SECONDS * 5 * 1000);
 
         log.debug('Verifying no alerts were created...');
 
@@ -260,6 +264,30 @@ export default function alertTests({ getService }: FtrProviderContext) {
         ES_TEST_INDEX_SOURCE,
         ES_TEST_INDEX_REFERENCE,
         count
+      );
+    }
+
+    async function waitForRecordResult(partitionFieldValue: string, since: number) {
+      await retry.waitForWithTimeout(
+        `record result for '${partitionFieldValue}' to exist`,
+        60 * 1000,
+        async () => {
+          const { hits } = await es.search({
+            index: '.ml-anomalies-*',
+            size: 1,
+            query: {
+              bool: {
+                filter: [
+                  { term: { job_id: AD_JOB_ID } },
+                  { term: { result_type: 'record' } },
+                  { term: { partition_field_value: partitionFieldValue } },
+                  { range: { timestamp: { gte: since - duration(1, 'm').asMilliseconds() } } },
+                ],
+              },
+            },
+          });
+          return hits.hits.length > 0;
+        }
       );
     }
 
