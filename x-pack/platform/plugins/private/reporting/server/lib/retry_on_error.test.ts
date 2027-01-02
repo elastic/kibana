@@ -57,6 +57,26 @@ describe('retryOnError', () => {
     expect(setTimeout).not.toHaveBeenCalled();
   });
 
+  it('keeps skipping errors it was told to skip after an ordinary error was retried', async () => {
+    class SkippedError extends Error {}
+    const operationMock = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('ordinary'))
+      .mockRejectedValueOnce(new SkippedError('skipped'));
+    const promise = retryOnError({
+      operation: operationMock,
+      retries: 3,
+      report,
+      logger,
+      skipRetry: (err) => err instanceof SkippedError,
+    });
+    const settled = promise.catch((err) => err);
+    await jest.runAllTimersAsync();
+
+    expect(await settled).toBeInstanceOf(SkippedError);
+    expect(operationMock).toHaveBeenCalledTimes(2);
+  });
+
   it('logs an error message on retry', async () => {
     const error = new Error('fail');
     const operationMock = jest.fn().mockRejectedValueOnce(error).mockResolvedValue('success');

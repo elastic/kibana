@@ -32,6 +32,19 @@ export interface RenderRetryState {
   queued?: boolean;
   /** Epoch ms when the wait for a render slot restarted after a failed render. */
   waitingSince?: number;
+  /** Epoch ms of the report's first run, from which its wait for page-render-service is timed. */
+  firstRunAt?: number;
+}
+
+/** What a recurring task keeps between runs so that a run resumes the report it already started. */
+export interface ScheduledOccurrenceState extends RenderRetryState {
+  /** The report document of the occurrence in progress. */
+  reportId?: string;
+  reportIndex?: string;
+  /** Epoch ms of the occurrence, which a reschedule moves the task's own `runAt` away from. */
+  occurrenceRunAt?: number;
+  /** Epoch ms of the `runAt` the next run should have; any other means a different occurrence. */
+  resumeAt?: number;
 }
 
 export type RenderRetryDecision =
@@ -62,8 +75,9 @@ export function decideRenderRetry(
 
   // ±50%, so reports that failed together do not return together.
   const later = () => new Date(now + Math.round(RESCHEDULE_DELAY_MS * (0.5 + random())));
-  const { unavailableRuns = 0, waitingSince } = state ?? {};
-  const waiting = waitingSince === undefined ? {} : { waitingSince };
+  const { unavailableRuns = 0, waitingSince, firstRunAt } = state ?? {};
+  const started = firstRunAt === undefined ? {} : { firstRunAt };
+  const waiting = { ...started, ...(waitingSince === undefined ? {} : { waitingSince }) };
   switch (error.retryClass) {
     case RenderServiceRetryClass.CAPACITY:
       // The claimed runAt keeps its place ahead of reports queued after it.
@@ -93,7 +107,7 @@ export function decideRenderRetry(
         reason: RenderRetryReason.RENDER_FAILURE,
         runAt,
         // The next render's wait for a slot starts here.
-        state: { unavailableRuns, queued: false, waitingSince: runAt.getTime() },
+        state: { unavailableRuns, queued: false, ...started, waitingSince: runAt.getTime() },
       };
     }
     case RenderServiceRetryClass.UNRECOVERABLE:

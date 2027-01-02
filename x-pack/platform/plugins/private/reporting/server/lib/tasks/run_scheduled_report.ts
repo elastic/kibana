@@ -8,26 +8,50 @@
 import type { KibanaRequest, SavedObject } from '@kbn/core/server';
 import type { TaskRunResult } from '@kbn/reporting-common/types';
 import type { ConcreteTaskInstance, TaskInstance } from '@kbn/task-manager-plugin/server';
+import { calculateNextRunAtFromSchedule } from '@kbn/task-manager-plugin/server';
 
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { ScheduleType } from '@kbn/reporting-server';
 import { renderMustacheString } from '@kbn/actions-plugin/server/lib/mustache_renderer';
-import { EXPORT_TYPE_SCHEDULED } from '@kbn/reporting-common';
+import {
+  EXPORT_TYPE_SCHEDULED,
+  JOB_STATUS,
+  MAX_REPORT_AGE_MS,
+  QueueTimeoutError,
+} from '@kbn/reporting-common';
 import {
   SCHEDULED_REPORT_FORM_EMAIL_MESSAGE_DEFAULT_VALUE,
   SCHEDULED_REPORT_FORM_EMAIL_SUBJECT_DEFAULT_VALUE,
 } from '../../../common/translations';
 import type { ScheduledReportTaskParams, ScheduledReportTaskParamsWithoutSpaceId } from '.';
-import { SCHEDULED_REPORTING_EXECUTE_TYPE } from '.';
+import { SCHEDULED_REPORTING_EXECUTE_TYPE, TIME_BETWEEN_ATTEMPTS } from '.';
 import type { SavedReport } from '../store';
 import { errorLogger } from './error_logger';
 import { SCHEDULED_REPORT_SAVED_OBJECT_TYPE } from '../../saved_objects';
-import type { PrepareJobResults } from './run_report';
+import type { HandBackResult, PrepareJobResults } from './run_report';
 import { RunReportTask } from './run_report';
 import { ScheduledReport } from '../store/scheduled_report';
+import { InterruptedReportError } from './interrupted_report_error';
+import { ReportAlreadyFinishedError } from './report_already_finished_error';
+import { scheduledTaskStateSchemaByVersion } from './scheduled_task_state';
+import type { ScheduledOccurrenceState } from './render_retry';
+import { isNewAttempt } from './render_retry';
 import type { ScheduledReportTemplateVariables, ScheduledReportType } from '../../types';
 
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10mb
+
+type PendingOccurrence = ScheduledOccurrenceState &
+  Required<Pick<ScheduledOccurrenceState, 'reportId' | 'reportIndex' | 'occurrenceRunAt'>>;
+
+const getOccurrenceState = ({ state }: ConcreteTaskInstance): ScheduledOccurrenceState =>
+  state ?? {};
+
+const isPending = (state: ScheduledOccurrenceState): state is PendingOccurrence =>
+  Boolean(state.reportId && state.reportIndex && state.occurrenceRunAt !== undefined);
+
+/** False once a schedule edit, or Task Manager after a failed run, moved the task on. */
+const isSameOccurrence = (state: ScheduledOccurrenceState, { runAt }: ConcreteTaskInstance) =>
+  state.resumeAt === runAt.getTime();
 
 type ScheduledReportTaskInstance = Omit<TaskInstance, 'params'> & {
   params: Omit<ScheduledReportTaskParams, 'schedule'>;
@@ -35,6 +59,8 @@ type ScheduledReportTaskInstance = Omit<TaskInstance, 'params'> & {
 export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskParams> {
   public readonly exportType = EXPORT_TYPE_SCHEDULED;
   protected readonly scheduleType = ScheduleType.SCHEDULED;
+  // A hand-back resumes the same report on the task's next run (see `ScheduledOccurrenceState`).
+  protected readonly reschedulesRenderRetries = true;
 
   public get TYPE() {
     return SCHEDULED_REPORTING_EXECUTE_TYPE;
@@ -66,6 +92,11 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
 
       const store = await this.opts.reporting.getStore();
 
+      const resumed = await this.resumeReport(taskInstance, scheduledReport);
+      if (resumed) {
+        return resumed;
+      }
+
       const interruptedReport = await this.findInterruptedReport(scheduledReport, runAt);
       if (interruptedReport) {
         this.logger.warn(
@@ -85,6 +116,7 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       report = await store.addReport(
         new ScheduledReport({
           runAt,
+          maxAttempts: this.getMaxRenderAttempts(),
           kibanaId: this.kibanaId!,
           kibanaName: this.kibanaName!,
           queueTimeout: this.getQueueTimeout().asMilliseconds(),
@@ -113,6 +145,20 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         `Error in running scheduled report ${scheduledReportId}`,
         failedToClaim
       );
+
+      // Otherwise the pending report would wait for the schedule's next occurrence, and fail then.
+      const state = getOccurrenceState(taskInstance);
+      if (
+        isPending(state) &&
+        isSameOccurrence(state, taskInstance) &&
+        Date.now() - state.occurrenceRunAt < MAX_REPORT_AGE_MS
+      ) {
+        const retryAt = new Date(Date.now() + TIME_BETWEEN_ATTEMPTS);
+        return {
+          jobId: state.reportId,
+          claimRetry: { runAt: retryAt, state: { ...state, resumeAt: retryAt.getTime() } },
+        };
+      }
     }
 
     return {
@@ -121,6 +167,49 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       task: report?.toReportTaskJSON(),
       scheduledReport,
     };
+  }
+
+  /** Claims the report that an earlier run of this occurrence handed back, if there is one. */
+  private async resumeReport(
+    taskInstance: ConcreteTaskInstance,
+    scheduledReport: SavedObject<ScheduledReportType>
+  ): Promise<PrepareJobResults | undefined> {
+    const state = getOccurrenceState(taskInstance);
+    if (!isPending(state)) {
+      return undefined;
+    }
+    if (!isSameOccurrence(state, taskInstance)) {
+      await this.failPendingReport(state);
+      taskInstance.state = {};
+      return undefined;
+    }
+
+    const { reportId: jobId, reportIndex: index } = state;
+    try {
+      const report = await this.claimJob(
+        { id: jobId, index },
+        isNewAttempt(state, taskInstance.attempts)
+      );
+      return { jobId, report, task: report.toReportTaskJSON(), scheduledReport };
+    } catch (failedToResume) {
+      if (failedToResume instanceof InterruptedReportError) {
+        const { report, message } = failedToResume;
+        this.logger.warn(
+          `${message}, most likely because Kibana stopped unexpectedly. It will not be generated again until its next scheduled run.`,
+          { tags: [jobId] }
+        );
+        const task = report.toReportTaskJSON();
+        return { jobId, report, task, scheduledReport, isInterrupted: true };
+      }
+      // Finished if Kibana stopped before the task saved that, or deleted. Neither runs again.
+      if (
+        failedToResume instanceof ReportAlreadyFinishedError ||
+        failedToResume?.meta?.statusCode === 404
+      ) {
+        return { jobId, isAlreadyFinished: true };
+      }
+      throw failedToResume;
+    }
   }
 
   /**
@@ -150,6 +239,57 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     }
   }
 
+  /** Fails the report of an earlier occurrence, which will not run again. */
+  private async failPendingReport({ reportId, reportIndex }: PendingOccurrence) {
+    try {
+      const store = await this.opts.reporting.getStore();
+      const report = await store.findReportFromTask({ id: reportId, index: reportIndex });
+      if (report.status === JOB_STATUS.PROCESSING || report.status === JOB_STATUS.PENDING) {
+        await this.saveExecutionError(report, new QueueTimeoutError(), true);
+      }
+    } catch (failedToFail) {
+      errorLogger(this.logger, `Could not fail the pending report ${reportId}`, failedToFail, [
+        reportId,
+      ]);
+    }
+  }
+
+  protected getMaxRenderAttempts() {
+    return this.opts.config.capture.maxAttempts ?? 1;
+  }
+
+  protected getHandBackResult(
+    { runAt, state }: HandBackResult,
+    report: SavedReport,
+    taskInstance: ConcreteTaskInstance
+  ): HandBackResult {
+    const occurrence: ScheduledOccurrenceState = {
+      ...state,
+      reportId: report._id,
+      reportIndex: report._index,
+      // The task's runAt moves on a reschedule; the report's created_at is the occurrence.
+      occurrenceRunAt:
+        getOccurrenceState(taskInstance).occurrenceRunAt ?? new Date(report.created_at).getTime(),
+      resumeAt: runAt.getTime(),
+    };
+    return { runAt, state: { ...occurrence } };
+  }
+
+  /** Hands the schedule back its next occurrence, which a reschedule of this one could have moved. */
+  protected async getFinishedRunResult(taskInstance: ConcreteTaskInstance) {
+    const { occurrenceRunAt } = getOccurrenceState(taskInstance);
+    if (occurrenceRunAt === undefined || !taskInstance.schedule) {
+      return { state: {} };
+    }
+    const occurrenceDate = new Date(occurrenceRunAt);
+    const next = calculateNextRunAtFromSchedule({
+      schedule: taskInstance.schedule,
+      startDate: occurrenceDate,
+      previousRunAt: occurrenceDate,
+    });
+    return { state: {}, runAt: new Date(next) };
+  }
+
   protected getMaxAttempts() {
     const maxAttempts = this.opts.config.capture.maxAttempts ?? 1;
     return {
@@ -167,7 +307,10 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     spaceId?: string
   ): Promise<void> {
     try {
-      const { runAt, params } = taskInstance;
+      const { params } = taskInstance;
+      // The occurrence, which the task's runAt is not once a run was rescheduled.
+      const { occurrenceRunAt } = getOccurrenceState(taskInstance);
+      const runAt = occurrenceRunAt === undefined ? taskInstance.runAt : new Date(occurrenceRunAt);
       const task = params as ScheduledReportTaskParams;
       if (!scheduledReport) {
         const internalSoClient = await this.opts.reporting.getInternalSoClient();
@@ -277,6 +420,7 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       createTaskRunner: this.getTaskRunner(),
       timeout: queueTimeout,
       maxConcurrency,
+      stateSchemaByVersion: scheduledTaskStateSchemaByVersion,
     };
   }
 

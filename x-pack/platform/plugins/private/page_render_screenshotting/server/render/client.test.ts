@@ -392,7 +392,48 @@ describe('renderPage', () => {
       expect(fetchMock).toHaveBeenCalledTimes(23);
     });
 
-    it('gives up once the report has waited ten minutes, counted from its creation', async () => {
+    const firstRan = (sinceFirstRunMs: number, ageMs: number) => ({
+      report: {
+        id: 'report-1',
+        createdAt: new Date(NOW - ageMs),
+        firstRunAt: new Date(NOW - sinceFirstRunMs),
+      },
+      canHandBack: true,
+    });
+
+    it('does not count time queued in Task Manager towards the ten minutes', async () => {
+      fetchMock
+        .mockImplementationOnce(async () => saturated())
+        .mockImplementation(async () => pdfResponse());
+
+      const result = start(firstRan(0, 40 * MINUTE));
+      await jest.advanceTimersByTimeAsync(2_000);
+
+      expect(await result).not.toBeInstanceOf(Error);
+      expect(sentHeader(0, 'x-render-retry-interval-ms')).toBe('2000');
+    });
+
+    it('gives up ten minutes after the first run', async () => {
+      fetchMock.mockImplementation(async () => saturated());
+
+      const error = await start(firstRan(10 * MINUTE - 5_000, 40 * MINUTE));
+
+      expect(error).toBeInstanceOf(RenderCapacityTimeoutError);
+      expect((error as Error).message).toContain('in 10 minute(s)');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives up 55 minutes after the report was created, however recently it first ran', async () => {
+      fetchMock.mockImplementation(async () => saturated());
+
+      const error = await start(firstRan(MINUTE, 55 * MINUTE - 1_000));
+
+      expect(error).toBeInstanceOf(RenderCapacityTimeoutError);
+      expect((error as Error).message).toContain('within 55 minutes of when it was requested');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts from the creation of a report whose first run is unknown', async () => {
       fetchMock.mockImplementation(async () => saturated());
 
       const error = await start(reportAged(10 * MINUTE - 5_000));

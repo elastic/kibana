@@ -18,6 +18,8 @@ interface RetryOpts {
   operation: (rep: SavedReport) => Promise<void>;
   report: SavedReport;
   retries: number;
+  /** Errors the caller handles itself (e.g. by handing back to Task Manager) are not retried. */
+  skipRetry?: (err: unknown) => boolean;
 }
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,6 +30,7 @@ export const retryOnError = async ({
   report,
   logger,
   attempt = 0,
+  skipRetry,
 }: RetryOpts): Promise<void> => {
   try {
     const result = await operation(report);
@@ -41,7 +44,7 @@ export const retryOnError = async ({
     return result;
   } catch (err) {
     // skip retry on certain errors
-    if (err instanceof KibanaShuttingDownError || isNonRetryableError(err)) {
+    if (err instanceof KibanaShuttingDownError || isNonRetryableError(err) || skipRetry?.(err)) {
       throw err;
     }
 
@@ -61,7 +64,14 @@ export const retryOnError = async ({
       // delay with some randomness
       // convert delay to milliseconds and multiply by random number between 1.0 and 2.0
       await delay(retryDelaySec * 1000 * (1 + Math.random()));
-      return retryOnError({ operation, logger, report, retries, attempt: retryCount });
+      return retryOnError({
+        operation,
+        logger,
+        report,
+        retries,
+        attempt: retryCount,
+        skipRetry,
+      });
     }
 
     if (retries > 0) {

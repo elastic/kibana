@@ -18,12 +18,14 @@ import type { ReportingError } from '@kbn/reporting-common';
 import {
   CancellationToken,
   ExportTypeUnavailableError,
+  JOB_STATUS,
   KibanaShuttingDownError,
   KibanaStoppedUnexpectedlyError,
   MissingAuthenticationError,
   numberToDuration,
   QueueTimeoutError,
   RenderRetryAction,
+  RenderServiceError,
 } from '@kbn/reporting-common';
 import type {
   ExecutionError,
@@ -57,9 +59,14 @@ import type { ReportTaskParams, ReportingTask } from '.';
 import { FORCE_TIMEOUT_GRACE_PERIOD, ReportingTaskStatus, TIME_BETWEEN_ATTEMPTS } from '.';
 import type { ReportingCore } from '../..';
 import type { EventTracker } from '../../usage';
-import type { SavedReport } from '../store';
-import { Report } from '../store';
-import type { ReportFailedFields, ReportWarningFields } from '../store/store';
+import { Report, SavedReport } from '../store';
+import type {
+  ReportFailedFields,
+  ReportProcessingFields,
+  ReportWarningFields,
+} from '../store/store';
+import { InterruptedReportError } from './interrupted_report_error';
+import { ReportAlreadyFinishedError } from './report_already_finished_error';
 import { errorLogger } from './error_logger';
 import { finishedWithNoPendingCallbacks, getContentStream } from '../content_stream';
 import type { EmailNotificationService } from '../../services/notifications/email_notification_service';
@@ -120,6 +127,13 @@ export interface PrepareJobResults {
   isInterrupted?: boolean;
   /** Set when the report was not claimed because it has already completed or failed. */
   isAlreadyFinished?: boolean;
+  /** Set when a pending report could not be claimed for now, and the task should try again. */
+  claimRetry?: HandBackResult;
+}
+
+export interface HandBackResult {
+  runAt: Date;
+  state: Record<string, unknown>;
 }
 
 interface PerformJobResults {
@@ -164,14 +178,127 @@ export abstract class RunReportTask<
     params: TaskParams
   ): Promise<ConcreteTaskInstance>;
 
+  /**
+   * Marks an existing report as processing. `newAttempt` is false when the last run was only
+   * queuing for page-render-service.
+   */
+  protected async claimJob(
+    task: Pick<ReportTaskParams, 'id' | 'index'>,
+    newAttempt = true
+  ): Promise<SavedReport> {
+    const store = await this.opts.reporting.getStore();
+    const report = await store.findReportFromTask(task); // receives seq_no and primary_term
+
+    // A report is only saved as failed once it will not be attempted again. The task can still
+    // run again if Kibana stopped before the task was removed, and must not repeat the export.
+    if (
+      report.status === JOB_STATUS.COMPLETED ||
+      report.status === JOB_STATUS.WARNINGS ||
+      report.status === JOB_STATUS.FAILED
+    ) {
+      throw new ReportAlreadyFinishedError(
+        `Can not claim the report job: it is already ${report.status}!`
+      );
+    }
+
+    if (newAttempt) {
+      const hasNoAttemptsLeft = report.attempts >= this.getMaxRenderAttempts();
+      // An attempt that ends, however badly, moves the report out of processing or clears its
+      // expiration. One cut short by Kibana stopping does neither.
+      const wasInterrupted =
+        report.status === JOB_STATUS.PROCESSING && Boolean(report.process_expiration);
+      if (wasInterrupted) {
+        // Kibana can stop for a reason unrelated to the report, so an interrupted first attempt
+        // is retried. A second interruption is taken as caused by the report. Only the last
+        // attempt is known to have been interrupted, so an earlier error counts against it too.
+        const isFirstAttempt = report.attempts <= 1;
+        const isAbandoned =
+          hasNoAttemptsLeft ||
+          (!isFirstAttempt && (await this.isAbandonedWhenInterrupted(report.jobtype)));
+        if (isAbandoned) {
+          throw new InterruptedReportError(report);
+        }
+        this.logger.warn(
+          `Report ${report._id} did not record the outcome of attempt ${report.attempts}, most likely because Kibana stopped unexpectedly. It will be generated again.`,
+          { tags: [report._id] }
+        );
+      }
+      // Task Manager no longer enforces this limit, as it is allowed one attempt more.
+      if (hasNoAttemptsLeft) {
+        throw new Error(`Can not claim the report job: it has no attempts left!`);
+      }
+    }
+
+    const m = moment();
+    const startTime = m.toISOString();
+    const expirationTime = m.add(this.queueTimeout).toISOString();
+
+    const doc: ReportProcessingFields = {
+      kibana_id: this.kibanaId,
+      kibana_name: this.kibanaName,
+      attempts: newAttempt ? report.attempts + 1 : report.attempts,
+      max_attempts: this.getMaxRenderAttempts(),
+      started_at: startTime,
+      timeout: this.queueTimeout,
+      process_expiration: expirationTime,
+    };
+
+    const claimedReport = new SavedReport({ ...report, ...doc });
+
+    this.logger.info(
+      `Claiming ${claimedReport.jobtype} ${report._id} ` +
+        `[_index: ${report._index}] ` +
+        `[_seq_no: ${report._seq_no}] ` +
+        `[_primary_term: ${report._primary_term}] ` +
+        `[attempts: ${doc.attempts}] ` +
+        `[process_expiration: ${expirationTime}]`,
+      { tags: [report._id] }
+    );
+
+    // event tracking of claimed job
+    if (newAttempt) {
+      const eventTracker = this.getEventTracker(report);
+      const timeSinceCreation = Date.now() - new Date(report.created_at).valueOf();
+      eventTracker?.claimJob({
+        timeSinceCreation,
+        scheduleType: this.scheduleType,
+        ...(report.scheduled_report_id ? { scheduledTaskId: report.scheduled_report_id } : {}),
+      });
+    }
+
+    const resp = await store.setReportClaimed(claimedReport, doc);
+    claimedReport._seq_no = resp._seq_no!;
+    claimedReport._primary_term = resp._primary_term!;
+
+    return claimedReport;
+  }
+
   protected abstract prepareJob(taskInstance: ConcreteTaskInstance): Promise<PrepareJobResults>;
 
   protected abstract getMaxAttempts(): MaxAttempts;
 
-  /**
-   * Lets `render_retry.ts` reschedule or fail this task. Off by default: rescheduling a recurring
-   * task re-runs its schedule, and an unrecoverable error deletes it.
-   */
+  /** Attempts a report may make, which render failures count against. */
+  protected getMaxRenderAttempts(): number {
+    return this.getMaxAttempts().maxTaskAttempts;
+  }
+
+  /** The result of a run that hands back or reschedules; recurring tasks add their report to it. */
+  protected getHandBackResult(
+    { runAt, state }: HandBackResult,
+    _report: SavedReport,
+    _taskInstance: ConcreteTaskInstance
+  ): HandBackResult {
+    return { runAt, state };
+  }
+
+  /** The result of a run that is done with its report, whether it completed or finally failed. */
+  protected async getFinishedRunResult(
+    _taskInstance: ConcreteTaskInstance
+  ): Promise<{ runAt?: Date; state: Record<string, unknown> } | undefined> {
+    return undefined;
+  }
+
+  /** Lets `render_retry.ts` reschedule or fail this task. */
   protected readonly reschedulesRenderRetries: boolean = false;
 
   protected abstract notify(
@@ -284,6 +411,15 @@ export abstract class RunReportTask<
     return !pageRenderScreenshotting;
   }
 
+  /** True for a PNG or PDF report that is rendered by the page-render-service. */
+  protected async isRenderedByService(jobType: string): Promise<boolean> {
+    if (!BROWSER_RENDERED_JOB_TYPES.includes(jobType)) {
+      return false;
+    }
+    const { pageRenderScreenshotting } = await this.opts.reporting.getPluginStartDeps();
+    return Boolean(pageRenderScreenshotting);
+  }
+
   /**
    * Re-fetches the report doc's current `_seq_no`/`_primary_term` and updates `report` in place.
    * A prior attempt can advance the doc's `seq_no` (e.g. via `ContentStream#writeHead`) before
@@ -310,7 +446,7 @@ export abstract class RunReportTask<
     }
   }
 
-  private async saveExecutionError(
+  protected async saveExecutionError(
     report: SavedReport,
     failedToExecuteErr: Error,
     isLastAttempt: boolean
@@ -633,8 +769,6 @@ export abstract class RunReportTask<
             throw new Error(`Kibana instance name is undefined!`);
           }
           const { attempts: taskAttempts } = taskInstance;
-          const { waitingSince } = (taskInstance.state ?? {}) as RenderRetryState;
-
           let report: SavedReport | undefined;
           const {
             jobId: jId,
@@ -643,14 +777,28 @@ export abstract class RunReportTask<
             scheduledReport,
             isInterrupted,
             isAlreadyFinished,
+            claimRetry,
           } = await this.prepareJob(taskInstance);
           jobId = jId;
           report = preparedReport;
+          // After prepareJob, which may have dropped the state of an occurrence it did not resume.
+          const { waitingSince, firstRunAt = Date.now() } = (taskInstance.state ??
+            {}) as RenderRetryState;
 
           if (!report || !task) {
             this.opts.reporting.untrackReport(jobId);
             const failedToClaimError = new Error(`Job ${jobId} could not be claimed. Exiting...`);
+            if (claimRetry) {
+              return {
+                ...claimRetry,
+                taskRunError: createTaskRunError(failedToClaimError, TaskErrorSource.FRAMEWORK),
+              };
+            }
             if (isAlreadyFinished) {
+              // An unrecoverable error deletes a recurring task, so its schedule survives instead.
+              if (taskInstance.schedule) {
+                return await this.getFinishedRunResult(taskInstance);
+              }
               // Another run could only be rejected the same way, so the task ends here.
               throwUnrecoverableError(failedToClaimError);
             }
@@ -665,7 +813,7 @@ export abstract class RunReportTask<
           const maxAttempts = this.getMaxAttempts();
           if (maxAttempts) {
             this.logger.debug(
-              `Starting ${jobType} report ${jobId}: attempt ${attempts} of ${maxAttempts.maxTaskAttempts}.`,
+              `Starting ${jobType} report ${jobId}: attempt ${attempts} of ${this.getMaxRenderAttempts()}.`,
               { tags: [jobId] }
             );
           } else {
@@ -697,6 +845,9 @@ export abstract class RunReportTask<
               logger: this.logger,
               retries,
               report,
+              // Render errors go through the retry ladder between runs instead.
+              skipRetry: (err) =>
+                this.reschedulesRenderRetries && err instanceof RenderServiceError,
               operation: async (rep: SavedReport) => {
                 cancellationToken = new CancellationToken();
                 // Reset per attempt so a later attempt that rejects before performJob returns
@@ -743,6 +894,7 @@ export abstract class RunReportTask<
                           report: {
                             id: task.id,
                             createdAt: new Date(task.created_at),
+                            firstRunAt: new Date(firstRunAt),
                             ...(waitingSince === undefined
                               ? {}
                               : { waitingSince: new Date(waitingSince) }),
@@ -820,12 +972,13 @@ export abstract class RunReportTask<
                 this.logger.debug(`Stopping ${jobId}.`, { tags: [jobId] });
               },
             });
+            return await this.getFinishedRunResult(taskInstance);
           } catch (failedToExecuteErr) {
-            const renderRetryState = taskInstance.state as RenderRetryState | undefined;
+            const renderRetryState: RenderRetryState = { ...taskInstance.state, firstRunAt };
             const renderRetry = this.reschedulesRenderRetries
               ? decideRenderRetry(failedToExecuteErr, renderRetryState, {
                   attempts,
-                  maxAttempts: maxAttempts.maxTaskAttempts,
+                  maxAttempts: this.getMaxRenderAttempts(),
                   claimedRunAt: taskInstance.runAt,
                 })
               : undefined;
@@ -841,7 +994,25 @@ export abstract class RunReportTask<
                 `Job ${jobId} is waiting for render capacity and will run again: ${failedToExecuteErr.message}`,
                 { tags: [jobId] }
               );
-              return { runAt: renderRetry.runAt, state: renderRetry.state };
+              return this.getHandBackResult(renderRetry, report!, taskInstance);
+            }
+
+            if (
+              taskInstance.schedule &&
+              failedToExecuteErr instanceof KibanaShuttingDownError &&
+              (await this.isRenderedByService(jobType))
+            ) {
+              eventLog.logRetry();
+              cancellationToken?.cancel();
+              this.logger.info(
+                `Job ${jobId} was cut short by Kibana shutting down and will run again.`,
+                { tags: [jobId] }
+              );
+              return this.getHandBackResult(
+                { runAt: taskInstance.runAt, state: { ...renderRetryState, queued: true } },
+                report!,
+                taskInstance
+              );
             }
 
             const isExportTypeUnavailable =
@@ -912,7 +1083,17 @@ export abstract class RunReportTask<
             }
 
             if (renderRetry?.action === RenderRetryAction.RESCHEDULE) {
-              return { runAt: renderRetry.runAt, state: renderRetry.state };
+              return this.getHandBackResult(renderRetry, report!, taskInstance);
+            }
+            // An unrecoverable error deletes a recurring task, and any other counts the next
+            // occurrence from this run, which a reschedule may have moved.
+            const isRescheduled = taskInstance.state?.occurrenceRunAt !== undefined;
+            if (taskInstance.schedule && (renderRetry || isRescheduled)) {
+              return {
+                ...(await this.getFinishedRunResult(taskInstance))!,
+                // So that Task Manager's metrics and event log show a failed run.
+                taskRunError: createTaskRunError(failedToExecuteErr, TaskErrorSource.FRAMEWORK),
+              };
             }
             if (
               renderRetry?.action === RenderRetryAction.FAIL ||

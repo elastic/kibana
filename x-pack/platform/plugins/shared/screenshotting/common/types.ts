@@ -38,7 +38,7 @@ export interface PerformanceMetrics {
  */
 export type TaskInstanceFields = Pick<ConcreteTaskInstance, 'retryAt' | 'startedAt'> & {
   /** page-render-service times its retries from the report, across task runs. */
-  report?: { id: string; createdAt: Date; waitingSince?: Date };
+  report?: { id: string; createdAt: Date; firstRunAt?: Date; waitingSince?: Date };
   /** Whether the run can hand its worker back while waiting for page-render-service capacity. */
   canHandBack?: boolean;
 };

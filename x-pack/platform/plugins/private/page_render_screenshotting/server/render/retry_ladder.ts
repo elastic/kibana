@@ -17,9 +17,9 @@ import type { RenderPageErrorBody } from './types';
 export const FAST_RETRY_INTERVAL_MS = 2_000;
 /** A fifth of the fast interval's load on a saturated service. */
 export const SLOW_RETRY_INTERVAL_MS = 10_000;
-/** Report age, across task runs, at which retries slow down. */
+/** Time since the report first ran, across task runs, at which retries slow down. */
 export const SLOW_AFTER_MS = 4 * 60_000;
-/** Report age, across task runs, at which waiting gives up. */
+/** Time since the report first ran, across task runs, at which waiting gives up. */
 export const GIVE_UP_AFTER_MS = 10 * 60_000;
 /** After this, the run hands its worker back to Task Manager. */
 export const MAX_WAIT_PER_RUN_MS = 60_000;
@@ -33,8 +33,8 @@ export const RETRY_INTERVAL_HEADER = 'x-render-retry-interval-ms';
 /** Ties the service's logs and traces to the report across retries. */
 export const REPORT_ID_HEADER = 'x-report-id';
 
-export function retryIntervalMs(reportAgeMs: number): number {
-  return reportAgeMs >= SLOW_AFTER_MS ? SLOW_RETRY_INTERVAL_MS : FAST_RETRY_INTERVAL_MS;
+export function retryIntervalMs(sinceFirstRunMs: number): number {
+  return sinceFirstRunMs >= SLOW_AFTER_MS ? SLOW_RETRY_INTERVAL_MS : FAST_RETRY_INTERVAL_MS;
 }
 
 /** ±50%, so reports refused together do not retry together. */

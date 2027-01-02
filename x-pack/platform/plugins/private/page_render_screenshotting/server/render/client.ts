@@ -9,6 +9,7 @@ import * as Rx from 'rxjs';
 import type { Dispatcher } from 'undici';
 import type { Logger } from '@kbn/logging';
 import {
+  MAX_REPORT_AGE_MS,
   RenderCapacityTimeoutError,
   RenderFailedError,
   RenderRequestRejectedError,
@@ -40,8 +41,11 @@ export interface PageRenderServiceConfig {
 export interface RenderContext {
   /** When Task Manager times this run out. */
   retryAt?: Date | null;
-  /** Its age drives the retry ladder; `waitingSince` starts the capacity-wait metric. */
-  report?: { id: string; createdAt: Date; waitingSince?: Date };
+  /**
+   * `firstRunAt` drives the retry ladder, so time in Task Manager's queue does not count;
+   * `createdAt` caps the total. `waitingSince` starts the capacity-wait metric.
+   */
+  report?: { id: string; createdAt: Date; firstRunAt?: Date; waitingSince?: Date };
   /** Caps the wait for capacity at a minute per run, then hands the worker back. */
   canHandBack?: boolean;
 }
@@ -142,6 +146,7 @@ async function postWithRetry(
   const deadline = retryAt ? retryAt.getTime() - DEADLINE_SAFETY_MARGIN_MS : undefined;
   const waitUntil = stopWaitingAt(runStartedAt, deadline, canHandBack);
   const createdAt = report?.createdAt.getTime() ?? runStartedAt;
+  const firstRunAt = report?.firstRunAt?.getTime() ?? createdAt;
   const waitStartedAt = report?.waitingSince?.getTime() ?? createdAt;
   const tags = report ? [report.id] : [];
   // One token for all capacity retries: the service checks it only on arrival, and caches that.
@@ -149,7 +154,7 @@ async function postWithRetry(
 
   for (;;) {
     const sentAt = Date.now();
-    const intervalMs = retryIntervalMs(sentAt - createdAt);
+    const intervalMs = retryIntervalMs(sentAt - firstRunAt);
     token ??= await mintToken(config, signal);
     const requestInit: RequestInit & { dispatcher?: Dispatcher } = {
       method: 'POST',
@@ -198,13 +203,21 @@ async function postWithRetry(
 
     const waitMs = jitter(intervalMs);
     const now = Date.now();
-    const waitedMinutes = Math.round((now - createdAt) / 60_000);
-    if (now + waitMs - createdAt >= GIVE_UP_AFTER_MS) {
+    const retryingAt = now + waitMs;
+    if (retryingAt - createdAt >= MAX_REPORT_AGE_MS) {
+      throw new RenderCapacityTimeoutError(
+        `page-render-service had no capacity for this report within ${
+          MAX_REPORT_AGE_MS / 60_000
+        } minutes of when it was requested or scheduled; giving up`
+      );
+    }
+    if (retryingAt - firstRunAt >= GIVE_UP_AFTER_MS) {
+      const waitedMinutes = Math.round((now - firstRunAt) / 60_000);
       throw new RenderCapacityTimeoutError(
         `page-render-service had no capacity for this report in ${waitedMinutes} minute(s); giving up`
       );
     }
-    if (now + waitMs > waitUntil) {
+    if (retryingAt > waitUntil) {
       throw new RenderServiceSaturatedError(
         `page-render-service is still at capacity after waiting ${Math.round(
           (now - runStartedAt) / 1000
