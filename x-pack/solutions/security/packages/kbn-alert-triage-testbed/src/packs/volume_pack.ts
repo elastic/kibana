@@ -7,7 +7,7 @@
 
 import type { Fields, PackScenario } from '../pack';
 import { BOTO, CLI } from './cloud_pack';
-import { GH_NEW_IP, gh, ipHistory, pin, thinScenariosOf } from './thin_pack';
+import { GH_NEW_IP, gh, ipHistory, pin, thinScenariosOf, withAccess } from './thin_pack';
 import type { ThinProfile, ThinSpec } from './thin_pack';
 import {
   EC2_MULTI_REGION,
@@ -308,7 +308,7 @@ const ghStory = (
   hour,
   fields: {},
   variants: sixOf((at) => ({
-    ...gh(users[at % users.length], addressOf(at), 'US', agents[at % agents.length]),
+    ...withAccess(gh(users[at % users.length], addressOf(at), 'US', agents[at % agents.length])),
     'github.repo': `corp-example/${repos[at % repos.length]}`,
   })),
   history: sixOf((at) => ipHistory(`192.0.2.${150 + (at % users.length)}`)),

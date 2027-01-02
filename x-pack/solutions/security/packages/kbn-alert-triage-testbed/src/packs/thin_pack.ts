@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import type { Burst, BurstLimits, Fields, PackScenario, RulePin, SourceBuilder } from '../pack';
 import { actor, changedAcross, CHROME, countryNameOf, OKTA_CLIENT, TWINS } from './cloud_pack';
 import type { ProfileName } from './cloud_pack';
@@ -119,6 +120,27 @@ const pullRequests = (repo: string, agent: string): Fields => ({
   'github.pull_request_url': `https://github.com/corp-example/${repo}/pull/{i}`,
   'github.user_agent': agent,
 });
+
+const CLASSIC_TOKEN = 'personal access token (classic)';
+
+const ACCESS_OF_AGENT = (agent: string): string =>
+  agent.startsWith('git/')
+    ? 'personal access token (fine-grained)'
+    : agent.startsWith('python-requests') || agent.startsWith('Go-http-client')
+    ? CLASSIC_TOKEN
+    : 'OAuth access token';
+
+export const withAccess = (fields: Fields, access?: string): Fields => {
+  const login = String(fields['github.actor']);
+  const token = Array.from(login).reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1e9, 7);
+  return {
+    ...fields,
+    'github.programmatic_access_type':
+      access ?? ACCESS_OF_AGENT(String(fields['github.user_agent'])),
+    'github.token_id': 1e9 + token,
+    'github.hashed_token': createHash('sha256').update(`${login}:${token}`).digest('base64'),
+  };
+};
 
 export const ipHistory = (ip: string): Fields => ({ 'github.actor_ip': ip, 'source.ip': ip });
 
@@ -511,8 +533,8 @@ export const GH_NEW_IP: ThinSpec = {
       hour: 2,
       fields: { 'github.user_agent': 'python-requests/2.31.0' },
       variants: [
-        gh('ext-dev-71', '198.51.100.61', 'RO', 'python-requests/2.31.0'),
-        gh('ext-dev-72', '198.51.100.62', 'MD', 'python-requests/2.31.0'),
+        withAccess(gh('ext-dev-71', '198.51.100.61', 'RO', 'python-requests/2.31.0')),
+        withAccess(gh('ext-dev-72', '198.51.100.62', 'MD', 'python-requests/2.31.0')),
       ],
       history: [ipHistory('192.0.2.30'), ipHistory('192.0.2.31')],
     },
@@ -520,8 +542,8 @@ export const GH_NEW_IP: ThinSpec = {
       hour: 21,
       fields: { 'github.user_agent': CHROME },
       variants: [
-        gh('build-admin', '203.0.113.141', 'US', CHROME),
-        gh('ops-lead', '203.0.113.142', 'US', CHROME),
+        withAccess(gh('build-admin', '203.0.113.141', 'US', CHROME)),
+        withAccess(gh('ops-lead', '203.0.113.142', 'US', CHROME)),
       ],
       history: [ipHistory('192.0.2.85'), ipHistory('192.0.2.87')],
     },
@@ -529,8 +551,8 @@ export const GH_NEW_IP: ThinSpec = {
       hour: 13,
       fields: { 'github.user_agent': 'git/2.43.0' },
       variants: [
-        gh('release-mgr', '192.0.2.130', 'US', 'git/2.43.0'),
-        gh('release-mgr-2', '192.0.2.131', 'US', 'git/2.43.0'),
+        withAccess(gh('release-mgr', '192.0.2.130', 'US', 'git/2.43.0'), CLASSIC_TOKEN),
+        withAccess(gh('release-mgr-2', '192.0.2.131', 'US', 'git/2.43.0'), CLASSIC_TOKEN),
       ],
       history: [ipHistory('192.0.2.82'), ipHistory('192.0.2.83')],
     },
@@ -538,8 +560,8 @@ export const GH_NEW_IP: ThinSpec = {
       hour: 10,
       fields: { 'github.user_agent': CHROME },
       variants: [
-        gh('a-chen', '192.0.2.140', 'US', CHROME),
-        gh('b-ortiz', '192.0.2.141', 'US', CHROME),
+        withAccess(gh('a-chen', '192.0.2.140', 'US', CHROME)),
+        withAccess(gh('b-ortiz', '192.0.2.141', 'US', CHROME)),
       ],
       history: [ipHistory('192.0.2.122'), ipHistory('192.0.2.123')],
     },
@@ -547,8 +569,8 @@ export const GH_NEW_IP: ThinSpec = {
       hour: 6,
       fields: { 'github.user_agent': 'git/2.43.0' },
       variants: [
-        gh('m-lindqvist', '203.0.113.150', 'DE', 'git/2.43.0'),
-        gh('new-hire-qa', '203.0.113.151', 'PL', 'git/2.43.0'),
+        withAccess(gh('m-lindqvist', '203.0.113.150', 'DE', 'git/2.43.0')),
+        withAccess(gh('new-hire-qa', '203.0.113.151', 'PL', 'git/2.43.0')),
       ],
       history: [ipHistory('192.0.2.124'), ipHistory('192.0.2.125')],
     },

@@ -16,6 +16,8 @@ const UPGRADED_RULES = new Set([
   '260486ee-7d98-11ee-9599-f661ea17fbcd',
   '90c0ce77-3fb4-484f-a8ad-4648e12b35b1',
   '5beaebc1-cc13-4bfc-9949-776f9e0dc318',
+  '3af4cb9b-973f-4c54-be2b-7623c0e21b2b',
+  '1502a836-84b2-11ef-b026-f661ea17fbcc',
 ]);
 
 const ALL = [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK];
@@ -27,7 +29,7 @@ describe('pack output that earlier scores depend on', () => {
   it('leaves every scenario of every other rule as it was', () => {
     const scenarios = WITHOUT_TEMPLATES.filter((scenario) => untouched(scenario.rule.ruleId));
     expect(hashOf(scenarios)).toBe(
-      'e94df8ed00f63303e2d68b9f5a5c83c2cf8969e9d7acc51b4dc543173144b1db'
+      '886cbdffa4f2a7fb869ce1a5bc689305ca1a36319ca7661950e87679d0238d0f'
     );
   });
 
@@ -39,7 +41,7 @@ describe('pack output that earlier scores depend on', () => {
       )
       .map(({ key, fields, timestamp }) => ({ key, fields, timestamp }));
     expect(hashOf(planned)).toBe(
-      '237456bb8d6a4c80653d3670a24062dff916179f83bd6107c5b47b10cd6f6749'
+      'b8b52c6d9afdee5aac3f5d51e062aa8d96be29484e7e377009071c12e8bff402'
     );
   });
 });

@@ -54,6 +54,8 @@ const PEOPLE: Array<[first: string, last: string]> = [
   ['Noor', 'Farouk'],
   ['Olga', 'Marin'],
   ['Pavel', 'Horak'],
+  ['Rania', 'Suleiman'],
+  ['Stellan', 'Berg'],
 ];
 
 const person = (at: number): Fields => {
@@ -151,16 +153,65 @@ const SSO_BASE = {
   'okta.event_type': 'user.authentication.sso',
 };
 
+interface Network {
+  asn: number;
+  org: string;
+  domain: string;
+}
+
+// The documentation address ranges have no GeoIP or ASN records, so these networks are authored.
+// The AS numbers come from the private-use range.
+const HOSTING: Network = { asn: 64496, org: 'Example Hosting Ltd', domain: 'example-hosting.example' };
+const CLOUD_COMPUTE: Network = { asn: 64497, org: 'Example Cloud Compute', domain: 'example-compute.example' };
+const BROADBAND: Network = { asn: 64498, org: 'Example Broadband', domain: 'example-broadband.example' };
+const CORPORATE: Network = { asn: 64499, org: 'Example Corporate Networks', domain: 'corp.example.cloud' };
+const MOBILE: Network = { asn: 64500, org: 'Example Mobile', domain: 'example-mobile.example' };
+const TRANSIT: Network = { asn: 64501, org: 'Example Transit Services', domain: 'example-transit.example' };
+
+interface Novelty {
+  ip: boolean;
+  city: boolean;
+  country: boolean;
+}
+
+const NONE: Novelty = { ip: false, city: false, country: false };
+const NEW_ADDRESS: Novelty = { ip: true, city: false, country: false };
+const NEW_CITY: Novelty = { ip: true, city: true, country: false };
+const NEW_COUNTRY: Novelty = { ip: true, city: true, country: true };
+
+const behavior = (novel: boolean): string => (novel ? 'POSITIVE' : 'NEGATIVE');
+
+// Okta derives the risk level from the address, city and country behaviors. The device is always
+// new because the rule fires on a user agent the user has not used before.
+const signals = (network: Network, novelty: Novelty): Fields => {
+  const novel = [novelty.ip, novelty.city, novelty.country].filter(Boolean).length;
+  return {
+    'okta.debug_context.debug_data.behaviors.New_Device': 'POSITIVE',
+    'okta.debug_context.debug_data.behaviors.New_IP': behavior(novelty.ip),
+    'okta.debug_context.debug_data.behaviors.New_City': behavior(novelty.city),
+    'okta.debug_context.debug_data.behaviors.New_Country': behavior(novelty.country),
+    'okta.debug_context.debug_data.risk_level': ['LOW', 'MEDIUM', 'MEDIUM', 'HIGH'][novel],
+    'okta.security_context.as.number': network.asn,
+    'okta.security_context.as.organization.name': network.org,
+    'okta.security_context.isp': network.org,
+    'okta.security_context.domain': network.domain,
+    'okta.client.zone': 'null',
+    'okta.authentication_context.credential_type': 'ASSERTION',
+  };
+};
+
 const sso = (
   at: number,
   agent: string,
   ip: string,
   country: string,
   city: string,
+  context: Fields,
   device = 'Unknown'
 ): Fields => ({
   ...person(at),
   ...OKTA_CLIENT(ip, country, city, false, agent),
+  ...context,
   'okta.client.user_agent.raw_user_agent': agent,
   'okta.client.device': device,
 });
@@ -196,9 +247,9 @@ export const OKTA_SSO_UNKNOWN_DEVICE: ThinSpec = {
       hour: 3,
       fields: {},
       variants: [
-        sso(0, REQUESTS('2.31.0'), '198.51.100.130', 'RO', 'Bucharest'),
-        sso(1, 'Go-http-client/2.0', '198.51.100.131', 'MD', 'Chisinau'),
-        sso(2, REQUESTS('2.32.3'), '198.51.100.132', 'BR', 'Sao Paulo', 'unknown'),
+        sso(0, REQUESTS('2.31.0'), '198.51.100.130', 'RO', 'Bucharest', signals(HOSTING, NEW_COUNTRY)),
+        sso(1, 'Go-http-client/2.0', '198.51.100.131', 'MD', 'Chisinau', signals(HOSTING, NEW_COUNTRY)),
+        sso(2, REQUESTS('2.32.3'), '198.51.100.132', 'BR', 'Sao Paulo', signals(CLOUD_COMPUTE, NEW_COUNTRY), 'unknown'),
       ],
       history: [SLACK('4.36.140'), SLACK('4.36.140'), ZOOM('5.17.5')].map(earlierAgent),
     },
@@ -206,18 +257,26 @@ export const OKTA_SSO_UNKNOWN_DEVICE: ThinSpec = {
       hour: 22,
       fields: {},
       variants: [
-        sso(3, SLACK('4.37.101'), '203.0.113.220', 'US', 'Columbus'),
-        sso(4, ZOOM('5.17.11'), '203.0.113.221', 'US', 'Dayton'),
-        sso(5, OUTLOOK_IOS('4.2412.0'), '203.0.113.222', 'US', 'Akron', 'unknown'),
+        sso(3, SLACK('4.37.101'), '203.0.113.220', 'US', 'Columbus', signals(BROADBAND, NEW_ADDRESS)),
+        sso(4, ZOOM('5.17.11'), '203.0.113.221', 'US', 'Dayton', signals(BROADBAND, NEW_ADDRESS)),
+        sso(5, OUTLOOK_IOS('4.2412.0'), '203.0.113.222', 'US', 'Akron', signals(MOBILE, NEW_CITY), 'unknown'),
+        sso(42, SLACK('4.37.104'), '203.0.113.240', 'US', 'Toledo', signals(BROADBAND, NEW_ADDRESS)),
+        sso(43, ZOOM('5.17.12'), '203.0.113.241', 'US', 'Canton', signals(BROADBAND, NEW_ADDRESS), 'unknown'),
       ],
-      history: [SLACK('4.36.140'), ZOOM('5.17.5'), OUTLOOK_IOS('4.2410.1')].map(earlierAgent),
+      history: [
+        SLACK('4.36.140'),
+        ZOOM('5.17.5'),
+        OUTLOOK_IOS('4.2410.1'),
+        SLACK('4.36.140'),
+        ZOOM('5.17.5'),
+      ].map(earlierAgent),
     },
     lookalike: {
       hour: 13,
       fields: {},
       variants: [
-        sso(6, REQUESTS('2.31.0'), '192.0.2.170', 'US', 'Austin'),
-        sso(7, 'Go-http-client/2.0', '192.0.2.171', 'US', 'Austin', 'unknown'),
+        sso(6, REQUESTS('2.31.0'), '192.0.2.170', 'US', 'Austin', signals(CORPORATE, NONE)),
+        sso(7, 'Go-http-client/2.0', '192.0.2.171', 'US', 'Austin', signals(CORPORATE, NEW_ADDRESS), 'unknown'),
       ],
       history: [SLACK('4.36.140'), ZOOM('5.17.5')].map(earlierAgent),
     },
@@ -225,8 +284,8 @@ export const OKTA_SSO_UNKNOWN_DEVICE: ThinSpec = {
       hour: 10,
       fields: {},
       variants: [
-        sso(8, 'okta-aws-cli/2.1.2', '192.0.2.172', 'US', 'Austin'),
-        sso(9, SAML2AWS('2.36.13'), '192.0.2.173', 'US', 'Austin'),
+        sso(8, 'okta-aws-cli/2.1.2', '192.0.2.172', 'US', 'Austin', signals(CORPORATE, NONE)),
+        sso(9, SAML2AWS('2.36.13'), '192.0.2.173', 'US', 'Austin', signals(CORPORATE, NONE)),
       ],
       history: [SAML2AWS('2.36.10'), SAML2AWS('2.36.10')].map(earlierAgent),
     },
@@ -234,8 +293,8 @@ export const OKTA_SSO_UNKNOWN_DEVICE: ThinSpec = {
       hour: 5,
       fields: {},
       variants: [
-        sso(10, 'curl/8.4.0', '203.0.113.223', 'DE', 'Frankfurt'),
-        sso(11, REQUESTS('2.32.3'), '203.0.113.224', 'PT', 'Lisbon', 'unknown'),
+        sso(10, 'curl/8.4.0', '203.0.113.223', 'DE', 'Frankfurt', signals(TRANSIT, NEW_COUNTRY)),
+        sso(11, REQUESTS('2.32.3'), '203.0.113.224', 'PT', 'Lisbon', signals(CLOUD_COMPUTE, NEW_COUNTRY), 'unknown'),
       ],
       history: [SLACK('4.36.140'), ZOOM('5.17.5')].map(earlierAgent),
     },
@@ -250,14 +309,16 @@ const ssoStory = (
   start: number,
   agentOf: (at: number) => string,
   earlier: string,
-  addressOf: (at: number) => string
+  addressOf: (at: number) => string,
+  network: Network,
+  novelty: (at: number) => Novelty
 ): ThinRoutineStory => ({
   name,
   source: SSO_DESCRIPTION,
   hour,
   fields: {},
   variants: Array.from({ length: 6 }, (_unused, at) =>
-    sso(start + at, agentOf(at), addressOf(at), 'US', CITIES[at], at % 2 ? 'unknown' : 'Unknown')
+    sso(start + at, agentOf(at), addressOf(at), 'US', CITIES[at], signals(network, novelty(at)), at % 2 ? 'unknown' : 'Unknown')
   ),
   history: Array.from({ length: 6 }, () => earlierAgent(earlier)),
 });
@@ -269,7 +330,9 @@ export const OKTA_SSO_UNKNOWN_DEVICE_ROUTINE: ThinRoutineStory[] = [
     12,
     (at) => SLACK(['4.37.101', '4.38.115', '4.38.121'][at % 3]),
     SLACK('4.36.140'),
-    (at) => `192.0.2.${174 + at}`
+    (at) => `192.0.2.${174 + at}`,
+    BROADBAND,
+    (at) => (at % 3 ? NONE : NEW_ADDRESS)
   ),
   ssoStory(
     'meeting_app_update',
@@ -277,7 +340,9 @@ export const OKTA_SSO_UNKNOWN_DEVICE_ROUTINE: ThinRoutineStory[] = [
     18,
     (at) => ZOOM(['5.17.11', '6.0.2'][at % 2]),
     ZOOM('5.17.5'),
-    (at) => `192.0.2.${180 + at}`
+    (at) => `192.0.2.${180 + at}`,
+    BROADBAND,
+    (at) => (at % 3 ? NONE : NEW_ADDRESS)
   ),
   ssoStory(
     'mobile_mail_app_update',
@@ -285,7 +350,9 @@ export const OKTA_SSO_UNKNOWN_DEVICE_ROUTINE: ThinRoutineStory[] = [
     24,
     (at) => OUTLOOK_IOS(['4.2412.0', '4.2413.0', '4.2414.1'][at % 3]),
     OUTLOOK_IOS('4.2410.1'),
-    (at) => `203.0.113.${225 + at}`
+    (at) => `203.0.113.${225 + at}`,
+    MOBILE,
+    (at) => (at % 3 ? NEW_ADDRESS : NEW_CITY)
   ),
   ssoStory(
     'command_line_sign_on_tool',
@@ -293,7 +360,9 @@ export const OKTA_SSO_UNKNOWN_DEVICE_ROUTINE: ThinRoutineStory[] = [
     30,
     (at) => [SAML2AWS('2.36.13'), 'okta-aws-cli/2.1.2', REQUESTS('2.31.0')][at % 3],
     SAML2AWS('2.36.10'),
-    (at) => `192.0.2.${186 + at}`
+    (at) => `192.0.2.${186 + at}`,
+    CORPORATE,
+    () => NONE
   ),
   ssoStory(
     'privacy_browser',
@@ -301,6 +370,8 @@ export const OKTA_SSO_UNKNOWN_DEVICE_ROUTINE: ThinRoutineStory[] = [
     36,
     (at) => DUCKDUCKGO(['1.118.0', '1.119.0'][at % 2]),
     DUCKDUCKGO('1.117.0'),
-    (at) => `203.0.113.${231 + at}`
+    (at) => `203.0.113.${231 + at}`,
+    BROADBAND,
+    (at) => (at % 2 ? NEW_ADDRESS : NEW_COUNTRY)
   ),
 ];

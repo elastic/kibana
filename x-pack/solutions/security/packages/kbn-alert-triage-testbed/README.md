@@ -82,4 +82,4 @@ This is a separate tool from the data generator in `security_solution/scripts/da
 
 ## Limits
 
-The corpus is synthetic and its labels are not reviewed by a person. A language model drafted most alert details. Passing the shortcut gates does not show the corpus is realistic.
+The corpus is synthetic and its labels are not reviewed by a person. A language model drafted most alert details. Passing the shortcut gates does not show the corpus is realistic. Okta and GitHub alerts use the field names the Elastic integrations write. The Okta unknown-device and GitHub new-address rules also carry behavior flags, network details and token fields that follow each story, but the documentation address ranges have no GeoIP or ASN records, so the networks and AS numbers are invented.
