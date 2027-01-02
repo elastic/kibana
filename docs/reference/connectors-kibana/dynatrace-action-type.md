@@ -43,7 +43,7 @@ Authentication
 | `getEvent` | Get one event by ID. Parameters: `eventId` (required). |
 | `queryMetrics` | Query metric data points. Parameters: `metricSelector` (required), `from`, `to`, `resolution`, `entitySelector`. |
 | `listMetrics` | Discover metric keys/descriptors. Parameters: `metricSelector`, `text`, `fields`, `pageSize`, `nextPageKey`. |
-| `getMetricDescriptor` | Get one metric descriptor. Parameters: `metricId` (required), `fields`. |
+| `getMetricDescriptor` | Get one metric descriptor. Parameters: `metricId` (required). |
 | `listEntities` | List monitored entities. Parameters: `entitySelector` (required), `from`, `to`, `fields`, `pageSize`, `nextPageKey`. |
 | `getEntity` | Get one entity by ID. Parameters: `entityId` (required), `fields`, `from`, `to`. |
 | `createMaintenanceWindow` | Create a once-off maintenance window (Settings API). Parameters: `name` (required), `filter` (required DQL), `startDateTime` (required), `durationMinutes` (required), `description`, `enabled`, `autoDelete`, `timezone`. |

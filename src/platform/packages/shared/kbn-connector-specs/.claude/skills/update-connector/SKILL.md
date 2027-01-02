@@ -186,6 +186,10 @@ would, with `review-connector`'s "Vendor API Artifacts" checklist: the snapshot 
 vendor's changes from Step 1, and operations added to or removed from `manifest.json` should match your
 handler changes.
 
+A source moved to a new host also changes the `update-connector-fixer` workflow's allowed hosts: the
+script then updates `.github/workflows/update-connector-fixer.md` and its lock file. Commit both with the
+artifacts.
+
 ## Step 4: Verify
 
 Run each check and fix every failure for this connector:

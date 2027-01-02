@@ -1,0 +1,209 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "problems",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/problems",
+        "source": "v2"
+      }
+    ],
+    "addProblemComment": [
+      {
+        "method": "post",
+        "path": "/problems/{problemId}/comments",
+        "source": "v2"
+      }
+    ],
+    "closeProblem": [
+      {
+        "method": "post",
+        "path": "/problems/{problemId}/close",
+        "source": "v2"
+      }
+    ],
+    "createMaintenanceWindow": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/settings/objects",
+        "source": "v2"
+      }
+    ],
+    "deleteMaintenanceWindow": [
+      {
+        "method": "delete",
+        "path": "/settings/objects/{objectId}",
+        "source": "v2"
+      }
+    ],
+    "getEntity": [
+      {
+        "method": "get",
+        "path": "/entities/{entityId}",
+        "source": "v2"
+      }
+    ],
+    "getEvent": [
+      {
+        "method": "get",
+        "path": "/events/{eventId}",
+        "source": "v2"
+      }
+    ],
+    "getMetricDescriptor": [
+      {
+        "method": "get",
+        "path": "/metrics/{metricKey}",
+        "source": "v2"
+      }
+    ],
+    "getProblem": [
+      {
+        "method": "get",
+        "path": "/problems/{problemId}",
+        "source": "v2"
+      }
+    ],
+    "ingestEvent": [
+      {
+        "method": "post",
+        "path": "/events/ingest",
+        "source": "v2"
+      }
+    ],
+    "listEntities": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "entities",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/entities",
+        "source": "v2"
+      }
+    ],
+    "listEvents": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "events",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/events",
+        "source": "v2"
+      }
+    ],
+    "listMaintenanceWindows": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/settings/objects",
+        "source": "v2"
+      }
+    ],
+    "listMetrics": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "metrics",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/metrics",
+        "source": "v2"
+      }
+    ],
+    "listProblemComments": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "comments",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/problems/{problemId}/comments",
+        "source": "v2"
+      }
+    ],
+    "listProblems": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "nextPageKey",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "problems",
+            "nextPath": "nextPageKey"
+          },
+          "style": "cursor"
+        },
+        "path": "/problems",
+        "source": "v2"
+      }
+    ],
+    "queryMetrics": [
+      {
+        "method": "get",
+        "path": "/metrics/query",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "v2": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2027-01-01T05:23:12.100Z",
+      "format": "openapi",
+      "url": "https://docs.dynatrace.com/latest/public/openapi/api-environment-v2.json"
+    }
+  }
+}

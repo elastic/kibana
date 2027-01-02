@@ -1,0 +1,3167 @@
+{
+  "components": {
+    "schemas": {
+      "AlertingProfileStub": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AnyValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "array"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "AppliedFilter": {
+        "properties": {
+          "appliedTo": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/Filter"
+          }
+        },
+        "required": [
+          "appliedTo"
+        ],
+        "type": "object"
+      },
+      "Comment": {
+        "properties": {
+          "authorName": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "context": {
+            "type": "string"
+          },
+          "createdAtTimestamp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAtTimestamp"
+        ],
+        "type": "object"
+      },
+      "CommentRequestDtoImpl": {
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "CommentsList": {
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "type": "array"
+          },
+          "nextPageKey": {
+            "type": "string"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "comments",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "ConstraintViolation": {
+        "properties": {
+          "location": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "parameterLocation": {
+            "enum": [
+              "HEADER",
+              "PATH",
+              "PAYLOAD_BODY",
+              "QUERY"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EnrichedManagementZoneDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceSetting": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EnrichedTagDto": {
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceSetting": {
+            "type": "string"
+          },
+          "stringRepresentation": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EntitiesList": {
+        "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/Entity"
+            },
+            "type": "array"
+          },
+          "nextPageKey": {
+            "type": "string"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "Entity": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "firstSeenTms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fromRelationships": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/EntityId"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/EntityIcon"
+          },
+          "lastSeenTms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "managementZones": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichedManagementZoneDto"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "properties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichedTagDto"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "toRelationships": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/EntityId"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EntityIcon": {
+        "properties": {
+          "customIconPath": {
+            "type": "string"
+          },
+          "primaryIconType": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "secondaryIconType": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EntityId": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EntityStub": {
+        "properties": {
+          "entityId": {
+            "$ref": "#/components/schemas/EntityId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "constraintViolations": {
+            "items": {
+              "$ref": "#/components/schemas/ConstraintViolation"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorEnvelope": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        },
+        "type": "object"
+      },
+      "Event": {
+        "properties": {
+          "correlationId": {
+            "type": "string"
+          },
+          "endTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entityId": {
+            "$ref": "#/components/schemas/EntityStub"
+          },
+          "entityTags": {
+            "items": {
+              "$ref": "#/components/schemas/METag"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "frequentEvent": {
+            "type": "boolean"
+          },
+          "managementZones": {
+            "items": {
+              "$ref": "#/components/schemas/ManagementZone"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/EventProperty"
+            },
+            "type": "array"
+          },
+          "startTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "CLOSED",
+              "OPEN"
+            ],
+            "type": "string"
+          },
+          "suppressAlert": {
+            "type": "boolean"
+          },
+          "suppressProblem": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "underMaintenance": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EventIngest": {
+        "properties": {
+          "endTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entitySelector": {
+            "type": "string"
+          },
+          "eventType": {
+            "enum": [
+              "AVAILABILITY_EVENT",
+              "CUSTOM_ALERT",
+              "CUSTOM_ANNOTATION",
+              "CUSTOM_CONFIGURATION",
+              "CUSTOM_DEPLOYMENT",
+              "CUSTOM_INFO",
+              "ERROR_EVENT",
+              "MARKED_FOR_TERMINATION",
+              "PERFORMANCE_EVENT",
+              "RESOURCE_CONTENTION_EVENT",
+              "WARNING"
+            ],
+            "type": "string"
+          },
+          "properties": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "startTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "timeout": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventType",
+          "title"
+        ],
+        "type": "object"
+      },
+      "EventIngestResult": {
+        "properties": {
+          "correlationId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "INVALID_ENTITY_TYPE",
+              "INVALID_METADATA",
+              "INVALID_TIMESTAMPS",
+              "OK"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EventIngestResults": {
+        "properties": {
+          "eventIngestResults": {
+            "items": {
+              "$ref": "#/components/schemas/EventIngestResult"
+            },
+            "type": "array"
+          },
+          "reportCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "EventList": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "nextPageKey": {
+            "type": "string"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "EventProperty": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Evidence": {
+        "discriminator": {
+          "propertyName": "evidenceType"
+        },
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/EntityStub"
+          },
+          "evidenceType": {
+            "enum": [
+              "AVAILABILITY_EVIDENCE",
+              "EVENT",
+              "MAINTENANCE_WINDOW",
+              "METRIC",
+              "TRANSACTIONAL"
+            ],
+            "type": "string"
+          },
+          "groupingEntity": {
+            "$ref": "#/components/schemas/EntityStub"
+          },
+          "rootCauseRelevant": {
+            "type": "boolean"
+          },
+          "startTime": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "displayName",
+          "entity",
+          "evidenceType",
+          "rootCauseRelevant",
+          "startTime"
+        ],
+        "type": "object"
+      },
+      "EvidenceDetails": {
+        "properties": {
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "details",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "Filter": {
+        "properties": {
+          "operands": {
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "type": "array"
+          },
+          "referenceInvocation": {
+            "$ref": "#/components/schemas/Invocation"
+          },
+          "referenceString": {
+            "type": "string"
+          },
+          "referenceValue": {
+            "type": "number"
+          },
+          "rollup": {
+            "$ref": "#/components/schemas/Rollup"
+          },
+          "targetDimension": {
+            "type": "string"
+          },
+          "targetDimensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "and",
+              "contains",
+              "eq",
+              "existsKey",
+              "ge",
+              "gt",
+              "in",
+              "le",
+              "lt",
+              "ne",
+              "not",
+              "or",
+              "otherwise",
+              "prefix",
+              "remainder",
+              "series",
+              "suffix"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Identity": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "all-users",
+              "group",
+              "user"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "Impact": {
+        "discriminator": {
+          "propertyName": "impactType"
+        },
+        "properties": {
+          "estimatedAffectedUsers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "impactType": {
+            "enum": [
+              "APPLICATION",
+              "CUSTOM_APPLICATION",
+              "MOBILE",
+              "SERVICE"
+            ],
+            "type": "string"
+          },
+          "impactedEntity": {
+            "$ref": "#/components/schemas/EntityStub"
+          }
+        },
+        "required": [
+          "estimatedAffectedUsers",
+          "impactType",
+          "impactedEntity"
+        ],
+        "type": "object"
+      },
+      "ImpactAnalysis": {
+        "properties": {
+          "impacts": {
+            "items": {
+              "$ref": "#/components/schemas/Impact"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "impacts"
+        ],
+        "type": "object"
+      },
+      "Invocation": {
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "function": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LinkedProblem": {
+        "properties": {
+          "displayId": {
+            "type": "string"
+          },
+          "problemId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayId",
+          "problemId"
+        ],
+        "type": "object"
+      },
+      "METag": {
+        "properties": {
+          "context": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "stringRepresentation": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ManagementZone": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MetricData": {
+        "properties": {
+          "nextPageKey": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "result": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSeriesCollection"
+            },
+            "type": "array"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "resolution",
+          "result",
+          "totalCount",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "MetricDefaultAggregation": {
+        "properties": {
+          "parameter": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "auto",
+              "avg",
+              "count",
+              "max",
+              "median",
+              "min",
+              "percentile",
+              "sum",
+              "value"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "MetricDescriptor": {
+        "properties": {
+          "aggregationTypes": {
+            "items": {
+              "enum": [
+                "auto",
+                "avg",
+                "count",
+                "max",
+                "median",
+                "min",
+                "percentile",
+                "sum",
+                "value"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dduBillable": {
+            "type": "boolean"
+          },
+          "defaultAggregation": {
+            "$ref": "#/components/schemas/MetricDefaultAggregation"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dimensionCardinalities": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDimensionCardinality"
+            },
+            "type": "array"
+          },
+          "dimensionDefinitions": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDimensionDefinition"
+            },
+            "type": "array"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "entityType": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "impactRelevant": {
+            "type": "boolean"
+          },
+          "lastWritten": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latency": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maximumValue": {
+            "format": "double",
+            "type": "number"
+          },
+          "metricId": {
+            "type": "string"
+          },
+          "metricSelector": {
+            "type": "string"
+          },
+          "metricValueType": {
+            "$ref": "#/components/schemas/MetricValueType"
+          },
+          "minimumValue": {
+            "format": "double",
+            "type": "number"
+          },
+          "resolutionInfSupported": {
+            "type": "boolean"
+          },
+          "rootCauseRelevant": {
+            "type": "boolean"
+          },
+          "scalar": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "transformations": {
+            "items": {
+              "enum": [
+                "asGauge",
+                "asHistogram",
+                "default",
+                "delta",
+                "evaluateModel",
+                "filter",
+                "fold",
+                "histogram",
+                "last",
+                "lastReal",
+                "limit",
+                "merge",
+                "names",
+                "parents",
+                "partition",
+                "rate",
+                "rollup",
+                "setUnit",
+                "smooth",
+                "sort",
+                "splitBy",
+                "timeshift",
+                "toUnit"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "unit": {
+            "type": "string"
+          },
+          "unitDisplayFormat": {
+            "enum": [
+              "binary",
+              "decimal"
+            ],
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metricId"
+        ],
+        "type": "object"
+      },
+      "MetricDescriptorCollection": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricDescriptor"
+            },
+            "type": "array"
+          },
+          "nextPageKey": {
+            "nullable": true,
+            "type": "string"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metrics",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "MetricDimensionCardinality": {
+        "properties": {
+          "estimate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "relative": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "estimate",
+          "key",
+          "relative"
+        ],
+        "type": "object"
+      },
+      "MetricDimensionDefinition": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "index": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "ENTITY",
+              "NUMBER",
+              "OTHER",
+              "STRING",
+              "VOID"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName",
+          "index",
+          "key",
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "MetricQueryDQLTranslation": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "not supported",
+              "success"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MetricSeries": {
+        "properties": {
+          "dimensionMap": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "timestamps": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "values": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dimensionMap",
+          "dimensions",
+          "timestamps",
+          "values"
+        ],
+        "type": "object"
+      },
+      "MetricSeriesCollection": {
+        "properties": {
+          "appliedOptionalFilters": {
+            "items": {
+              "$ref": "#/components/schemas/AppliedFilter"
+            },
+            "type": "array"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MetricSeries"
+            },
+            "type": "array"
+          },
+          "dataPointCountRatio": {
+            "format": "float",
+            "type": "number"
+          },
+          "dimensionCountRatio": {
+            "format": "float",
+            "type": "number"
+          },
+          "dql": {
+            "$ref": "#/components/schemas/MetricQueryDQLTranslation"
+          },
+          "metricId": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data",
+          "dataPointCountRatio",
+          "dimensionCountRatio",
+          "metricId"
+        ],
+        "type": "object"
+      },
+      "MetricValueType": {
+        "properties": {
+          "type": {
+            "enum": [
+              "error",
+              "score",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "Modification": {
+        "properties": {
+          "first": {
+            "type": "boolean"
+          },
+          "modifiablePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "movable": {
+            "type": "boolean"
+          },
+          "nonModifiablePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "modifiablePaths",
+          "nonModifiablePaths"
+        ],
+        "type": "object"
+      },
+      "ModificationInfo": {
+        "deprecated": true,
+        "properties": {
+          "deletable": {
+            "type": "boolean"
+          },
+          "first": {
+            "type": "boolean"
+          },
+          "modifiable": {
+            "type": "boolean"
+          },
+          "modifiablePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "movable": {
+            "type": "boolean"
+          },
+          "nonModifiablePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "readOnly": true,
+        "required": [
+          "deletable",
+          "modifiable",
+          "modifiablePaths",
+          "movable",
+          "nonModifiablePaths"
+        ],
+        "type": "object"
+      },
+      "ObjectsList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SettingsObject"
+            },
+            "type": "array"
+          },
+          "nextPageKey": {
+            "type": "string"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "Problem": {
+        "properties": {
+          "affectedEntities": {
+            "items": {
+              "$ref": "#/components/schemas/EntityStub"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "displayId": {
+            "type": "string"
+          },
+          "endTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entityTags": {
+            "items": {
+              "$ref": "#/components/schemas/METag"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "evidenceDetails": {
+            "$ref": "#/components/schemas/EvidenceDetails"
+          },
+          "impactAnalysis": {
+            "$ref": "#/components/schemas/ImpactAnalysis"
+          },
+          "impactLevel": {
+            "enum": [
+              "APPLICATION",
+              "ENVIRONMENT",
+              "INFRASTRUCTURE",
+              "SERVICES"
+            ],
+            "type": "string"
+          },
+          "impactedEntities": {
+            "items": {
+              "$ref": "#/components/schemas/EntityStub"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "k8s.cluster.name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "k8s.cluster.uid": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "k8s.namespace.name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "linkedProblemInfo": {
+            "$ref": "#/components/schemas/LinkedProblem"
+          },
+          "managementZones": {
+            "items": {
+              "$ref": "#/components/schemas/ManagementZone"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "problemFilters": {
+            "items": {
+              "$ref": "#/components/schemas/AlertingProfileStub"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "problemId": {
+            "type": "string"
+          },
+          "recentComments": {
+            "$ref": "#/components/schemas/CommentsList"
+          },
+          "rootCauseEntity": {
+            "$ref": "#/components/schemas/EntityStub"
+          },
+          "severityLevel": {
+            "enum": [
+              "AVAILABILITY",
+              "CUSTOM_ALERT",
+              "ERROR",
+              "INFO",
+              "MONITORING_UNAVAILABLE",
+              "PERFORMANCE",
+              "RESOURCE_CONTENTION"
+            ],
+            "type": "string"
+          },
+          "startTime": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "CLOSED",
+              "OPEN"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "affectedEntities",
+          "displayId",
+          "endTime",
+          "impactLevel",
+          "impactedEntities",
+          "managementZones",
+          "problemFilters",
+          "problemId",
+          "severityLevel",
+          "startTime",
+          "status",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ProblemCloseRequestDtoImpl": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "ProblemCloseResult": {
+        "properties": {
+          "closeTimestamp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "closing": {
+            "type": "boolean"
+          },
+          "comment": {
+            "$ref": "#/components/schemas/Comment"
+          },
+          "problemId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "closeTimestamp",
+          "closing",
+          "problemId"
+        ],
+        "type": "object"
+      },
+      "Problems": {
+        "properties": {
+          "nextPageKey": {
+            "type": "string"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
+          "totalCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "problems",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "ResourceContext": {
+        "properties": {
+          "modifications": {
+            "$ref": "#/components/schemas/Modification"
+          },
+          "operations": {
+            "items": {
+              "enum": [
+                "delete",
+                "read",
+                "write"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "readOnly": true,
+        "required": [
+          "modifications",
+          "operations"
+        ],
+        "type": "object"
+      },
+      "Rollup": {
+        "properties": {
+          "parameter": {
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "AUTO",
+              "AVG",
+              "COUNT",
+              "MAX",
+              "MEDIAN",
+              "MIN",
+              "PERCENTILE",
+              "SUM",
+              "VALUE"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SettingsObject": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "modificationInfo": {
+            "$ref": "#/components/schemas/ModificationInfo"
+          },
+          "modified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "modifiedBy": {
+            "type": "string"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Identity"
+          },
+          "resourceContext": {
+            "$ref": "#/components/schemas/ResourceContext"
+          },
+          "schemaId": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "searchSummary": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "updateToken": {
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnyValue"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SettingsObjectCreate": {
+        "properties": {
+          "externalId": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "insertAfter": {
+            "type": "string"
+          },
+          "objectId": {
+            "type": "string"
+          },
+          "schemaId": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnyValue"
+              }
+            ]
+          }
+        },
+        "required": [
+          "schemaId",
+          "scope",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SettingsObjectResponse": {
+        "properties": {
+          "code": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          },
+          "invalidValue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnyValue"
+              }
+            ]
+          },
+          "objectId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Api-Token": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      },
+      "ssoAuth": {
+        "flows": {
+          "clientCredentials": {
+            "scopes": {
+              "adaptive-traffic-management:sampling-configuration:read": "Read Adaptive Traffic Management sampling configuration",
+              "api-tokens:tokens:read": "Read API tokens",
+              "api-tokens:tokens:write": "Write API tokens",
+              "deobfuscation:symbol-files:delete": "Delete deobfuscation symbol/mapping files",
+              "deobfuscation:symbol-files:read": "Read deobfuscation symbol/mapping files",
+              "deobfuscation:symbol-files:write": "Write deobfuscation symbol/mapping files",
+              "environment-api:activegate-tokens:create": "Create ActiveGate tokens",
+              "environment-api:activegate-tokens:read": "Read ActiveGate tokens",
+              "environment-api:activegate-tokens:write": "Write ActiveGate tokens",
+              "environment-api:activegates:read": "Read ActiveGates",
+              "environment-api:activegates:write": "Write ActiveGates",
+              "environment-api:agent-connection-tokens:read": "Read agent connection tokens",
+              "environment-api:api-tokens:read": "Read API tokens",
+              "environment-api:api-tokens:write": "Write API tokens",
+              "environment-api:attacks:read": "Read Attacks",
+              "environment-api:audit-logs:read": "Read audit logs",
+              "environment-api:credentials:read": "Read credentials",
+              "environment-api:credentials:write": "Write credentials",
+              "environment-api:deployment:download": "Download installers",
+              "environment-api:entities:read": "Read entities",
+              "environment-api:entities:write": "Write entities",
+              "environment-api:events:read": "Read events",
+              "environment-api:events:write": "Write events",
+              "environment-api:extension-configuration-actions:write": "Actions for extension monitoring configuration",
+              "environment-api:extension-configurations:read": "Read extension monitoring configurations",
+              "environment-api:extension-configurations:write": "Write extension monitoring configurations",
+              "environment-api:extensions:read": "Read extensions",
+              "environment-api:extensions:write": "Write extensions",
+              "environment-api:metrics:read": "Read metrics",
+              "environment-api:metrics:write": "Write metrics",
+              "environment-api:network-zones:read": "Read network zones",
+              "environment-api:network-zones:write": "Write network zones",
+              "environment-api:problems:read": "Read problems",
+              "environment-api:problems:write": "Write problems",
+              "environment-api:releases:read": "Read releases",
+              "environment-api:rum:read": "Read RUM JavaScript tag",
+              "environment-api:security-problems:read": "Read Security Problems",
+              "environment-api:security-problems:write": "Write Security Problems",
+              "environment-api:slo:read": "Read SLOs",
+              "environment-api:slo:write": "Write SLOs",
+              "environment-api:symbol-files:read": "Read symbol/mapping files",
+              "environment-api:synthetic-execution:read": "Read Synthetic executions",
+              "environment-api:synthetic-execution:write": "Write Synthetic executions",
+              "environment-api:synthetic-monitors:read": "Read Synthetic monitors",
+              "environment-api:synthetic-monitors:write": "Write Synthetic monitors",
+              "environment-api:synthetic:read": "Read Synthetic",
+              "environment-api:synthetic:write": "Write Synthetic",
+              "environment-api:tenant-token-rotation:write": "Rotate Tenant token",
+              "extensions:discovery.jmx:read": "Read discovered JMX metrics via extensions",
+              "extensions:discovery.pmi:read": "Read discovered PMI metrics via extensions",
+              "fleet-management:activegate.tokens:create": "Create (only) ActiveGate tokens",
+              "fleet-management:activegate.tokens:read": "Read ActiveGate tokens",
+              "fleet-management:activegate.tokens:write": "Create and delete ActiveGate tokens",
+              "fleet-management:activegates:read": "Read ActiveGates",
+              "fleet-management:activegates:write": "Write ActiveGates",
+              "fleet-management:container-images:read": "Read URIs of container images",
+              "fleet-management:network-zones:read": "Read network zones",
+              "fleet-management:network-zones:write": "Write network zones",
+              "fleet-management:oneagent.tokens:read": "Read OneAgent tokens",
+              "fleet-management:oneagents:read": "Read OneAgents",
+              "fleet-management:oneagents:write": "Write OneAgents",
+              "fleet-management:tenant-token:rotate": "Rotate tenant token",
+              "openpipeline:bizevents:ingest": "Ingest business events into OpenPipeline",
+              "openpipeline:events.davis:ingest": "Ingest Davis events into OpenPipeline",
+              "openpipeline:logs:ingest": "Ingest logs into OpenPipeline",
+              "openpipeline:metrics:ingest": "Ingest metrics into OpenPipeline",
+              "openpipeline:traces:ingest": "Ingest traces into OpenPipeline",
+              "settings:objects:read": "Read settings objects",
+              "settings:objects:write": "Write settings objects",
+              "settings:schemas:read": "Read settings schemas",
+              "storage:events:read": "Read events",
+              "storage:events:write": "Write events",
+              "storage:logs:read": "Read logs",
+              "storage:logs:write": "Write logs",
+              "storage:metrics:write": "Write metrics",
+              "unified-analysis:screen-definition:read": "Read screen definition of unified analysis screen"
+            },
+            "tokenUrl": "https://token.internal.dynatrace.com:443/sso/oauth2/token"
+          }
+        },
+        "type": "oauth2"
+      },
+      "ssoBearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Dynatrace Environment API"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/entities": {
+      "get": {
+        "operationId": "getEntities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "nextPageKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entitySelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntitiesList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:entities:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/entities/{entityId}": {
+      "get": {
+        "operationId": "getEntity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entity"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:entities:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/events": {
+      "get": {
+        "deprecated": true,
+        "operationId": "getEvents",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "nextPageKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eventSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entitySelector",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:events:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/events/ingest": {
+      "post": {
+        "operationId": "createEvent",
+        "requestBody": {
+          "content": {
+            "application/json; charset=utf-8": {
+              "schema": {
+                "$ref": "#/components/schemas/EventIngest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventIngestResults"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "openpipeline:events.davis:ingest"
+            ]
+          },
+          {
+            "ssoAuth": [
+              "storage:events:write"
+            ]
+          },
+          {
+            "ssoAuth": [
+              "environment-api:events:write"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/events/{eventId}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "getEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eventId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:events:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "allMetrics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "nextPageKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metricSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "text",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "writtenSince",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "writtenSinceMode",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metadataSelector",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDescriptorCollection"
+                }
+              },
+              "text/csv; header=absent; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDescriptorCollection"
+                }
+              },
+              "text/csv; header=present; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDescriptorCollection"
+                }
+              }
+            }
+          },
+          "400": {},
+          "404": {},
+          "406": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:metrics:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/metrics/query": {
+      "get": {
+        "operationId": "query",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "metricSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resolution",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entitySelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mzSelector",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricData"
+                }
+              },
+              "text/csv; header=absent; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricData"
+                }
+              },
+              "text/csv; header=present; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricData"
+                }
+              }
+            }
+          },
+          "400": {},
+          "404": {},
+          "406": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:metrics:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/metrics/{metricKey}": {
+      "get": {
+        "operationId": "metric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "metricKey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDescriptor"
+                }
+              },
+              "text/csv; header=absent; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDescriptor"
+                }
+              },
+              "text/csv; header=present; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricDescriptor"
+                }
+              }
+            }
+          },
+          "404": {},
+          "406": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:metrics:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/problems": {
+      "get": {
+        "deprecated": true,
+        "operationId": "getProblems",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nextPageKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "problemSelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entitySelector",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problems"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:problems:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/problems/{problemId}": {
+      "get": {
+        "deprecated": true,
+        "operationId": "getProblem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:problems:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/problems/{problemId}/close": {
+      "post": {
+        "operationId": "closeProblem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json; charset=utf-8": {
+              "schema": {
+                "$ref": "#/components/schemas/ProblemCloseRequestDtoImpl"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemCloseResult"
+                }
+              }
+            }
+          },
+          "204": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "openpipeline:events.davis:ingest"
+            ]
+          },
+          {
+            "ssoAuth": [
+              "environment-api:problems:write"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/problems/{problemId}/comments": {
+      "get": {
+        "deprecated": true,
+        "operationId": "getComments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nextPageKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentsList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:problems:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "deprecated": true,
+        "operationId": "createComment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "problemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json; charset=utf-8": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentRequestDtoImpl"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {},
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "environment-api:problems:write"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/settings/objects": {
+      "get": {
+        "operationId": "getSettingsObjects",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "schemaIds",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scopes",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "externalIds",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "default": "objectId,value",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nextPageKey",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "adminAccess",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectsList"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "settings:objects:read"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "postSettingsObjects",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "validateOnly",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "adminAccess",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json; charset=utf-8": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/SettingsObjectCreate"
+                },
+                "type": "array"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsObjectResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "207": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsObjectResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsObjectResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsObjectResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingsObjectResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "settings:objects:write"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    },
+    "/settings/objects/{objectId}": {
+      "delete": {
+        "operationId": "deleteSettingsObjectByObjectId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "objectId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updateToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "adminAccess",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsObjectResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsObjectResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsObjectResponse"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Api-Token": []
+          },
+          {
+            "ssoAuth": [
+              "settings:objects:write"
+            ]
+          },
+          {
+            "ssoBearerAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{your-environment-id}.live.dynatrace.com/api/v2",
+      "variables": {
+        "your-environment-id": {
+          "default": "your-environment-id"
+        }
+      }
+    }
+  ]
+}

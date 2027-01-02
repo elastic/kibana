@@ -309,11 +309,6 @@ export const DynatraceGetMetricDescriptorInputSchema = lazySchema(() =>
       .describe(
         'Metric key / ID, e.g. "builtin:host.cpu.usage". Colons and other reserved characters are URL-encoded automatically.'
       ),
-    fields: z
-      .string()
-      .max(500)
-      .optional()
-      .describe('Comma-separated fields to include in the descriptor response.'),
   })
 );
 export type DynatraceGetMetricDescriptorInput = z.infer<

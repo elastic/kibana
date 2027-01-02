@@ -135,6 +135,9 @@ See "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](.
   version the connector calls (compare `apiVersion` and the server URLs with the connector's base URL).
   A connector calling two API versions or products has a source per spec. For Google APIs, the source is
   the Discovery document (`…/$discovery/rest?version=v1`).
+- **Fixer allowlist**: a source on a host no other manifest uses adds that host to the allowed hosts in
+  `.github/workflows/update-connector-fixer.md`, and `update-connector-fixer.lock.yml` is recompiled in
+  the same PR. `node scripts/connector_vendor_api` updates both when it writes `manifest.json`.
 - **Exemptions** (`vendor_api_exemptions.json`): only a connector added in this PR may get one, and the
   reason must name why no spec can be recorded (no public spec, a database wire protocol, an MCP server).
   "Artifacts not recorded yet" is not a reason for a new connector. Check that the `apiType` matches what

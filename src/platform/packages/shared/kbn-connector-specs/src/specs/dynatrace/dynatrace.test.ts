@@ -364,7 +364,7 @@ describe('Dynatrace', () => {
       });
       expect(mockClient.get).toHaveBeenCalledWith(
         'https://abc123.live.dynatrace.com/api/v2/metrics/builtin%3Ahost.cpu.usage',
-        { headers: authHeaders, params: {} }
+        { headers: authHeaders }
       );
     });
   });
