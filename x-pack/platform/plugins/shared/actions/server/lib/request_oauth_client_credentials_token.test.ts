@@ -300,4 +300,42 @@ describe('requestOAuthClientCredentialsToken', () => {
       ]
     `);
   });
+
+  test.each(['client_secret_post', 'client_secret_basic'] as const)(
+    'sends the token request with the connector TLS settings (%s)',
+    async (authMethod) => {
+      axiosInstanceMock.mockResolvedValueOnce({
+        status: 200,
+        data: { token_type: 'Bearer', access_token: 'token' },
+      });
+      const ca = Buffer.from(
+        '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
+        'utf8'
+      );
+      await requestOAuthClientCredentialsToken(
+        'https://test',
+        mockLogger,
+        { clientId: 'client', clientSecret: 'secret' },
+        actionsConfigMock.create(),
+        authMethod,
+        undefined,
+        { ca }
+      );
+      expect(axiosInstanceMock.mock.calls[0][1].httpsAgent.options.ca).toBe(ca);
+    }
+  );
+
+  test('keeps the global TLS settings when the connector sets none', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({
+      status: 200,
+      data: { token_type: 'Bearer', access_token: 'token' },
+    });
+    await requestOAuthClientCredentialsToken(
+      'https://test',
+      mockLogger,
+      { clientId: 'client', clientSecret: 'secret' },
+      actionsConfigMock.create()
+    );
+    expect(axiosInstanceMock.mock.calls[0][1].httpsAgent?.options?.ca).toBeUndefined();
+  });
 });

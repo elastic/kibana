@@ -197,6 +197,9 @@ describe('auth type network contract', () => {
           ? { loginPath: basicHeaderLogin.path, tokenHeader: basicHeaderLogin.tokenHeader }
           : {}),
         ...(authType.id === 'kubernetes_eks' ? { region: 'us-east-1' } : {}),
+        // The sampler leaves the optional TLS settings out, and some auth types only set up TLS
+        // when one of them is there.
+        ...('caCert' in schema.shape ? { caCert: 'test-ca', verificationMode: 'none' } : {}),
       });
       const getToken = jest.fn(async () => 'Bearer test-token');
       const ctx: AuthContext = {

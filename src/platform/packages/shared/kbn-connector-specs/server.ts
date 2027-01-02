@@ -17,6 +17,7 @@ import { KubernetesAksAuth } from './src/auth_types/kubernetes_aks_server';
 import { KubernetesEksAuth } from './src/auth_types/kubernetes_eks_server';
 import { KubernetesGkeAuth } from './src/auth_types/kubernetes_gke_server';
 import { OAuthPassword } from './src/auth_types/oauth_password_server';
+import { OAuth } from './src/auth_types/oauth_server';
 
 export const authTypeSpecs = {
   ...authTypeDefinitions,
@@ -28,6 +29,7 @@ export const authTypeSpecs = {
   KubernetesAksAuth,
   KubernetesEksAuth,
   KubernetesGkeAuth,
+  OAuth,
   OAuthPassword,
 };
 

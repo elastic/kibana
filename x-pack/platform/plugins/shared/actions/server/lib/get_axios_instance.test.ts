@@ -341,6 +341,7 @@ describe('getAxiosInstance', () => {
       { clientId: 'my-client-id', clientSecret: 'my-client-secret', scope: 'grant' },
       configurationUtilities,
       'client_secret_post',
+      undefined,
       undefined
     );
 

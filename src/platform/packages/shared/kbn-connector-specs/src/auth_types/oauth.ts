@@ -8,8 +8,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { AxiosInstance } from 'axios';
-import type { AuthContext, AuthTypeSpec, OAuthGetTokenOpts } from '../connector_spec';
+import type { AuthTypeDefinition } from '../connector_spec';
+import { pemCaTlsSchemaFields } from './pem_ca_tls_schema';
 import * as i18n from './translations';
 import { stringDefault } from '../lib/string_default';
 
@@ -46,62 +46,21 @@ const authSchema = lazySchema(() =>
         .max(2048)
         .optional()
         .meta({ label: i18n.OAUTH_AUDIENCE_LABEL, hidden: true }),
+      ...pemCaTlsSchemaFields(),
     })
     .meta({ label: i18n.OAUTH_LABEL })
 );
 
-type AuthSchemaType = z.infer<typeof authSchema>;
-
-const buildGetTokenOpts = (secret: AuthSchemaType): OAuthGetTokenOpts => ({
-  authType: 'oauth',
-  tokenUrl: secret.tokenUrl,
-  scope: secret.scope,
-  clientId: secret.clientId,
-  clientSecret: secret.clientSecret,
-  tokenEndpointAuthMethod: secret.tokenEndpointAuthMethod ?? 'client_secret_post',
-  tokenType: secret.tokenType,
-  ...(secret.audience ? { additionalFields: { audience: secret.audience } } : {}),
-});
-
-const resolveAccessToken = async (ctx: AuthContext, secret: AuthSchemaType): Promise<string> => {
-  let token;
-  try {
-    token = await ctx.getToken(buildGetTokenOpts(secret));
-  } catch (error) {
-    throw new Error(`Unable to retrieve/refresh the access token: ${error.message}`);
-  }
-
-  if (!token) {
-    throw new Error(`Unable to retrieve new access token`);
-  }
-
-  return token;
-};
+export type OAuthAuthSchema = z.infer<typeof authSchema>;
 
 /**
  * OAuth2 Client Credentials Flow
  */
-export const OAuth: AuthTypeSpec<AuthSchemaType> = {
+export const OAuth: AuthTypeDefinition = {
   id: 'oauth_client_credentials',
   schema: authSchema,
   tokenRequests: (defaults) => ({
     grants: [{ grantType: 'client_credentials' }],
     tokenUrl: stringDefault(defaults, 'tokenUrl'),
-  }),
-  configure: async (
-    ctx: AuthContext,
-    axiosInstance: AxiosInstance,
-    secret: AuthSchemaType
-  ): Promise<AxiosInstance> => {
-    // set global defaults
-    axiosInstance.defaults.headers.common.Authorization = await resolveAccessToken(ctx, secret);
-
-    return axiosInstance;
-  },
-  getAuthHeaders: async (
-    ctx: AuthContext,
-    secret: AuthSchemaType
-  ): Promise<Record<string, string>> => ({
-    Authorization: await resolveAccessToken(ctx, secret),
   }),
 };

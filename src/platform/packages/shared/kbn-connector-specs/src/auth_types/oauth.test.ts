@@ -9,7 +9,7 @@
 
 import type { AxiosInstance } from 'axios';
 import type { AuthContext } from '../connector_spec';
-import { OAuth } from './oauth';
+import { OAuth } from './oauth_server';
 
 const ACCESS_TOKEN = 'Bearer abc123';
 
@@ -48,6 +48,17 @@ describe('OAuth (client credentials)', () => {
     expect(OAuth.schema.safeParse(SECRETS).success).toBe(true);
     expect(OAuth.schema.shape.audience.meta()).toMatchObject({ hidden: true });
     expect(OAuth.schema.safeParse({ ...SECRETS, audience: '' }).success).toBe(false);
+  });
+
+  it('accepts an optional PEM CA certificate and verification mode', () => {
+    expect(
+      OAuth.schema.safeParse({
+        ...SECRETS,
+        caCert: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
+        verificationMode: 'certificate',
+      }).success
+    ).toBe(true);
+    expect(OAuth.schema.safeParse({ ...SECRETS, verificationMode: 'off' }).success).toBe(false);
   });
 
   describe('configure', () => {

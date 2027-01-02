@@ -2658,6 +2658,7 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/bearer.* @elasti
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/crt.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/none.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_server.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_authorization_code.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/pfx.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/translations.ts @elastic/response-ops

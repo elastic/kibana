@@ -283,6 +283,17 @@ describe('createContractContext', () => {
     });
   });
 
+  it('leaves out optional TLS settings, as a connector that sets none does', async () => {
+    const { ctx } = await createContractContext({
+      connector: { ...FigmaConnector, auth: { types: ['oauth_client_credentials'] } },
+      specs: [figmaSpec],
+    });
+
+    expect(ctx.secrets).toHaveProperty('clientSecret');
+    expect(ctx.secrets).not.toHaveProperty('caCert');
+    expect(ctx.secrets).not.toHaveProperty('verificationMode');
+  });
+
   it('fills Azure shared keys with base64, as the signer decodes them', async () => {
     const { ctx } = await createContractContext({
       connector: { ...FigmaConnector, auth: { types: ['azure_shared_key'] } },

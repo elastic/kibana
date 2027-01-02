@@ -101,6 +101,7 @@ describe('getOAuthClientCredentialsAccessToken', () => {
       },
       configurationUtilities,
       undefined,
+      undefined,
       undefined
     );
     expect(connectorTokenClient.updateOrReplace).toHaveBeenCalledWith({
@@ -148,6 +149,7 @@ describe('getOAuthClientCredentialsAccessToken', () => {
         ...defaultAdditionalFields,
       },
       configurationUtilities,
+      undefined,
       undefined,
       undefined
     );
@@ -204,6 +206,7 @@ describe('getOAuthClientCredentialsAccessToken', () => {
         ...specificAdditionalFields,
       }),
       expect.any(Object), // configurationUtilities
+      undefined,
       undefined,
       undefined
     );
@@ -284,6 +287,7 @@ describe('getOAuthClientCredentialsAccessToken', () => {
         client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
       },
       configurationUtilities,
+      undefined,
       undefined,
       undefined
     );
@@ -393,6 +397,7 @@ describe('getOAuthClientCredentialsAccessToken', () => {
       },
       configurationUtilities,
       undefined,
+      undefined,
       undefined
     );
   });
@@ -437,7 +442,33 @@ describe('getOAuthClientCredentialsAccessToken', () => {
       },
       configurationUtilities,
       undefined,
+      undefined,
       undefined
+    );
+  });
+
+  test('passes the connector TLS settings to the token request', async () => {
+    connectorTokenClient.get.mockResolvedValueOnce({ hasErrors: false, connectorToken: null });
+    (requestOAuthClientCredentialsToken as jest.Mock).mockResolvedValueOnce({
+      tokenType: 'Bearer',
+      accessToken: 'token',
+      expiresIn: 1000,
+    });
+    const sslOverrides = { verificationMode: 'certificate' as const };
+
+    await getOAuthClientCredentialsAccessToken({
+      ...getOAuthClientCredentialsAccessTokenOpts,
+      sslOverrides,
+    });
+
+    expect(requestOAuthClientCredentialsToken as jest.Mock).toHaveBeenCalledWith(
+      'https://login.microsoftonline.com/98765/oauth2/v2.0/token',
+      logger,
+      expect.not.objectContaining({ sslOverrides }),
+      configurationUtilities,
+      undefined,
+      undefined,
+      sslOverrides
     );
   });
 });

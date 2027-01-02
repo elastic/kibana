@@ -41,6 +41,9 @@ const DECODED_PLACEHOLDERS: Readonly<Record<string, () => string>> = {
   roleArn: () => 'arn:aws:iam::123456789012:role/contract-emulator',
 };
 
+// Optional fields that change the requests when they are set.
+const UNSAMPLED_FIELDS: ReadonlySet<string> = new Set(['scope', 'caCert', 'verificationMode']);
+
 const placeholdersFor = (key: string): readonly string[] => [
   ...(key in DECODED_PLACEHOLDERS ? [DECODED_PLACEHOLDERS[key]()] : []),
   `contract-emulator-${key}`,
@@ -75,8 +78,9 @@ export const sampleAuthSecrets = (
       continue;
     }
     // A sampled scope would be scope checked, though nobody configured it; left out, the auth
-    // type requests its own default, as it would in Kibana.
-    if (key === 'scope' && fallback.success) {
+    // type requests its own default, as it would in Kibana. Sampled TLS settings would clear the
+    // request interceptors of the client, and with them the one that sends forms as multipart.
+    if (UNSAMPLED_FIELDS.has(key) && fallback.success) {
       continue;
     }
     const options = field instanceof z.ZodEnum ? field.options : [];

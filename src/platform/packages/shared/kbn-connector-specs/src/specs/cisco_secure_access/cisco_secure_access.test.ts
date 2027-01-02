@@ -8,7 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { OAuth } from '../../auth_types/oauth';
+import { OAuth } from '../../auth_types/oauth_server';
 import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
 import { CiscoSecureAccess } from './cisco_secure_access';
 import { ctx, httpError, mockClient } from './test_helpers';
