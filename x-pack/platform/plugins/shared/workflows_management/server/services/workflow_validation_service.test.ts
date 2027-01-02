@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock, savedObjectsServiceMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import type { CustomTriggerSchemaConfig } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
@@ -72,6 +72,8 @@ const makeDeps = (
           elasticsearch: {
             client: { asScoped: jest.fn().mockReturnValue({ asCurrentUser: {} }) },
           },
+          savedObjects: savedObjectsServiceMock.createStartContract(),
+          security: { authz: { ols: null } },
         }) as any,
       licensing: licensingMock.createStart(),
       logger: loggingSystemMock.createLogger(),

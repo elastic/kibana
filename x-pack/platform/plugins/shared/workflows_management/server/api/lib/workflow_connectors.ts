@@ -6,7 +6,11 @@
  */
 
 import { WorkflowsConnectorFeatureId } from '@kbn/actions-plugin/common/connector_feature_config';
-import type { ActionsClient, IUnsecuredActionsClient } from '@kbn/actions-plugin/server';
+import {
+  ACTION_SAVED_OBJECT_TYPE,
+  type ActionsClient,
+  type IUnsecuredActionsClient,
+} from '@kbn/actions-plugin/server';
 import type { FindActionResult } from '@kbn/actions-plugin/server/types';
 import {
   connectorSpecHasEvents,
@@ -15,7 +19,12 @@ import {
   getConnectorSpec,
   getSupportedActionNames,
 } from '@kbn/connector-specs';
-import type { KibanaRequest } from '@kbn/core/server';
+import {
+  type CoreOlsService,
+  type KibanaRequest,
+  type SavedObjectsServiceStart,
+  SECURITY_EXTENSION_ID,
+} from '@kbn/core/server';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { ConnectorTypeInfo } from '@kbn/workflows';
@@ -81,21 +90,69 @@ const getSupportedSubActions = (connector: FindActionResult): string[] | undefin
   return getSupportedActionNames(connectorSpec, authType);
 };
 
+const MAX_CONNECTORS_PER_PAGE = 10000;
+
 /**
- * Lists all available connector action types and their instances for the workflows feature.
+ * Reads all connectors in the space and leaves out saved connectors the request cannot view when
+ * object-level security is enabled. In-memory connectors pass through.
+ */
+const getVisibleConnectors = async ({
+  actionsClient,
+  savedObjects,
+  ols,
+  spaceId,
+  request,
+}: {
+  actionsClient: IUnsecuredActionsClient;
+  savedObjects: Pick<SavedObjectsServiceStart, 'getScopedClient'>;
+  ols: CoreOlsService | null;
+  spaceId: string;
+  request: KibanaRequest;
+}): Promise<FindActionResult[]> => {
+  const connectors = await actionsClient.getAll(brandSpaceId(spaceId));
+  if (!ols || connectors.every((connector) => connector.isPreconfigured)) {
+    return connectors;
+  }
+
+  // Excluding the security extension keeps Workflows' existing feature-privilege behavior while
+  // keeping the OLS extension so Saved Objects filters out connectors the caller cannot view.
+  const scopedClient = savedObjects
+    .getScopedClient(request, {
+      excludedExtensions: [SECURITY_EXTENSION_ID],
+      includedHiddenTypes: [ACTION_SAVED_OBJECT_TYPE],
+    })
+    .asScopedToNamespace(spaceId);
+  const { saved_objects: visibleSavedObjects } = await scopedClient.find({
+    type: ACTION_SAVED_OBJECT_TYPE,
+    fields: ['name'],
+    perPage: MAX_CONNECTORS_PER_PAGE,
+  });
+  const visibleSavedIds = new Set(visibleSavedObjects.map(({ id }) => id));
+
+  return connectors.filter(
+    (connector) => connector.isPreconfigured || visibleSavedIds.has(connector.id)
+  );
+};
+
+/**
+ * Lists all available connector action types and the instances the request can view for the
+ * workflows feature.
  */
 export const getAvailableConnectors = async (params: {
   getActionsClient: () => Promise<IUnsecuredActionsClient>;
   getActionsClientWithRequest: (request: KibanaRequest) => Promise<PublicMethodsOf<ActionsClient>>;
+  savedObjects: Pick<SavedObjectsServiceStart, 'getScopedClient'>;
+  ols: CoreOlsService | null;
   spaceId: string;
   request: KibanaRequest;
 }): Promise<GetAvailableConnectorsResponse> => {
-  const { getActionsClient, getActionsClientWithRequest, spaceId, request } = params;
+  const { getActionsClient, getActionsClientWithRequest, savedObjects, ols, spaceId, request } =
+    params;
   const actionsClient = await getActionsClient();
   const actionsClientWithRequest = await getActionsClientWithRequest(request);
 
   const [connectors, actionTypes] = await Promise.all([
-    actionsClient.getAll(brandSpaceId(spaceId)),
+    getVisibleConnectors({ actionsClient, savedObjects, ols, spaceId, request }),
     actionsClientWithRequest.listTypes({
       featureId: WorkflowsConnectorFeatureId,
       includeSystemActionTypes: false,
