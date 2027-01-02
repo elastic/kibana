@@ -19,7 +19,7 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import {
   normalizeConnectorFeatureIds,
   resolveFeatureIdFromFeatures,
-  type SearchInferenceEndpointsPluginStart,
+  type InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
@@ -173,7 +173,7 @@ const completePromptWithTemplate = async ({
 const resolveConfiguredFeatureConnectorId = async (
   featureId: string,
   request: KibanaRequest,
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart
+  searchInferenceEndpoints: InferenceManagementPluginStart
 ): Promise<string> => {
   const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(featureId, request, {
     onlyReturnConfigured: true,
