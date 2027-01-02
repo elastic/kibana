@@ -128,6 +128,17 @@ export const rejectedDraftAnswer = ({
 export const uncopyableDraftAnswer = (rule: DraftedRule): DraftAnswer =>
   draftAnswer({ ...rule, name: 'x'.repeat(1_001) });
 
-/** The field only the answer of each coverage agent has, which tells their questions apart. */
-export const AGENT_ANSWER_FIELD = { verdict: 'verdict', draft: 'rejection_code' } as const;
+/** The `extract_search_terms` answer: what the candidate search looks for. */
+export const SEARCH_TERMS = {
+  techniques: ['T1059'],
+  phrases: ['reverse shell'],
+  word: GAP_PROCESS_NAME,
+};
+
+/** The field only the answer of each coverage model call has, which tells their questions apart. */
+export const AGENT_ANSWER_FIELD = {
+  terms: 'word',
+  verdict: 'verdict',
+  draft: 'rejection_code',
+} as const;
 export type CoverageAgent = keyof typeof AGENT_ANSWER_FIELD;

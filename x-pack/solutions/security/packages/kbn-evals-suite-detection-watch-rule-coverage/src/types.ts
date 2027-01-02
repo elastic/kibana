@@ -68,10 +68,13 @@ export interface CoverageCheckResult {
   runError?: string;
   /** Connector the check ran on, as the ai.agent step reports it. */
   connectorId?: string;
+  /** Summed over the check's model steps: `extract_search_terms` when it ran, and `coverage_check`. */
   usage?: {
     inputTokens?: number;
     outputTokens?: number;
     cachedTokens?: number;
+    /** Model calls, including the agent's tool rounds. Unknown when the conversation can't be read. */
+    modelCalls?: number;
   };
   checkError?: string;
   verdict?: string;
@@ -82,4 +85,6 @@ export interface CoverageCheckResult {
   rationale?: string;
   /** One or two sentences. The review shows them in the proposal comment. */
   rationaleSummary?: string;
+  /** The rules the search handed the check, best first. Absent when the review has no search step. */
+  candidates?: Array<{ ruleId: string; name: string }>;
 }

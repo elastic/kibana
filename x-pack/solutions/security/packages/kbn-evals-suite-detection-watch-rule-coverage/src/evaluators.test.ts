@@ -10,6 +10,7 @@ import { rationaleCalibrationDataset } from '../datasets/rationale_calibration';
 import { verdictDataset } from '../datasets/verdicts';
 import {
   classifyRuleMatch,
+  createCandidateRecallEvaluator,
   createCoverageEvaluators,
   createRuleMatchEvaluator,
   createVerdictEvaluator,
@@ -136,12 +137,47 @@ describe('coverage evaluators', () => {
     ).resolves.toMatchObject({ score: null, label: 'run_error' });
   });
 
+  it.each([
+    [
+      'the primary rule by id',
+      [
+        { ruleId: 'other-id', name: 'Other' },
+        { ruleId: 'primary-id', name: 'X' },
+      ],
+      1,
+      'found',
+    ],
+    ['an alternate by name', [{ ruleId: 'a-id', name: 'Alternate' }], 1, 'found'],
+    ['only a decoy', [{ ruleId: 'd-id', name: 'Decoy' }], 0, 'missed'],
+    ['no search step', undefined, null, 'no_search'],
+  ])('scores candidate recall with %s', async (_case, candidates, score, label) => {
+    await expect(
+      createCandidateRecallEvaluator().evaluate({
+        input,
+        output: { ...check, candidates },
+        expected: ruleMatchExpected,
+        metadata,
+      })
+    ).resolves.toMatchObject({ score, label });
+  });
+
+  it('leaves candidate recall unscored for an example that expects no rule', async () => {
+    await expect(
+      createCandidateRecallEvaluator().evaluate({
+        input,
+        output: { ...check, candidates: [] },
+        expected: noCoverage,
+        metadata,
+      })
+    ).resolves.toMatchObject({ score: null, label: 'N/A' });
+  });
+
   it('reports present token counts including zero and leaves absent counts unscored', async () => {
     const tokenEvaluators = createCoverageEvaluators({
       evaluators,
       fetch: jest.fn(),
     }).filter(({ direction }) => direction === 'minimize');
-    const output = { ...check, usage: { inputTokens: 20, cachedTokens: 0 } };
+    const output = { ...check, usage: { inputTokens: 20, cachedTokens: 0, modelCalls: 3 } };
     const scores = await Promise.all(
       tokenEvaluators.map(async ({ name, evaluate }) => [
         name,
@@ -153,6 +189,7 @@ describe('coverage evaluators', () => {
       reported_input_tokens: 20,
       reported_output_tokens: null,
       reported_cached_tokens: 0,
+      model_calls: 3,
     });
   });
 });

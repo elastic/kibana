@@ -87,6 +87,7 @@ interface YamlStep {
 
 interface YamlWorkflow {
   settings?: { timeout?: string };
+  consts?: Record<string, unknown>;
   steps: YamlStep[];
   outputs?: Array<{ name: string }>;
   triggers?: Array<{
@@ -108,6 +109,8 @@ const flatten = (steps: YamlStep[]): YamlStep[] =>
   ]);
 
 const allReviewSteps = flatten(reviewDefinition.steps);
+const { consts } = reviewDefinition;
+const maxAttempts = Number(consts?.max_creation_attempts);
 const verdictSwitch = reviewDefinition.steps.find((step) => step.name === 'handle_verdict');
 const stepByName = (name: string) => allReviewSteps.find((step) => step.name === name);
 const stepIndex = (name: string) => allReviewSteps.findIndex((step) => step.name === name);
@@ -146,6 +149,8 @@ const evaluateMarkProcessed = ({
   created = false,
   reviewed,
   noRule,
+  proposed,
+  attempt = 1,
   error = null,
   approved = false,
   dismissed = false,
@@ -154,16 +159,20 @@ const evaluateMarkProcessed = ({
   created?: boolean;
   reviewed?: boolean;
   noRule?: boolean;
+  proposed?: boolean;
+  attempt?: number;
   error?: unknown;
   approved?: boolean;
   dismissed?: boolean;
 }): unknown => {
   const outcome = withOf('resolve_outcome') ?? {};
   const childContext = {
+    consts,
     steps: {
       coverage_check: { output: { structured_output: { verdict } } },
-      run_rule_creation: { error, output: { created, reviewed, no_rule: noRule } },
+      run_rule_creation: { error, output: { created, reviewed, no_rule: noRule, proposed } },
       record_decision: { output: { approved, dismissed } },
+      creation_attempt: { output: { number: attempt } },
     },
   };
   const derived = {
@@ -225,13 +234,15 @@ describe('Detection Coverage review', () => {
 
     // A long report text must not push the structured attributes out of the check's input,
     // so each text field is cut on its own and the attributes pass whole.
-    it('bounds the indicator text fields and keeps its attributes whole', () => {
-      const gapStep = withOf('gap') as unknown as { indicator: Record<string, string> };
-      expect(gapStep.indicator.content).toContain('truncate: 8000');
-      expect(gapStep.indicator.title).toContain('truncate: 2000');
-      expect(gapStep.indicator.attributes).toBe(
-        '${{ steps.read_ki.output.hits.hits[0]._source.attributes }}'
-      );
+    // The check resends the indicator with every model call, so it carries only what helps.
+    it('bounds the indicator text fields and attributes', () => {
+      const gapStep = withOf('gap') as unknown as {
+        indicator: Record<string, string> & { attributes: Record<string, string> };
+      };
+      expect(gapStep.indicator.content).toContain('truncate: 4000');
+      expect(gapStep.indicator.description).toContain('truncate: 2000');
+      expect(gapStep.indicator.attributes.threat_summary).toContain('truncate: 1000');
+      expect(JSON.stringify(gapStep.indicator)).not.toContain('validated_esql');
       expect(String(withOf('coverage_check')?.message)).toContain(
         '{{ steps.gap.output.indicator | json }}'
       );
@@ -652,31 +663,135 @@ describe('Detection Coverage review', () => {
 
       const render = (skipReason: string) =>
         createWorkflowLiquidEngine().parseAndRenderSync(inputsOf(note).message as string, {
-          steps: { run_rule_creation: { output: { skip_reason: skipReason } } },
+          consts,
+          steps: {
+            run_rule_creation: { output: { skip_reason: skipReason } },
+            creation_attempt: { output: { number: 2 } },
+          },
         });
       expect(render('The interval was a placeholder.')).toBe(
         '**No usable rule was drafted this time.** The interval was a placeholder.\n\n' +
-          'Nothing was proposed. The gap stays pending, and the next sweep tries again.'
+          'Nothing was proposed. The gap stays pending, and the next sweep tries again. ' +
+          'This was attempt 2 of 3.'
       );
       expect(render('x'.repeat(10000)).length).toBeLessThanOrEqual(8000);
     });
 
     // Only a completed rule-creation run that proposed nothing and may pass next time
-    // closes for a retry. A crash, a permanent rejection and an expired proposal do not.
+    // closes for a retry, and only before the last attempt. A crash, a permanent
+    // rejection and an expired proposal do not.
     it.each([
-      ['an unproposed draft that may pass next time', {}, { proposed: false }, true],
-      ['an expired proposal', {}, { proposed: true }, false],
-      ['a permanent rejection', {}, { proposed: false, no_rule: true }, false],
-      ['a crashed run', { error: { message: 'boom' } }, {}, false],
-    ])('flags %s for a retry close', (_scenario, run, output, expected) => {
+      ['an unproposed draft on the first attempt', {}, { proposed: false }, 1, true],
+      ['an unproposed draft on the last attempt', {}, { proposed: false }, 3, false],
+      ['an expired proposal', {}, { proposed: true }, 1, false],
+      ['a permanent rejection', {}, { proposed: false, no_rule: true }, 1, false],
+      ['a crashed run', { error: { message: 'boom' } }, {}, 1, false],
+    ])('flags %s for a retry close', (_scenario, run, output, attempt, expected) => {
       expect(
         evaluateExpression(withOf('resolve_outcome')?.creation_retry ?? '', {
+          consts,
           steps: {
             coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
             run_rule_creation: { error: null, ...run, output },
+            creation_attempt: { output: { number: attempt } },
           },
         })
       ).toBe(expected);
+    });
+
+    // An unproposed draft on the last attempt retires the gap. Without the cap, a gap for a
+    // product nobody runs is checked and drafted again on every sweep.
+    it.each([
+      ['an unproposed draft on the last attempt', {}, { proposed: false }, 3, true],
+      ['an unproposed draft past the last attempt', {}, { proposed: false }, 4, true],
+      ['an unproposed draft before the last attempt', {}, { proposed: false }, 2, false],
+      ['an expired proposal on the last attempt', {}, { proposed: true }, 3, false],
+      ['a permanent rejection on the last attempt', {}, { no_rule: true }, 3, false],
+      ['a crashed run on the last attempt', { error: { message: 'boom' } }, {}, 3, false],
+    ])('flags %s as exhausted', (_scenario, run, output, attempt, expected) => {
+      expect(
+        evaluateExpression(withOf('resolve_outcome')?.creation_exhausted ?? '', {
+          consts,
+          steps: {
+            coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
+            run_rule_creation: { error: null, ...run, output },
+            creation_attempt: { output: { number: attempt } },
+          },
+        })
+      ).toBe(expected);
+    });
+
+    it('caps drafting at three attempts per gap', () => {
+      expect(maxAttempts).toBe(3);
+    });
+
+    it.each([
+      ['a gap never drafted for', {}, 1],
+      ['a gap with two earlier attempts', { creation_attempts: 2 }, 3],
+    ])('numbers the attempt for %s', (_scenario, attributes, expected) => {
+      expect(
+        evaluateExpression(withOf('creation_attempt')?.number ?? '', {
+          steps: { read_ki: { output: { hits: { hits: [{ _source: { attributes } }] } } } },
+        })
+      ).toBe(expected);
+    });
+
+    // A run that timed out or failed still spent tokens; a missing model ran nothing.
+    it.each([
+      ['a timed-out run', { message: 'Timeout of 10m exceeded' }, 'no_coverage', true],
+      ['a missing model', { message: 'No connector available for feature' }, 'no_coverage', false],
+      ['a run without an error', null, 'no_coverage', false],
+      ['a run for another verdict', { message: 'boom' }, 'covered_enabled', false],
+    ])('counts %s as a drafting attempt: %s', (_case, error, verdict, expected) => {
+      expect(
+        evaluateExpression(String(withOf('resolve_outcome')?.creation_failed_counted), {
+          steps: {
+            coverage_check: { output: { structured_output: { verdict } } },
+            run_rule_creation: { error },
+          },
+        })
+      ).toBe(expected);
+    });
+
+    // After the cap the gap is not drafted again, and `creation_exhausted` retires it.
+    it.each([
+      [3, true],
+      [4, false],
+    ])('drafts attempt %s: %s', (number, expected) => {
+      expect(
+        evaluateExpression(routeOf('run_rule_creation'), {
+          steps: { creation_attempt: { output: { number } } },
+          consts: { max_creation_attempts: 3 },
+        })
+      ).toBe(expected);
+      expect(stepIndex('creation_attempt')).toBeLessThan(stepIndex('handle_verdict'));
+    });
+
+    it('retires a gap past the cap without drafting it again', () => {
+      const outcome = withOf('resolve_outcome');
+      const steps = {
+        coverage_check: { output: { structured_output: { verdict: 'no_coverage' } } },
+        creation_attempt: { output: { number: 4 } },
+      };
+      const context = { steps, consts: { max_creation_attempts: 3 } };
+      expect(evaluateExpression(String(outcome?.creation_exhausted), context)).toBe(true);
+      expect(evaluateExpression(String(outcome?.creation_retry), context)).toBe(false);
+      expect(evaluateExpression(String(outcome?.creation_unreviewed), context)).toBe(false);
+    });
+
+    // The count is what retires the gap: an unusable draft and a failed run both count.
+    it('stores the attempt after an unusable draft or a failed run', () => {
+      const record = stepByName('record_creation_attempt');
+      expect(record?.type).toBe('context-engine.updateKi');
+      expect(record?.if).toBe(
+        '${{ steps.resolve_outcome.output.creation_retry == true or steps.resolve_outcome.output.creation_failed_counted == true }}'
+      );
+      expect(record?.['on-failure']?.continue).toBe(true);
+      expect(record?.with?.ki).toEqual({
+        attributes: { creation_attempts: '${{ steps.creation_attempt.output.number }}' },
+      });
+      expect(stepIndex('creation_attempt')).toBeLessThan(stepIndex('resolve_outcome'));
+      expect(stepIndex('resolve_outcome')).toBeLessThan(stepIndex('record_creation_attempt'));
     });
 
     // Nothing was proposed, so the note is the only message in the chat saying why.
@@ -698,6 +813,19 @@ describe('Detection Coverage review', () => {
       );
       // `system-alertzero-journal-note` rejects a message over 8000 characters.
       expect(render('x'.repeat(10000)).length).toBeLessThanOrEqual(8000);
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(inputsOf(note).message as string, {
+          consts,
+          steps: {
+            run_rule_creation: { output: { skip_reason: 'The data does not fit the gap.' } },
+            resolve_outcome: { output: { creation_exhausted: true } },
+          },
+        })
+      ).toBe(
+        '**No usable rule was drafted in 3 attempts.** The data does not fit the gap.\n\n' +
+          'Nothing was proposed. The investigation is closed and the gap will not be checked again.'
+      );
     });
 
     // An approved report applied nothing and confirmed nothing, so the gap is not
@@ -769,6 +897,12 @@ describe('Detection Coverage review', () => {
         { approved: false, dismissed: false },
         { creation_retry: true },
         'retry',
+      ],
+      [
+        'a gap that used up its drafting attempts',
+        { approved: false, dismissed: false },
+        { creation_exhausted: true },
+        'no_rule',
       ],
     ])('routes %s to the matching close', (_scenario, decision, outcome, expected) => {
       const rendered = createWorkflowLiquidEngine().parseAndRenderSync(
@@ -1280,6 +1414,7 @@ describe('Detection Coverage review', () => {
       'close_investigation_dismissed',
       'mark_declined',
       'close_investigation_declined',
+      'record_creation_attempt',
       'mark_processed',
     ])('%s continues on failure so the run still reports', (name) => {
       expect(stepByName(name)?.['on-failure']?.continue).toBe(true);
@@ -1325,6 +1460,21 @@ describe('Detection Coverage review', () => {
       expect(evaluateMarkProcessed({ created: false, reviewed: false, noRule: true })).toBe(true);
     });
 
+    it.each([
+      ['before the last attempt', { attempt: 2 }, false],
+      ['on the last attempt', { attempt: 3 }, true],
+      ['on the last attempt after an expired proposal', { attempt: 3, proposed: true }, false],
+      [
+        'on the last attempt when the child run failed',
+        { attempt: 3, error: { message: 'x' } },
+        false,
+      ],
+    ])('on an unproposed draft %s, marks processed: %s', (_scenario, run, expected) => {
+      expect(
+        evaluateMarkProcessed({ created: false, reviewed: false, noRule: false, ...run })
+      ).toBe(expected);
+    });
+
     it('leaves the indicator pending when a failed child run reports no rule', () => {
       expect(
         evaluateMarkProcessed({
@@ -1356,6 +1506,132 @@ describe('Detection Coverage review', () => {
         expect(stepByName('mark_processed')?.if ?? '').not.toContain(`steps.${step}.error`);
       }
     );
+  });
+
+  describe('candidate search', () => {
+    const render = (template: string, context: Record<string, unknown>) =>
+      createWorkflowLiquidEngine().parseAndRenderSync(template, context);
+
+    it('picks search terms, then searches, before the check', () => {
+      expect(routeOf('extract_search_terms')).toBe('${{ steps.gap.output.ready == true }}');
+      expect(stepIndex('extract_search_terms')).toBeLessThan(stepIndex('find_candidates'));
+      expect(stepIndex('find_candidates')).toBeLessThan(stepIndex('coverage_check'));
+      ['extract_search_terms', 'find_candidates'].forEach((name) =>
+        expect(stepByName(name)?.['on-failure']?.continue).toBe(true)
+      );
+    });
+
+    // Without terms the search would rank rules on the technique alone.
+    it.each([
+      ['for a gap with content and search terms', { gap: true, termsError: null }, true],
+      ['not when the terms call failed', { gap: true, termsError: { message: 'x' } }, false],
+      ['not for a gap with no content', { gap: false, termsError: null }, false],
+    ])('searches %s', (_scenario, { gap, termsError }, expected) => {
+      expect(
+        evaluateExpression(routeOf('find_candidates'), {
+          steps: { gap: { output: { ready: gap } }, extract_search_terms: { error: termsError } },
+        })
+      ).toBe(expected);
+    });
+
+    // The step keeps three ids, so the label goes first and the model's can't push it out.
+    it.each([
+      [
+        'the label first, then the picked techniques',
+        ['T1566.001', 'T1059.003', 'T1204.002'],
+        'T1021.002',
+        ['T1021.002', 'T1566.001', 'T1059.003', 'T1204.002'],
+      ],
+      ['the picked techniques without a label', ['T1059.003'], '', ['T1059.003']],
+    ])('searches %s', (_scenario, techniques, label, expected) => {
+      expect(
+        evaluateExpression(withOf('find_candidates')?.techniques ?? '', {
+          steps: {
+            extract_search_terms: { output: techniques ? { content: { techniques } } : {} },
+            gap: { output: { technique: label } },
+          },
+        })
+      ).toEqual(expected);
+    });
+
+    it('picks the search terms on the efficient model', () => {
+      const step = stepByName('extract_search_terms') as YamlStep & Record<string, unknown>;
+      expect(step.type).toBe('ai.prompt');
+      expect(step['connector-id-by-feature']).toBe('alertzero_efficient');
+      expect(step['plugin-id']).toBe('alertzero_detection_coverage');
+    });
+
+    it('gives the check no skill or tool', () => {
+      expect(stepByName('coverage_check')?.with?.configuration_overrides).toMatchObject({
+        tools: [],
+        skill_ids: [],
+      });
+    });
+
+    // A failed search must not become "no rule covers this".
+    it.each([
+      ['after the searches ran', { gap: true, termsError: null, findError: null }, true],
+      [
+        'after a failed search',
+        { gap: true, termsError: null, findError: { message: 'x' } },
+        false,
+      ],
+      [
+        'after a failed terms call',
+        { gap: true, termsError: { message: 'x' }, findError: null },
+        false,
+      ],
+      ['for a gap with no content', { gap: false, termsError: null, findError: null }, false],
+    ])('runs the check %s', (_scenario, { gap, termsError, findError }, expected) => {
+      expect(
+        evaluateExpression(routeOf('coverage_check'), {
+          steps: {
+            gap: { output: { ready: gap } },
+            extract_search_terms: { error: termsError },
+            find_candidates: { error: findError },
+          },
+        })
+      ).toBe(expected);
+    });
+
+    const message = String(stepByName('coverage_check')?.with?.message);
+    const context = {
+      steps: {
+        gap: {
+          output: { technique: 'T1021.002', description: 'SMB lateral movement', indicator: {} },
+        },
+        find_candidates: {
+          output: {
+            installed_total: 3,
+            installable_total: 12,
+            candidates: [{ rule_id: 'r-1', name: 'SMB Admin Share', installed: true }],
+          },
+        },
+      },
+    };
+
+    it('gives the check the candidates and the match rules, and no skill', () => {
+      const rendered = render(message, context);
+      expect(rendered).not.toContain('skill://');
+      expect(rendered).toContain('do not\nsearch');
+      expect(rendered).toContain('"rule_id":"r-1"');
+      expect(rendered).toContain('matched 3\ninstalled and 12 installable');
+      expect(rendered).toContain('It reads the same data source');
+      expect(rendered).toContain('never name a rule that is not a candidate');
+    });
+
+    it('sends the check only the attributes that help judge coverage', () => {
+      const indicator = (withOf('gap') as Record<string, unknown> | undefined)?.indicator as
+        | { attributes?: Record<string, unknown>; title?: string; content?: string }
+        | undefined;
+      expect(Object.keys(indicator?.attributes ?? {})).toEqual([
+        'technique',
+        'threat_summary',
+        'data_sources',
+      ]);
+      expect(indicator).not.toHaveProperty('title');
+      expect(indicator?.content).toContain('truncate: 4000');
+    });
   });
 
   describe('outcome flags', () => {
@@ -1584,6 +1860,20 @@ describe('Detection Coverage review', () => {
       expect(emit?.check_error).toBe('{{ steps.resolve_failure.output.check_error }}');
     });
 
+    it('reports why the candidate search failed', () => {
+      expect(
+        createWorkflowLiquidEngine()
+          .parseAndRenderSync(failure?.check_error ?? '', {
+            steps: {
+              read_ki: { output: { hits: { total: { value: 1 } } } },
+              gap: { output: { ready: true } },
+              find_candidates: { error: { message: 'The gap has no search terms' } },
+            },
+          })
+          .trim()
+      ).toBe('coverage_check produced no verdict: The gap has no search terms');
+    });
+
     // A failed rule-creation child leaves the indicator pending; without this field nothing
     // in the run says why the indicator came back.
     it('reports a failed rule-creation child', () => {
@@ -1652,6 +1942,17 @@ describe('Detection Coverage review', () => {
         'a check that returned no verdict',
         { coverage_check: { output: { structured_output: {} } } },
         '**Coverage check failed:** the check returned no verdict.\n\nNothing was proposed.',
+      ],
+      // The check is skipped when the search fails, so only the search error says why.
+      [
+        'a candidate search that failed',
+        { find_candidates: { error: { message: 'Read 20000 of 25000 rules, too many to score' } } },
+        '**Coverage check failed:** Read 20000 of 25000 rules, too many to score\n\nNothing was proposed.',
+      ],
+      [
+        'a search terms call that failed',
+        { extract_search_terms: { error: { message: 'Request timed out' } } },
+        '**Coverage check failed:** Request timed out\n\nNothing was proposed.',
       ],
       [
         'a failed rule-creation run',

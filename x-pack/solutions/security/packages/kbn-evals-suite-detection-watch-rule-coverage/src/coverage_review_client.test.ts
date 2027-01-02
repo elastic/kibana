@@ -8,8 +8,12 @@
 import { ToolingLog } from '@kbn/tooling-log';
 import { ExecutionStatus, type WorkflowStepExecutionDto } from '@kbn/workflows';
 import { verdictDataset } from '../datasets/verdicts';
-import { COVERAGE_CHECK_STEP_ID } from './constants';
-import { CoverageReviewClient, extractCoverageCheck } from './coverage_review_client';
+import { COVERAGE_CHECK_STEP_ID, SEARCH_TERMS_STEP_ID } from './constants';
+import {
+  CoverageReviewClient,
+  countRoundCalls,
+  extractCoverageCheck,
+} from './coverage_review_client';
 
 const step = (fields: Partial<WorkflowStepExecutionDto> = {}): WorkflowStepExecutionDto => ({
   id: 'step-execution',
@@ -55,6 +59,24 @@ describe('extractCoverageCheck', () => {
     });
   });
 
+  it('reads the candidates the search handed the check, and none without a search step', () => {
+    const candidates: Array<Record<string, string | number>> = [
+      { rule_id: 'r-1', name: 'First', score: 9 },
+      { name: 'No id' },
+      { rule_id: 'r-2', name: 'Second' },
+    ];
+    expect(
+      extractCoverageCheck([
+        step({ stepId: 'find_candidates', output: { candidates } }),
+        step({ output }),
+      ]).candidates
+    ).toEqual([
+      { ruleId: 'r-1', name: 'First' },
+      { ruleId: 'r-2', name: 'Second' },
+    ]);
+    expect(extractCoverageCheck([step({ output })]).candidates).toBeUndefined();
+  });
+
   it('retains zero and ignores invalid or absent token counts', () => {
     expect(
       extractCoverageCheck([
@@ -69,6 +91,22 @@ describe('extractCoverageCheck', () => {
       inputTokens: undefined,
       outputTokens: undefined,
       cachedTokens: 0,
+    });
+  });
+
+  // In the `fixed` mode the search terms step is a model call of the check too.
+  it('adds the search terms step to the check usage', () => {
+    expect(
+      extractCoverageCheck([
+        step({
+          stepId: SEARCH_TERMS_STEP_ID,
+          output: { content: {}, metadata: { usage: { inputTokens: 900, outputTokens: 40 } } },
+        }),
+        step({ output }),
+      ])
+    ).toMatchObject({
+      connectorId: 'inference-id',
+      usage: { inputTokens: 1020, outputTokens: 70, cachedTokens: 0 },
     });
   });
 
@@ -92,10 +130,31 @@ describe('extractCoverageCheck', () => {
   });
 });
 
+describe('countRoundCalls', () => {
+  it('sums the model calls of every round', () => {
+    expect(
+      countRoundCalls({
+        conversation_rounds: [
+          { model_usage: { llm_calls: 11 } },
+          { model_usage: { llm_calls: 2 } },
+        ],
+      })
+    ).toBe(13);
+  });
+
+  it('is unknown without rounds', () => {
+    expect(countRoundCalls(undefined)).toBeUndefined();
+    expect(countRoundCalls({})).toBeUndefined();
+  });
+});
+
 describe('CoverageReviewClient', () => {
   const esClient = {
     index: jest.fn().mockResolvedValue({}),
     delete: jest.fn().mockResolvedValue({}),
+    get: jest.fn().mockResolvedValue({
+      _source: { conversation_rounds: [{ model_usage: { llm_calls: 9 } }] },
+    }),
   };
   const log = new ToolingLog();
   const { input } = verdictDataset[0];
@@ -119,7 +178,11 @@ describe('CoverageReviewClient', () => {
       .mockResolvedValue({});
     const client = new CoverageReviewClient(fetch, esClient, log, 'inference-id');
 
-    await expect(client.run(input)).resolves.toMatchObject({ checkFailed: false });
+    await expect(client.run(input)).resolves.toMatchObject({
+      checkFailed: false,
+      usage: { inputTokens: 120, modelCalls: 9 },
+    });
+    expect(esClient.get).toHaveBeenCalledWith(expect.objectContaining({ id: 'check-id' }));
     expect(fetch.mock.calls.map(([path, { method }]) => `${method} ${path}`)).toEqual([
       expect.stringMatching(/^POST .*\/run$/),
       'GET /api/workflows/executions/run-id',

@@ -27,6 +27,7 @@ copy of the workflow.
 | Verdict | CODE | The verdict is the expected one. |
 | Rule Match | CODE | The rule that `rule_id` resolves to is the expected rule or an accepted alternate. Any returned rule identity is checked, including in examples with no expected rule. |
 | Installable | CODE | For `prebuilt_available`: `rule_id` is a catalog rule that is not installed, and `prebuilt_version` is its catalog version. |
+| Candidate Recall | CODE | The search handed the check the expected rule or an accepted alternate. A 0 here is a search miss; a 0 in Rule Match with a 1 here is the check's. Reported only, not gated. |
 | Rationale | LLM | The judge model answers 3 questions about `rationale_summary` and `rationale`: it names a behavior from the gap, its claims about the rule agree with the rule description and query, and it does not contradict the verdict. |
 | Reported input, output, and cached tokens | CODE | Counts from the `coverage_check` step's `metadata.usage`, reported for model cost comparisons. |
 
@@ -53,6 +54,13 @@ thresholds.
 
 - `prebuilt suggestion` (20 examples): Linux gaps from the product answer key. Only a prebuilt rule
   covers each gap. Each example lists the primary rule, accepted alternates, and decoys.
+- `breadth` (15 examples): 4 Windows, 4 cloud (AWS, Azure, GCP) and 4 identity (Okta, Entra ID,
+  Google Workspace) gaps that only a prebuilt rule covers, and 3 gaps that no rule covers (Modbus
+  on an OT network, RACF on z/OS, Snowflake). An agent wrote this answer key from the prebuilt
+  catalog.
+- `holdout` (8 examples): Windows, cloud, identity and Linux gaps, 7 with a prebuilt rule and 1
+  with no rule. They check that prompt tuning does not overfit the other datasets, so do not read
+  them when you tune the review prompt. An agent wrote this answer key too.
 - `verdicts` (7 examples): the test installs 4 custom rules (2 enabled, 2 disabled) and removes
   them at the end. The examples expect `covered_enabled`, `covered_disabled`, and `no_coverage`.
 - `rationale judge calibration` (7 examples): written answers, no workflow run. 2 are correct

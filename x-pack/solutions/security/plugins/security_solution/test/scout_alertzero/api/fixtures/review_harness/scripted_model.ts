@@ -16,6 +16,8 @@ type Tools = ProxyRequestBody['tools'];
 
 /** The forced tool call an Agent Builder agent makes for its structured answer. */
 const STRUCTURED_ANSWER_TOOL = 'structured_answer';
+/** The forced tool call of an `ai.prompt` step with a schema. It nests the schema and the answer under `response`. */
+const PROMPT_ANSWER_TOOL = 'extract_structured_response';
 /**
  * The arguments of the `structured_answer` call, sent as given. Agent Builder expects the answer
  * under `response` only when the output schema has no root type, so each worker's fixture builds
@@ -46,15 +48,34 @@ const forcedToolName = (toolChoice: ToolChoice): string | undefined =>
     ? toolChoice.function.name
     : undefined;
 
-/** The top-level properties of the `structured_answer` tool's parameters. */
-const structuredAnswerSchemaProperties = (tools: Tools): string[] => {
-  const parameters = tools?.find(({ function: { name } }) => name === STRUCTURED_ANSWER_TOOL)
-    ?.function.parameters;
+const propertiesOf = (schema: unknown): Record<string, unknown> | undefined => {
   const properties =
-    typeof parameters === 'object' && parameters !== null && 'properties' in parameters
-      ? parameters.properties
+    typeof schema === 'object' && schema !== null && 'properties' in schema
+      ? schema.properties
       : undefined;
-  return typeof properties === 'object' && properties !== null ? Object.keys(properties) : [];
+  return typeof properties === 'object' && properties !== null
+    ? (properties as Record<string, unknown>)
+    : undefined;
+};
+
+/** The top-level properties of the answer schema the forced tool asks for. */
+const answerSchemaProperties = (tools: Tools, toolName: string): string[] => {
+  const parameters = tools?.find(({ function: { name } }) => name === toolName)?.function
+    .parameters;
+  const schema = toolName === PROMPT_ANSWER_TOOL ? propertiesOf(parameters)?.response : parameters;
+  return Object.keys(propertiesOf(schema) ?? {});
+};
+
+const answerArgs = (
+  tools: Tools,
+  toolName: string,
+  pickStructuredAnswer: StructuredAnswerPicker
+): Readonly<Record<string, unknown>> | undefined => {
+  if (toolName !== STRUCTURED_ANSWER_TOOL && toolName !== PROMPT_ANSWER_TOOL) {
+    return FIXED_TOOL_ARGS[toolName];
+  }
+  const answer = pickStructuredAnswer(answerSchemaProperties(tools, toolName));
+  return answer && toolName === PROMPT_ANSWER_TOOL ? { response: answer } : answer;
 };
 
 /** The forced call and its arguments. The arguments are undefined when the model has no reply. */
@@ -66,13 +87,7 @@ const forcedCall = (
   if (!toolName) {
     return undefined;
   }
-  return {
-    toolName,
-    args:
-      toolName === STRUCTURED_ANSWER_TOOL
-        ? pickStructuredAnswer(structuredAnswerSchemaProperties(tools))
-        : FIXED_TOOL_ARGS[toolName],
-  };
+  return { toolName, args: answerArgs(tools, toolName, pickStructuredAnswer) };
 };
 
 /**

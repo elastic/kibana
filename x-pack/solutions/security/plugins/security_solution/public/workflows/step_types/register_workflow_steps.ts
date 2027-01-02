@@ -108,4 +108,10 @@ export const registerWorkflowSteps = (
       (m) => m.matchAttackFingerprintsStepDefinition
     )
   );
+
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./find_coverage_candidates_step/find_coverage_candidates_step').then(
+      (m) => m.findCoverageCandidatesStepDefinition
+    )
+  );
 };
