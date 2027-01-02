@@ -11,6 +11,10 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { SourceSetupInstructions } from './source_setup_instructions';
 import type { SourceViewModel } from './types';
 
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { telemetryClient: { trackSourceCredentialsCopied: jest.fn() } } }),
+}));
+
 const BULK_ENDPOINT = 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/_bulk';
 
 const managedBulkSource: SourceViewModel = {

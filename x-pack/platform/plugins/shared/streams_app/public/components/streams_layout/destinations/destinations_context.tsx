@@ -100,6 +100,7 @@ export const useDestinationsTable = (): DestinationsTableController => {
     dependencies: {
       start: { streams },
     },
+    services: { telemetryClient },
   } = useKibana();
   const { timeState, timeState$ } = useTimefilter();
   const unitId = useUnitId();
@@ -115,6 +116,7 @@ export const useDestinationsTable = (): DestinationsTableController => {
   const tableActorRef = useActorRef(destinationsTableStateMachine, {
     input: {
       toasts,
+      telemetryClient,
       apiKeyGenerationDeps: {
         streamsRepositoryClient: streams.streamsRepositoryClient,
         unitId,

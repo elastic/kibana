@@ -5,14 +5,19 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
+import { useKibana } from '../../hooks/use_kibana';
 import { NEW_EXPERIENCE_CALLOUT_DISMISSED_KEY } from './constants';
 
 export function NewExperienceCallout({ mapHref }: { mapHref: string }) {
+  const {
+    services: { telemetryClient },
+  } = useKibana();
+  const mountedAt = useRef(Date.now());
   const [isDismissed, setIsDismissed] = useLocalStorage(
     NEW_EXPERIENCE_CALLOUT_DISMISSED_KEY,
     false
@@ -42,7 +47,12 @@ export function NewExperienceCallout({ mapHref }: { mapHref: string }) {
             'data-test-subj': 'streamsNewExperienceCalloutOpenMap',
           },
         }}
-        onDismiss={() => setIsDismissed(true)}
+        onDismiss={() => {
+          telemetryClient.trackNewExperienceCalloutDismissed({
+            seconds_visible: Math.round((Date.now() - mountedAt.current) / 1000),
+          });
+          setIsDismissed(true);
+        }}
         data-test-subj="streamsNewExperienceCallout"
       />
       <EuiSpacer size="m" />

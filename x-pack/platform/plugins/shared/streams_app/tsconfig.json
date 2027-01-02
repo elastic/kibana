@@ -33,6 +33,7 @@
     "@kbn/core-notifications-browser",
     "@kbn/core-ui-settings-browser",
     "@kbn/cps",
+    "@kbn/crypto-browser",
     "@kbn/dashboard-plugin",
     "@kbn/data-lifecycle-phases",
     "@kbn/data-plugin",

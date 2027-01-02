@@ -50,6 +50,7 @@ export interface SourcesController {
   isCreatingSource: boolean;
   isSavingSource: boolean;
   isCreateFailed: boolean;
+  isCreatePersistFailed: boolean;
   deleteApiKey: (sourceId: string, apiKeyId: string) => void;
   setQuery: (query: string) => void;
   setSelectedSources: (sources: SourceViewModel[]) => void;
@@ -91,6 +92,7 @@ export const useSourcesTable = (): SourcesTableController => {
     dependencies: {
       start: { streams },
     },
+    services: { telemetryClient },
   } = useKibana();
   const unitId = useUnitId();
   const apiKeyGenerationDeps = useSourceApiKeyGenerationDeps();
@@ -108,6 +110,7 @@ export const useSourcesTable = (): SourcesTableController => {
     input: {
       apiKeyGenerationDeps,
       toasts,
+      telemetryClient,
       loadSourceEnvironment,
       loadUnitDefinition: unitDefinitionRepository.load,
       persistUnitDefinition: unitDefinitionRepository.persist,
@@ -270,6 +273,10 @@ export const useSources = ({
   const isCreateFailed = useSelector(sourcesActorRef, (state) =>
     state.matches({ configuring: 'failed' })
   );
+  const isCreatePersistFailed = useSelector(
+    sourcesActorRef,
+    (state) => state.context.apiKeyError?.operation === 'persist'
+  );
   const isLoadingApiKeys = useSelector(sourcesActorRef, (state) =>
     state.matches({ flyout: 'loading' })
   );
@@ -352,6 +359,7 @@ export const useSources = ({
       isCreatingSource,
       isSavingSource,
       isCreateFailed,
+      isCreatePersistFailed,
       deleteApiKey,
       setQuery: (nextQuery: string) => {
         tableState?.setQuery(nextQuery);
@@ -379,6 +387,7 @@ export const useSources = ({
       isLoadingApiKeys,
       isCreatingSource,
       isCreateFailed,
+      isCreatePersistFailed,
       isRefreshingUnit,
       isSavingSource,
       revealedApiKey,

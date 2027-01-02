@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { act, renderHook } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import type { TimeState } from '@kbn/es-query';
-import { EMPTY } from 'rxjs';
+import type { AnalyticsServiceSetup } from '@kbn/core/public';
+import { BehaviorSubject, EMPTY } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
 import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createStreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
@@ -25,6 +27,7 @@ import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
 import type { UnitDestination } from '@kbn/streams-schema';
 import { diffUnits } from '../../../../../services/unit_changes';
+import type { UnitProblem } from '../../../../../services/unit_problems';
 import {
   getUnitDestinations,
   withUnitDestinations,
@@ -41,8 +44,17 @@ import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import { getUnitSources, withUnitSources } from '../../../../streams_layout/sources/source_models';
 import { defaultCanvasUrlState } from './types';
+import { UnitTelemetryClient } from '../../../../../telemetry/unit_client';
+import * as unitValueSets from '../../../../../telemetry/unit_value_sets';
 import { waitForUnitSettled } from './wait_for_unit_settled';
 import { selectIsDiscardRunning } from './use_canvas_state';
+import { useTrackReview } from '../use_track_review';
+import { useUnitReview } from '../use_unit_review';
+
+const mockServices: { telemetryClient?: UnitTelemetryClient } = {};
+jest.mock('../../../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: mockServices }),
+}));
 
 const timeState: TimeState = {
   timeRange: { from: 'now-15m', to: 'now' },
@@ -86,6 +98,22 @@ const processor = {
   ],
 };
 
+const reportEvent = jest.fn();
+const telemetryClient = new UnitTelemetryClient(
+  {
+    reportEvent,
+  } as unknown as AnalyticsServiceSetup,
+  new BehaviorSubject({})
+);
+mockServices.telemetryClient = telemetryClient;
+
+const reported = (eventType: string) =>
+  reportEvent.mock.calls.filter(([type]) => type === eventType).map(([, props]) => props);
+
+beforeEach(() => {
+  reportEvent.mockReset();
+});
+
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
@@ -111,6 +139,7 @@ const startCanvas = (
       loadSourceEnvironment: async () => ({ managedInputBaseUrl: 'https://inputs.example.com' }),
       loadUnitDefinition: load,
       persistUnitDefinition,
+      telemetryClient,
       createHistoryRef: { current: history },
     })
   );
@@ -264,6 +293,9 @@ describe('canvas processing flyout', () => {
     await waitForUnitReady(canvas);
 
     const flyout = stageProcessorAndSave(canvas);
+    expect(reported('streams-processing-step-added')).toEqual([
+      { processor_types: ['add_fields'], processor_count: 1 },
+    ]);
     expect(flyout.slot).toEqual(sourceSlot);
 
     await waitFor(canvas, (snapshot) => snapshot.context.processingFlyout === undefined);
@@ -515,6 +547,9 @@ describe('canvas routing flyout', () => {
     const { context } = canvas.getSnapshot();
     expect(context.routingFlyout).toBeUndefined();
     expect(context.unit).toBe(persisted);
+    expect(reported('streams-routing-node-added')).toEqual([
+      { condition_count: 1, destination_count: 1 },
+    ]);
     // The canvas tidies the flow of a routing node it sees staged here.
     expect(context.flyoutStagedUnit).toBe(context.nextUnit);
     expect(context.nextUnit.unit.pipelines[0].config).toEqual([
@@ -545,6 +580,7 @@ describe('canvas routing flyout', () => {
     });
     editRef?.send({ type: 'rule.update', key: 'rule-0', changes: { action: 'copy' } });
     editRef?.send({ type: 'flyout.save' });
+    expect(reported('streams-routing-node-added')).toHaveLength(1);
 
     expect(canvas.getSnapshot().context.nextUnit.unit.pipelines[0].config).toEqual([
       { name: 'sources', value: ['src'] },
@@ -898,6 +934,14 @@ describe('canvas save', () => {
     expect(await refuseToSave(processed, unhooked)).toBe(
       'Connect each processing node to a destination before saving. To remove a processing node, delete all of its processors.'
     );
+    expect(reported('streams-config-save-failed')).toEqual([
+      {
+        stage: 'validate',
+        error_codes: ['processing_without_destination'],
+        error_count: 1,
+        surface: 'canvas',
+      },
+    ]);
   });
 
   it('allows removal of processors while the node is disconnected', async () => {
@@ -1280,6 +1324,7 @@ describe('canvasStateMachine', () => {
       timeState$: EMPTY,
       loadUnitDefinition: load,
       persistUnitDefinition: persist,
+      telemetryClient,
       createHistoryRef: {
         current: { record: jest.fn(), reset: jest.fn() },
       },
@@ -1403,6 +1448,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
       timeState$: EMPTY,
       loadUnitDefinition: load,
       persistUnitDefinition: persist,
+      telemetryClient,
       createHistoryRef: { current: historyMock },
     });
     const idle = createMachine({ initial: 'idle', states: { idle: {} } });
@@ -1446,6 +1492,13 @@ describe('canvas saves and discards with local destinations and new sources', ()
     await save(ready);
 
     expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
+    expect(reported('streams-config-save-attempted')).toEqual([
+      { surface: 'canvas', changed_node_types: ['destination'] },
+    ]);
+    expect(reported('streams-config-saved')).toEqual([
+      { surface: 'canvas', changed_node_types: ['destination'] },
+    ]);
+    expect(reported('streams-destination-created')).toHaveLength(1);
     expect(context().unit).toBe(unitWithLocal);
   });
 
@@ -1457,9 +1510,88 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
     expect(context().nextUnit).toBe(unitWithLocal);
     expect(context().unit).toBe(unit);
+    expect(reported('streams-config-save-failed')).toEqual([
+      { stage: 'persist', error_codes: ['request_failed'], error_count: 1, surface: 'canvas' },
+    ]);
+    expect(reported('streams-destination-created')).toEqual([]);
     expect(context().error).toBeDefined();
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
     expect(context().saveOutcomeUnknown).toBe(false);
+  });
+
+  describe('review telemetry', () => {
+    const openReview = (problems: UnitProblem[] = []) => {
+      stageLocal(unitWithLocal, 'local-es');
+      const { unit: saved, nextUnit } = context();
+      const changes = diffUnits(saved, nextUnit);
+      const { result } = renderHook(() => {
+        const review = useUnitReview({
+          saveUnit: () => {
+            actor.send({ type: 'unit.save' });
+            return true;
+          },
+          isSaving: true,
+          hasUnsavedChanges: true,
+          discardBeforeLeaving: jest.fn(),
+        });
+        useTrackReview({
+          isReviewOpen: review.isReviewOpen,
+          changes,
+          problems,
+          check: { status: 'idle' },
+        });
+        return review;
+      });
+      act(() => result.current.openReview());
+      return {
+        click: () =>
+          act(() => {
+            result.current.saveFromReview();
+          }),
+        cancel: () => act(() => result.current.closeReview()),
+      };
+    };
+    const counts = () => ({
+      opened: reported('streams-config-review-opened').length,
+      attempted: reported('streams-config-save-attempted').length,
+      failed: reported('streams-config-save-failed').map(({ stage }) => stage),
+      saved: reported('streams-config-saved').length,
+    });
+
+    it('counts no attempt when the review is cancelled', () => {
+      openReview().cancel();
+
+      expect(counts()).toEqual({ opened: 1, attempted: 0, failed: [], saved: 0 });
+    });
+
+    it('counts one attempt for a save, also on a double click', async () => {
+      const { click } = openReview();
+      click();
+      click();
+      await waitFor(actor, ready);
+
+      expect(counts()).toEqual({ opened: 1, attempted: 1, failed: [], saved: 1 });
+      expect(reported('streams-config-save-attempted')).toEqual(
+        reported('streams-config-review-opened')
+      );
+    });
+
+    it('counts a retry after a failed save in the same review', async () => {
+      persist.mockRejectedValueOnce(kibanaError(400));
+      const { click } = openReview();
+      click();
+      await waitFor(actor, failed);
+      click();
+      await waitFor(actor, ready);
+
+      expect(counts()).toEqual({ opened: 1, attempted: 2, failed: ['persist'], saved: 1 });
+    });
+
+    it('counts a blocked review with no attempt', () => {
+      openReview([{ code: 'rule_without_target', message: 'private message' }]);
+
+      expect(counts()).toEqual({ opened: 1, attempted: 0, failed: ['review'], saved: 0 });
+    });
   });
 
   it('knows nothing was stored when Kibana refuses the Save before any write', async () => {
@@ -1502,11 +1634,13 @@ describe('canvas saves and discards with local destinations and new sources', ()
       undoToSaved();
       expect(resyncing(actor.getSnapshot())).toBe(true);
       expect(selectIsDiscardRunning(actor.getSnapshot())).toBe(false);
+
       actor.send({ type: 'unit.stage', unitDefinition: withLocal(unit, 'other-es') });
       await waitFor(actor, ready);
 
       expect(load).toHaveBeenCalledTimes(2);
       expect(context().unit).toBe(unitWithLocal);
+      expect(reported('streams-config-discarded')).toEqual([]);
       expect(context().nextUnit).toBe(unitWithLocal);
       expect(context().saveOutcomeUnknown).toBeUndefined();
       expect(historyMock.reset).toHaveBeenCalled();
@@ -1589,6 +1723,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
       const { context: canvasContext } = canvas.getSnapshot();
       expect(ids(canvasContext.nextUnit)).toContain(sourceId);
       expect(ids(canvasContext.unit)).not.toContain(sourceId);
+      expect(reported('streams-source-created')).toEqual([]);
       expect(hasUnitChanges(canvasContext)).toBe(true);
       canvas.stop();
     });
@@ -1650,11 +1785,40 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       canvas.send({ type: 'unit.save' });
       await waitForUnitReady(canvas);
+      expect(reported('streams-source-created')).toHaveLength(1);
 
       await waitFor(sourcesRef, (snapshot) => snapshot.matches({ flyout: 'ready' }));
       expect(sourceKeyRequests(http)).not.toEqual([]);
       canvas.stop();
     });
+  });
+
+  it('reports discard only after a failed reload succeeds on retry', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+    load.mockRejectedValueOnce(new Error('unavailable'));
+
+    actor.send({ type: 'unit.discard' });
+    await waitFor(actor, ready);
+    expect(reported('streams-config-discarded')).toEqual([]);
+
+    actor.send({ type: 'unit.discard' });
+    await waitFor(actor, ready);
+    expect(reported('streams-config-discarded')).toEqual([
+      { surface: 'canvas', changed_node_types: ['destination'] },
+    ]);
+  });
+
+  it('still saves if telemetry payload construction fails', async () => {
+    const buildPayload = jest.spyOn(unitValueSets, 'toChangedNodeTypes').mockImplementation(() => {
+      throw new Error('payload');
+    });
+    stageLocal(unitWithLocal, 'local-es');
+    await save(ready);
+
+    expect(buildPayload).toHaveBeenCalled();
+    expect(context().unit).toBe(unitWithLocal);
   });
 
   describe('discard', () => {
@@ -1695,6 +1859,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       expect(loadUnit).toHaveBeenCalledTimes(1);
       expect(persistUnit).not.toHaveBeenCalled();
+      expect(reported('streams-config-discarded')).toHaveLength(1);
       const { unit: savedUnit, nextUnit } = canvas.getSnapshot().context;
       expect(nextUnit).toBe(savedUnit);
       canvas.stop();
@@ -1716,6 +1881,10 @@ describe('canvas saves and discards with local destinations and new sources', ()
 
       canvas.send({ type: 'unit.discard' });
       expect(canvas.getSnapshot().matches({ ready: { unit: 'discarding' } })).toBe(true);
+      expect(reported('streams-config-save-failed')).toEqual([
+        { stage: 'persist', error_codes: ['no_response'], error_count: 1, surface: 'canvas' },
+      ]);
+      expect(reported('streams-config-discarded')).toEqual([]);
       await waitForUnitReady(canvas);
 
       expect(loadUnit).toHaveBeenCalledTimes(2);
@@ -1724,6 +1893,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
       expect(canvas.getSnapshot().context.savedUnitChangedOnDiscard).toBeUndefined();
       expect(toasts.addWarning).not.toHaveBeenCalled();
       await expect(waitForUnitSettled(canvas)).resolves.toBe('discarded');
+      expect(reported('streams-config-discarded')).toHaveLength(1);
       canvas.stop();
     });
 
@@ -1814,6 +1984,30 @@ describe('canvas save diagnostics', () => {
       request: {},
       body: { statusCode: 400, attributes: { data: { valid: false, diagnostics } } },
     });
+
+  it('reports a save the server finds invalid as validate, with only allowlisted codes', async () => {
+    const persist = jest.fn().mockRejectedValueOnce(
+      rejected([
+        { severity: 'error', code: 'E034_SCHEMA_VIOLATION', message: 'private text' },
+        { severity: 'error', code: 'private code', message: 'private text' },
+        { severity: 'warning', code: 'unused_field', message: 'warning' },
+      ])
+    );
+    const { canvas } = startCanvas(persist);
+    await waitForUnitReady(canvas);
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, failed);
+    expect(reported('streams-config-save-failed')).toEqual([
+      {
+        stage: 'validate',
+        error_codes: ['E034_SCHEMA_VIOLATION', 'other'],
+        error_count: 2,
+        surface: 'canvas',
+      },
+    ]);
+    canvas.stop();
+  });
 
   const failSave = async () => {
     const persist = jest.fn(async (unit: Unit) => unit);

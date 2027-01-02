@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Observable } from 'rxjs';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import {
   streamsAIGrokSuggestionAcceptedEventType,
@@ -25,9 +26,18 @@ import {
   streamsTabVisitedEventType,
 } from './events';
 import { StreamsTelemetryClient } from './client';
+import type { UnitMountInfo, UnitTelemetry } from './unit_client';
+import type { CreateUnitTelemetryClient } from './unit_events';
+import { withUnitTelemetry } from './unit_telemetry_queue';
+
+const STREAMS_APP_ID = 'streams';
+
+export type StreamsAppTelemetryClient = StreamsTelemetryClient & UnitTelemetry;
 
 export class StreamsTelemetryService {
   private analytics?: AnalyticsServiceSetup;
+  private previousAppId?: string;
+  private unitTelemetry?: Promise<CreateUnitTelemetryClient>;
 
   constructor() {}
 
@@ -51,11 +61,37 @@ export class StreamsTelemetryService {
     this.analytics.registerEventType(streamsTabVisitedEventType);
   }
 
-  public getClient() {
-    if (!this.analytics) {
+  public start({ currentAppId$ }: { currentAppId$: Observable<string | undefined> }) {
+    currentAppId$.subscribe((appId) => {
+      if (appId && appId !== STREAMS_APP_ID) this.previousAppId = appId;
+    });
+  }
+
+  /** Call it once per mount. It starts loading the unit telemetry and never waits for it. */
+  public getClient(
+    mountInfo: Pick<UnitMountInfo, 'taggedEntryPoint' | 'cloudId'> = {}
+  ): StreamsAppTelemetryClient {
+    const { analytics, previousAppId } = this;
+    if (!analytics) {
       throw new Error('Analytics service is not available.');
     }
 
-    return new StreamsTelemetryClient(this.analytics);
+    return withUnitTelemetry(
+      new StreamsTelemetryClient(analytics),
+      this.loadUnitTelemetry(analytics).then((createClient) =>
+        createClient({ ...mountInfo, previousAppId })
+      )
+    );
+  }
+
+  // Registers once across mounts. After a failure the next mount tries again.
+  private loadUnitTelemetry(analytics: AnalyticsServiceSetup): Promise<CreateUnitTelemetryClient> {
+    this.unitTelemetry ??= import('./unit_events')
+      .then(({ registerUnitTelemetry }) => registerUnitTelemetry(analytics))
+      .catch((error) => {
+        this.unitTelemetry = undefined;
+        throw error;
+      });
+    return this.unitTelemetry;
   }
 }

@@ -18,7 +18,9 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { SourceEndpoint } from './types';
+import { useKibana } from '../../../hooks/use_kibana';
+import { toSourceType } from '../../../telemetry/unit_value_sets';
+import type { SourceEndpoint, SourceType } from './types';
 
 const getEndpointLabel = (id: SourceEndpoint['id']): string => {
   switch (id) {
@@ -53,12 +55,17 @@ export const SourceEndpointField = ({
   endpoint,
   endpoints = [],
   showHelpText = true,
+  sourceType,
 }: {
+  sourceType: SourceType;
   endpoint?: string;
   endpoints?: SourceEndpoint[];
   showHelpText?: boolean;
 }) => {
   const { euiTheme } = useEuiTheme();
+  const {
+    services: { telemetryClient },
+  } = useKibana();
   const endpointValueStyles = css`
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -111,7 +118,13 @@ export const SourceEndpointField = ({
                         <EuiFormAppend
                           element="button"
                           iconLeft="copy"
-                          onClick={copy}
+                          onClick={() => {
+                            telemetryClient.trackSourceCredentialsCopied({
+                              source_type: toSourceType(sourceType),
+                              field: 'endpoint',
+                            });
+                            copy();
+                          }}
                           data-test-subj={
                             id === 'default'
                               ? 'streamsSourceEndpointCopyButton'

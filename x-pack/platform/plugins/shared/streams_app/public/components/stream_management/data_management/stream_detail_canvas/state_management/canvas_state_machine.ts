@@ -49,6 +49,14 @@ import {
   traceRoutingDiagnostics,
 } from '../../../../../services/unit_diagnostics';
 import { getFormattedError } from '../../../../../util/errors';
+import {
+  createTrackProcessingStepAddedAction,
+  createTrackRoutingNodeAddedAction,
+  createTrackSaveAttemptedAction,
+  createTrackSaveFailedAction,
+  createTrackUnitDiscardedAction,
+  createTrackUnitSavedAction,
+} from './canvas_telemetry_actions';
 import { getUnitSaveRequest, type UnitSaveRequest } from './unit_save_request';
 import { getSavedUnitChangedText, getSavedUnitChangedTitle } from './saved_unit_changed';
 import {
@@ -93,6 +101,7 @@ export interface StoreUrlStateParams {
 const CLOSE_PROCESSING_FLYOUT = ['stopProcessingFlyout', 'clearProcessingFlyout'] as const;
 const CLOSE_ROUTING_FLYOUT = ['stopRoutingFlyout', 'clearRoutingFlyout'] as const;
 const APPLY_PROCESSING_DRAFT = [
+  'trackProcessingStepAdded',
   'reserveComponentIds',
   'stageProcessingDraft',
   'markFlyoutStagedUnit',
@@ -105,7 +114,7 @@ const APPLY_PROCESSING_DRAFT = [
 
 const SAVE_FAILURE_TRANSITION = {
   target: 'saveFailed',
-  actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
+  actions: ['trackSaveFailed', 'storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
 } as const;
 
 const FINISH_DISCARD = [
@@ -126,7 +135,7 @@ const DISCARD_TRANSITIONS = [
   {
     guard: and(['hasUnitChanges', 'isDestinationKeyIdle']),
     target: 'ready',
-    actions: DISCARD_LOCALLY,
+    actions: ['trackUnitDiscarded', ...DISCARD_LOCALLY],
   },
 ] as const;
 
@@ -337,6 +346,12 @@ export const canvasStateMachine = setup({
     }),
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
+    trackRoutingNodeAdded: getPlaceholderFor(createTrackRoutingNodeAddedAction),
+    trackProcessingStepAdded: getPlaceholderFor(createTrackProcessingStepAddedAction),
+    trackSaveAttempted: getPlaceholderFor(createTrackSaveAttemptedAction),
+    trackUnitSaved: getPlaceholderFor(createTrackUnitSavedAction),
+    trackSaveFailed: getPlaceholderFor(createTrackSaveFailedAction),
+    trackUnitDiscarded: getPlaceholderFor(createTrackUnitDiscardedAction),
     recordHistory: getPlaceholderFor(createRecordHistoryAction),
     resetHistory: getPlaceholderFor(createResetHistoryAction),
     notifySourcesUnitSaveStarted: sendTo(
@@ -601,6 +616,7 @@ export const canvasStateMachine = setup({
           {
             guard: and(['canEditUnit', 'canApplyRoutingDraft']),
             actions: [
+              'trackRoutingNodeAdded',
               'reserveComponentIds',
               'stageRoutingDraft',
               'markFlyoutStagedUnit',
@@ -670,6 +686,7 @@ export const canvasStateMachine = setup({
                 'unit.save': {
                   guard: 'canSaveUnit',
                   target: 'validating',
+                  actions: 'trackSaveAttempted',
                 },
                 'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
@@ -741,6 +758,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'trackUnitSaved',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
@@ -763,6 +781,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'trackUnitDiscarded',
                     'storeDiscardedUnitChange',
                     'storeLoadedUnitDefinition',
                     ...FINISH_DISCARD,
@@ -780,6 +799,7 @@ export const canvasStateMachine = setup({
                 'unit.save': {
                   guard: 'canSaveUnit',
                   target: 'validating',
+                  actions: 'trackSaveAttempted',
                 },
                 'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
@@ -829,6 +849,7 @@ export function createCanvasMachineImplementations({
   loadUnitDefinition,
   validateUnitDefinition = validateCanvasUnitDefinition,
   persistUnitDefinition,
+  telemetryClient,
   createHistoryRef,
 }: CanvasStateServiceDeps & {
   createHistoryRef: CanvasCreateHistoryRef;
@@ -855,6 +876,12 @@ export function createCanvasMachineImplementations({
       syncUrlState: createUrlSyncAction({ urlStateStorageContainer }),
       notifyUnitFailure: createNotifyUnitFailureAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
+      trackRoutingNodeAdded: createTrackRoutingNodeAddedAction({ telemetryClient }),
+      trackProcessingStepAdded: createTrackProcessingStepAddedAction({ telemetryClient }),
+      trackSaveAttempted: createTrackSaveAttemptedAction({ telemetryClient }),
+      trackUnitSaved: createTrackUnitSavedAction({ telemetryClient }),
+      trackSaveFailed: createTrackSaveFailedAction({ telemetryClient }),
+      trackUnitDiscarded: createTrackUnitDiscardedAction({ telemetryClient }),
       notifySavedUnitChanged: createNotifySavedUnitChangedAction({ core }),
       recordHistory: createRecordHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),

@@ -21,7 +21,15 @@ export type UnitReviewCheck =
   | { status: 'idle' }
   | { status: 'running' }
   | { status: 'valid'; warnings: string[] }
-  | { status: 'invalid'; errors: string[]; warnings: string[] }
+  | {
+      status: 'invalid';
+      errors: string[];
+      warnings: string[];
+      codes: string[];
+      /** Count errors before deduplicating messages. */
+      errorCount: number;
+      requestFailed?: true;
+    }
   | { status: 'unavailable' };
 
 const IDLE: UnitReviewCheck = { status: 'idle' };
@@ -37,6 +45,15 @@ const TOO_LARGE = i18n.translate('xpack.streams.canvas.reviewModal.checkTooLarge
 
 const unique = (messages: string[]): string[] => [...new Set(messages)];
 
+const requestFailedCheck = (message: string): UnitReviewCheck => ({
+  status: 'invalid',
+  errors: [message],
+  warnings: [],
+  codes: [],
+  errorCount: 1,
+  requestFailed: true,
+});
+
 const isError = ({ severity }: StreamsUnit.Diagnostic): boolean => severity === 'error';
 
 const toCheck = ({
@@ -51,8 +68,15 @@ const toCheck = ({
   if (valid) {
     return { status: 'valid', warnings };
   }
-  const errors = unique(diagnostics.filter(isError).map(({ message }) => message));
-  return { status: 'invalid', errors: errors.length ? errors : [INVALID_FALLBACK], warnings };
+  const errorDiagnostics = diagnostics.filter(isError);
+  const errors = unique(errorDiagnostics.map(({ message }) => message));
+  return {
+    status: 'invalid',
+    errors: errors.length ? errors : [INVALID_FALLBACK],
+    warnings,
+    codes: unique(errorDiagnostics.map(({ code }) => code)),
+    errorCount: errorDiagnostics.length,
+  };
 };
 
 // The PUT refuses the same body with the same 400, 403 or 413, so these block Save. A proxy can
@@ -64,9 +88,9 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
   switch (error.response?.status ?? error.body?.statusCode) {
     case 400:
     case 403:
-      return { status: 'invalid', errors: [error.body?.message ?? error.message], warnings: [] };
+      return requestFailedCheck(error.body?.message ?? error.message);
     case 413:
-      return { status: 'invalid', errors: [TOO_LARGE], warnings: [] };
+      return requestFailedCheck(TOO_LARGE);
     default:
       return { status: 'unavailable' };
   }

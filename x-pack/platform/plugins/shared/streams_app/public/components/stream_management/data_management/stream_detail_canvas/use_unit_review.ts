@@ -20,7 +20,7 @@ interface UnitReview {
   reviewSaveStarted: boolean;
   openReview: () => void;
   closeReview: () => void;
-  saveFromReview: () => void;
+  saveFromReview: () => boolean;
   reviewBeforeLeaving: () => Promise<boolean>;
   leaveDiscard: () => Promise<LeaveDiscardResult>;
 }
@@ -56,7 +56,9 @@ export const useUnitReview = ({
   );
   useEffect(() => () => leaveReviewRef.current?.(false), []);
   const saveFromReview = useCallback(() => {
-    setReviewSaveStarted(saveUnit());
+    const started = saveUnit();
+    setReviewSaveStarted(started);
+    return started;
   }, [saveUnit]);
   useEffect(() => {
     if (isReviewOpen && reviewSaveStarted && !isSaving && !hasUnsavedChanges) {

@@ -263,7 +263,7 @@ describe('UnitReviewModal', () => {
 
   it('blocks Save while a check fails', () => {
     renderModal({
-      problems: [{ message: 'Source IDs must be unique.' }],
+      problems: [{ code: 'duplicate_source_ids', message: 'Source IDs must be unique.' }],
     });
     expect(screen.getByText('Source IDs must be unique.')).toBeInTheDocument();
     expect(orderOf('streamsCanvasReviewProblems', 'streamsCanvasReviewAdded')).toEqual([
@@ -324,7 +324,13 @@ describe('UnitReviewModal', () => {
     it('blocks Save on errors and puts the callouts above the changes, save error first', () => {
       renderModal({
         error: new Error('Rejected'),
-        check: { status: 'invalid', errors: ['bad condition'], warnings: ['Slow condition'] },
+        check: {
+          status: 'invalid',
+          errors: ['bad condition'],
+          warnings: ['Slow condition'],
+          codes: ['E034_SCHEMA_VIOLATION'],
+          errorCount: 1,
+        },
       });
       const errors = screen.getByTestId('streamsCanvasReviewCheckErrors');
       expect(within(errors).getByText('Fix these before saving')).toBeInTheDocument();
