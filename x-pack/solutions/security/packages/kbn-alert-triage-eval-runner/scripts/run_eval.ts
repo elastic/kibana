@@ -51,6 +51,8 @@ import {
   guardSend,
   laneRatesByRule,
   readPopulation,
+  guardRows,
+  guardedKeyOf,
   readResults,
   runPlan,
   sendDecision,
@@ -82,6 +84,7 @@ const USAGE = `usage:
   eval replay <corpus dir> <out dir> --profile <file> --results <dir> --variant <key> [--seeds 5] [--repeat 0,1,2] [--routine-shares none,0,0.25,0.5] [--budget 1300] [--write-arrivals] [--november-lanes] [--verbose]
   eval population <corpus dir> <out dir> --population <file> --variant <key> [--routine-caps 0,0.25,0.5,0.75,1] [--attack-shares 0.001,0.01,0.02]   closed and leaked per 1,000 alerts of a rule mix (keep the file local)
   eval compare <corpus dir> <out dir> <variant key A> <variant key B>   which alerts flip between two variants
+  eval guard <corpus dir> <out dir> --base-results <dir> --base <variant key> --with <variant key> --max-base <p>   keep a benign verdict of the --with variant (in <out dir>) only when the same repeat of the --base variant (in the base results dir) is below p; appends rows under <with key>|guard=<p>, no calls
   eval sweep <corpus dir> <out dir> <variant key> [--bounds 0,0.01,0.02,0.05,0.1] [--min-confidence 0.9]
 
 options:
@@ -381,6 +384,27 @@ const sweepCommand = (): number => {
   return 0;
 };
 
+const guardCommand = (): number => {
+  const baseDir = flag('--base-results', '');
+  const baseKey = flag('--base', '');
+  const withKey = flag('--with', '');
+  const maxBase = Number(flag('--max-base', ''));
+  if (!baseDir || !baseKey || !withKey || !Number.isFinite(maxBase)) throw new Error(USAGE);
+  const file = path.join(outDir, 'results.jsonl');
+  const existing = readResults(file);
+  if (existing.some((row) => row.variantKey === guardedKeyOf(withKey, maxBase))) {
+    throw new Error(`${guardedKeyOf(withKey, maxBase)} is already in ${file}`);
+  }
+  const rows = guardRows(readResults(path.join(baseDir, 'results.jsonl')), existing, {
+    baseKey,
+    withKey,
+    maxBase,
+  });
+  fs.appendFileSync(file, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+  process.stdout.write(`${rows.length} guarded rows under ${guardedKeyOf(withKey, maxBase)}\n`);
+  return 0;
+};
+
 const calibrateCommand = async (): Promise<number> => {
   const arrivals = await readPocArrivals({
     dataDir: corpusDir,
@@ -540,6 +564,7 @@ const main = async (): Promise<number> => {
   if (command === 'population') return populationCommand();
   if (command === 'compare') return compareCommand();
   if (command === 'sweep') return sweepCommand();
+  if (command === 'guard') return guardCommand();
   throw new Error(USAGE);
 };
 

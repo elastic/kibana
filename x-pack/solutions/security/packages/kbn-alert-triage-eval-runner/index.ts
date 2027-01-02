@@ -43,6 +43,7 @@ export type { Plan, PlanOptions } from './src/plan';
 export { guardSend, readResults, runPlan } from './src/run';
 export type { ResultRow } from './src/run';
 export { summarize } from './src/summarize';
+export { guardRows, guardedKeyOf } from './src/guard';
 export { allocateBudget, sweepBudgetOf } from './src/budget_allocation';
 export { assignLanes, readPocArrivals, writeArrivalFiles } from './src/arrival_files';
 export type { LaneRates } from './src/arrival_files';
