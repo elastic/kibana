@@ -8,6 +8,7 @@
  */
 
 import type { VisIconType } from '@kbn/chart-icons';
+import { KbnPalette, type KbnPaletteId } from '@kbn/palettes';
 import type {
   MetricLayoutWithDefault,
   MetricStateDefaults,
@@ -81,6 +82,13 @@ export const LENS_METRIC_STATE_DEFAULTS: MetricStateDefaults = {
 };
 
 export const LENS_METRIC_SECONDARY_DEFAULT_STATIC_COLOR = '#E4E8F1';
+
+// The editor also offers the first (default) palette in reverse.
+export const LENS_METRIC_SECONDARY_TREND_PALETTES = [
+  KbnPalette.CompareTo,
+  KbnPalette.Complementary,
+  KbnPalette.Temperature,
+] as const satisfies readonly KbnPaletteId[];
 
 export const LENS_METRIC_DEFAULT_TRENDLINE_NAME = 'default';
 export const LENS_METRIC_TRENDLINE_NAME = 'metricTrendline';

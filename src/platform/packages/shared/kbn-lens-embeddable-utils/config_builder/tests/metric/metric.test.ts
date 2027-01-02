@@ -11,13 +11,14 @@ import {
   AS_CODE_DATA_VIEW_REFERENCE_TYPE,
   AS_CODE_DATA_VIEW_SPEC_TYPE,
 } from '@kbn/as-code-data-views-schema';
+import { LENS_METRIC_SECONDARY_TREND_PALETTES } from '@kbn/lens-common';
 import type { MetricVisualizationState, TermsIndexPatternColumn } from '@kbn/lens-common';
 
 import { validator } from '../utils/validator';
 import { DEFAULT_LAYER_ID } from '../../constants';
 import { metricConfigSchema, type MetricConfig } from '../../schema/charts/metric';
 import { AUTO_COLOR, NO_COLOR } from '../../schema/color';
-import { getPalettes } from '@kbn/palettes';
+import { getPalettes, KbnPalette } from '@kbn/palettes';
 import { LensConfigBuilder } from '../../config_builder';
 import {
   simpleMetricAttributes,
@@ -58,6 +59,69 @@ describe('Metric', () => {
     sampling: 1,
     ignore_global_filters: false,
   } satisfies MetricConfig;
+
+  describe('secondary comparison palette', () => {
+    const esqlMetric = (palette?: string) => ({
+      type: 'metric',
+      data_source: { type: 'esql', query: 'FROM logs' },
+      metrics: [
+        { type: 'primary', column: 'clusters' },
+        { type: 'secondary', column: 'clusters_2', compare: { to: 'primary', palette } },
+      ],
+    });
+
+    it.each([
+      'random',
+      KbnPalette.Neutral,
+      'reversed',
+      'status_reversed_extra',
+      'status_reversed_reversed',
+    ])('rejects %s', (palette) => {
+      expect(metricConfigSchema.safeParse(esqlMetric(palette)).success).toBe(false);
+    });
+
+    const basePalettes = [
+      ...LENS_METRIC_SECONDARY_TREND_PALETTES,
+      'default',
+      'elastic_line_optimized',
+      'severity',
+      'eui_amsterdam',
+      'kibana_v7_legacy',
+      'elastic_brand_2023',
+      'status',
+    ];
+
+    it.each(basePalettes.flatMap((id) => [id, `${id}_reversed`]))('round-trips %s', (palette) => {
+      validator.metric.fromApi(metricConfigSchema.parse(esqlMetric(palette)));
+    });
+
+    it.each([
+      { palette: undefined, paletteId: 'compare_to', reversed: false },
+      { palette: 'compare_to_reversed', paletteId: 'compare_to', reversed: true },
+      { palette: 'status_reversed', paletteId: 'status', reversed: true },
+    ])('stores $palette as a base ID and reversal flag', ({ palette, paletteId, reversed }) => {
+      const builder = new LensConfigBuilder();
+      const state = builder.fromAPIFormat(metricConfigSchema.parse(esqlMetric(palette)));
+      const viz = state.state.visualization as MetricVisualizationState;
+      expect(viz.secondaryTrend).toMatchObject({ paletteId, reversed });
+      const output = metricConfigSchema.parse(builder.toAPIFormat(state));
+      expect(output.metrics[1]).toMatchObject({ compare: { palette: palette ?? 'compare_to' } });
+    });
+
+    it.each([
+      ['status_reversed', 'status_reversed'],
+      ['status_reversed_reversed', 'status_reversed'],
+      ['reversed', 'compare_to_reversed'],
+    ])('exports legacy palette ID %s with a single suffix', (paletteId, palette) => {
+      const builder = new LensConfigBuilder();
+      const state = builder.fromAPIFormat(metricConfigSchema.parse(esqlMetric('status')));
+      const viz = state.state.visualization as MetricVisualizationState;
+      Object.assign(viz.secondaryTrend ?? {}, { paletteId, reversed: true });
+
+      const output = metricConfigSchema.parse(builder.toAPIFormat(state));
+      expect(output.metrics[1]).toMatchObject({ compare: { palette } });
+    });
+  });
 
   describe('state transform validation', () => {
     it('should convert a simple metric', () => {
@@ -115,7 +179,7 @@ describe('Metric', () => {
     });
   });
 
-  describe('compare palette round trip', () => {
+  describe('comparison palette backwards compatibility with unvalidated input', () => {
     const getComparePalette = (palette: string) => {
       const builder = new LensConfigBuilder(undefined, true);
       const config = {
@@ -150,10 +214,10 @@ describe('Metric', () => {
       expect(Date.now() - start).toBeLessThan(2000);
     });
 
-    it('should not strip _reversed tokens that are followed by another character', () => {
+    it('rejects a long run of non-trailing _reversed tokens', () => {
       const palette = '_reversed'.repeat(10000) + 'x';
       const start = Date.now();
-      expect(getComparePalette(palette)).toBe(palette);
+      expect(() => getComparePalette(palette)).toThrow('Unsupported metric comparison palette');
       expect(Date.now() - start).toBeLessThan(2000);
     });
   });

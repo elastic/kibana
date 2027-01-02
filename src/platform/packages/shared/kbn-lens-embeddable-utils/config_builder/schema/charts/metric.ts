@@ -19,6 +19,7 @@ import {
   DEFAULT_SECONDARY_LABEL_VISIBLE,
   DEFAULT_SECONDARY_VALUE_ALIGNMENT,
   DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
+  SECONDARY_COMPARE_PALETTES,
 } from '../../transforms/charts/metric/defaults';
 import {
   metricOperationDefinitionSchema,
@@ -56,10 +57,14 @@ import { simpleOrientationSchema } from '../enums';
 const compareToSchemaShared = lazySchema(() =>
   z
     .object({
-      palette: z.string().default(DEFAULT_SECONDARY_COMPARE_TO_PALETTE).optional().meta({
-        description:
-          "Color palette name for the secondary metric trend. Accepted values: 'compare_to', 'compare_to_reversed', 'complementary', 'temperature'.",
-      }),
+      palette: z
+        .enum(SECONDARY_COMPARE_PALETTES.flatMap((name) => [name, `${name}_reversed` as const]))
+        .default(DEFAULT_SECONDARY_COMPARE_TO_PALETTE)
+        .optional()
+        .meta({
+          description:
+            'Color palette for the secondary metric trend. Use the _reversed suffix to reverse the colors. Defaults to `compare_to`.',
+        }),
       icon: z
         .boolean()
         .default(true)
