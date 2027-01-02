@@ -283,6 +283,8 @@ export class RebalancePrivateLocationShardsTask {
             recoveryAgentIds,
             browserAgentIds,
             capacities,
+            // Healthy, not enrolled: offline leftovers of re-enrolled agents stay enrolled for days.
+            allowFirstPins: healthyAgentIds.length > 1,
             signal,
           });
           this.debugLog(
