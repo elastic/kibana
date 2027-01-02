@@ -268,6 +268,13 @@ describe('evals.suites.json weeklyEisModelGroups', () => {
   });
 });
 
+describe('AlertZero endpoint analysis weekly coverage', () => {
+  it('runs the registered suite in the weekly pipeline against a non-empty model set', () => {
+    expect(suites.some(({ id }) => id === 'alertzero-endpoint-analysis')).toBe(true);
+    expect(weeklyModelGroupsBySuite.get('alertzero-endpoint-analysis')?.size).toBeGreaterThan(0);
+  });
+});
+
 describe('evals.suites.json evals decision', () => {
   const decisionSuites = suites.filter((suite) => suite.requireDecisionOnPaths !== undefined);
   const gatedSuites = suites.filter((suite) => suite.regressionGate !== undefined);
