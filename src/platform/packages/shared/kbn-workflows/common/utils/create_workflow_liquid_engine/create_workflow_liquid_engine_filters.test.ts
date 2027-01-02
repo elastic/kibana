@@ -626,6 +626,55 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
   });
 
   // -----------------------------------------------------------------------
+  // flatten_keys
+  // -----------------------------------------------------------------------
+  describe('flatten_keys filter', () => {
+    it('joins the path to each leaf with dots', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const result = engine.parseAndRenderSync('{{ obj | flatten_keys | json }}', {
+        obj: { session: { user_agents: ['curl'], source_ips: ['10.0.0.1'] } },
+      });
+      expect(JSON.parse(result)).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+    });
+
+    it('lets a template iterate the dotted names', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const result = engine.parseAndRenderSync(
+        '{% assign flat = obj | flatten_keys %}{% for c in flat %}{{ c[0] }};{% endfor %}',
+        { obj: { a: { b: 1, c: 2 } } }
+      );
+      expect(result).toBe('a.b;a.c;');
+    });
+
+    it('unwraps a Liquid literal before flattening', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.parseAndRenderSync('{{ nil | flatten_keys | json }}')).toBe('null');
+    });
+
+    it('renders the autocompletion example', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const result = engine.parseAndRenderSync(
+        `{{ '{"session": {"ips": ["10.0.0.1"]}}' | json_parse | flatten_keys | json }}`
+      );
+      expect(result).toBe('{"session.ips":["10.0.0.1"]}');
+    });
+
+    it('charges the paths it builds to the memory limit', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true, memoryLimit: 1_000 });
+      const longKey = 'k'.repeat(100);
+      const leaves = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`leaf${i}`, i]));
+      expect(() =>
+        engine.parseAndRenderSync('{{ obj | flatten_keys | size }}', {
+          obj: { [longKey]: leaves },
+        })
+      ).toThrow(/memory alloc limit exceeded/);
+    });
+  });
+
+  // -----------------------------------------------------------------------
   // pick
   // -----------------------------------------------------------------------
   describe('pick filter', () => {

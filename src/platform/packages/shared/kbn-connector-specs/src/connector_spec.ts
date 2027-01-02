@@ -124,6 +124,17 @@ export interface OAuthPasswordGetTokenOpts {
   sslOverrides?: SSLSettings;
 }
 
+export interface OAuthJwtBearerGetTokenOpts {
+  authType: 'oauth_jwt_bearer';
+  tokenUrl: string;
+  clientId: string;
+  clientSecret: string;
+  keyId: string;
+  subject: string;
+  privateKey: string;
+  passphrase?: string;
+}
+
 export interface EarsGetTokenOpts {
   authType: 'ears';
   provider: string;
@@ -134,6 +145,7 @@ export type GetTokenOpts =
   | OAuthGetTokenOpts
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
+  | OAuthJwtBearerGetTokenOpts
   | EarsGetTokenOpts;
 
 export interface AuthContext {
@@ -297,6 +309,8 @@ export type ActionScope = 'read' | 'write' | 'destroy';
 
 export interface ActionDefinition<TInput = unknown, TOutput = unknown, TError = unknown> {
   isTool?: boolean;
+  supportedAuthTypes?: readonly string[];
+  unsupportedAuthTypeMessages?: Readonly<Record<string, string>>;
   input: z.ZodSchema<TInput>;
   output?: z.ZodSchema<TOutput>;
   error?: z.ZodSchema<TError>;
@@ -557,6 +571,32 @@ export function supportsStreaming(connector: ConnectorSpec): boolean {
 
 export function getActionNames(connector: ConnectorSpec): string[] {
   return Object.keys(connector.actions);
+}
+
+export function getConnectorAuthType({
+  secrets,
+  config,
+}: Pick<ActionContext, 'secrets' | 'config'>): string | undefined {
+  const authType = secrets?.authType ?? config?.authType;
+  return typeof authType === 'string' ? authType : undefined;
+}
+
+export function isActionSupportedForAuthType(
+  action: ActionDefinition,
+  authType: string | undefined
+): boolean {
+  return (
+    action.supportedAuthTypes === undefined || action.supportedAuthTypes.includes(authType ?? '')
+  );
+}
+
+export function getSupportedActionNames(
+  connector: ConnectorSpec,
+  authType: string | undefined
+): string[] {
+  return Object.entries(connector.actions)
+    .filter(([, action]) => isActionSupportedForAuthType(action, authType))
+    .map(([actionName]) => actionName);
 }
 
 export function isToolAction(connector: ConnectorSpec, actionName: string): boolean {

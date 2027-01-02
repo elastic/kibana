@@ -7,14 +7,16 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiCodeBlock } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { downloadFileAs } from '@kbn/share-plugin/public';
 import type { TextAttachment } from '@kbn/agent-builder-common/attachments';
+import { PlainCodeBlock } from '@kbn/agent-builder-browser';
 import {
   ActionButtonType,
   type AttachmentUIDefinition,
   type AttachmentRenderProps,
 } from '@kbn/agent-builder-browser/attachments';
+import { getTextDownload } from './text_download';
 
 const codeBlockStyles = css`
   width: 100%;
@@ -24,9 +26,9 @@ const codeBlockStyles = css`
 `;
 
 const TextInlineContent: React.FC<AttachmentRenderProps<TextAttachment>> = ({ attachment }) => (
-  <EuiCodeBlock language="text" fontSize="s" overflowHeight={300} css={codeBlockStyles}>
+  <PlainCodeBlock language="text" fontSize="s" overflowHeight={300} css={codeBlockStyles}>
     {attachment.data.content}
-  </EuiCodeBlock>
+  </PlainCodeBlock>
 );
 
 /**
@@ -50,6 +52,18 @@ export const textAttachmentDefinition: AttachmentUIDefinition<TextAttachment> = 
       type: ActionButtonType.PRIMARY,
       handler: async () => {
         await navigator.clipboard.writeText(attachment.data.content);
+      },
+    },
+    {
+      label: i18n.translate('xpack.agentBuilderPlatform.attachments.text.download', {
+        defaultMessage: 'Download',
+      }),
+      icon: 'download',
+      type: ActionButtonType.SECONDARY,
+      handler: async () => {
+        const { content, name } = attachment.data;
+        const { fileName, mimeType } = getTextDownload(name);
+        await downloadFileAs(fileName, { content, type: mimeType });
       },
     },
   ],

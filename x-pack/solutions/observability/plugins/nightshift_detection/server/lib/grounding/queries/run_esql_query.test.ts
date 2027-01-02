@@ -11,7 +11,8 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { runEsqlQuery } from './run_esql_query';
 
 const logger = loggingSystemMock.createLogger();
-const QUERY = 'FROM logs | LIMIT 1';
+const QUERY =
+  'FROM logs | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" AND @timestamp < "2026-12-01T10:30:00.000Z" | LIMIT 1';
 const TABLE = { columns: [{ name: 'message', type: 'keyword' }], values: [['boom']] };
 
 type TestClient = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -59,6 +60,33 @@ describe('runEsqlQuery', () => {
     });
   });
 
+  it.each([
+    ['no time filter', 'FROM logs | LIMIT 0'],
+    ['only a start', 'FROM logs | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" | LIMIT 1'],
+    ['only an end', 'FROM logs | WHERE @timestamp < "2026-12-01T10:30:00.000Z" | LIMIT 1'],
+    [
+      'a range that comes after the lines are cut',
+      'FROM logs | LIMIT 1 | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" AND @timestamp < "2026-12-01T10:30:00.000Z"',
+    ],
+    [
+      'bounds joined by OR',
+      'FROM logs | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" OR @timestamp < "2026-12-01T10:30:00.000Z" | LIMIT 1',
+    ],
+    [
+      'a range that is only text in a filter',
+      'FROM logs | WHERE message == "@timestamp >= 1 AND @timestamp < 2" | LIMIT 1',
+    ],
+  ])('does not send a query with %s', async (_, query) => {
+    const esClient = createClient();
+
+    expect(await run(esClient, { toQuery: () => query })).toMatchObject({
+      result: 'error',
+      reason: 'query_failed',
+      message: expect.stringContaining('no start and end on @timestamp'),
+    });
+    expect(esClient.esql.query).not.toHaveBeenCalled();
+  });
+
   it('cuts a long error message', async () => {
     const esClient = createClient();
     esClient.esql.query.mockRejectedValue(new Error('x'.repeat(5_000)));
@@ -95,7 +123,11 @@ describe('runEsqlQuery', () => {
     try {
       const outcome = run(esClient);
       jest.advanceTimersByTime(20_000);
-      expect(await outcome).toMatchObject({ result: 'error', reason: 'timeout' });
+      expect(await outcome).toMatchObject({
+        result: 'error',
+        reason: 'timeout',
+        message: 'test query exceeded 20000 ms',
+      });
     } finally {
       jest.useRealTimers();
     }

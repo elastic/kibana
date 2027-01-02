@@ -290,28 +290,90 @@ export function compileCountEvidenceQuery({
 }
 
 /**
- * The first line of the knowledge indicator's index from `from` on, whatever it matches, to tell
- * when the source's data begins. Sorted and capped at one line, so Elasticsearch reads one
- * document, not the window.
+ * The first line of the knowledge indicator's index from `from` on, and before `to` when given,
+ * whatever it matches, to tell when the source's data begins. Sorted and capped at one line, so
+ * Elasticsearch reads one document, not the window.
  *
  * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
  */
 export function compileDataStartQuery({
   esql,
   from,
+  to,
   cpsEnabled,
-}: Omit<EvidenceRange, 'to'>): string {
+}: Omit<EvidenceRange, 'to'> & { to?: number }): string {
   const [fromCommand] = getCountableCommands(esql).filters;
   return withProjectRouting({
     query: [
       fromCommand,
-      `WHERE @timestamp >= "${toIso(from)}"`,
+      to === undefined ? `WHERE @timestamp >= "${toIso(from)}"` : toTimeRange({ from, to }),
       'SORT @timestamp',
       'LIMIT 1',
       'KEEP @timestamp',
     ].join('\n| '),
     cpsEnabled,
   });
+}
+
+/**
+ * A stored history (a {@link compileCountEvidenceQuery} and its {@link compileDataStartQuery}) cut
+ * to at most the last `spanMs`. The data start stays `dataStartLeadMs` before the first bucket.
+ * A request for the full planned span reuses the original queries.
+ */
+export function limitHistoryQueries({
+  countsQuery,
+  dataStartQuery,
+  spanMs,
+  dataStartLeadMs,
+}: {
+  countsQuery: string;
+  dataStartQuery: string;
+  spanMs: number;
+  dataStartLeadMs: number;
+}): { countsQuery: string; dataStartQuery: string } | undefined {
+  const [, storedFrom, storedTo] =
+    countsQuery.match(/BUCKET\(@timestamp, \d+ minutes, "([^"]+)", "([^"]+)"/) ?? [];
+  const from = Math.max(Date.parse(storedFrom), Date.parse(storedTo) - spanMs);
+  if (!(from < Date.parse(storedTo))) return undefined;
+  if (from === Date.parse(storedFrom)) return { countsQuery, dataStartQuery };
+
+  // The compiled range and bucket follow the indicator's own filters, so each is the last match.
+  const shortCounts = [
+    [`WHERE @timestamp >= "${storedFrom}"`, `WHERE @timestamp >= "${toIso(from)}"`],
+    [`minutes, "${storedFrom}"`, `minutes, "${toIso(from)}"`],
+  ].reduce<string | undefined>(
+    (query, [stored, shorter]) => query && replaceLast(query, stored, shorter),
+    countsQuery
+  );
+  const [storedStart] = dataStartQuery.match(/WHERE @timestamp >= "[^"]+"/) ?? [];
+  const shortStart =
+    storedStart &&
+    replaceLast(
+      dataStartQuery,
+      storedStart,
+      `WHERE @timestamp >= "${toIso(from - dataStartLeadMs)}"`
+    );
+  return shortCounts && shortStart
+    ? { countsQuery: shortCounts, dataStartQuery: shortStart }
+    : undefined;
+}
+
+/** Keep the stored rise window and filters while measuring both sides in minutes. */
+export const toMinuteSeries = (query: string): string | undefined => {
+  const bucket = 'BY period = BUCKET(@timestamp, ';
+  const start = query.lastIndexOf(bucket);
+  if (start < 0) return undefined;
+  const offset = start + bucket.length;
+  const suffix = query.slice(offset);
+  if (!/^\d+ minutes,/.test(suffix)) return undefined;
+  return query.slice(0, offset) + suffix.replace(/^\d+/, '1');
+};
+
+function replaceLast(text: string, search: string, replacement: string): string | undefined {
+  const at = text.lastIndexOf(search);
+  return at === -1
+    ? undefined
+    : `${text.slice(0, at)}${replacement}${text.slice(at + search.length)}`;
 }
 
 function getCountableCommands(esql: string) {

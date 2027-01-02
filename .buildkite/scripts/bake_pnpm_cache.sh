@@ -23,8 +23,7 @@ echo "--- baking pnpm cache into $PNPM_CACHE_DIR (pnpm $(pnpm --version))"
 CI=true pnpm kbn bootstrap
 
 echo "--- warming Moon toolchain plugins"
-# Moon fetches its toolchain WASM plugins from ghcr.io into ~/.moon/plugins on first use.
-# Baking them into the agent's home avoids that fetch, and its auth failures, in CI jobs.
+# Warm ~/.moon/plugins so CI jobs can use the toolchain plugins without downloading them.
 node_modules/.bin/moon query projects > /dev/null ||
   echo "Moon plugin warmup failed; CI jobs will download plugins on demand"
 du -sh "$HOME/.moon/plugins" 2>/dev/null || true

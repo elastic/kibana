@@ -16,6 +16,7 @@ import type {
   RunStepCommand,
   RunWorkflowResponseDto,
   TestWorkflowResponseDto,
+  TriggerQuotaUsage,
   UpdatedWorkflowResponseDto,
   ValidateWorkflowResponseDto,
   WorkflowAggsDto,
@@ -48,6 +49,7 @@ import type {
   GetLibraryHealthResponse,
   GetLinkedRulesResponse,
   GetSchemaParams,
+  GetTriggerQuotaUsageParams,
   GetWorkflowExecutionsParams,
   GetWorkflowStepExecutionsParams,
   InstallTemplateResponse,
@@ -142,6 +144,17 @@ export class WorkflowApi {
     return this.http.post(`${BASE}/mget`, {
       body: JSON.stringify({ ids, source }),
       version: API_VERSION,
+    });
+  }
+
+  async getTriggerQuotaUsage({
+    ids,
+    signal,
+  }: GetTriggerQuotaUsageParams): Promise<Record<string, TriggerQuotaUsage[]>> {
+    return this.http.post(`${INTERNAL_BASE}/quotas`, {
+      body: JSON.stringify({ ids }),
+      version: INTERNAL_API_VERSION,
+      signal,
     });
   }
 
@@ -429,16 +442,16 @@ export class WorkflowApi {
    * template it started from.
    */
   async createWorkflowFromTemplateRemix({
-    yaml,
     template,
-  }: {
-    yaml: string;
+    yaml,
+    access_control,
+  }: Pick<CreateWorkflowCommand, 'yaml' | 'access_control'> & {
     template: WorkflowsCreateRouteTemplate;
   }): Promise<WorkflowDetailDto> {
     return this.http.post(
       `${INTERNAL_BASE}/library/templates/${encodeURIComponent(template.slug)}/remix`,
       {
-        body: JSON.stringify({ yaml, version: template.version }),
+        body: JSON.stringify({ yaml, version: template.version, access_control }),
         version: INTERNAL_API_VERSION,
       }
     );

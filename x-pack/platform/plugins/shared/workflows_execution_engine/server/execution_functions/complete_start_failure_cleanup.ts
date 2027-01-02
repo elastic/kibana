@@ -11,8 +11,8 @@ import { handlePostExecutionLoop } from './handle_post_execution_loop';
 /** Retries pending start-failure cleanup without replaying cleanup for other terminal executions. */
 export const completeStartFailureCleanup = async (
   execution: EsWorkflowExecution,
-  params: Parameters<typeof handlePostExecutionLoop>[0]
+  params: Omit<Parameters<typeof handlePostExecutionLoop>[0], 'finalExecution'>
 ): Promise<void> => {
   if (!execution.context?.serviceAccountFailureCleanupPending) return;
-  await handlePostExecutionLoop(params);
+  await handlePostExecutionLoop({ ...params, finalExecution: execution });
 };

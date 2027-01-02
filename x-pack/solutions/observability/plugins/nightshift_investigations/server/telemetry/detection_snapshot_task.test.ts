@@ -97,6 +97,8 @@ describe('reportDetectionSnapshots', () => {
       automations_enabled: 1,
       automations_alert_total: 2,
       automations_alert_enabled: 1,
+      automations_significant_event_total: 0,
+      automations_significant_event_enabled: 0,
       automations_schedule_total: 0,
       automations_schedule_enabled: 0,
       automations_slack_total: 0,
@@ -136,10 +138,12 @@ describe('reportDetectionSnapshots', () => {
               { kind: 'slack', event: 'message' },
               { kind: 'slack', event: 'message', channels: ['C1'] },
               { kind: 'schedule', schedulePreset: 'hourly' },
+              { kind: 'significant_event' },
             ],
           },
         },
         automation({ kind: 'slack', event: 'message' }, false),
+        automation({ kind: 'significant_event' }, false),
       ],
     });
 
@@ -148,8 +152,10 @@ describe('reportDetectionSnapshots', () => {
     expect(analytics.reportEvent).toHaveBeenCalledWith(
       NIGHTSHIFT_DETECTION_SNAPSHOT_EVENT,
       expect.objectContaining({
-        automations_total: 2,
+        automations_total: 3,
         automations_enabled: 1,
+        automations_significant_event_total: 2,
+        automations_significant_event_enabled: 1,
         automations_alert_total: 0,
         automations_alert_enabled: 0,
         automations_schedule_total: 1,

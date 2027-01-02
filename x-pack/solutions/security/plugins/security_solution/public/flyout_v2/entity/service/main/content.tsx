@@ -194,6 +194,7 @@ export const Content = ({
             openDetailsPanel={openDetailsPanel}
             hideHeaderIcons={hideHeaderIcons}
             graphEntryPoint={graphEntryPoint}
+            mode={mode}
           />
           <EuiHorizontalRule margin="m" />
         </>

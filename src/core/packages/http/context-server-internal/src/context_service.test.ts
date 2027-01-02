@@ -8,7 +8,7 @@
  */
 
 import type { PluginOpaqueId } from '@kbn/core-base-common';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import { MockContextConstructor } from './context_service.test.mocks';
 import { ContextService } from './context_service';
 

@@ -18,6 +18,15 @@ export interface StepPrefixDeprecationInfo {
   deprecation: StepDeprecationInfo;
 }
 
+const SLACK_V1_DEPRECATION: StepDeprecationInfo = {
+  message: 'This step uses a legacy Slack connector. Use the current Slack connector instead.',
+};
+
+const SERVICENOW_V1_DEPRECATION: StepDeprecationInfo = {
+  message:
+    'This step uses a legacy ServiceNow connector. Use the current ServiceNow connector instead.',
+};
+
 export const DEPRECATED_STEP_METADATA: Record<string, StepDeprecationInfo> = {
   'kibana.createCase': {
     replacementStepType: 'cases.createCase',
@@ -43,6 +52,16 @@ export const DEPRECATED_STEP_METADATA: Record<string, StepDeprecationInfo> = {
   'kibana.addCaseCommentDefaultSpace': {
     replacementStepType: 'cases.addComment',
   },
+  slack: SLACK_V1_DEPRECATION,
+  teams: {
+    message:
+      'This step uses a legacy Microsoft Teams connector. Use the Microsoft Teams (v2) connector instead.',
+  },
+  pagerduty: {
+    message:
+      'This step uses a legacy PagerDuty connector. Use the PagerDuty (MCP) connector instead.',
+  },
+  servicenow: SERVICENOW_V1_DEPRECATION,
 };
 
 /**
@@ -55,6 +74,12 @@ export const DEPRECATED_STEP_PREFIX_METADATA: StepPrefixDeprecationInfo[] = [
   { prefix: 'bedrock.', deprecation: { replacementStepType: 'ai.prompt' } },
   { prefix: 'gen-ai.', deprecation: { replacementStepType: 'ai.prompt' } },
   { prefix: 'gemini.', deprecation: { replacementStepType: 'ai.prompt' } },
+  {
+    prefix: 'slack_api.',
+    deprecation: SLACK_V1_DEPRECATION,
+  },
+  { prefix: 'servicenow-sir.', deprecation: SERVICENOW_V1_DEPRECATION },
+  { prefix: 'servicenow-itom.', deprecation: SERVICENOW_V1_DEPRECATION },
 ];
 
 export function getStepPrefixDeprecationInfo(stepType: string): StepDeprecationInfo | undefined {
@@ -76,6 +101,21 @@ export function getStepDeprecationInfo(stepType: string): StepDeprecationInfo | 
 
 export function isDeprecatedStepType(stepType: string): boolean {
   return getStepDeprecationInfo(stepType) !== undefined;
+}
+
+const LEGACY_CONNECTOR_TYPES: ReadonlySet<string> = new Set([
+  '.slack',
+  '.slack_api',
+  '.teams',
+  '.pagerduty',
+  '.servicenow',
+  '.servicenow-sir',
+  '.servicenow-itom',
+]);
+
+/** Returns true for connectors that a newer connector replaces in Workflows. LLM connectors stay usable through `ai.prompt`. */
+export function isLegacyConnectorType(actionTypeId: string): boolean {
+  return LEGACY_CONNECTOR_TYPES.has(actionTypeId);
 }
 
 export function getDeprecatedStepMessage(
