@@ -27,16 +27,28 @@ const indent = (text: string): string =>
     .map((line) => `    ${line}`)
     .join('\n');
 
-const formatHypothesis = ({ candidate, confidence, status, reason, evidence = [] }: Hypothesis) =>
+const formatHypothesis = ({
+  candidate,
+  confidence,
+  status,
+  reason,
+  evidence = [],
+  checks = [],
+  unknowns = [],
+}: Hypothesis) =>
   [
     `- [${status}, confidence ${Math.round(confidence * 100)}%] ${candidate}`,
     reason ? `  Reason: ${reason}` : undefined,
     ...evidence.map((item) => `  Evidence:\n${indent(formatEvidenceForAgent(item))}`),
+    ...checks.map(
+      ({ expected, found, outcome }) => `  Check (${outcome}): expected ${expected}; found ${found}`
+    ),
+    ...unknowns.map((unknown) => `  Blind spot: ${unknown}`),
   ]
     .filter((line): line is string => line !== undefined)
     .join('\n');
 
-/** Text the LLM sees: every hypothesis with its status, confidence, reason, and evidence summary. */
+/** Text the LLM sees: every hypothesis with its status, confidence, reason, evidence summary, checks and blind spots. */
 export const formatHypothesesForAgent = ({
   conversationId,
   hypotheses,
@@ -65,8 +77,8 @@ export const hypothesesAttachment = defineInvestigationAttachment<
   format: formatHypothesesForAgent,
   describe: () => 'Hypotheses',
   agentDescription:
-    'Investigation hypotheses are the candidate causes the investigation considered, each investigating, dismissed, or confirmed, with a confidence and the evidence it rests on.\n\n' +
+    'Investigation hypotheses are the candidate causes the investigation considered, each investigating, dismissed, or confirmed, with how likely it is the cause, the evidence it rests on, the checks that tested it and its blind spots.\n\n' +
     'Rules:\n' +
-    '- Update them with the `agentic_investigations.set_hypotheses` tool, sending the full list every time.\n' +
+    "- Update them with the `agentic_investigations.set_hypotheses` tool, sending the full list every time. Keep each hypothesis's checks and unknowns: any you leave out are deleted.\n" +
     "- The investigation's overview shows the hypotheses, not the chat; do not render them inline.",
 });

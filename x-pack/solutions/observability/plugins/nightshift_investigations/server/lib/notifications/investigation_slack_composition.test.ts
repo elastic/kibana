@@ -153,13 +153,35 @@ describe('renderInvestigationSlackMessage', () => {
     const details = detailsOf(message);
 
     expect(details).toContain('payments-api leaks connections');
-    expect(details).toContain('Confirmed · 86%');
+    expect(details).toContain('Confirmed · 86% likely the cause');
     expect(details).toContain('pool hit its max at 14:03.');
     expect(details).not.toContain('pool stats');
     expect(details).toContain('the pool reached 100 connections.');
     expect(details).toContain('No marker here.');
     expect(details.match(/"text":"Result:"/g)).toHaveLength(2);
     expect(details).not.toContain('"type":"table"');
+  });
+
+  it('shows a one-sentence reason as it is, with no result label', () => {
+    const message = render({
+      investigation: completed({
+        hypotheses: [
+          {
+            candidate: 'kafkaQueueProblems flag duplicating orders',
+            confidence: 0.85,
+            status: 'confirmed',
+            reason: 'Accounting errors began the second the flag turned on, with none before.',
+          },
+        ],
+      }),
+    });
+    const details = detailsOf(message);
+
+    expect(details).toContain('Confirmed · 85% likely the cause');
+    expect(details).toContain(
+      'Accounting errors began the second the flag turned on, with none before.'
+    );
+    expect(details).not.toContain('Result:');
   });
 
   it('shows at most three confirmed hypotheses, most confident first', () => {
@@ -201,7 +223,7 @@ describe('renderInvestigationSlackMessage', () => {
     const json = JSON.stringify(blocks);
 
     expect(json).toContain('Maybe');
-    expect(json).toContain('Investigating · 40%');
+    expect(json).toContain('Investigating · 40% likely the cause');
     expect(json).not.toContain('Gone');
     expect(json).not.toContain('Less likely');
   });

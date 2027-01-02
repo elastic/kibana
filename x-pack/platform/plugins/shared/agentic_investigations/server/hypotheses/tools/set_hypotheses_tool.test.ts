@@ -26,11 +26,19 @@ import { createInMemoryStorage } from '../../investigation_attachments/in_memory
 import { hypothesesAttachment, registerHypothesesAttachment } from '../attachments';
 import { hypothesesDocumentId, HypothesesService } from '../services/hypotheses_service';
 import type { HypothesesDocument } from '../storage/hypotheses_storage';
+import { z } from '@kbn/zod/v4';
 import {
   createSetHypothesesTool,
   MULTIPLE_CONFIRMED_WARNING,
   REMOVED_HYPOTHESES_ATTACHMENT_NOTE,
+  setHypothesesToolSchema,
 } from './set_hypotheses_tool';
+
+interface JsonSchemaNode {
+  description?: string;
+  items?: JsonSchemaNode;
+  properties?: Record<string, JsonSchemaNode>;
+}
 
 const SPACE_ID = 'default';
 const CONVERSATION_ID = 'conv-1';
@@ -110,6 +118,21 @@ const setup = ({
 describe('agentic_investigations.set_hypotheses', () => {
   it('is the allow-listed builtin tool id', () => {
     expect(setup().tool.id).toBe(SET_HYPOTHESES_TOOL_ID);
+  });
+
+  it('describes every hypothesis and check field to the agent', () => {
+    // As JSON, the way the agent receives it.
+    const { properties }: { properties: { hypotheses: JsonSchemaNode } } = JSON.parse(
+      JSON.stringify(z.toJSONSchema(setHypothesesToolSchema, { io: 'input' }))
+    );
+    const hypothesis = properties.hypotheses.items;
+    const check = hypothesis?.properties?.checks.items;
+    for (const node of [hypothesis, check]) {
+      for (const [field, { description }] of Object.entries(node?.properties ?? {})) {
+        expect([field, description]).toEqual([field, expect.any(String)]);
+      }
+    }
+    expect(Object.keys(check?.properties ?? {})).toEqual(['expected', 'found', 'outcome']);
   });
 
   it('writes the index and adds the by-reference hypotheses attachment', async () => {
@@ -219,5 +242,43 @@ describe('agentic_investigations.set_hypotheses', () => {
     });
     expect(JSON.stringify(representation)).toContain('[dismissed, confidence 10%]');
     expect(JSON.stringify(representation)).not.toContain('2026-07-28T14:00:00Z');
+  });
+
+  it('formats the checks and blind spots for the agent, so a rewrite of the full list keeps them', async () => {
+    const { definition, call, storage } = setup();
+    await call([
+      {
+        ...deploy,
+        checks: [
+          {
+            expected: 'slow query logs after 14:00',
+            found: '120 slow queries',
+            outcome: 'supports',
+          },
+          {
+            expected: 'a rollback restores latency',
+            found: 'not rolled back',
+            outcome: 'not_tested',
+          },
+        ],
+        unknowns: ['Who approved the deploy is not visible'],
+      },
+    ]);
+    const data = { id: HYPOTHESES_ID, ...storage.entries.get(HYPOTHESES_ID)?.source };
+
+    const formatted = await definition.format(
+      { id: HYPOTHESES_ID, type: HYPOTHESES_ATTACHMENT_TYPE, data },
+      { request: httpServerMock.createKibanaRequest(), spaceId: SPACE_ID }
+    );
+    const representation = await formatted.getRepresentation?.();
+    const text = representation?.type === 'text' ? representation.value : '';
+
+    expect(text).toContain(
+      'Check (supports): expected slow query logs after 14:00; found 120 slow queries'
+    );
+    expect(text).toContain(
+      'Check (not_tested): expected a rollback restores latency; found not rolled back'
+    );
+    expect(text).toContain('Blind spot: Who approved the deploy is not visible');
   });
 });

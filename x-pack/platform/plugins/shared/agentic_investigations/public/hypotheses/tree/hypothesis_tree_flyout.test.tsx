@@ -117,6 +117,46 @@ describe('HypothesisTreeFlyout', () => {
     expect(hypothesisNode('Disk pressure')).toHaveFocus();
   });
 
+  it('heads the details of a hypothesis with a pager, its name, its status and how likely it is the cause', () => {
+    renderFlyout();
+    fireEvent.keyDown(hypothesisNode('Stalled controller'), { key: 'Enter' });
+
+    const panel = detail() as HTMLElement;
+    expect(within(panel).getByTestId('investigationHypothesisTreeDetailPager')).toHaveTextContent(
+      'Hypothesis 1 of 7'
+    );
+    expect(within(panel).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Stalled controller'
+    );
+    expect(within(panel).getByTestId('investigationHypothesisLikelyCause')).toHaveTextContent(
+      '90% likely the cause'
+    );
+    expect(within(panel).getByTestId('investigationHypothesisTreeDetailPrevious')).toBeDisabled();
+  });
+
+  it('steps through the hypotheses in drawn order, unfolding the row to reach a folded one', () => {
+    renderFlyout();
+    fireEvent.keyDown(hypothesisNode('Scheduling'), { key: 'Enter' });
+    const next = () => screen.getByTestId('investigationHypothesisTreeDetailNext');
+    const title = () => within(detail() as HTMLElement).getByRole('heading', { level: 3 });
+    expect(title()).toHaveTextContent('Scheduling');
+    expect(shownHypotheses()).toBe(5);
+
+    fireEvent.click(next());
+    expect(title()).toHaveTextContent('Disk pressure');
+    expect(screen.getByTestId('investigationHypothesisTreeDetailPager')).toHaveTextContent(
+      'Hypothesis 6 of 7'
+    );
+    expect(shownHypotheses()).toBe(7);
+
+    fireEvent.click(next());
+    expect(title()).toHaveTextContent('Bot traffic');
+    expect(next()).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('investigationHypothesisTreeDetailPrevious'));
+    expect(title()).toHaveTextContent('Disk pressure');
+  });
+
   it('closes the details of a hypothesis that hiding the row hides', () => {
     renderFlyout();
     fireEvent.keyDown(hypothesisNode('Stalled controller'), { key: 'Enter' });

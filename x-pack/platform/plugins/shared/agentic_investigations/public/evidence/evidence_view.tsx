@@ -15,6 +15,8 @@ export interface EvidenceViewProps {
   evidence: InvestigationEvidence;
   /** Frame the chart in a bordered panel. Off when the evidence already sits inside one. */
   outlineChart?: boolean;
+  /** Show the description as a small caption under the chart, such as a one-line caveat. */
+  isDescriptionCaption?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ export interface EvidenceViewProps {
 export const EvidenceView: React.FC<EvidenceViewProps> = ({
   evidence: { description, chart },
   outlineChart = true,
+  isDescriptionCaption = false,
 }) => {
   const hasDescription = Boolean(description?.trim());
   if (!chart && !hasDescription) {
@@ -40,7 +43,14 @@ export const EvidenceView: React.FC<EvidenceViewProps> = ({
           <EvidenceChart chart={chart} />
         ))}
       {chart && hasDescription && <EuiSpacer size="s" />}
-      {hasDescription && <TimeAwareMarkdown textSize="s">{description ?? ''}</TimeAwareMarkdown>}
+      {hasDescription && (
+        <TimeAwareMarkdown
+          textSize={isDescriptionCaption ? 'xs' : 's'}
+          color={isDescriptionCaption ? 'subdued' : undefined}
+        >
+          {description ?? ''}
+        </TimeAwareMarkdown>
+      )}
     </div>
   );
 };

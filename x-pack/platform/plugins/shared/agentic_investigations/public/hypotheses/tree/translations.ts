@@ -108,7 +108,7 @@ export const RECOMMENDED_LABEL = i18n.translate(
   { defaultMessage: 'Recommended' }
 );
 
-/** A card's header: what it is, then the confidence, such as "Confirmed · Confidence 87%". */
+/** A card's header: what it is, then the confidence, such as "Conclusion · Confidence 87%". */
 export const withConfidenceLabel = (label: string, confidence: number): string =>
   i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.withConfidence', {
     defaultMessage: '{label} · Confidence {confidence}%',
@@ -118,6 +118,29 @@ export const withConfidenceLabel = (label: string, confidence: number): string =
 export const UNRESOLVED_HYPOTHESIS_LABEL = i18n.translate(
   'xpack.agenticInvestigations.hypothesisTree.status.unresolved',
   { defaultMessage: 'Unresolved' }
+);
+
+/** A hypothesis card's header: its status, then what its confidence means, such as "Confirmed · 90% likely the cause". */
+export const statusWithLikelyCauseLabel = (status: string, confidence: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.statusWithLikelyCause', {
+    defaultMessage: '{status} · {confidence}% likely the cause',
+    values: { status, confidence: Math.round(confidence * 100) },
+  });
+
+export const hypothesisPositionLabel = (position: number, total: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.detail.position', {
+    defaultMessage: 'Hypothesis {position} of {total}',
+    values: { position, total },
+  });
+
+export const PREVIOUS_HYPOTHESIS_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.detail.previous',
+  { defaultMessage: 'Previous hypothesis' }
+);
+
+export const NEXT_HYPOTHESIS_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.detail.next',
+  { defaultMessage: 'Next hypothesis' }
 );
 
 /** A hypothesis left `investigating` once no agent is running was never settled, not in progress. */
