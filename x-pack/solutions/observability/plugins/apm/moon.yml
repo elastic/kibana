@@ -190,6 +190,7 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/kibana-utils-browser'
   - '@kbn/test-jest-helpers'
+  - '@kbn/core-elasticsearch-client-server-mocks'
 tags:
   - plugin
   - prod

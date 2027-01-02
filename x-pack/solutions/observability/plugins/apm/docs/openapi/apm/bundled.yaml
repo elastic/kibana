@@ -666,7 +666,7 @@ paths:
       x-space-isolated: false
       summary: Get source maps
       description: |
-        Get an array of Fleet artifacts, including source map uploads. You must have `read` or `all` Kibana privileges for the APM and User Experience feature.
+        Get an array of Fleet artifacts, including source map uploads. Only source maps uploaded in the current space are returned. Source maps uploaded before they were scoped to a space are available only if you have these privileges in all spaces. You must have `read` or `all` Kibana privileges for the APM and User Experience feature.
       operationId: getSourceMaps
       tags:
         - APM sourcemaps
@@ -739,7 +739,7 @@ paths:
       x-space-isolated: false
       summary: Upload a source map
       description: |
-        Upload a source map for a specific service and version. You must have `all` Kibana privileges for the APM and User Experience feature.
+        Upload a source map for a specific service and version. A source map with the same service name, service version, and bundle filepath can exist in one space only. To replace a source map of another space, you must have the same privileges in that space. Source maps uploaded before they were scoped to a space are available only if you have these privileges in all spaces. You must have `all` Kibana privileges for the APM and User Experience feature.
         The maximum payload size is `1mb`. If you attempt to upload a source map that exceeds the maximum payload size, you will get a 413 error. Before uploading source maps that exceed this default, change the maximum payload size allowed by Kibana with the `server.maxPayload` variable.
       operationId: uploadSourceMap
       tags:
@@ -827,7 +827,7 @@ paths:
       x-space-isolated: false
       summary: Delete source map
       description: |
-        Delete a previously uploaded source map. You must have `all` Kibana privileges for the APM and User Experience feature.
+        Delete a previously uploaded source map. The source map must have been uploaded in the current space. Source maps uploaded before they were scoped to a space are available only if you have these privileges in all spaces. You must have `all` Kibana privileges for the APM and User Experience feature.
       operationId: deleteSourceMap
       tags:
         - APM sourcemaps

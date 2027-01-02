@@ -7,11 +7,17 @@
 
 import { randomBytes } from 'crypto';
 import { deflateSync } from 'zlib';
+import type { Logger } from '@kbn/core/server';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
+  createFleetSourceMapArtifact,
+  deleteReplacedSourceMapArtifact,
+  deleteUnreferencedSourceMapArtifact,
   getArtifactMetadata,
   getCleanedBundleFilePath,
+  getSourceMapArtifactSpaceId,
+  listSourceMapArtifacts,
   listSourceMapArtifactsMetadata,
 } from './source_maps';
 
@@ -265,13 +271,227 @@ describe('Source maps', () => {
       const result = await listSourceMapArtifactsMetadata({ fleetPluginStart });
 
       expect(listArtifacts).toHaveBeenCalledWith({
-        kuery: 'type: sourcemap',
+        kuery: 'type: sourcemap*',
         perPage: 20,
         page: 1,
         sortOrder: 'desc',
         sortField: 'created',
       });
       expect(result).toEqual([{ ...artifacts[0], body: metadata }]);
+    });
+  });
+
+  describe('space scoping', () => {
+    const body = {
+      serviceName: 'service_name',
+      serviceVersion: '1.0.0',
+      bundleFilepath: 'http://localhost:3000/static/js/main.chunk.js',
+      sourceMap: { version: 3, sources: ['main.ts'], mappings: 'AAAA' },
+    };
+    const getFleetPluginStart = (client: object) =>
+      ({ createArtifactsClient: () => client }) as unknown as FleetPluginStart;
+
+    it('lists only the source maps of the given space', async () => {
+      const listArtifacts = jest.fn().mockResolvedValue({
+        items: [
+          {
+            ...artifacts[0],
+            type: 'sourcemap:space-a',
+            body: deflateSync(
+              Buffer.from(JSON.stringify({ ...body, spaceId: 'space-a' }))
+            ).toString('base64'),
+          },
+        ],
+        total: 1,
+      });
+
+      const result = await listSourceMapArtifacts({
+        fleetPluginStart: getFleetPluginStart({ listArtifacts }),
+        spaceId: 'space-a',
+        includeAllSpacesSourceMaps: false,
+      });
+
+      expect(listArtifacts).toHaveBeenCalledWith(
+        expect.objectContaining({ kuery: 'type: ("sourcemap:space-a")' })
+      );
+      expect(result).toEqual({ artifacts: [{ ...artifacts[0], body }], total: 1 });
+    });
+
+    it('also lists the source maps without a space when asked to', async () => {
+      const listArtifacts = jest.fn().mockResolvedValue({ items: [], total: 0 });
+
+      await listSourceMapArtifacts({
+        fleetPluginStart: getFleetPluginStart({ listArtifacts }),
+        spaceId: 'space-a',
+        includeAllSpacesSourceMaps: true,
+      });
+
+      expect(listArtifacts).toHaveBeenCalledWith(
+        expect.objectContaining({ kuery: 'type: ("sourcemap" OR "sourcemap:space-a")' })
+      );
+    });
+
+    it('stores the space on the artifact', async () => {
+      const createArtifact = jest.fn().mockImplementation(async (artifact) => artifact);
+
+      const result = await createFleetSourceMapArtifact({
+        fleetPluginStart: getFleetPluginStart({ createArtifact }),
+        apmArtifactBody: body,
+        spaceId: 'space-a',
+      });
+
+      const { content, ...created } = createArtifact.mock.calls[0][0];
+      expect(created).toEqual({ type: 'sourcemap:space-a', identifier: 'service_name-1.0.0' });
+      expect(JSON.parse(content)).toEqual({ ...body, spaceId: 'space-a' });
+      expect(content.indexOf('"spaceId"')).toBeLessThan(content.indexOf('"sourceMap"'));
+      expect(result.type).toBe('sourcemap');
+    });
+
+    it.each([
+      ['a space', { type: 'sourcemap:space-a' }, 'space-a'],
+      ['no space', { type: 'sourcemap' }, '*'],
+      ['another type', { type: 'other' }, undefined],
+      ['no artifact', undefined, undefined],
+    ])('gets the space of a source map with %s', async (_, artifact, expected) => {
+      const getArtifact = jest.fn().mockResolvedValue(artifact);
+
+      expect(
+        await getSourceMapArtifactSpaceId({
+          id: 'artifact-id',
+          fleetPluginStart: getFleetPluginStart({ getArtifact }),
+        })
+      ).toBe(expected);
+    });
+  });
+
+  describe('deleteReplacedSourceMapArtifact', () => {
+    const newFleetId = 'new-artifact-id';
+    const getFleetPluginStart = (deleteArtifact: jest.Mock) =>
+      ({
+        createArtifactsClient: () => ({ deleteArtifact }),
+      }) as unknown as FleetPluginStart;
+    const logger = { warn: jest.fn() } as unknown as Logger;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('deletes the artifact it replaced', async () => {
+      const deleteArtifact = jest.fn().mockResolvedValue(undefined);
+
+      await deleteReplacedSourceMapArtifact({
+        existingFleetId: 'old-id',
+        existingSpaceId: 'space-a',
+        newFleetId,
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).toHaveBeenCalledWith('old-id');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no replaced artifact', { existingFleetId: undefined, existingSpaceId: 'space-a' }],
+      [
+        'a replaced artifact that is not a source map',
+        { existingFleetId: 'old-id', existingSpaceId: undefined },
+      ],
+      ['the new artifact itself', { existingFleetId: newFleetId, existingSpaceId: 'space-a' }],
+    ])('does not delete when there is %s', async (_, replaced) => {
+      const deleteArtifact = jest.fn();
+
+      await deleteReplacedSourceMapArtifact({
+        ...replaced,
+        newFleetId,
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).not.toHaveBeenCalled();
+    });
+
+    it('logs and resolves when the delete fails, so the upload can go on', async () => {
+      const deleteArtifact = jest.fn().mockRejectedValue(new Error('Artifact not found'));
+
+      await expect(
+        deleteReplacedSourceMapArtifact({
+          existingFleetId: 'old-id',
+          existingSpaceId: '*',
+          newFleetId,
+          fleetPluginStart: getFleetPluginStart(deleteArtifact),
+          logger,
+        })
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('old-id'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Artifact not found'));
+    });
+  });
+
+  describe('deleteUnreferencedSourceMapArtifact', () => {
+    const getFleetPluginStart = (deleteArtifact: jest.Mock) =>
+      ({
+        createArtifactsClient: () => ({ deleteArtifact }),
+      }) as unknown as FleetPluginStart;
+    const logger = { warn: jest.fn() } as unknown as Logger;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('deletes the artifact when the index references another one', async () => {
+      const deleteArtifact = jest.fn().mockResolvedValue(undefined);
+
+      await deleteUnreferencedSourceMapArtifact({
+        artifactId: 'new-id',
+        referencedArtifactId: 'other-id',
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).toHaveBeenCalledWith('new-id');
+    });
+
+    it('deletes the artifact when the index references none', async () => {
+      const deleteArtifact = jest.fn().mockResolvedValue(undefined);
+
+      await deleteUnreferencedSourceMapArtifact({
+        artifactId: 'new-id',
+        referencedArtifactId: undefined,
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).toHaveBeenCalledWith('new-id');
+    });
+
+    it('keeps the artifact when the index references it', async () => {
+      const deleteArtifact = jest.fn();
+
+      await deleteUnreferencedSourceMapArtifact({
+        artifactId: 'new-id',
+        referencedArtifactId: 'new-id',
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).not.toHaveBeenCalled();
+    });
+
+    it('logs and resolves when the delete fails', async () => {
+      const deleteArtifact = jest.fn().mockRejectedValue(new Error('Artifact not found'));
+
+      await expect(
+        deleteUnreferencedSourceMapArtifact({
+          artifactId: 'new-id',
+          referencedArtifactId: undefined,
+          fleetPluginStart: getFleetPluginStart(deleteArtifact),
+          logger,
+        })
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('new-id'));
     });
   });
 });
