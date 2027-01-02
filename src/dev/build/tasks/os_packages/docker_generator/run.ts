@@ -183,6 +183,15 @@ export async function runDockerGenerator(
     dockerBuildDir
   );
 
+  if (flags.serverless) {
+    await copyAll(
+      config.resolveFromRepo(
+        'src/dev/build/tasks/os_packages/docker_generator/resources/serverless'
+      ),
+      dockerBuildDir
+    );
+  }
+
   // Copy fips related resources
   if (flags.fips) {
     await copyAll(
