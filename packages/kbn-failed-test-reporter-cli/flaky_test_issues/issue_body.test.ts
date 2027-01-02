@@ -10,11 +10,15 @@
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard';
 import {
+  descriptionUpdatedNote,
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   flakySuiteIssueTitle,
+  hasFlakySuiteIssueTitle,
   hasReportOfTheDay,
+  hasReportOfTheHalfDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
+  refreshFlakySuiteIssueBody,
   refreshFlakySuiteIssueMetadata,
   renderFlakySuiteIssueBody,
   renderFlakySuiteIssueComment,
@@ -282,11 +286,12 @@ describe('renderFlakySuiteIssueBody', () => {
     return rows.map((row) => row.split(' | ')[0].slice(2));
   };
 
-  it('opens with the tests of the suite in a table, under no heading', () => {
+  it('shows the report date and window between the suite name and the tests table', () => {
     const { suite, report } = singleTestReport();
     expect(
       renderFlakySuiteIssueBody(suite, { report }).startsWith(
-        `1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n` +
+        `1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH})\n` +
+          '<sub>↻ Updated **9 Sep 2026, 09:04 UTC** · Last 7 days (2–9 Sep)</sub>\n\n' +
           '|  | Test | Rank on `main` | Days failed | Failed builds on `main` |\n' +
           '|---|---|---|---|---|\n' +
           // a button to the history of the test
@@ -299,11 +304,10 @@ describe('renderFlakySuiteIssueBody', () => {
 
     const multi = multiTestReport();
     const body = renderFlakySuiteIssueBody(multi.suite, { report: multi.report });
-    expect(
-      body.startsWith(
-        `3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH}):\n\n|  | Test |`
-      )
-    ).toBe(true);
+    expect(body).toContain(
+      `3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/${SUITE_PATH})\n` +
+        '<sub>↻ Updated **9 Sep 2026, 09:04 UTC** · Last 7 days (2–9 Sep)</sub>\n\n|  | Test |'
+    );
     expect(body).toContain(`(${testHistoryUrl('c')}) | \`persists hide/show of the histogram`);
   });
 
@@ -1114,7 +1118,8 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(body).toContain(
       '\n```\n\n> [!TIP]\n> An AI agent reviews these failures and comments here with the ' +
         'likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ' +
-        'ask #kibana-operations to `/skip` it, or skip it manually.\n\n<!-- kibanaCiData'
+        'ask #kibana-operations to `/skip` it, or skip it manually.\n\n' +
+        '<sub>This report refreshes every 12 hours while the suite stays flaky.</sub>\n\n<!-- kibanaCiData'
     );
   });
 
@@ -1210,7 +1215,81 @@ describe('refreshing a suite issue', () => {
     );
   const textOf = (body: string) => body.replace(/\n\n<!-- kibanaCiData = .* -->$/, '');
 
-  it('leaves the text as filed and only brings the metadata up to the report', () => {
+  it('rewrites the text of a flaky issue with the report, keeping its hidden metadata', () => {
+    const { suite, report } = singleTestReport();
+    // the failed test reporter records its own data next to the suite's
+    const filed = updateIssueMetadata(filedBody(), { 'test.failCount': 3 });
+
+    const refreshed = refreshFlakySuiteIssueBody(filed, suite, {
+      report,
+      previous,
+      comment: false,
+      previousIssues: [40, 43],
+      relatedIssues: [7],
+    });
+
+    expect(textOf(refreshed)).toBe(
+      textOf(
+        renderFlakySuiteIssueBody(suite, {
+          report,
+          relatedIssues: [7],
+          previousIssues: new Map([[suite.tests[0].testId, [40, 43]]]),
+        })
+      )
+    );
+    expect(refreshed).toContain('· Previously tracked in #40, #43.\n\n### By branch');
+    expect(refreshed).toContain('Possibly related: #7.');
+    expect(getIssueMetadata(refreshed, 'test.failCount')).toBe(3);
+    expect(
+      getIssueMetadata(
+        refreshed,
+        'suite.previousIssues',
+        undefined,
+        FLAKY_TEST_SUITE_METADATA_PREFIX
+      )
+    ).toEqual([40, 43]);
+    expect(readFlakySuiteIssueMetadata(refreshed)).toEqual(
+      readFlakySuiteIssueMetadata(
+        refreshFlakySuiteIssueMetadata(filed, suite, { report, previous, comment: false })
+      )
+    );
+  });
+
+  it('takes the UTC day in two halves for the rewrite, from 00:00 and from 12:00', () => {
+    // the report is generated at 09:04
+    const { report } = singleTestReport();
+    const recordedAt = (time: string) => ({ ...previous, 'report.generatedAt': time });
+
+    expect(hasReportOfTheHalfDay(recordedAt('2026-09-09T00:06:00.000Z'), report)).toBe(true);
+    expect(hasReportOfTheHalfDay(recordedAt('2026-09-08T23:58:00.000Z'), report)).toBe(false);
+    expect(
+      hasReportOfTheHalfDay(recordedAt('2026-09-09T09:04:41.000Z'), {
+        ...report,
+        generatedAt: new Date('2026-09-09T12:06:00.000Z'),
+      })
+    ).toBe(false);
+    expect(hasReportOfTheHalfDay({ ...previous, 'report.generatedAt': undefined }, report)).toBe(
+      false
+    );
+  });
+
+  it('links the comment to the latest report and dates its figures', () => {
+    expect(
+      descriptionUpdatedNote(
+        singleTestReport().report,
+        'https://github.com/elastic/appex-qa-ai/issues/42'
+      )
+    ).toBe(
+      '<sub>↻ [View latest report](https://github.com/elastic/appex-qa-ai/issues/42) · This update covers 2–9 Sep.</sub>'
+    );
+  });
+
+  it('takes an issue as filed flaky by its title', () => {
+    expect(hasFlakySuiteIssueTitle('Flaky Scout UI suite: Default status alert')).toBe(true);
+    expect(hasFlakySuiteIssueTitle('Failing Scout UI suite: Default status alert')).toBe(false);
+  });
+
+  it('only brings the metadata up to the report for an issue that keeps its text', () => {
     const { suite, report } = singleTestReport();
 
     const refreshed = refreshFlakySuiteIssueMetadata(filedBody(), suite, {
@@ -1389,13 +1468,13 @@ describe('refreshing a suite issue', () => {
 
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: false })).toBe(
       [
-        'Still flaky on `main`:',
+        'Still flaky on `main`',
         '',
-        '- `creates default alert, triggers on down status, and recovers`: 10% of builds (49 / 509), last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
+        '- `creates default alert, triggers on down status, and recovers` failed in **10% of builds** (49 of 509). Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd).',
       ].join('\n')
     );
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: true })).toMatch(
-      /^Flaky again after this issue was closed, on `main`:\n\n- `creates default alert/
+      /^Flaky again after this issue was closed, on `main`\n\n- `creates default alert/
     );
   });
 
@@ -1409,9 +1488,9 @@ describe('refreshing a suite issue', () => {
       )
     ).toBe(
       [
-        'Still flaky:',
+        'Still flaky',
         '',
-        '- `does not keep a hidden histogram after visiting Dashboard`: 10% of builds (20 / 200) on `main`, 5% of builds (3 / 64) on `9.2`, last failed [7 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200)',
+        '- `does not keep a hidden histogram after visiting Dashboard` failed in **10% of builds** (20 of 200) on `main`, **5% of builds** (3 of 64) on `9.2`. Last failure on [7 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200).',
       ].join('\n')
     );
   });
@@ -1445,10 +1524,10 @@ describe('refreshing a suite issue', () => {
 
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: false })).toBe(
       [
-        '2 tests still flaky:',
+        '2 tests still flaky',
         '',
-        '- `flaky on main`: 5% of builds (20 / 400) on `main`, last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/9)',
-        '- `flaky on 8.19`: 8% of builds (5 / 60) on `8.19`, last failed [8 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/8)',
+        '- `flaky on main` failed in **5% of builds** (20 of 400) on `main`. Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/9).',
+        '- `flaky on 8.19` failed in **8% of builds** (5 of 60) on `8.19`. Last failure on [8 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/8).',
       ].join('\n')
     );
   });
@@ -1465,9 +1544,9 @@ describe('refreshing a suite issue', () => {
       renderFlakySuiteIssueComment(groupIntoSuites(report.flaky)[0], { report, reopened: false })
     ).toBe(
       [
-        'Still flaky on `main`:',
+        'Still flaky on `main`',
         '',
-        '- `creates default alert, triggers on down status, and recovers`: 3 of the last 15 builds, last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
+        '- `creates default alert, triggers on down status, and recovers` failed in 3 of the last 15 builds. Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd).',
       ].join('\n')
     );
   });
@@ -1486,9 +1565,9 @@ describe('refreshing a suite issue', () => {
 
     expect(renderFlakySuiteIssueComment(skippedOnMain, { report, reopened: false })).toBe(
       [
-        'Still flaky on `9.2`:',
+        'Still flaky on `9.2`',
         '',
-        '- `does not keep a hidden histogram after visiting Dashboard`: 5% of builds (3 / 64), last failed [7 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200)',
+        '- `does not keep a hidden histogram after visiting Dashboard` failed in **5% of builds** (3 of 64). Last failure on [7 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200).',
       ].join('\n')
     );
   });
@@ -1499,11 +1578,11 @@ describe('refreshing a suite issue', () => {
     // the clean 9.1 left out
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: true })).toBe(
       [
-        '3 tests flaky again after this issue was closed:',
+        '3 tests flaky again after this issue was closed',
         '',
-        '- `does not keep a hidden histogram after visiting Dashboard`: 10% of builds (20 / 200) on `main`, 5% of builds (3 / 64) on `9.2`, last failed [7 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200)',
-        '- `reverts breakdown, interval, and visibility on a saved session`: 10% of builds (49 / 509) on `main`, last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
-        '- `persists hide/show of the histogram on a saved session`: 10% of builds (49 / 509) on `main`, last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
+        '- `does not keep a hidden histogram after visiting Dashboard` failed in **10% of builds** (20 of 200) on `main`, **5% of builds** (3 of 64) on `9.2`. Last failure on [7 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12290#0199-9200).',
+        '- `reverts breakdown, interval, and visibility on a saved session` failed in **10% of builds** (49 of 509) on `main`. Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd).',
+        '- `persists hide/show of the histogram on a saved session` failed in **10% of builds** (49 of 509) on `main`. Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd).',
       ].join('\n')
     );
   });
@@ -1521,9 +1600,9 @@ describe('refreshing a suite issue', () => {
       })
     ).toBe(
       [
-        'Still flaky on `main`:',
+        'Still flaky on `main`',
         '',
-        '- `creates default alert, triggers on down status, and recovers` (newly flaky): 10% of builds (49 / 509), last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
+        '- `creates default alert, triggers on down status, and recovers` (newly flaky) failed in **10% of builds** (49 of 509). Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd).',
       ].join('\n')
     );
     const lines = renderFlakySuiteIssueComment(multi.suite, {
@@ -1531,12 +1610,14 @@ describe('refreshing a suite issue', () => {
       reopened: false,
       previous: shown(['a']),
     }).split('\n');
-    expect(lines[2]).toMatch(/^- `does not keep a hidden histogram after visiting Dashboard`: /);
+    expect(lines[2]).toMatch(
+      /^- `does not keep a hidden histogram after visiting Dashboard` failed in /
+    );
     expect(lines[3]).toMatch(
-      /^- `reverts breakdown, interval, and visibility on a saved session` \(newly flaky\): /
+      /^- `reverts breakdown, interval, and visibility on a saved session` \(newly flaky\) failed in /
     );
     expect(lines[4]).toMatch(
-      /^- `persists hide\/show of the histogram on a saved session` \(newly flaky\): /
+      /^- `persists hide\/show of the histogram on a saved session` \(newly flaky\) failed in /
     );
   });
 
@@ -1558,7 +1639,9 @@ describe('refreshing a suite issue', () => {
       previous: { ...previous, 'report.shownTestIds': [] },
     });
 
-    expect(comment).toMatch(/\n- `test 14` \(newly flaky\): [^\n]+\n\nand 2 more tests\.$/);
+    expect(comment).toMatch(
+      /\n- `test 14` \(newly flaky\) failed in [^\n]+\n\nand 2 more tests\.$/
+    );
     expect(comment).not.toContain('`test 15`');
   });
 
@@ -1578,14 +1661,14 @@ describe('refreshing a suite issue', () => {
         renderFlakySuiteIssueComment(suite, { report, reopened: false, previous: failing })
       ).toBe(
         [
-          'Now flaky on `main`:',
+          'Now flaky on `main`',
           '',
-          '- `creates default alert, triggers on down status, and recovers`: 10% of builds (49 / 509), last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
+          '- `creates default alert, triggers on down status, and recovers` failed in **10% of builds** (49 of 509). Last failure on [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd).',
         ].join('\n')
       );
       expect(
         renderFlakySuiteIssueComment(suite, { report, reopened: true, previous: failing })
-      ).toMatch(/^Now flaky, after this issue was closed, on `main`:\n\n- `creates default alert/);
+      ).toMatch(/^Now flaky, after this issue was closed, on `main`\n\n- `creates default alert/);
     });
 
     it('counts the report as the first one, and records the tests it named', () => {
@@ -1660,7 +1743,7 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
 
   it('says where it is still flaky in its comments', () => {
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: false })).toMatch(
-      /^Still flaky on `main` with FIPS:\n\n- `creates default alert[^`]*`: 29% of builds \(4 \/ 14\)/
+      /^Still flaky on `main` with FIPS\n\n- `creates default alert[^`]*` failed in \*\*29% of builds\*\* \(4 of 14\)/
     );
   });
 });

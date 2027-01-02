@@ -155,6 +155,16 @@ const lastFailed = (lastFailedAt: string, overrides: Parameters<typeof flakyTest
     byBranch: [{ ...flakyTest().byBranch[0], lastFailedAt: new Date(lastFailedAt) }],
   });
 
+/** A consistently failing suite issue: the flaky report refreshes it too, but keeps its text. */
+const FAILING_TITLE = 'Failing Scout UI suite: Default status alert';
+
+/** What ends the comment of a refresh that rewrote the issue's text. */
+const UPDATED_NOTE =
+  '<sub>↻ [View latest report](https://github.com/elastic/kibana/issues/42) · This update covers 2–9 Sep.</sub>';
+
+/** The body without its hidden metadata. */
+const textOf = (body: string) => body.split('\n\n<!-- kibanaCiData')[0];
+
 /** The issues a suite issue's body lists as previously tracking it. */
 const previousIssuesOf = (body: string): number[] | undefined =>
   getIssueMetadata(body, 'suite.previousIssues', undefined, FLAKY_TEST_SUITE_METADATA_PREFIX);
@@ -737,7 +747,7 @@ describe('reportFlakySuiteIssues', () => {
       );
       expect(previousIssuesOf(body)).toEqual([43]);
       expect(github.addIssueComment.mock.calls).toEqual([
-        [42, expect.stringMatching(/\n\nPreviously tracked in #43\.$/)],
+        [42, expect.stringContaining(`\n\nPreviously tracked in #43.\n\n${UPDATED_NOTE}`)],
         [43, replacedIssueComment(42)],
       ]);
       expect(summary.actions[0]).toMatchObject({
@@ -768,8 +778,8 @@ describe('reportFlakySuiteIssues', () => {
       expect(previousIssuesOf(body)).toEqual([40, 43]);
     });
 
-    it('lists them in a paragraph of their own under tests without a line of owners', async () => {
-      const filed = suiteIssue(42);
+    it('lists them in a paragraph of their own in a text it keeps, without a line of owners', async () => {
+      const filed = suiteIssue(42, { title: FAILING_TITLE });
       const github = createGithubApi([
         { ...filed, body: filed.body.replace(/\n\n\*\*Owners\*\*[^\n]*/, '') },
         scoutTestIssue(43, 'pw-1'),
@@ -794,7 +804,7 @@ describe('reportFlakySuiteIssues', () => {
       const summary = await run(github, { report: flakyReport([trackedTest()]), ...replacing });
 
       expect(github.addIssueComment.mock.calls).toEqual([
-        [42, expect.stringMatching(/\n\nPreviously tracked in #43\.$/)],
+        [42, expect.stringContaining(`\n\nPreviously tracked in #43.\n\n${UPDATED_NOTE}`)],
         [43, replacedIssueComment(42)],
       ]);
       expect(summary.actions[0]).toMatchObject({ action: 'updated', commented: true });
@@ -829,7 +839,7 @@ describe('reportFlakySuiteIssues', () => {
       });
 
       expect(next.addIssueComment.mock.calls).toEqual([
-        [42, expect.stringMatching(/\n\nPreviously tracked in #43\.$/)],
+        [42, expect.stringContaining(`\n\nPreviously tracked in #43.\n\n${UPDATED_NOTE}`)],
         [43, replacedIssueComment(42)],
       ]);
       expect(next.closeAsDuplicate).toHaveBeenCalledWith(43, 1042);
@@ -998,7 +1008,7 @@ describe('reportFlakySuiteIssues', () => {
   describe('suites with an issue of their own in the target repository', () => {
     const report = () => flakyReport([flakyTest()]);
 
-    it("brings the issue's metadata up to the report, then comments with where it is still flaky, the text left as filed", async () => {
+    it("rewrites the issue's text with the report and brings its metadata up to it, then comments with where it is still flaky", async () => {
       const issue = suiteIssue(42);
       const github = createGithubApi([issue]);
 
@@ -1015,15 +1025,15 @@ describe('reportFlakySuiteIssues', () => {
           { generatedAt: GENERATED_AT.toISOString(), builds: 509, failedBuilds: 49 },
         ],
       });
-      // The body keeps what the suite did when the issue was filed; this report is in the comment
-      const textOf = (markdown: string) => markdown.split('\n\n<!-- kibanaCiData')[0];
-      expect(textOf(body)).toBe(textOf(issue.body));
-      expect(github.addIssueComment).toHaveBeenCalledWith(
-        42,
-        expect.stringMatching(
-          /^Still flaky on `main`:\n\n- `creates default alert, triggers on down status, and recovers`: 10% of builds \(49 \/ 509\), last failed \[9 Sep\]\(.*\)$/
-        )
+      // The text is what a new issue would say today; the comment points at it
+      const [suite] = groupIntoSuites(report().flaky);
+      expect(textOf(body)).toBe(textOf(renderFlakySuiteIssueBody(suite, { report: report() })));
+      expect(textOf(body)).not.toBe(textOf(issue.body));
+      const [[, comment]] = github.addIssueComment.mock.calls;
+      expect(comment).toMatch(
+        /^Still flaky on `main`\n\n- `creates default alert, triggers on down status, and recovers` failed in \*\*10% of builds\*\* \(49 of 509\)\. Last failure on \[9 Sep\]\(.*\)\.\n\n<sub>/
       );
+      expect(comment.endsWith(`\n\n${UPDATED_NOTE}`)).toBe(true);
       // The failed-test alert a comment runs reads the metadata, so the body goes first
       expect(github.editIssue.mock.invocationCallOrder[0]).toBeLessThan(
         github.addIssueComment.mock.invocationCallOrder[0]
@@ -1038,6 +1048,82 @@ describe('reportFlakySuiteIssues', () => {
           reopened: false,
         },
       ]);
+    });
+
+    it('keeps the text of a consistently failing issue, and says nothing of the description', async () => {
+      const issue = suiteIssue(42, { title: FAILING_TITLE });
+      const github = createGithubApi([issue]);
+
+      await run(github, { report: report() });
+
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(textOf(body)).toBe(textOf(issue.body));
+      expect(readFlakySuiteIssueMetadata(body)?.['report.count']).toBe(2);
+      expect(github.addIssueComment).toHaveBeenCalledWith(
+        42,
+        expect.stringMatching(/^Still flaky on `main`\n\n- .*\)\.$/)
+      );
+    });
+
+    it('rewrites the text without a comment when none is due', async () => {
+      // filed the day before, after the suite's newest failure
+      const issue = suiteIssue(42, {}, new Date('2026-09-08T07:00:00.000Z'));
+      const github = createGithubApi([issue]);
+
+      await run(github, { report: flakyReport([lastFailed('2026-09-08T06:12:00.000Z')]) });
+
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body).toContain('<sub>↻ Updated **9 Sep 2026, 09:04 UTC** · ');
+      expect(github.addIssueComment).not.toHaveBeenCalled();
+    });
+
+    it('lists the issues that mention the file today as possibly related, without itself or those it replaced', async () => {
+      const filed = suiteIssue(42);
+      const github = createGithubApi([
+        {
+          ...filed,
+          body: filed.body.replace(
+            '\n\n### By branch',
+            ' · Previously tracked in #40.\n\n### By branch'
+          ),
+        },
+        fileMention(7),
+        fileMention(40),
+      ]);
+
+      await run(github, { report: report() });
+
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body).toContain('\n\nPossibly related: #7.\n\n');
+      expect(body).toContain(' · Previously tracked in #40.\n\n### By branch');
+    });
+
+    it('keeps the issues an older body lists per test in its table', async () => {
+      const filed = suiteIssue(42);
+      const github = createGithubApi([
+        {
+          ...filed,
+          body: filed.body.replace(
+            textOf(filed.body),
+            '1 test in the suite appears to be flaky:\n\n' +
+              '|  | Test | Flaky branches | Past&nbsp;7&nbsp;days | Previously tracked in |\n' +
+              '|---|---|---|---|---|\n' +
+              '|  | creates default alert | **`main` 5%** | 🟩🟥 | #40, #41 |\n' +
+              '|  | deletes \\| it | **`main` 5%** | 🟩🟥 |  |\n\n' +
+              '**Owners** `elastic/obs-ux-management-team`\n\n' +
+              'Possibly related: #7.'
+          ),
+        },
+        fileMention(7),
+        fileMention(40),
+      ]);
+
+      await run(github, { report: report() });
+
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body).toContain(' · Previously tracked in #40, #41.\n\n### By branch');
+      expect(body).toContain('\n\nPossibly related: #7.\n\n');
+      expect(previousIssuesOf(body)).toEqual([40, 41]);
     });
 
     it('records the comment, so the next one waits out the cooldown', async () => {
@@ -1102,6 +1188,52 @@ describe('reportFlakySuiteIssues', () => {
       ]);
     });
 
+    it('rewrites the text again in the other half of the day, without counting another report', async () => {
+      const issue = suiteIssue(42);
+      const morning = createGithubApi([issue]);
+      await run(morning, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T01:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+      const [[, { body: recorded }]] = morning.editIssue.mock.calls;
+      const github = createGithubApi([{ ...issue, body: recorded }]);
+
+      await run(github, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T13:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+
+      expect(github.addIssueComment).not.toHaveBeenCalled();
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body).toContain('<sub>↻ Updated **9 Sep 2026, 13:04 UTC** · ');
+      expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+        'report.generatedAt': '2026-09-09T13:04:41.000Z',
+        'report.count': 2,
+        'report.history': [
+          { generatedAt: '2026-09-01T09:00:00.000Z' },
+          { generatedAt: '2026-09-09T01:04:41.000Z' },
+        ],
+      });
+    });
+
+    it('leaves a consistently failing issue with a report of the day alone in its other half', async () => {
+      const issue = suiteIssue(42, { title: FAILING_TITLE });
+      const morning = createGithubApi([issue]);
+      await run(morning, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T01:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+      const [[, { body: recorded }]] = morning.editIssue.mock.calls;
+      const github = createGithubApi([{ ...issue, body: recorded }]);
+
+      await run(github, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T13:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+
+      expectNoWrites(github);
+    });
+
     it('comments on an issue with a report of the day once a comment is due, without another snapshot', async () => {
       const issue = suiteIssue(42);
       const earlier = createGithubApi([issue]);
@@ -1150,7 +1282,7 @@ describe('reportFlakySuiteIssues', () => {
       });
       expect(github.addIssueComment).toHaveBeenCalledWith(
         42,
-        expect.stringContaining('Flaky again after this issue was closed, on `main`:\n\n- ')
+        expect.stringContaining('Flaky again after this issue was closed, on `main`\n\n- ')
       );
       expect(summary.actions[0]).toMatchObject({
         action: 'updated',
@@ -1190,7 +1322,7 @@ describe('reportFlakySuiteIssues', () => {
 
     it('refreshes an open issue about the whole file once for all its flaky describe blocks, naming their tests', async () => {
       // e.g. a consistently failing issue filed for tests in several blocks: no report found it flaky
-      const github = createGithubApi([fileWideIssue(44)]);
+      const github = createGithubApi([fileWideIssue(44, { title: FAILING_TITLE })]);
       const otherBlock = flakyTest({
         testId: 'b',
         suiteTitle: 'another describe',
@@ -1212,9 +1344,9 @@ describe('reportFlakySuiteIssues', () => {
       expect(github.addIssueComment).toHaveBeenCalledTimes(1);
       expect(github.addIssueComment.mock.calls[0][1]).toMatch(
         new RegExp(
-          '^2 tests now flaky on `main`:\\n\\n' +
-            '- `Default status alert creates default alert, triggers on down status, and recovers`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n' +
-            '- `another describe does b`: 10% of builds \\(49 / 509\\), last failed \\[9 Sep\\]\\(.*\\)\\n\\n' +
+          '^2 tests now flaky on `main`\\n\\n' +
+            '- `Default status alert creates default alert, triggers on down status, and recovers` failed in \\*\\*10% of builds\\*\\* \\(49 of 509\\)\\. Last failure on \\[9 Sep\\]\\(.*\\)\\.\\n' +
+            '- `another describe does b` failed in \\*\\*10% of builds\\*\\* \\(49 of 509\\)\\. Last failure on \\[9 Sep\\]\\(.*\\)\\.\\n\\n' +
             'Adding the `impact:high` label because, .*$'
         )
       );
@@ -1228,6 +1360,23 @@ describe('reportFlakySuiteIssues', () => {
         ['updated', 'Default status alert', 44],
         ['updated', 'another describe', 44],
       ]);
+    });
+
+    it('rewrites the text of a flaky issue about the whole file with the tests of all its blocks', async () => {
+      const github = createGithubApi([fileWideIssue(44)]);
+      const otherBlock = flakyTest({
+        testId: 'b',
+        suiteTitle: 'another describe',
+        title: 'does b',
+        failedBuilds: 9,
+      });
+
+      await run(github, { report: flakyReport([flakyTest(), otherBlock]) });
+
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(body).toContain('2 flaky tests in [`default_status_alert.spec.ts`](');
+      expect(body).toContain(' | `another describe does b` | ');
+      expect(readFlakySuiteIssueMetadata(body)?.['suite.title']).toBeUndefined();
     });
 
     it("refreshes the describe block's own issue rather than an open issue about its whole file", async () => {
@@ -1299,7 +1448,7 @@ describe('reportFlakySuiteIssues', () => {
       expect(github.addIssueComment).toHaveBeenCalledWith(
         42,
         expect.stringMatching(
-          /^Still flaky on `main`:\n\n- .*\n\nAdding the `impact:high` label because, in the past 7 days, a test failed 49 builds on `main` \(threshold: 40\)\.$/
+          /^Still flaky on `main`\n\n- .*\n\nAdding the `impact:high` label because, in the past 7 days, a test failed 49 builds on `main` \(threshold: 40\)\.\n\n<sub>↻ \[View latest report\].*<\/sub>$/
         )
       );
       const [[, { body }]] = github.editIssue.mock.calls;

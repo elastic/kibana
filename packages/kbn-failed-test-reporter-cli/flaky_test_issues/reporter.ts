@@ -17,10 +17,14 @@ import {
   type GithubIssueState,
 } from '../failed_tests_reporter/github_api';
 import {
+  descriptionUpdatedNote,
   flakySuiteIssueTitle,
+  hasFlakySuiteIssueTitle,
   hasReportOfTheDay,
+  hasReportOfTheHalfDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
+  refreshFlakySuiteIssueBody,
   refreshFlakySuiteIssueMetadata,
   renderFlakySuiteIssueBody,
   renderFlakySuiteIssueComment,
@@ -43,6 +47,7 @@ import {
   isOpenPerTestIssue,
   replacedIssuesByTest,
   listReplacedIssues,
+  previouslyTrackedIssues,
   withPreviouslyTracked,
 } from './replace_per_test_issues';
 import { HIGH_IMPACT_LABEL, highImpactNote, isHighImpact } from './impact';
@@ -87,10 +92,11 @@ export interface ReportFlakySuiteIssuesOptions {
   /** Leave out flaky tests that were skipped since (`isSkippedTest`). */
   omitSkippedTests: boolean;
   /**
-   * Refresh the suite issues of `githubRepo` that the report finds flaky again: the body's
-   * metadata records one report a day, a comment with its numbers posted when the suite
+   * Refresh the suite issues of `githubRepo` that the report finds flaky again: the body is
+   * rewritten with the report's numbers every 12 hours, a comment with them posted when the suite
    * failed since the issue was filed or last commented on, and an issue closed before such a
-   * failure reopened. The body's text stays as filed. Off, they are skipped as tracked.
+   * failure reopened. A consistently failing issue keeps its text. Off, they are skipped as
+   * tracked.
    */
   updateIssues: boolean;
   /**
@@ -669,9 +675,10 @@ export const reportFlakySuiteIssues = async (
   };
 
   /**
-   * Metadata first: the failed-test alert the comment runs in elastic/kibana reads the report
-   * count from it. The body's text stays as filed, this report's numbers go in the
-   * comment. A comment that then fails is not retried: the metadata already records it, so the
+   * The body first: the failed-test alert the comment runs in elastic/kibana reads the report
+   * count from its metadata. The text of an issue filed as flaky is rewritten with this report's
+   * numbers, which the comment then says; a consistently failing issue keeps the text of its
+   * break. A comment that then fails is not retried: the metadata already records it, so the
    * next qualifying report comments instead. Recording it after the comment would take another
    * edit, and a failure there would mean a duplicate comment rather than a missed one. The
    * per-test issues of the suites refreshed join the body's "Previously tracked in" line, and the
@@ -682,8 +689,9 @@ export const reportFlakySuiteIssues = async (
    * due that ends with the numbers that got it the label, as a label alone notifies nobody. The label goes first: if the edit that
    * records it then fails, the next run adds it again, which changes nothing.
    *
-   * An issue with nothing to post that already has a report of the day is left as it is: the
-   * report runs several times a day, and its metadata records one a day.
+   * An issue with nothing to post is left as it is once its text was rewritten in this half of the
+   * UTC day, or its metadata updated today when it keeps its text: the report runs several times a
+   * day, and the metadata counts one a day.
    */
   const update = async (
     suite: FlakySuite,
@@ -697,8 +705,15 @@ export const reportFlakySuiteIssues = async (
     const replaced = distinctIssues(replacing.flat()).map(({ number }) => number);
     const label = isHighImpact(suite) && !previous['report.highImpactAt'];
     const comment = due || replaced.length > 0 || label;
-    if (!comment && !reopen && hasReportOfTheDay(previous, report)) {
-      log.info(`skip, #${issue.number} already has a report of today: ${describeSuite(suite)}`);
+    const rewrite = hasFlakySuiteIssueTitle(issue.title);
+    const upToDate = rewrite
+      ? hasReportOfTheHalfDay(previous, report)
+      : hasReportOfTheDay(previous, report);
+    if (!comment && !reopen && upToDate) {
+      log.info(
+        `skip, #${issue.number} already has a report of ${rewrite ? 'this half of the day' : 'today'}: ` +
+          describeSuite(suite)
+      );
       recordEach((ref) => ({
         action: 'skipped',
         ...ref,
@@ -708,24 +723,35 @@ export const reportFlakySuiteIssues = async (
       }));
       return;
     }
-    const body = refreshFlakySuiteIssueMetadata(listReplacedIssues(issue.body, replaced), suite, {
-      report,
-      previous,
-      comment,
-    });
+    const listed = listReplacedIssues(issue.body, replaced);
+    const previousIssues = previouslyTrackedIssues(listed);
+    const body = rewrite
+      ? refreshFlakySuiteIssueBody(listed, suite, {
+          report,
+          previous,
+          comment,
+          previousIssues,
+          relatedIssues: findMatchingIssues(suite, candidateIssues(suite, index))
+            .map(({ issue: other }) => other.number)
+            .filter((number) => number !== issue.number && !previousIssues.includes(number)),
+        })
+      : refreshFlakySuiteIssueMetadata(listed, suite, { report, previous, comment });
     try {
       if (label) {
         await github.addIssueLabels(issue.number, [HIGH_IMPACT_LABEL]);
       }
       await github.editIssue(issue.number, { body, ...(reopen ? { state: 'open' } : {}) });
       if (comment) {
-        const text = withPreviouslyTracked(
-          renderFlakySuiteIssueComment(suite, { report, reopened: reopen, previous }),
-          replaced
-        );
         await github.addIssueComment(
           issue.number,
-          label ? `${text}\n\n${highImpactNote(suite, report)}` : text
+          [
+            withPreviouslyTracked(
+              renderFlakySuiteIssueComment(suite, { report, reopened: reopen, previous }),
+              replaced
+            ),
+            ...(label ? [highImpactNote(suite, report)] : []),
+            ...(rewrite ? [descriptionUpdatedNote(report, issue.html_url)] : []),
+          ].join('\n\n')
         );
       }
       log.info(

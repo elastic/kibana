@@ -1,7 +1,8 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct failures, a skipped note and related issues 1`] = `
-"3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts):
+"3 flaky tests in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts)
+<sub>↻ Updated **9 Sep 2026, 09:04 UTC** · Last 7 days (2–9 Sep)</sub>
 
 |  | Test | Rank on \`main\` | Days failed | Failed builds on \`main\` |
 |---|---|---|---|---|
@@ -62,11 +63,14 @@ Possibly related: #7, #8.
 > [!TIP]
 > An AI agent reviews these failures and comments here with the likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to \`/skip\` it, or skip it manually.
 
+<sub>This report refreshes every 12 hours while the suite stays flaky.</sub>
+
 <!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"suite.branches\\":[\\"main\\",\\"9.2\\"],\\"suite.pipelines\\":[],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":264,\\"failedBuilds\\":23}],\\"report.shownTestIds\\":[\\"a\\",\\"b\\",\\"c\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;
 
 exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
-"1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts):
+"1 flaky test in [\`Default status alert\`](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts)
+<sub>↻ Updated **9 Sep 2026, 09:04 UTC** · Last 7 days (2–9 Sep)</sub>
 
 |  | Test | Rank on \`main\` | Days failed | Failed builds on \`main\` |
 |---|---|---|---|---|
@@ -112,6 +116,8 @@ Error: Timed out 30000ms waiting for expect(locator).toBeVisible()
 
 > [!TIP]
 > An AI agent reviews these failures and comments here with the likely cause, and opens a draft fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to \`/skip\` it, or skip it manually.
+
+<sub>This report refreshes every 12 hours while the suite stays flaky.</sub>
 
 <!-- kibanaCiData = {\\"flaky-test-suite\\":{\\"suite.filePath\\":\\"x-pack/solutions/observability/plugins/synthetics/test/scout/ui/tests/default_status_alert.spec.ts\\",\\"suite.title\\":\\"Default status alert\\",\\"suite.framework\\":\\"playwright\\",\\"suite.testIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"suite.branches\\":[\\"main\\"],\\"suite.pipelines\\":[\\"kibana-on-merge\\"],\\"report.generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"report.count\\":1,\\"report.history\\":[{\\"generatedAt\\":\\"2026-09-09T09:04:41.000Z\\",\\"builds\\":509,\\"failedBuilds\\":49}],\\"report.shownTestIds\\":[\\"playwright:default_status_alert:creates default alert\\"],\\"report.highImpactAt\\":\\"2026-09-09T09:04:41.000Z\\"}} -->"
 `;

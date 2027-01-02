@@ -162,11 +162,11 @@ export function runReportFlakyTestIssuesCli() {
         or an issue about the suite or its file, open or closed after the test last failed; a
         single test without one is enough for the suite issue to be filed, which links the closed
         issues it replaces. Flaky tests skipped since are left out. A suite
-        with an issue of its own in --github-repo has it refreshed: the body's metadata records
-        one report a day, a comment with its numbers is posted when the suite failed since the issue
-        was filed or last commented on, and that was --comment-cooldown-days ago at least, and
-        an issue closed before such a failure is reopened, unless the failure came within
-        --reopen-grace-hours of the close. The body's text stays as filed. With
+        with an issue of its own in --github-repo has it refreshed: the body is rewritten with
+        the report's numbers every 12 hours, a comment with them is posted when the suite failed
+        since the issue was filed or last commented on, and that was --comment-cooldown-days ago at
+        least, and an issue closed before such a failure is reopened, unless the failure came within
+        --reopen-grace-hours of the close. A consistently failing issue keeps its text. With
         --replace-per-test-issues, open per-test issues in --github-repo don't count, and those
         about a suite's flaky tests are closed as duplicates of its issue once it is filed or
         refreshed.
