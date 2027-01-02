@@ -266,13 +266,12 @@ export const EPHEMERAL_WITH_CREATE_CONVERSATION_MESSAGE =
 export const ConfigSchema = lazySchema(() =>
   z
     .object({
-      /**
-       * The ID of the agent to chat with. Defaults to the default Elastic AI agent.
-       */
       'agent-id': z
         .string()
         .optional()
-        .describe('The ID of the agent to chat with. Defaults to the default Elastic AI agent.'),
+        .describe(
+          'The ID of the agent to run. Defaults to the Elastic AI agent for new conversations. For existing conversations, omit this field or specify the conversation’s agent ID. A different agent ID is only allowed when `ephemeral` is `true`.'
+        ),
       /**
        * The ID of the connector to use for model routing. Mutually exclusive with `inference-id`.
        */
@@ -555,7 +554,8 @@ This setting only applies when the step creates a new conversation.`,
     message: "Summarize this conversation in five bullet points."
 \`\`\`
 
-With \`ephemeral: true\`, the agent sees the conversation's history, attachments and workspace files,
+With \`ephemeral: true\`, you can specify a different \`agent-id\` for this run only. Omit it to use
+the conversation's own agent. The agent sees the conversation's history, attachments and workspace files,
 but nothing from the run is written back: no message, round, metadata or workspace change. The step
 output carries the agent's answer and no \`conversation_id\`. Runs can overlap with each other and with
 regular executions of the same conversation. \`ephemeral\` cannot be combined with

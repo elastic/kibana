@@ -237,42 +237,52 @@ describe('ai.agent workflow step (Agent Builder)', () => {
     expect(res).toHaveProperty('output.conversation_id', 'c-dash');
   });
 
-  it('reuses an existing conversation_id and updates it for follow-up prompts', async () => {
-    const events$ = of(
-      {
-        type: ChatEventType.conversationUpdated,
-        data: { conversation_id: 'c-1', title: 't' },
-      },
-      {
-        type: ChatEventType.roundComplete,
-        data: {
-          round: {
-            id: 'r-1',
-            response: { message: 'ok' },
+  it.each([
+    [undefined, undefined],
+    ['', undefined],
+    ['  ', undefined],
+    ['my-agent', 'my-agent'],
+  ])(
+    'passes agent-id %p to the execution service as %p for follow-up prompts',
+    async (agentId, expectedAgentId) => {
+      const events$ = of(
+        {
+          type: ChatEventType.conversationUpdated,
+          data: { conversation_id: 'c-1', title: 't' },
+        },
+        {
+          type: ChatEventType.roundComplete,
+          data: {
+            round: {
+              id: 'r-1',
+              response: { message: 'ok' },
+            },
           },
-        },
-      }
-    );
+        }
+      );
 
-    const execution = createExecutionMock(events$);
+      const execution = createExecutionMock(events$);
 
-    const serviceManager = {
-      internalStart: { execution },
-    } as any;
+      const serviceManager = {
+        internalStart: { execution },
+      } as any;
 
-    const step = getRunAgentStepDefinition(serviceManager);
-    const res = await step.handler(
-      createContext({
-        input: {
-          message: 'follow up',
-          conversation_id: 'c-1',
-        },
-      })
-    );
+      const step = getRunAgentStepDefinition(serviceManager);
+      const res = await step.handler(
+        createContext({
+          config: { 'agent-id': agentId },
+          input: {
+            message: 'follow up',
+            conversation_id: 'c-1',
+          },
+        })
+      );
 
-    expect(execution.executeAgent).toHaveBeenCalledTimes(1);
-    expect(res.output?.conversation_id).toBe('c-1');
-  });
+      expect(execution.executeAgent).toHaveBeenCalledTimes(1);
+      expect(execution.executeAgent.mock.calls[0][0].params.agentId).toBe(expectedAgentId);
+      expect(res.output?.conversation_id).toBe('c-1');
+    }
+  );
 
   it('does not create a conversation when create_conversation is false and no conversation_id is provided', async () => {
     const events$ = of({
@@ -1222,13 +1232,14 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       const res = await step.handler(
         createContext({
           input: { message: 'Summarize', conversation_id: 'c-1' },
-          config: { ephemeral: true },
+          config: { ephemeral: true, 'agent-id': 'summarizer' },
         })
       );
 
       expect(execution.executeAgent).toHaveBeenCalledWith(
         expect.objectContaining({
           params: expect.objectContaining({
+            agentId: 'summarizer',
             conversationId: 'c-1',
             storeConversation: false,
             autoCreateConversationWithId: undefined,

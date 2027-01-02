@@ -88,6 +88,7 @@ import type { ConversationClient } from '../conversation';
 import type { AcquireActiveExecution } from '../conversation/client/types';
 import type { CallbackDeliveryService } from './callback';
 import {
+  assertConversationAgent,
   getConversation,
   persistUserMessage,
   releaseActiveExecution,
@@ -1147,21 +1148,23 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       request,
       conversationClient,
     });
-    const resolvedParams = { ...validatedParams, agentId: resolved.agentId };
-
     const conversation = await getConversation({
-      agentId: resolved.agentId,
+      agentId: this.requestedAgentId(resolved),
       conversationId: resolved.conversationId,
-      autoCreateConversationWithId: resolvedParams.autoCreateConversationWithId,
+      autoCreateConversationWithId: validatedParams.autoCreateConversationWithId,
       conversationClient,
-      accessControl: resolvedParams.accessControl,
-      readOnly: resolvedParams.readOnly,
+      accessControl: validatedParams.accessControl,
+      readOnly: validatedParams.readOnly,
       origin: origin ? { external_conversation_id: origin.external_conversation_id } : undefined,
-      subagentCreation: resolvedParams.subagentCreation,
+      subagentCreation: validatedParams.subagentCreation,
     });
+    // Ephemeral runs use the conversation as read-only context for the requested agent.
+    if (validatedParams.storeConversation !== false) {
+      assertConversationAgent(conversation, resolved.agentId);
+    }
 
     return {
-      validatedParams: resolvedParams,
+      validatedParams: { ...validatedParams, agentId: resolved.agentId ?? conversation.agent_id },
       conversation,
       receivedAt,
       newConversation: resolved.newConversation,
@@ -1169,10 +1172,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
   }
 
   /**
-   * The conversation an execution continues and the agent it runs on: the ones it names, else the
-   * ones its origin resolves to. No conversation id starts a new conversation; for an origin's
-   * execution, `newConversation` is what the on-before-new-conversation hooks run with before it is
-   * written.
+   * Resolve the target without defaulting an omitted agent until we know the conversation is new.
    */
   private async resolveConversation({
     params,
@@ -1186,11 +1186,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     conversationClient: ConversationClient;
   }): Promise<{
     conversationId?: string;
-    agentId: string;
+    agentId?: string;
     newConversation?: OnBeforeNewConversationContext;
   }> {
-    const { conversationId, origin } = params;
-    const agentId = this.requestedAgentId(params);
+    const { conversationId, origin, agentId } = params;
 
     if (conversationId || !origin) {
       return { conversationId, agentId };
@@ -1202,7 +1201,10 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     );
 
     if (!resolution) {
-      return { agentId, newConversation: { origin, spaceId, request, agentId } };
+      return {
+        agentId,
+        newConversation: { origin, spaceId, request, agentId: this.requestedAgentId(params) },
+      };
     }
 
     return {

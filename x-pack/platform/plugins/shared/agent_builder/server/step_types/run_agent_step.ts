@@ -331,7 +331,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
         const authorName = normalizeOptionalStringParam(authorNameRaw);
 
         const {
-          'agent-id': agentId,
+          'agent-id': agentIdRaw,
           'connector-id': connectorIdRaw,
           'inference-id': inferenceIdRaw,
           'connector-id-by-feature': connectorIdByFeatureRaw,
@@ -345,6 +345,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           'max-step-size': maxStepSize,
           'reasoning-level': reasoningLevelRaw,
         } = context.config;
+        const agentId = normalizeOptionalStringParam(agentIdRaw);
         // A templated level renders as an empty string when its value is unset: no level, as for
         // `connector-id`, rather than an effort the model rejects.
         const reasoningLevel = reasoningLevelRaw || undefined;
@@ -361,7 +362,6 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           throw new Error('No request available in workflow context');
         }
 
-        const effectiveAgentId = (agentId as string | undefined) || agentBuilderDefaultAgentId;
         const effectiveConnectorId = resolveConnectorOrInferenceId(
           { connectorId: connectorIdRaw, inferenceId: inferenceIdRaw },
           CONNECTOR_OR_INFERENCE_ID_CONFLICT_MESSAGE_WORKFLOW
@@ -421,7 +421,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
             ? await storeTemplateConversation({
                 serviceManager,
                 request,
-                agentId: effectiveAgentId,
+                agentId: agentId ?? agentBuilderDefaultAgentId,
                 conversationId,
                 createConversation,
                 accessControl,
@@ -448,9 +448,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           throw new Error('execution service is not available');
         }
 
-        context.logger.debug('Executing ai.agent step', {
-          agentId: effectiveAgentId,
-        });
+        context.logger.debug('Executing ai.agent step', { agentId, conversationId });
 
         const executeAgentOnce = () =>
           executionService.executeAgent({
@@ -462,7 +460,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
               approvals?.auto_approved_apis && toAutoApprovedApis(approvals.auto_approved_apis)
             ),
             params: {
-              agentId: effectiveAgentId,
+              agentId,
               connectorId: effectiveConnectorId,
               ...(effectiveFeatureId ? { inferenceFeatureId: effectiveFeatureId } : {}),
               conversationId,

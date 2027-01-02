@@ -12,7 +12,6 @@ import {
   TimelineEventType,
   ToolResultType,
   NON_INTERACTIVE_DECLINED_REASON,
-  agentBuilderDefaultAgentId,
   agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   createAgentNotFoundError,
@@ -635,11 +634,11 @@ describe('POST /api/chat/message', () => {
 describe('chatMessagePayloadSchema', () => {
   const conversationId = '00000000-0000-4000-8000-000000000001';
 
-  it('accepts a message alone and defaults the agent', () => {
-    expect(chatMessagePayloadSchema.validate({ message: 'hi' })).toEqual({
-      message: 'hi',
-      agent_id: agentBuilderDefaultAgentId,
-    });
+  it('leaves the agent unset for the execution service to resolve', () => {
+    expect(chatMessagePayloadSchema.validate({ message: 'hi' })).toEqual({ message: 'hi' });
+    expect(
+      chatMessagePayloadSchema.validate({ message: 'hi', conversation_id: conversationId }).agent_id
+    ).toBeUndefined();
   });
 
   it('accepts the full request shape', () => {
@@ -717,6 +716,15 @@ describe('chatMessageResponseSchema', () => {
 });
 
 describe('chatPayloadSchema', () => {
+  it('preserves an omitted agent when continuing a conversation', () => {
+    expect(
+      chatPayloadSchema.validate({
+        conversation_id: '00000000-0000-4000-8000-000000000001',
+        input: 'hi',
+      }).agent_id
+    ).toBeUndefined();
+  });
+
   it('accepts trigger_mode for sync chat requests', () => {
     expect(chatPayloadSchema.validate({ input: 'hi' }).trigger_mode).toBe('always');
     expect(

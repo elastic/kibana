@@ -82,6 +82,15 @@ describe('promptResponseEntrySchema', () => {
 });
 
 describe('conversePayloadSchema', () => {
+  it.each(['', 'a'.repeat(65)])(
+    'preserves the public agent_id length contract for %j',
+    (agentId) => {
+      expect(conversePayloadSchema.validate({ input: 'Hello', agent_id: agentId }).agent_id).toBe(
+        agentId
+      );
+    }
+  );
+
   it('accepts an input of the maximum length', () => {
     expect(() =>
       conversePayloadSchema.validate({ input: 'a'.repeat(CHAT_MESSAGE_MAX_LENGTH) })
