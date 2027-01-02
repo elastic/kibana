@@ -9,6 +9,7 @@ import type { CombinedJob } from '@kbn/ml-common-types/anomaly_detection_jobs/co
 import type { DatafeedValidationResponse } from '@kbn/ml-common-types/job_validation';
 import type { MlClient } from '../../lib/ml_client';
 import type { JobValidationMessage } from '../../../common/constants/messages';
+import { isEsqlDatafeed } from '../../../common/util/esql_metric_query';
 
 export async function validateDatafeedPreviewWithMessages(
   mlClient: MlClient,
@@ -34,7 +35,7 @@ export async function validateDatafeedPreview(
     const body = (await mlClient.previewDatafeed(
       {
         job_config: tempJob,
-        datafeed_config: datafeed,
+        datafeed_config: getPreviewDatafeedConfig(datafeed),
         start,
         end,
       },
@@ -54,3 +55,17 @@ export async function validateDatafeedPreview(
     };
   }
 }
+
+/**
+ * ES|QL datafeeds read their indices from the query and must not set indices. The validation
+ * request includes the query's source indices for the other checks, so they are removed here.
+ */
+const getPreviewDatafeedConfig = (
+  datafeed: CombinedJob['datafeed_config']
+): Partial<CombinedJob['datafeed_config']> => {
+  if (!isEsqlDatafeed(datafeed)) {
+    return datafeed;
+  }
+  const { indices, ...esqlDatafeed } = datafeed;
+  return esqlDatafeed;
+};
