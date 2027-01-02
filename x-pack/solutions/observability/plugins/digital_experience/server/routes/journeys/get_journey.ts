@@ -7,7 +7,6 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import {
-  decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   isClickNameSource,
   JOURNEY_ENTRY_NODE_ID,
@@ -19,6 +18,7 @@ import {
   JOURNEY_PATH_MIN_SESSIONS,
   JOURNEY_PROBLEM_PATHS,
   JOURNEY_SIGNAL_MIN_SESSIONS,
+  JOURNEY_SLICE_SESSIONS,
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
@@ -35,10 +35,10 @@ import {
   type JourneyComparisonData,
   type JourneySessionSteps,
   journeyComparisonRange,
-  type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepOption,
 } from '../../../common/journeys';
+import { decodeJourneyStep, type JourneyStep } from '../../../common/analysis/step';
 import { runEsql, timeFilter } from '../../lib/esql';
 import { retainedSummaries, summariesCoverPeriod } from '../../services/sessions/summaries_cover';
 import type { SummariesReach } from '../../services/sessions/summaries_reach';
@@ -75,7 +75,12 @@ import {
   type StepDetailsRow,
 } from './journey_queries';
 import { journeyPickerSearch } from './picker_search';
-import { estimateOf, PROBE_SLICE, sliceFor, type SessionSlice } from './session_slices';
+import {
+  estimateOf,
+  PROBE_SLICE,
+  sliceFor,
+  type SessionSlice,
+} from '../../../common/analysis/sampling';
 import {
   evidenceSessionsOf,
   sessionsToWatch,
@@ -141,7 +146,7 @@ const readSessionSlice = async (
     journeySessionsQuery({ ...params, sessionsBelow: PROBE_SLICE.below }),
     filterOf(search)
   );
-  return sliceFor(probe?.sessions ?? 0);
+  return sliceFor(probe?.sessions ?? 0, JOURNEY_SLICE_SESSIONS);
 };
 
 /**

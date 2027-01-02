@@ -12,8 +12,8 @@ import type {
   ApplicationJourneyStepResponse,
   ApplicationJourneyStepsResponse,
   JourneySessionSteps,
-  JourneyStep,
 } from '../../../common/journeys';
+import type { JourneyStep } from '../../../common/analysis/step';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,

@@ -27,21 +27,23 @@ import {
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
-  encodeJourneyStep,
   JOURNEY_DIRECTIONS,
-  JOURNEY_STEP_TYPES,
   JOURNEY_COMPARISONS,
   JOURNEY_STEP_COUNTS,
   MAX_JOURNEY_SESSION_STEPS,
-  MAX_JOURNEY_STEP_KEY_LENGTH,
   type JourneyComparison,
   type JourneyDirection,
   type JourneySessionSteps,
-  type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepOption,
-  type JourneyStepType,
 } from '../../../common/journeys';
+import {
+  encodeJourneyStep,
+  JOURNEY_STEP_TYPES,
+  MAX_JOURNEY_STEP_KEY_LENGTH,
+  type JourneyStep,
+  type JourneyStepType,
+} from '../../../common/analysis/step';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
 import { journeyStepLabels } from './to_journey_chart';

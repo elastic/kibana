@@ -6,56 +6,9 @@
  */
 
 import type { OverviewFilterName } from './overview_filters';
+import { isSignificantProportionChange, type CountOfTotal } from './analysis/significance';
+import type { JourneyStep } from './analysis/step';
 import { SESSIONS_LIST_MAX_SESSION_IDS, type FacetBucket } from './sessions';
-
-/**
- * What a step of a journey or a funnel can be: a page (its route, or the path of its URL without
- * one, as Top pages names it), a click (the CSS selector of the element) or an action (the name of
- * an `action.<name>` event).
- */
-export const JOURNEY_STEP_TYPES = ['page', 'click', 'action'] as const;
-
-export type JourneyStepType = (typeof JOURNEY_STEP_TYPES)[number];
-
-/** One place a session can go through, which a journey or a funnel names as a step. */
-export interface JourneyStep {
-  type: JourneyStepType;
-  /** The page's route or path, the click's CSS selector or the action's name. */
-  key: string;
-}
-
-/** The longest key a step param takes: a page path, CSS selector or action name. */
-export const MAX_JOURNEY_STEP_KEY_LENGTH = 1024;
-
-/** The longest step param, its type and separator included. */
-export const MAX_JOURNEY_STEP_PARAM_LENGTH = MAX_JOURNEY_STEP_KEY_LENGTH + 'action:'.length;
-
-const STEP_SEPARATOR = ':';
-
-const isStepType = (value: string): value is JourneyStepType =>
-  JOURNEY_STEP_TYPES.some((type) => type === value);
-
-/**
- * A step as one string, e.g. `page:/checkout`, for the URL and the routes. The key keeps any
- * colon it has: only the first one separates the type.
- */
-export const encodeJourneyStep = ({ type, key }: JourneyStep): string =>
-  `${type}${STEP_SEPARATOR}${key}`;
-
-/**
- * The step an encoded step names, or `undefined` for one of no known type or without a key. The
- * params that take a step bound its length (`MAX_JOURNEY_STEP_PARAM_LENGTH`); a step read from the
- * data can be longer.
- */
-export const decodeJourneyStep = (value: string): JourneyStep | undefined => {
-  const separator = value.indexOf(STEP_SEPARATOR);
-  if (separator < 0) {
-    return undefined;
-  }
-  const type = value.substring(0, separator);
-  const key = value.substring(separator + 1);
-  return isStepType(type) && key.trim() !== '' ? { type, key } : undefined;
-};
 
 /**
  * Where the anchor is in the journey: its first step, with where sessions went next, or its last,
@@ -125,6 +78,12 @@ export const MAX_JOURNEY_SESSION_STEPS = 100_000;
 
 /** The most sessions a journey reads: a sample, the same one for the same data. */
 export const JOURNEY_MAX_SESSIONS = 10_000;
+
+/**
+ * The sessions a journey aims for when it reads a slice of them: half again the sample, as the
+ * sessions in a slice vary around their share.
+ */
+export const JOURNEY_SLICE_SESSIONS = JOURNEY_MAX_SESSIONS * 1.5;
 
 /**
  * The most page events of a session a journey reads from its anchor on, or back from it: enough
@@ -548,25 +507,13 @@ export const JOURNEY_SIGNAL_MIN_SHARE = 0.05;
 /** A share stands out at this many times the journey's. */
 export const JOURNEY_SIGNAL_MIN_RATIO = 1.5;
 
-/** The z of a two-sided test at 95%: a change beyond it is unlikely to be chance. */
-const SIGNIFICANT_Z = 1.96;
-
 /**
  * Whether a share of `count` of `total` sessions changed from `countBefore` of `totalBefore` by more
- * than chance, by a two-proportion z-test at 95%, of at least `JOURNEY_SIGNAL_MIN_SESSIONS` sessions
+ * than chance (`isSignificantProportionChange`), of at least `JOURNEY_SIGNAL_MIN_SESSIONS` sessions
  * on each side.
  */
-export const isSignificantShareChange = (
-  { count, total }: { count: number; total: number },
-  { count: countBefore, total: totalBefore }: { count: number; total: number }
-): boolean => {
-  if (total < JOURNEY_SIGNAL_MIN_SESSIONS || totalBefore < JOURNEY_SIGNAL_MIN_SESSIONS) {
-    return false;
-  }
-  const pooled = (count + countBefore) / (total + totalBefore);
-  const error = Math.sqrt(pooled * (1 - pooled) * (1 / total + 1 / totalBefore));
-  return error > 0 && Math.abs(count / total - countBefore / totalBefore) / error >= SIGNIFICANT_Z;
-};
+export const isSignificantShareChange = (current: CountOfTotal, before: CountOfTotal): boolean =>
+  isSignificantProportionChange(current, before, JOURNEY_SIGNAL_MIN_SESSIONS);
 
 /** How many times the journey's share a share is: infinite when the journey has none. */
 export const journeyShareRatio = (share: number, baseline: number): number =>

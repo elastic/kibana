@@ -11,32 +11,11 @@ import {
   journeyComparisonRange,
   outstandingJourneySignals,
   decodeJourneyPath,
-  decodeJourneyStep,
   encodeJourneyPath,
-  encodeJourneyStep,
   JOURNEY_STEP_COUNTS,
   MAX_JOURNEY_STEPS,
   revealedJourneySteps,
-  type JourneyStep,
 } from './journeys';
-
-describe('journey steps', () => {
-  it.each<JourneyStep>([
-    { type: 'page', key: '/checkout' },
-    { type: 'page', key: 'https://shop.test:8080/a' },
-    { type: 'click', key: 'button#buy:not(.disabled)' },
-    { type: 'action', key: 'add_to_cart' },
-  ])('reads back %p, colons in its key included', (step) => {
-    expect(decodeJourneyStep(encodeJourneyStep(step))).toEqual(step);
-  });
-
-  it.each(['/checkout', 'screen:/home', 'page:', 'page:   ', ':/home'])(
-    'reads %p as no step',
-    (value) => {
-      expect(decodeJourneyStep(value)).toBeUndefined();
-    }
-  );
-});
 
 describe('journey paths', () => {
   it('reads back the nodes it encodes', () => {
