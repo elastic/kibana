@@ -18,6 +18,7 @@ import {
 } from '@elastic/eui';
 import type { StrategyRunResult, TickResult } from '../../common/tick';
 import { formatMinute } from './format_minute';
+import { TriageSummary } from './triage_summary';
 
 const STATUS_COLOR: Record<TickResult['status'], string> = {
   completed: 'success',
@@ -73,6 +74,7 @@ interface TickResultViewProps {
 
 /** One tick: its status and run id, then what each due strategy covered and wrote. */
 export function TickResultView({ result, signalsHref }: TickResultViewProps) {
+  const triage = result.status === 'completed' ? result.triage : undefined;
   return (
     <div data-test-subj="nightshiftDetectionInspectorTick">
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
@@ -103,6 +105,20 @@ export function TickResultView({ result, signalsHref }: TickResultViewProps) {
         )}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
+      {triage && (
+        <>
+          <TriageSummary
+            publishedSignals={triage.published_signals}
+            waiting={triage.waiting}
+            outcomes={triage.outcomes}
+            events={triage.events}
+            judge={triage.judge}
+            publishedRange={triage.published_range}
+            stopped={triage.stopped}
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
       {result.strategies.length === 0 ? (
         <EuiText size="s" color="subdued">
           <p>No strategy was due.</p>

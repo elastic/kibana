@@ -29,7 +29,7 @@ interface TriageDecisionContext {
 type SignalTriageDecision = TriageDecisionContext &
   (
     | { kind: 'complete'; triage: SignalTriage; memberPatch?: MemberPatch }
-    | { kind: 'skip'; reason: 'stale_bucket' | 'unmatched_supporting' | 'invalid_reading' }
+    | { kind: 'skip'; reason: 'stale_bucket' | 'invalid_reading' }
     | { kind: 'dismissal_pending'; event: IdentityEvent; values: IdentityDismissal['values'] }
     | { kind: 'new_event' }
     | { kind: 'new_episode'; event: IdentityEvent }
@@ -85,7 +85,7 @@ export function decideSignalTriage({
     strategy: data.strategy,
     signal_group_hash: groupHash,
   });
-  if (comparison === 'within_normal' || comparison === 'warming_up') {
+  if (comparison === 'within_normal') {
     return complete({ outcome: comparison });
   }
 
@@ -93,6 +93,9 @@ export function decideSignalTriage({
   if (identity.outcome === 'continue') {
     activity.push(identity.activity);
     return complete({ outcome: 'continued', event_id: identity.event.event_id }, identity.patch);
+  }
+  if (comparison === 'warming_up') {
+    return complete({ outcome: comparison });
   }
   if (identity.outcome === 'new_episode') {
     if (identity.held) {
@@ -132,7 +135,7 @@ export function decideSignalTriage({
   const supporting = data.role === 'supporting';
   if (join.decision === 'new') {
     return supporting
-      ? { ...context, kind: 'skip', reason: 'unmatched_supporting' }
+      ? complete({ outcome: 'unmatched_supporting' })
       : { ...context, kind: 'new_event' };
   }
   if (join.decision === 'ask') {

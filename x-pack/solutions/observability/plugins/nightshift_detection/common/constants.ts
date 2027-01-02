@@ -33,5 +33,11 @@ export const NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID = 'nightshift.detection-triag
 export const NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID =
   'platform.nightshift.detection-triager-type';
 
+/**
+ * The Kibana API privilege Agent Builder checks before it runs a bound agent. Agent Builder defines
+ * it as `<feature id>:invokeBoundAgents`; keep this in step with its `apiPrivileges`.
+ */
+export const AGENT_BUILDER_INVOKE_BOUND_AGENTS_PRIVILEGE = 'agentBuilder:invokeBoundAgents';
+
 /** `source` of every signal the engine writes. */
 export const DETECTION_SIGNAL_SOURCE = 'elastic.nightshift_detection_engine';

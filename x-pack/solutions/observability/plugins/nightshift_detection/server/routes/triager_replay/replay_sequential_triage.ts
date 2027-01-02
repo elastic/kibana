@@ -25,7 +25,7 @@ import { resolveNodes } from '../../lib/triage/joins/resolve_nodes';
 import { toJoinMember, toJoinSignal } from '../../lib/triage/joins/to_join_inputs';
 import { createSignalTriageResolver } from '../../lib/triage/resolve_signal_triage';
 import type { RunTriagerDeps } from '../../lib/triage/triager/run_triager';
-import { readReplayBaselineInputs } from '../judge_case_replay/compare_replayed_signals';
+import { readBaselineInputs } from '../../lib/triage/baseline/read_baseline_inputs';
 
 interface ReplayMember {
   signal: DetectionSignal;
@@ -163,13 +163,13 @@ export async function replaySequentialTriage({
       created_at: createdAt,
       members: Array.from(members.values(), (member) => toJoinMember(member.signal, nodes)),
     }));
-    let baseline: Awaited<ReturnType<typeof readReplayBaselineInputs>> | undefined;
+    let baseline: Awaited<ReturnType<typeof readBaselineInputs>> | undefined;
     try {
       baseline =
         signal.status === 'breached' && data.compare_with_normal
           ? await Promise.race([
               stopped,
-              readReplayBaselineInputs({
+              readBaselineInputs({
                 signal,
                 store,
                 spaceId,

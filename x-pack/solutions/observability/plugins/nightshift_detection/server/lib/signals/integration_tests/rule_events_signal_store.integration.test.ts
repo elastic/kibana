@@ -10,6 +10,7 @@ import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import { ALERT_EVENTS_MAPPINGS } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
@@ -223,6 +224,51 @@ describe('RuleEventsSignalStore reading from .rule-events', () => {
     expect(signals.map(({ data }) => [data.fingerprint, data.value])).toEqual([
       ['newest-a', 2],
       ['newest-b', 3],
+    ]);
+  });
+
+  it('reconciles an unmatched supporting reading when the write response is lost before rollover', async () => {
+    const initial = createSignal({ fingerprint: 'unmatched', minute: 11, value: 10 });
+    const signal: DetectionSignal = {
+      ...initial,
+      data: {
+        ...initial.data,
+        role: 'supporting',
+        triage: { comparison: 'not_compared', outcome: 'unmatched_supporting' },
+      },
+    };
+    const writer = new RuleEventsSignalStore(
+      httpServerMock.createKibanaRequest(),
+      {
+        getAlertEventsClientWithRequest: async () => ({
+          createSignalEvent: async (event) => {
+            await esClient.index({
+              index: ALERT_EVENTS_DATA_STREAM,
+              op_type: 'create',
+              document: { '@timestamp': event.timestamp, ...signal, data: event.data },
+            });
+            throw new Error('lost acknowledgement');
+          },
+        }),
+      },
+      { spacesService: { getSpaceId: () => asSpaceId(signal.space_id) } },
+      esClient,
+      loggingSystemMock.createLogger()
+    );
+    const readingId = 'unmatched-read-once';
+
+    await expect(writer.publish({ detectionSignal: signal, readingId })).rejects.toThrow(
+      'lost acknowledgement'
+    );
+    await esClient.indices.rollover({ alias: ALERT_EVENTS_DATA_STREAM });
+    await writer.publish({ detectionSignal: signal, readingId, recovering: true });
+
+    const { hits } = await esClient.search<DetectionSignal>({
+      index: ALERT_EVENTS_DATA_STREAM,
+      query: { term: { group_hash: signal.group_hash } },
+    });
+    expect(hits.hits.map(({ _source: source }) => source?.data.triage)).toEqual([
+      { comparison: 'not_compared', outcome: 'unmatched_supporting' },
     ]);
   });
 });

@@ -83,73 +83,63 @@ function createStore({ requestSpaceId = 'default' }: { requestSpaceId?: string }
 }
 
 describe('RuleEventsSignalStore', () => {
-  describe('write', () => {
-    it('writes each signal in the series of its strategy and reports the ones that fail', async () => {
-      const { store, createSignalEvent } = createStore();
-      const good = createSignal();
-      const bad = createSignal({ ...READING, fingerprint: 'cart' });
-      createSignalEvent.mockImplementation(async ({ fingerprint }) => {
-        if (fingerprint === getSeriesFingerprint({ strategy: 'error_rate', fingerprint: 'cart' })) {
-          throw new Error('invalid signal');
-        }
-        return { group_hash: good.group_hash };
-      });
+  describe('publish', () => {
+    it('sends the final reading when it is not stored yet', async () => {
+      const { store, createSignalEvent, esClient } = createStore();
+      const signal = createSignal();
+      esClient.search.mockResolvedValue(searchResponse([]));
+      createSignalEvent.mockResolvedValue({ group_hash: signal.group_hash });
 
-      const result = await store.write([good, bad]);
+      await store.publish({ detectionSignal: signal, readingId: 'reading-1' });
 
       expect(createSignalEvent).toHaveBeenCalledWith(
         expect.objectContaining({
-          source: good.source,
-          fingerprint: getSeriesFingerprint({ strategy: 'error_rate', fingerprint: 'checkout' }),
-          status: 'breached',
-          timestamp: good.scheduled_timestamp,
+          source: signal.source,
+          fingerprint: getSeriesFingerprint(signal.data),
+          timestamp: signal.scheduled_timestamp,
+          data: signal.data,
         })
       );
-      expect(result).toEqual({
-        written: 1,
-        failures: [{ fingerprint: 'cart', reason: 'invalid signal' }],
-      });
     });
 
-    it('refuses a batch with a signal of another space before writing anything', async () => {
-      const { store, createSignalEvent } = createStore({ requestSpaceId: 'other' });
+    it('does not write a reading that is already stored', async () => {
+      const { store, createSignalEvent, esClient } = createStore();
+      const signal = createSignal();
+      esClient.search.mockResolvedValue(searchResponse([signal]));
 
-      const result = await store.write([
-        createSignal(),
-        createSignal({ ...READING, fingerprint: 'cart' }),
-      ]);
+      await store.publish({ detectionSignal: signal, readingId: 'reading-1' });
 
       expect(createSignalEvent).not.toHaveBeenCalled();
-      expect(result.written).toBe(0);
-      expect(result.failures).toHaveLength(2);
     });
 
-    it('reports every signal as failed when the Alerting v2 client cannot be created', async () => {
-      const { store, alerting } = createStore();
+    it('refuses to publish a signal outside the request space', async () => {
+      const { store, createSignalEvent } = createStore({ requestSpaceId: 'other' });
+      await expect(
+        store.publish({ detectionSignal: createSignal(), readingId: 'reading-1' })
+      ).rejects.toThrow('another space');
+      expect(createSignalEvent).not.toHaveBeenCalled();
+    });
+
+    it('leaves a signal unpublished when Alerting v2 fails', async () => {
+      const { store, alerting, esClient } = createStore();
+      esClient.search.mockResolvedValue(searchResponse([]));
       jest
         .mocked(alerting.getAlertEventsClientWithRequest)
         .mockRejectedValue(new Error('alerting unavailable'));
 
-      const result = await store.write([createSignal()]);
-
-      expect(result).toEqual({
-        written: 0,
-        failures: [
-          { fingerprint: 'checkout', reason: 'could not reach Alerting v2: alerting unavailable' },
-        ],
-      });
+      await expect(
+        store.publish({ detectionSignal: createSignal(), readingId: 'reading-1' })
+      ).rejects.toThrow('alerting unavailable');
     });
 
-    it('fails a signal that Alerting stored in another series than the one it was wrapped for', async () => {
-      const { store, createSignalEvent } = createStore();
+    it('rejects a signal Alerting v2 stored under another series', async () => {
+      const { store, createSignalEvent, esClient } = createStore();
+      esClient.search.mockResolvedValue(searchResponse([]));
       createSignalEvent.mockResolvedValue({ group_hash: 'another-space-hash' });
 
-      const result = await store.write([createSignal()]);
-
-      expect(result.written).toBe(0);
-      expect(result.failures).toEqual([
-        { fingerprint: 'checkout', reason: expect.stringContaining('not in the space') },
-      ]);
+      await expect(
+        store.publish({ detectionSignal: createSignal(), readingId: 'reading-1' })
+      ).rejects.toThrow('a different series');
     });
   });
 

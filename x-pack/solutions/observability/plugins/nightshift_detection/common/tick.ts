@@ -27,9 +27,9 @@ export interface StrategyRunResult {
   /** The window the strategy covered, `[from, to)` in epoch milliseconds. */
   from: number;
   to: number;
-  /** Signals written. */
+  /** Signals from this window published during this tick. */
   signals: number;
-  /** Breached signals of a window stored in full; 0 when some signals could not be stored. */
+  /** Published breached signals from this window. */
   breached: number;
   /**
    * Minutes before `from` the strategy never read: it was too far behind, or the tick skipped the
@@ -43,9 +43,25 @@ export interface StrategyRunResult {
   aborted?: true;
 }
 
+export interface TickTriageResult {
+  outcomes: Record<string, number>;
+  events: { opened: number; changed: number; closed: number };
+  judge: { calls: number; template_fallbacks: number };
+  published_signals: number;
+  published_range?: { from: string; to: string };
+  /** Queue entries left for the next run because a queue write conflicted. */
+  waiting: number;
+  stopped?: 'deadline' | 'cancelled';
+}
+
 /** What a tick did. */
 export type TickResult =
-  | { run_id: string; status: 'completed'; strategies: StrategyRunResult[] }
+  | {
+      run_id: string;
+      status: 'completed';
+      strategies: StrategyRunResult[];
+      triage?: TickTriageResult;
+    }
   | { run_id: string; status: 'busy'; strategies: [] }
   | {
       run_id: string;

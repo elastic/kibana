@@ -5,12 +5,9 @@
  * 2.0.
  */
 
-// TEMPORARY (#2080): covered minutes are read back from the activity log until the run hands them
-// to the comparison. Remove with compare_replayed_signals.ts.
-
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { MINUTE_MS } from '../../../common/time';
-import { ACTIVITY_DATA_STREAM } from '../../lib/activity/activity_data_stream';
+import { MINUTE_MS } from '../../../../common/time';
+import { ACTIVITY_DATA_STREAM } from '../../activity/activity_data_stream';
 
 const MAX_WINDOWS = 500;
 
@@ -38,13 +35,18 @@ export const readCoveredMinutes = async ({
   to: number;
   abortSignal?: AbortSignal;
 }): Promise<number[]> => {
-  const response = await esClient.search<{ window?: { from?: unknown; to?: unknown } }>(
+  const response = await esClient.search<{
+    window?: { from?: unknown; to?: unknown };
+    notes?: string[];
+  }>(
     {
       index: ACTIVITY_DATA_STREAM,
       size: MAX_WINDOWS,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
       track_total_hits: true,
       sort: [{ 'window.from': 'asc' }],
-      _source: ['window'],
+      _source: ['window', 'notes'],
       query: {
         bool: {
           filter: [
@@ -62,6 +64,9 @@ export const readCoveredMinutes = async ({
   );
 
   // A cut list would read covered minutes as unevaluated, so a truncated read fails.
+  if (response.timed_out) {
+    throw new Error('Covered minute search timed out');
+  }
   const { total } = response.hits;
   const totalHits = typeof total === 'number' ? total : total?.value;
   if (totalHits !== undefined && totalHits > response.hits.hits.length) {
@@ -72,6 +77,14 @@ export const readCoveredMinutes = async ({
 
   const minutes = new Set<number>();
   for (const { _source: source } of response.hits.hits) {
+    // Older ticks marked truncated generation as covered and described the cap in their notes.
+    if (
+      source?.notes?.includes(
+        `${strategy}: reading stopped at a cap, so the window is partly covered`
+      )
+    ) {
+      continue;
+    }
     const windowFrom = toEpoch(source?.window?.from);
     const windowTo = toEpoch(source?.window?.to);
     if (windowFrom === undefined || windowTo === undefined) {

@@ -6,7 +6,7 @@
  */
 
 import type { RunStatus, RunSummary } from '../../../common/run_summary';
-import type { TickResult } from '../../../common/tick';
+import type { TickResult, TickTriageResult } from '../../../common/tick';
 import { getErrorMessage } from '../errors/get_error_message';
 
 /** The tick results a summary is written for: an unavailable engine writes nothing. */
@@ -29,26 +29,23 @@ const capNotes = (notes: string[]): string[] =>
       ];
 
 const getRunStatus = (result: SummarizedTickResult | undefined): RunStatus => {
-  // Nothing a run awaits outside its strategies takes the abort signal, so an abort never makes it throw.
   if (result === undefined) {
     return 'failed';
   }
   if (result.status === 'busy') {
     return 'busy';
   }
-
-  // A cancellation that cost no strategy its run, or that arrived after it, leaves the run ok or partial.
   const failed = result.strategies.filter(({ error }) => error !== undefined);
-  if (failed.length === 0) {
-    return 'ok';
-  }
   if (failed.some(({ aborted }) => aborted)) {
     return 'aborted';
   }
-  if (failed.length === result.strategies.length) {
+  if (failed.length > 0 && failed.length === result.strategies.length) {
     return 'failed';
   }
-  return 'partial';
+  if (result.triage?.stopped) {
+    return result.triage.stopped === 'deadline' ? 'partial' : 'aborted';
+  }
+  return failed.length > 0 ? 'partial' : 'ok';
 };
 
 /** The summary of a tick the `_tick` route refused before the engine ran. */
@@ -83,6 +80,7 @@ export const createRunSummary = ({
   endedAt,
   result,
   error,
+  judge,
 }: {
   runId: string;
   spaceId: string;
@@ -90,17 +88,24 @@ export const createRunSummary = ({
   endedAt: number;
   result?: SummarizedTickResult;
   error?: unknown;
-}): RunSummary => ({
-  '@timestamp': new Date(endedAt).toISOString(),
-  run_id: runId,
-  space_id: spaceId,
-  started_at: new Date(startedAt).toISOString(),
-  duration_ms: endedAt - startedAt,
-  status: getRunStatus(result),
-  ...(result === undefined ? { error: getErrorMessage(error) } : {}),
-  // Field by field: the mapping is strict, so a field added to the tick result must not reach the
-  // summary before it is mapped.
-  strategies: (result?.strategies ?? []).map(
+  judge?: TickTriageResult['judge'];
+}): RunSummary => {
+  const triageOutcomes =
+    result?.status === 'completed' && result.triage
+      ? {
+          outcomes: result.triage.outcomes,
+          events: result.triage.events,
+          judge: result.triage.judge,
+          published_signals: result.triage.published_signals,
+          ...(result.triage.stopped && { triage_stop: result.triage.stopped }),
+        }
+      : undefined;
+
+  const errorMessage = result === undefined ? { error: getErrorMessage(error) } : undefined;
+  const judgeResult =
+    judge && (judge.calls > 0 || judge.template_fallbacks > 0) ? { judge } : undefined;
+
+  const strategies = (result?.strategies ?? []).map(
     ({
       id,
       from,
@@ -120,5 +125,20 @@ export const createRunSummary = ({
       notes: capNotes(notes),
       ...(failure !== undefined ? { error: failure } : {}),
     })
-  ),
-});
+  );
+
+  return {
+    '@timestamp': new Date(endedAt).toISOString(),
+    run_id: runId,
+    space_id: spaceId,
+    started_at: new Date(startedAt).toISOString(),
+    duration_ms: endedAt - startedAt,
+    status: getRunStatus(result),
+    ...errorMessage,
+    ...triageOutcomes,
+    ...judgeResult,
+    // Field by field: the mapping is strict, so a field added to the tick result must not reach the
+    // summary before it is mapped.
+    strategies,
+  };
+};

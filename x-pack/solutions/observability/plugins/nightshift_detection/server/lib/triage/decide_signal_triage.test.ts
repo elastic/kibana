@@ -7,6 +7,7 @@
 
 import { DETECTION_SIGNAL_SOURCE } from '../../../common/constants';
 import type { DetectionSignal } from '../../../common/detection_signal';
+import { MINUTE_MS } from '../../../common/time';
 import type { IdentityEvent } from '../../../common/identity';
 import type { JoinEvent } from '../../../common/join_candidates';
 import { decideSignalTriage } from './decide_signal_triage';
@@ -74,14 +75,40 @@ describe('decideSignalTriage', () => {
     });
   });
 
-  it('finishes the baseline comparison before resolving ownership', () => {
+  it('continues an open member during baseline warm-up', () => {
     expect(
       decideSignalTriage({
         ...input,
         signal: { ...signal, data: { ...signal.data, compare_with_normal: true } },
         events: [owner],
       })
-    ).toMatchObject({ kind: 'complete', triage: { outcome: 'warming_up' } });
+    ).toMatchObject({
+      kind: 'complete',
+      triage: { comparison: 'warming_up', outcome: 'continued', event_id: owner.event_id },
+      memberPatch: { last_seen: signal.data.bucket_end },
+    });
+  });
+
+  it('keeps within-normal readings for member health without changing the owner', () => {
+    const result = decideSignalTriage({
+      ...input,
+      signal: { ...signal, data: { ...signal.data, compare_with_normal: true } },
+      events: [owner],
+      baseline: {
+        ...input.baseline,
+        history: Array.from({ length: 60 }, (_, index) => ({
+          bucket_start: signal.data.bucket_start - (index + 1) * MINUTE_MS,
+          status: 'breached' as const,
+          unit: signal.data.unit,
+          value: signal.data.value,
+        })),
+      },
+    });
+    expect(result).toHaveProperty('triage', {
+      comparison: 'within_normal',
+      outcome: 'within_normal',
+    });
+    expect(result).not.toHaveProperty('memberPatch');
   });
 
   it('continues the current owner ahead of any join candidate', () => {
@@ -193,8 +220,8 @@ describe('decideSignalTriage', () => {
   it('proposes new events only for primary signals', () => {
     expect(decideSignalTriage(input)).toMatchObject({ kind: 'new_event' });
     expect(decideSignalTriage({ ...input, signal: supportingSignal })).toMatchObject({
-      kind: 'skip',
-      reason: 'unmatched_supporting',
+      kind: 'complete',
+      triage: { outcome: 'unmatched_supporting' },
     });
   });
 });

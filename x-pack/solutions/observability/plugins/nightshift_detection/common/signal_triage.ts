@@ -21,6 +21,7 @@ const SIGNAL_TRIAGE_OUTCOMES = [
   'capped',
   'deferred',
   'supporting',
+  'unmatched_supporting',
 ] as const;
 
 const EVENT_OUTCOMES: ReadonlySet<(typeof SIGNAL_TRIAGE_OUTCOMES)[number]> = new Set([
@@ -39,7 +40,14 @@ export const signalTriageSchema = lazySchema(() =>
       comparison: z.enum(BASELINE_COMPARISONS),
       outcome: z.enum(SIGNAL_TRIAGE_OUTCOMES).optional(),
       outcome_reason: z
-        .enum([...FALLBACK_REASONS, 'join_target_unavailable', 'pending_owner', 'unknown_status'])
+        .enum([
+          ...FALLBACK_REASONS,
+          'join_target_unavailable',
+          'pending_owner',
+          'unknown_status',
+          'dismissal_pending',
+          'reading_limit',
+        ])
         .optional(),
       event_id: z.string().min(1).max(512).optional(),
     })

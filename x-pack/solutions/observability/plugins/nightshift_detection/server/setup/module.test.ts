@@ -44,6 +44,7 @@ import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
 import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 import { WorkflowInstaller } from '../lib/workflows/workflow_installer';
 import { DetectionSignalStore } from '../lib/signals/signal_store';
+import { EventStore } from '../lib/events/event_store';
 import { DetectionStateClient, detectionStateSavedObjectType } from '../lib/state';
 import { DetectionStrategy } from '../lib/strategies/detection_strategy';
 import { StrategyCatalog } from '../lib/strategies/strategy_catalog';
@@ -155,6 +156,7 @@ describe('module', () => {
     expect(container.get(DependencyMapCache)).toBe(container.get(DependencyMapCache));
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
+    container.get(EventStore);
     container.get(DetectionStateClient);
     container.get(DetectionAccountService);
     container.get(DetectionSetupService);
@@ -273,7 +275,11 @@ describe('module', () => {
   const createTickContainer = async (lock: Pick<SpaceRunLock, 'run'>) => {
     const { container, core } = createContainer();
     const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
-    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
+    const search = jest.fn().mockResolvedValue({ hits: { hits: [] } });
+    core.dataStreams.initializeClient.mockResolvedValue({ create, search } as never);
+    jest.mocked(core.elasticsearch.client.asInternalUser.indices.refresh).mockResolvedValue({
+      _shards: { total: 0, successful: 0, failed: 0 },
+    });
     jest
       .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
       .mockResolvedValue(undefined);
@@ -291,6 +297,7 @@ describe('module', () => {
     const runTick = () =>
       container.get(ScopedTickRunner).run({
         accountRequest: httpServerMock.createKibanaRequest(),
+        accountId: 'detection-account',
         spaceId: 'default',
         runId: 'tick-run',
         skipBacklog: false,
@@ -422,14 +429,19 @@ describe('module', () => {
   });
 
   it('gives every tick scope the signal store of its own request', async () => {
-    const { container, alerting } = createContainer();
+    const { container, alerting, core } = createContainer();
+    jest.mocked(core.elasticsearch.client.asInternalUser.search).mockResolvedValue({
+      hits: { hits: [] },
+    } as never);
     const requests = [httpServerMock.createKibanaRequest(), httpServerMock.createKibanaRequest()];
 
     // A tick forks the container and binds its request, as the scoped tick runner does.
     for (const request of requests) {
       const tick = new Container({ parent: container, defaultScope: 'Singleton' });
       tick.bind(Request).toConstantValue(request);
-      await tick.get(DetectionSignalStore).write([SIGNAL]);
+      await tick
+        .get(DetectionSignalStore)
+        .publish({ detectionSignal: SIGNAL, readingId: 'reading' });
     }
 
     const { calls } = jest.mocked(alerting.getAlertEventsClientWithRequest).mock;

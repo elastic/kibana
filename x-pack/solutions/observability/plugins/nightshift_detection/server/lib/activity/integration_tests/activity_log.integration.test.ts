@@ -23,6 +23,7 @@ import { RunSummaryStore } from '../../runs/run_summary_store';
 import { DetectionStateClient } from '../../state/detection_state_client';
 import { StrategyCatalog } from '../../strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../../../test_utils/in_memory_saved_objects_repository';
+import { createInMemoryTickTriage } from '../../../test_utils/in_memory_tick_triage';
 import { InMemorySignalStore } from '../../../test_utils/in_memory_signal_store';
 import { createTestStrategy, TEST_STRATEGY_ID } from '../../../test_utils/test_strategy';
 import { activityDataStream } from '../activity_data_stream';
@@ -80,13 +81,14 @@ describe('Activity log of a tick', () => {
   async function runTick({ runId, spaceId = SPACE_ID }: { runId: string; spaceId?: string }) {
     const logger = loggingSystemMock.createLogger();
     const activity = new DataStreamActivityLog({ spaceId, runId, dataStreams, logger });
+    const signals = new InMemorySignalStore();
     const runner = new EngineRunner(
       { spaceId, runId, scheduledMinute: NOW },
       { getUnavailableReason: async () => undefined },
       new StrategyCatalog([createTestStrategy()]),
       new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository()),
       { run: async ({ callback }) => ({ ran: true, result: await callback() }) },
-      new InMemorySignalStore(),
+      signals,
       { list: async () => [] },
       esClient,
       { listQueries: async () => [], listFeatures: async () => [] },
@@ -97,6 +99,7 @@ describe('Activity log of a tick', () => {
       { write: async () => {} } as unknown as RuleEventsWriter,
       activity,
       new RunSummaryStore(dataStreams, esClient, logger),
+      createInMemoryTickTriage({ store: signals }),
       logger,
       undefined
     );
@@ -113,7 +116,7 @@ describe('Activity log of a tick', () => {
     expect(firstRunLogger.warn).not.toHaveBeenCalled();
     expect(entries.map(({ step, action, sequence }) => [step, action, sequence])).toEqual([
       ['generate', 'covered', 0],
-      ['write', 'stored', 1],
+      ['write', 'queued', 1],
     ]);
     expect(entries[0]).toMatchObject({
       run_id: 'run-1',

@@ -50,6 +50,34 @@ describe('createRunSummary', () => {
     expect(summarize([]).status).toBe('ok');
   });
 
+  it('records a partial run and its published backlog when triage reaches the deadline', () => {
+    const summary = createRunSummary({
+      runId: 'run-1',
+      spaceId: 'default',
+      startedAt: STARTED_AT,
+      endedAt: STARTED_AT + 1_500,
+      result: {
+        run_id: 'run-1',
+        status: 'completed',
+        strategies: [],
+        triage: {
+          outcomes: {},
+          events: { opened: 0, changed: 0, closed: 0 },
+          judge: { calls: 0, template_fallbacks: 0 },
+          published_signals: 1,
+          waiting: 2,
+          stopped: 'deadline',
+        },
+      },
+    });
+
+    expect(summary).toMatchObject({
+      status: 'partial',
+      published_signals: 1,
+      triage_stop: 'deadline',
+    });
+  });
+
   it('reads as aborted when the cancellation made a strategy fail', () => {
     const summary = summarize([createStrategyResult('a'), createStrategyResult('b', 'gone', true)]);
 

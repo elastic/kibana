@@ -33,9 +33,7 @@ import type { DetectionSignal } from '../../../common/detection_signal';
 import type { NightshiftDetectionConfig } from '../../config';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { AccountScope } from '../../lib/engine/account_scope';
-import type { SignalEvidenceRef } from '../../lib/judge_case/detection_case_builder';
-import { SIGNAL_EVIDENCE_ID } from '../../lib/judge_case/constants';
-import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
+import { getMemberSignalRefs, toSignalRef } from '../../lib/judge_case/signal_evidence_refs';
 import { replayCases } from '../../lib/judge_case/replay_cases';
 import { createCircuitBreaker } from '../../lib/triage/triager/circuit_breaker';
 import { createTriagerAgentRunner } from '../../lib/triage/triager/create_agent_runner';
@@ -64,37 +62,6 @@ const replayBody = schema.maybe(
   schema.nullable(schema.object({ sequential: schema.boolean({ defaultValue: false }) }))
 );
 type ReplayBody = ReturnType<typeof replayBody.validate>;
-
-const toSignalRef = ({ group_hash: caseId, data }: DetectionSignal): SignalEvidenceRef => ({
-  caseId,
-  strategy: data.strategy,
-  strategyVersion: data.strategy_version,
-  fingerprint: data.fingerprint,
-  source_id: data.source_id,
-  bucketStart: data.bucket_start,
-});
-
-function getMemberSignalRefs(
-  { candidates, closed_event: closedEvent }: JudgeCase,
-  refs: ReadonlyMap<string, SignalEvidenceRef>
-): SignalEvidenceRef[] {
-  const events = (candidates ?? []).map(({ event }) => event);
-  if (closedEvent) events.push(closedEvent);
-
-  // The first member with an evidence ID supplied its query. Later members may share that query.
-  const seen = new Set([SIGNAL_EVIDENCE_ID]);
-  const members = new Set<SignalEvidenceRef>();
-  for (const event of events) {
-    for (const { evidence_id: evidenceId, group_hash: groupHash } of event.members) {
-      if (seen.has(evidenceId)) continue;
-      const ref = refs.get(groupHash);
-      if (!ref) throw new Error(`Missing member signal reference for ${groupHash}`);
-      seen.add(evidenceId);
-      members.add(ref);
-    }
-  }
-  return [...members];
-}
 
 /**
  * Runs the triager for real on the newest stored signals of the space: reads them, builds their
@@ -262,7 +229,9 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
                       };
                     });
                     const memberSignals = sequential
-                      ? batchCases.flatMap(({ judgeCase }) => getMemberSignalRefs(judgeCase, refs))
+                      ? batchCases.flatMap(({ judgeCase }) =>
+                          getMemberSignalRefs(judgeCase, (_, groupHash) => refs.get(groupHash))
+                        )
                       : [];
                     return {
                       cases: selected.map(({ attachment }) => attachment),
