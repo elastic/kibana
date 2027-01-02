@@ -731,4 +731,12 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+
+  [
+    '.stormshield_sns',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconStormshieldSns" */ './specs/stormshield_sns/icon')
+    ),
+  ],
 ]);

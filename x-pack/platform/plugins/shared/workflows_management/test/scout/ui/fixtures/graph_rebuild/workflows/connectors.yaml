@@ -91,3 +91,10 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: ban_ip
+    type: stormshield_sns.banIp
+    connector-id: __STORMSHIELD_SNS_CONNECTOR_ID__
+    with:
+      address: 203.0.113.10
+      durationSeconds: 3600
