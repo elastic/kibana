@@ -202,16 +202,26 @@ describe('sessionSummaryQuery', () => {
       'BY service = resource.attributes.service.name, session = attributes.session.id)'
     );
     // On the source fields, so that Lucene applies the filter.
-    expect(query).toContain('(WHERE event_name IN ("browser.navigation")\n');
+    // The page branch also reads where the session started, which the counts skip.
+    expect(query).toContain('(WHERE event_name IN ("browser.navigation", "session.start")\n');
     expect(query).toContain(
       'BY service = resource.attributes.service.name, session = attributes.session.id, page_url = attributes.url.full, page_route = attributes.url.template)'
     );
     expect(query).toContain('start_time = MAX(start_time)');
     expect(query).toContain('event_count = MAX(event_count)');
     expect(query).toContain(
-      `pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE page_url IS NOT NULL`
+      `pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE (page_url IS NOT NULL OR page_route IS NOT NULL)`
     );
-    expect(query).toContain('exit = LAST(page_ref, last_view) WHERE page_url IS NOT NULL');
+    // The pages a page load, not an in-app navigation, saw first: only they repeat the start page.
+    expect(query).toContain(
+      'first_load = MIN(@timestamp) WHERE is_page_view AND TO_STRING(attributes.browser.navigation.same_document) == "false"'
+    );
+    expect(query).toContain(
+      `loaded_pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE first_load IS NOT NULL AND first_load == first_view`
+    );
+    expect(query).toContain(
+      'exit = LAST(page_ref, last_view) WHERE (page_url IS NOT NULL OR page_route IS NOT NULL)'
+    );
     // A page's route and URL travel together, split by a tab
     expect(query).toContain(
       '| EVAL page_ref = CONCAT(COALESCE(TO_STRING(page_route), ""), "\\t", COALESCE(TO_STRING(page_url), ""))'
