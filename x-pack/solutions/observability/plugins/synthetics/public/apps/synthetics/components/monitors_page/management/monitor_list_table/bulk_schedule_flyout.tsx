@@ -28,6 +28,7 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   ALLOWED_SCHEDULES_IN_MINUTES,
   ALLOWED_SCHEDULES_IN_SECONDS,
+  getScheduleOptionSeconds,
 } from '../../../../../../../common/constants/monitor_defaults';
 import type {
   EncryptedSyntheticsSavedMonitor,
@@ -41,6 +42,7 @@ import {
 import { splitMonitorsForBulkEdit } from './bulk_edit_eligibility';
 import { useGetUrlParams } from '../../../../hooks';
 import { fetchBulkUpdateMonitors } from '../../../../state';
+import { useMonitorPolicy } from '../../../../hooks/use_monitor_policy';
 import { kibanaService } from '../../../../../../utils/kibana_service';
 
 // UI value carries the unit inline ('10s' for seconds, '3' for minutes) so a
@@ -110,13 +112,25 @@ export const BulkScheduleFlyout = ({
     [eligibleMonitors]
   );
 
+  // Like seconds, a minimum check interval applies the most restrictive one of the selection,
+  // so the chosen frequency is valid for every monitor.
+  const minimumCheckIntervals = useMonitorPolicy()?.minimumCheckIntervals;
+  const minimumSeconds = Math.max(
+    0,
+    ...eligibleMonitors.map(
+      (monitor) => minimumCheckIntervals?.[monitor[ConfigKey.MONITOR_TYPE]] ?? 0
+    )
+  );
+
   const options = useMemo(() => {
     const minutes = ALLOWED_SCHEDULES_IN_MINUTES.map((value) => ({
       value,
       text: scheduleContent(parseInt(value, 10)),
     }));
+    const isAllowed = ({ value }: { value: string }) =>
+      getScheduleOptionSeconds(value) >= minimumSeconds;
     if (!allowSeconds) {
-      return minutes;
+      return minutes.filter(isAllowed);
     }
     const seconds = ALLOWED_SCHEDULES_IN_SECONDS.map((value) => {
       const numeric = parseInt(value, 10);
@@ -125,8 +139,8 @@ export const BulkScheduleFlyout = ({
       // ever changes to bare numbers (e.g. '10' instead of '10s').
       return { value: `${numeric}s`, text: scheduleContent(numeric, true) };
     });
-    return [...seconds, ...minutes];
-  }, [allowSeconds]);
+    return [...seconds, ...minutes].filter(isAllowed);
+  }, [allowSeconds, minimumSeconds]);
 
   const monitorIdsToUpdate = useMemo(() => {
     if (!selectedValue) {

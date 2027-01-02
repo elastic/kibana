@@ -23,6 +23,7 @@ import {
   validateMonitorPrivateLocationSpaces,
 } from '../monitor_locations_utils';
 import { normalizeAPIConfig, validateMonitor } from '../monitor_validation';
+import { getStoredMonitorPolicy } from '../../../services/monitor_policy';
 import { AddEditMonitorAPI, type CreateMonitorPayLoad } from '../add_monitor/add_monitor_api';
 import { validateLocationPermissions } from '../edit_monitor';
 import { ELASTIC_MANAGED_LOCATIONS_DISABLED } from '../project_monitor/add_monitor_project';
@@ -32,6 +33,7 @@ import {
   SourceType,
   type EncryptedSyntheticsMonitor,
   type MonitorFields,
+  type MonitorPolicy,
   type SyntheticsMonitor,
   type SyntheticsMonitorWithSecretsAttributes,
   type SyntheticsPrivateLocations,
@@ -69,6 +71,7 @@ export class UpdateMonitorAPI {
   routeContext: RouteContext;
   result: UpdateMonitorPreprocessResult = { survivors: [], perIdErrors: {} };
   private namePatchErrors = new Map<string, string>();
+  private policy?: MonitorPolicy;
 
   /*
    * Request-scoped permission caches. A new instance is created per request,
@@ -91,6 +94,7 @@ export class UpdateMonitorAPI {
       updates.map((update) => [update.id, update.attributes])
     );
     this.namePatchErrors = this.checkDuplicateNamesWithinBatch(updates);
+    this.policy = await getStoredMonitorPolicy(this.routeContext.server);
 
     const decryptedMonitors = await this.findDecryptedMonitors(ids);
     this.markNotFound(ids, decryptedMonitors);
@@ -214,7 +218,19 @@ export class UpdateMonitorAPI {
       return;
     }
 
-    const validation = validateMonitor(normalizedMonitor, this.routeContext.spaceId);
+    const previousSpaces = decryptedMonitor.namespaces ?? prevAttrs[ConfigKey.KIBANA_SPACES];
+    const requestedSpaces = normalizedMonitor[ConfigKey.KIBANA_SPACES];
+    const validation = validateMonitor(
+      normalizedMonitor,
+      this.routeContext.spaceId,
+      undefined,
+      undefined,
+      {
+        ...this.policy,
+        monitorSpaces: requestedSpaces?.length ? requestedSpaces : previousSpaces,
+        previousMonitor: { ...prevAttrs, [ConfigKey.KIBANA_SPACES]: previousSpaces },
+      }
+    );
     if (!validation.valid || !validation.decodedMonitor) {
       this.result.perIdErrors[monitorId] = {
         code: 'validation_failed',

@@ -8,12 +8,18 @@
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SyntheticsMultiSpaceSettingsWithSpaces } from '../../../common/runtime_types';
 import { DefaultSyntheticsMultiSpaceSettingsRepository } from '../../services/synthetics_multi_space_settings_repository';
+import { getStoredMonitorPolicy } from '../../services/monitor_policy';
 import type { RouteContext } from '../types';
 import {
   createGetMultiSpaceSettingsRoute,
   createPutMultiSpaceSettingsRoute,
   SyntheticsMultiSpaceSettingsSchema,
 } from './multi_space_settings';
+
+jest.mock('../../services/monitor_policy', () => ({
+  ...jest.requireActual('../../services/monitor_policy'),
+  getStoredMonitorPolicy: jest.fn(),
+}));
 
 const NOT_FOUND_SENTINEL = { status: 404 };
 
@@ -43,6 +49,14 @@ const buildRouteContext = (overrides: Partial<RouteContext> = {}): RouteContext 
   }) as unknown as RouteContext;
 
 describe('multi space settings routes', () => {
+  beforeEach(() => {
+    jest.mocked(getStoredMonitorPolicy).mockResolvedValue({
+      allowedMonitorTypes: [],
+      minimumCheckIntervals: {},
+      spaces: ['default'],
+    });
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -150,6 +164,49 @@ describe('multi space settings routes', () => {
         ['default', 'marketing']
       );
       expect(result).toEqual(expected);
+    });
+
+    it.each([
+      ['moves them from a space outside the policy', 'sales', ['sales'], 'conflict'],
+      ['changes the spaces without the policy privilege', 'default', ['default'], 'forbidden'],
+    ])('rejects a save that %s', async (_, spaceId, spaces, rejection) => {
+      jest.mocked(getStoredMonitorPolicy).mockResolvedValue({
+        allowedMonitorTypes: [],
+        minimumCheckIntervals: { http: 300 },
+        spaces: ['default', 'marketing'],
+      });
+      jest
+        .spyOn(DefaultSyntheticsMultiSpaceSettingsRepository.prototype, 'get')
+        .mockResolvedValue({ spaces: ['default', 'marketing'] });
+      const saveSpy = jest.spyOn(DefaultSyntheticsMultiSpaceSettingsRepository.prototype, 'save');
+      const response = {
+        conflict: jest.fn().mockReturnValue({ status: 409 }),
+        forbidden: jest.fn().mockReturnValue({ status: 403 }),
+      };
+      const server = {
+        ...buildServer(),
+        security: {
+          authz: {
+            mode: { useRbacForRequest: () => true },
+            actions: { api: { get: (privilege: string) => privilege } },
+            checkPrivilegesWithRequest: () => ({
+              atSpaces: jest.fn().mockResolvedValue({ hasAllRequested: false }),
+            }),
+          },
+        },
+      };
+
+      await createPutMultiSpaceSettingsRoute().handler(
+        buildRouteContext({
+          spaceId,
+          server: server as unknown as RouteContext['server'],
+          response: response as unknown as RouteContext['response'],
+          request: { body: { spaces } } as unknown as RouteContext['request'],
+        })
+      );
+
+      expect(response[rejection as keyof typeof response]).toHaveBeenCalled();
+      expect(saveSpy).not.toHaveBeenCalled();
     });
 
     it('returns 404 on serverless without persisting anything', async () => {

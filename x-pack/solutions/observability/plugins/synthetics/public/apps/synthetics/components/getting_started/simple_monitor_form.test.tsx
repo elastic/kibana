@@ -24,6 +24,7 @@ jest.setTimeout(10_000);
 describe('SimpleMonitorForm', () => {
   const apiSpy = jest.spyOn(apiService, 'post');
   const dispatchSpy = jest.spyOn(reduxHooks, 'useDispatch');
+  jest.spyOn(apiService, 'get').mockResolvedValue({ minimumCheckIntervals: {} });
 
   it('renders', async () => {
     render(<SimpleMonitorForm />);

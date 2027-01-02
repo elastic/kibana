@@ -59,6 +59,10 @@ const expectedBodyTag = (route: SweepRoute, readUser: boolean): string => {
       : '[uptime-read,secret-connection-write,uptime-write]';
   }
 
+  if (method === 'PUT' && path === COMMON_API_URLS.MONITOR_POLICY) {
+    return readUser ? '[manage-monitor-policy]' : '[uptime-read,manage-monitor-policy]';
+  }
+
   // Routes with an OR-set (e.g. run-test: `uptime-write` OR `monitor-run-manually`). A read
   // user is missing every OR member; a no-access user is additionally missing `uptime-read`.
   if (route.anyRequiredPrivileges?.length) {
@@ -184,4 +188,24 @@ apiTest.describe('SyntheticsAPISecurity', { tag: ['@local-stateful-classic'] }, 
       }
     }
   });
+
+  apiTest(
+    'requires the Manage monitor policy privilege to update policy',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser({
+        elasticsearch: { cluster: [] },
+        kibana: [{ base: [], feature: { uptime: ['read'] }, spaces: [spaceId] }],
+      });
+      const res = await apiClient.put(`s/${spaceId}${COMMON_API_URLS.MONITOR_POLICY}`, {
+        headers: mergeSyntheticsApiHeaders(cookieHeader),
+        body: { minimumCheckIntervals: { icmp: 0, tcp: 0, http: 300, browser: 0 } },
+        responseType: 'json',
+      });
+
+      expect(res).toHaveStatusCode(403);
+      expect(res.body).toMatchObject({
+        message: expect.stringContaining('[manage-monitor-policy]'),
+      });
+    }
+  );
 });

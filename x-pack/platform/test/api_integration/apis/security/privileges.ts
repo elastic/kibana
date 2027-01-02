@@ -314,6 +314,7 @@ export default function ({ getService }: FtrProviderContext) {
         'can_manage_secret_connections',
         'can_read_param_values',
         'can_manage_rules',
+        'can_manage_monitor_policy',
       ],
       securitySolutionAssistant: [
         'all',

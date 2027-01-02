@@ -14,6 +14,7 @@ export * from './ping';
 export type * from './snapshot';
 export type * from './network_events';
 export * from './monitor_management';
+export * from './monitor_policy';
 export type * from './monitor_management/synthetics_private_locations';
 export * from './monitor_health';
 export type * from './ccs_settings';

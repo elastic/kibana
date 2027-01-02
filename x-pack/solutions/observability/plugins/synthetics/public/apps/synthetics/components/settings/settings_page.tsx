@@ -7,7 +7,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { Redirect, useParams } from 'react-router-dom';
-import { EuiPanel } from '@elastic/eui';
+import { EuiPanel, EuiSpacer } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { PLUGIN } from '../../../../../common/constants/plugin';
 import type { ClientPluginsStart } from '../../../../plugin';
@@ -30,6 +30,7 @@ import { useSettingsBreadcrumbs } from './use_settings_breadcrumbs';
 import { ManagePrivateLocations } from './private_locations/manage_private_locations';
 import { AdvancedSettingsForm } from './advanced/advanced_settings_form';
 import { RemoteClustersForm } from './remote_clusters/remote_clusters_form';
+import { MonitorPolicyForm } from './monitor_policy/monitor_policy_form';
 
 export const SettingsPage = () => {
   useSettingsBreadcrumbs();
@@ -62,9 +63,15 @@ export const SettingsPage = () => {
         );
       case 'advanced':
         return (
-          <EuiPanel hasShadow={false} hasBorder={true}>
-            <AdvancedSettingsForm />
-          </EuiPanel>
+          <>
+            <EuiPanel hasShadow={false} hasBorder={true}>
+              <AdvancedSettingsForm />
+            </EuiPanel>
+            <EuiSpacer size="m" />
+            <EuiPanel hasShadow={false} hasBorder={true}>
+              <MonitorPolicyForm />
+            </EuiPanel>
+          </>
         );
       case 'remote-clusters':
         return (

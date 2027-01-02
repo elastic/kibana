@@ -21,6 +21,7 @@ import type {
   SecretConnectionTestResult,
   SecretProviderType,
 } from '../../../../../common/runtime_types';
+import type { MonitorPolicy } from '../../../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../../../common/constants';
 import type { LocationMonitor } from '.';
 
@@ -47,6 +48,19 @@ export const setDynamicSettings = async ({
   return await apiService.put(SYNTHETICS_API_URLS.DYNAMIC_SETTINGS, newSettings, {
     version: '2023-10-31',
   });
+};
+
+export const getMonitorPolicy = async (spaceId?: string): Promise<MonitorPolicy> => {
+  return await apiService.get(SYNTHETICS_API_URLS.MONITOR_POLICY, { spaceId });
+};
+
+export const setMonitorPolicy = async ({
+  spaces,
+  ...policy
+}: MonitorPolicy): Promise<MonitorPolicy> => {
+  // Only forward `spaces` when at least one is selected; an empty list means "keep current".
+  const body = spaces.length ? { ...policy, spaces } : policy;
+  return await apiService.put(SYNTHETICS_API_URLS.MONITOR_POLICY, body);
 };
 
 export const triggerMwSync = async (): Promise<void> => {

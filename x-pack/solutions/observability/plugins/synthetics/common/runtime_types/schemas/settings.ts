@@ -18,6 +18,10 @@ export const syntheticsMultiSpaceSettingsSchema = lazySchema(() =>
   z.looseObject({
     useAllRemoteClusters: z.boolean().optional(),
     selectedRemoteClusters: z.array(z.string()).optional(),
+    // Per-space allow-list of creatable monitor types. Empty/undefined = all allowed.
+    allowedMonitorTypes: z.array(z.string()).optional(),
+    // Minimum check interval in seconds per monitor type. 0/undefined = no minimum.
+    minimumCheckIntervals: z.record(z.string(), z.number()).optional(),
   })
 );
 

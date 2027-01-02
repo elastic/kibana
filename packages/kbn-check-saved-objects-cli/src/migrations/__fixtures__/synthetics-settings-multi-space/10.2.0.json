@@ -1,0 +1,26 @@
+{
+  "10.1.0": [
+    {
+      "useAllRemoteClusters": false,
+      "selectedRemoteClusters": []
+    },
+    {
+      "useAllRemoteClusters": true,
+      "selectedRemoteClusters": [
+        "remote_cluster"
+      ]
+    }
+  ],
+  "10.2.0": [
+    {
+      "useAllRemoteClusters": false,
+      "selectedRemoteClusters": []
+    },
+    {
+      "useAllRemoteClusters": true,
+      "selectedRemoteClusters": [
+        "remote_cluster"
+      ]
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import { SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE } from '../saved_objects/synthe
 
 export interface SyntheticsMultiSpaceSettingsRepository {
   get(): Promise<SyntheticsMultiSpaceSettingsWithSpaces>;
+  getStored(): Promise<SyntheticsMultiSpaceSettingsWithSpaces | undefined>;
   save(
     settings: SyntheticsMultiSpaceSettings,
     spaces?: string[]
@@ -25,6 +26,8 @@ export interface SyntheticsMultiSpaceSettingsRepository {
 export const DEFAULT_MULTI_SPACE_SETTINGS: SyntheticsMultiSpaceSettings = {
   useAllRemoteClusters: false,
   selectedRemoteClusters: [],
+  allowedMonitorTypes: [],
+  minimumCheckIntervals: {},
 };
 
 const SETTINGS_FIND_PER_PAGE = 100;
@@ -59,12 +62,21 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
     };
   }
 
+  /** The stored settings and their spaces, even when the current space is not one of them. */
+  async getStored(): Promise<SyntheticsMultiSpaceSettingsWithSpaces | undefined> {
+    const existing = await this.findExistingSettingsObject();
+    return (
+      existing && {
+        ...this.applyDefaults(existing.attributes),
+        spaces: existing.namespaces ?? [],
+      }
+    );
+  }
+
   async save(
     settings: SyntheticsMultiSpaceSettings,
     spaces?: string[]
   ): Promise<SyntheticsMultiSpaceSettingsWithSpaces> {
-    const merged = this.applyDefaults(settings);
-
     // Search globally so a save from any space updates the existing singleton instead of
     // creating a second document when a space-scoped find would have returned nothing.
     const existing = await this.findExistingSettingsObject();
@@ -79,9 +91,13 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
       await writeClient.update<SyntheticsMultiSpaceSettings>(
         SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
         existing.id,
-        merged
+        settings
       );
 
+      const { attributes } = await writeClient.get<SyntheticsMultiSpaceSettings>(
+        SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
+        existing.id
+      );
       const effectiveSpaces = await this.reconcileSpaces(
         writeClient,
         existing.id,
@@ -89,9 +105,10 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
         spaces
       );
 
-      return { ...merged, spaces: effectiveSpaces };
+      return { ...this.applyDefaults(attributes), spaces: effectiveSpaces };
     }
 
+    const merged = this.applyDefaults(settings);
     const initialNamespaces = spaces?.length
       ? normalizeSharedSpaces(spaces)
       : [this.currentNamespace()];
@@ -183,6 +200,10 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
         settings.useAllRemoteClusters ?? DEFAULT_MULTI_SPACE_SETTINGS.useAllRemoteClusters,
       selectedRemoteClusters:
         settings.selectedRemoteClusters ?? DEFAULT_MULTI_SPACE_SETTINGS.selectedRemoteClusters,
+      allowedMonitorTypes:
+        settings.allowedMonitorTypes ?? DEFAULT_MULTI_SPACE_SETTINGS.allowedMonitorTypes,
+      minimumCheckIntervals:
+        settings.minimumCheckIntervals ?? DEFAULT_MULTI_SPACE_SETTINGS.minimumCheckIntervals,
     };
   }
 }

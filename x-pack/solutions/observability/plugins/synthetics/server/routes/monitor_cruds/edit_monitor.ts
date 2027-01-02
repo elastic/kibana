@@ -37,6 +37,7 @@ import type {
 } from '../../../common/runtime_types';
 import { ConfigKey } from '../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../common/constants';
+import { getStoredMonitorPolicy } from '../../services/monitor_policy';
 import { MonitorValidationError, normalizeAPIConfig, validateMonitor } from './monitor_validation';
 import { getMonitorNotFoundResponse } from '../synthetics_service/service_errors';
 import {
@@ -159,11 +160,24 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
         }
       }
 
+      const policy = await getStoredMonitorPolicy(server);
+      const previousSpaces =
+        decryptedMonitorPrevMonitor.namespaces ??
+        normalizedPreviousMonitor[ConfigKey.KIBANA_SPACES];
       const validationResult = validateMonitor(
         editedMonitor as MonitorFields,
         spaceId,
         undefined,
-        isSecretConnectionsEnabled(server.config)
+        isSecretConnectionsEnabled(server.config),
+        {
+          ...policy,
+          monitorSpaces:
+            (editedMonitor as MonitorFields)[ConfigKey.KIBANA_SPACES] ?? previousSpaces,
+          previousMonitor: {
+            ...normalizedPreviousMonitor,
+            [ConfigKey.KIBANA_SPACES]: previousSpaces,
+          },
+        }
       );
 
       if (!validationResult.valid || !validationResult.decodedMonitor) {

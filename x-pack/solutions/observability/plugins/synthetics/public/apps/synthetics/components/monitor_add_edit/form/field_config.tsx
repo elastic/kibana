@@ -33,6 +33,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { CronScheduleField, CronTimezoneField } from '../fields/cron_schedule_field';
+import { ScheduleSelect } from '../fields/schedule_select';
 import {
   DEFAULT_CRON_TIMEZONE,
   getCronScheduleError,
@@ -502,7 +503,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   ['schedule.number']: {
     fieldKey: `schedule.number`,
     required: true,
-    component: Select,
+    component: ScheduleSelect,
+    controlled: true,
     label: i18n.translate('xpack.synthetics.monitorConfig.frequency.label', {
       defaultMessage: 'Frequency',
     }),
@@ -513,11 +515,19 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
     // A cron schedule replaces the frequency, its cadence is derived from it.
     dependencies: ['schedule.cron'],
     hidden: ([cron]) => typeof cron === 'string',
-    props: ({ formState }): EuiSelectProps => ({
-      'data-test-subj': 'syntheticsMonitorConfigSchedule',
-      options: getSchedules(formState.defaultValues?.[ConfigKey.MONITOR_TYPE]),
-      disabled: readOnly,
-    }),
+    props: ({ field, formState, isEdit }) => {
+      const savedSchedule = formState.defaultValues?.[ConfigKey.SCHEDULE];
+      const monitorType = formState.defaultValues?.[ConfigKey.MONITOR_TYPE] as MonitorTypeEnum;
+      return {
+        'data-test-subj': 'syntheticsMonitorConfigSchedule',
+        options: getSchedules(monitorType),
+        monitorType,
+        // The form holds a placeholder frequency for monitors saved with a cron schedule.
+        savedValue: isEdit && !savedSchedule?.cron ? savedSchedule?.number : undefined,
+        value: field?.value,
+        disabled: readOnly,
+      };
+    },
   },
   ['schedule.cron']: {
     fieldKey: 'schedule.cron',
@@ -541,8 +551,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             true),
       },
     }),
-    props: ({ field }) => ({
+    props: ({ field, formState }) => ({
       cron: field?.value,
+      monitorType: formState.defaultValues?.[ConfigKey.MONITOR_TYPE] as MonitorTypeEnum,
       isDisabled: readOnly,
     }),
   },

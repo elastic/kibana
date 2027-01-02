@@ -14,6 +14,7 @@ import { InvalidMaintenanceWindowError } from '../maintenance_windows/resolve_ma
 import type { SyntheticsServerSetup } from '../../types';
 import type { RouteContext } from '../../routes/types';
 import { getAllLocations } from '../get_all_locations';
+import { getStoredMonitorPolicy } from '../../services/monitor_policy';
 import { syncNewMonitorBulk } from '../../routes/monitor_cruds/bulk_cruds/add_monitor_bulk';
 import type { SyntheticsMonitorClient } from '../synthetics_monitor/synthetics_monitor_client';
 import type { MonitorConfigUpdate } from '../../routes/monitor_cruds/bulk_cruds/edit_monitor_bulk';
@@ -24,6 +25,7 @@ import type {
   ProjectMonitor,
   Locations,
   SyntheticsMonitor,
+  MonitorPolicy,
   MonitorFields,
 } from '../../../common/runtime_types';
 import { ConfigKey, type SyntheticsPrivateLocations } from '../../../common/runtime_types';
@@ -44,10 +46,12 @@ export interface ExistingMonitor {
   [ConfigKey.CONFIG_ID]: string;
   [ConfigKey.REVISION]: number;
   [ConfigKey.MONITOR_TYPE]: string;
+  [ConfigKey.SCHEDULE]: MonitorFields['schedule'];
 }
 
 export interface PreviousMonitorForUpdate extends ExistingMonitor {
   updated_at?: string;
+  [ConfigKey.KIBANA_SPACES]?: string[];
 }
 
 export const CANNOT_UPDATE_MONITOR_TO_DIFFERENT_TYPE = i18n.translate(
@@ -70,6 +74,7 @@ export class ProjectMonitorFormatter {
   private publicLocations: Locations;
   private privateLocations: SyntheticsPrivateLocations;
   private maintenanceWindows: MaintenanceWindow[];
+  private policy?: MonitorPolicy;
   private savedObjectsClient: SavedObjectsClientContract;
   private monitors: ProjectMonitor[] = [];
   public createdMonitors: string[] = [];
@@ -111,6 +116,7 @@ export class ProjectMonitorFormatter {
       savedObjectsClient: this.savedObjectsClient,
       excludeAgentPolicies: true,
     });
+    const policyPromise = getStoredMonitorPolicy(this.server);
     const existingMonitorsPromise = this.getProjectMonitorsForProject();
     // Only fetch maintenance windows when a monitor actually references one, so
     // pushes that don't use them avoid the extra alerting lookup.
@@ -121,10 +127,11 @@ export class ProjectMonitorFormatter {
       ? this.syntheticsMonitorClient.getMaintenanceWindows(this.spaceId)
       : Promise.resolve([]);
 
-    const [locations, existingMonitors, maintenanceWindows] = await Promise.all([
+    const [locations, existingMonitors, maintenanceWindows, policy] = await Promise.all([
       locationsPromise,
       existingMonitorsPromise,
       maintenanceWindowsPromise,
+      policyPromise,
     ]);
 
     const { publicLocations, privateLocations } = locations;
@@ -132,6 +139,7 @@ export class ProjectMonitorFormatter {
     this.publicLocations = publicLocations;
     this.privateLocations = privateLocations;
     this.maintenanceWindows = maintenanceWindows ?? [];
+    this.policy = policy;
 
     return existingMonitors;
   };
@@ -154,7 +162,7 @@ export class ProjectMonitorFormatter {
         monitor,
         publicLocations: this.publicLocations,
         privateLocations: this.privateLocations,
-        isNewMonitor: !previousMonitor,
+        previousMonitor,
       });
       if (normM) {
         if (
@@ -196,13 +204,14 @@ export class ProjectMonitorFormatter {
     monitor,
     publicLocations,
     privateLocations,
-    isNewMonitor,
+    previousMonitor,
   }: {
     monitor: ProjectMonitor;
     publicLocations: Locations;
     privateLocations: SyntheticsPrivateLocations;
-    isNewMonitor: boolean;
+    previousMonitor?: PreviousMonitorForUpdate;
   }) => {
+    const isNewMonitor = !previousMonitor;
     try {
       const { normalizedFields: normalizedMonitor, errors } = normalizeProjectMonitor({
         monitor,
@@ -242,13 +251,21 @@ export class ProjectMonitorFormatter {
         return null;
       }
 
+      const requestedSpaces = normalizedMonitor[ConfigKey.KIBANA_SPACES];
       /* Validates that the normalized monitor is a valid monitor saved object type */
       const { valid: isNormalizedMonitorValid, decodedMonitor } = this.validateMonitor({
         validationResult: validateMonitor(
           normalizedMonitor as MonitorFields,
           this.spaceId,
           isServerless,
-          isSecretConnectionsEnabled(this.server.config)
+          isSecretConnectionsEnabled(this.server.config),
+          {
+            ...this.policy,
+            monitorSpaces: requestedSpaces?.length
+              ? requestedSpaces
+              : previousMonitor?.[ConfigKey.KIBANA_SPACES],
+            previousMonitor,
+          }
         ),
         monitorId: monitor.id,
       });
@@ -297,12 +314,14 @@ export class ProjectMonitorFormatter {
         ConfigKey.CONFIG_ID,
         ConfigKey.REVISION,
         ConfigKey.MONITOR_TYPE,
+        ConfigKey.SCHEDULE,
       ],
     });
 
     return result.saved_objects.map<PreviousMonitorForUpdate>((monitor) => {
       return {
         ...monitor.attributes,
+        [ConfigKey.KIBANA_SPACES]: monitor.namespaces,
         updated_at: monitor.updated_at,
       };
     });

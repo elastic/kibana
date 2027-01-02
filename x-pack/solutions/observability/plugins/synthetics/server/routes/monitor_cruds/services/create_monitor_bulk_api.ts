@@ -14,6 +14,7 @@ import type { PrivateLocationAttributes } from '../../../runtime_types/private_l
 import type { MonitorFields, SyntheticsMonitor } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
 import { MonitorValidationError, normalizeAPIConfig, validateMonitor } from '../monitor_validation';
+import { getStoredMonitorPolicy } from '../../../services/monitor_policy';
 import { AddEditMonitorAPI, type CreateMonitorPayLoad } from '../add_monitor/add_monitor_api';
 import { invalidOriginError } from '../add_monitor';
 import { validatePermissions } from '../edit_monitor';
@@ -179,6 +180,7 @@ export class CreateMonitorBulkAPI {
     privateLocationsByMonitor: PrivateLocationAttributes[][]
   ) {
     const normalizedMonitors: SyntheticsMonitor[] = [];
+    const policy = await getStoredMonitorPolicy(this.routeContext.server);
     for (const [index, monitor] of monitors.entries()) {
       const addMonitorAPI = new AddEditMonitorAPI(this.routeContext);
       const normalizedMonitor = await addMonitorAPI.normalizeMonitor(
@@ -191,7 +193,9 @@ export class CreateMonitorBulkAPI {
       const validation = validateMonitor(
         normalizedMonitor,
         this.routeContext.spaceId,
-        this.routeContext.server.cloud?.isServerlessEnabled
+        this.routeContext.server.cloud?.isServerlessEnabled,
+        undefined,
+        policy
       );
       if (!validation.valid || !validation.decodedMonitor) {
         throw bulkCreateValidationError(
