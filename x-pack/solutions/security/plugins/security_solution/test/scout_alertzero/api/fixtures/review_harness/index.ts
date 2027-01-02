@@ -50,6 +50,7 @@ export {
 export {
   createWorkerServiceAccount,
   deleteServiceAccount,
+  getWorker,
   pinModelToEndpoint,
   pinModelToProxy,
   setWorker,

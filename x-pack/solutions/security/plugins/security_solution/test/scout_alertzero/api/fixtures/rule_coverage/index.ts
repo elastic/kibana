@@ -13,11 +13,20 @@ export {
   type CoverageCaseResult,
   type ScriptedCoverageCaseInput,
 } from './review_case';
+export { gapCleanUpSteps } from './cleanup';
+export {
+  COVERAGE_ENTRY_PROPOSAL_TITLE,
+  COVERAGE_REVIEW_WORKFLOW_ID,
+  COVERAGE_SWEEP_WORKFLOW_ID,
+} from './common';
 export {
   deleteCoveringRule,
   editCoveringRule,
+  enableContextEngineInSpace,
+  gapIndicatorId,
   installPrebuiltRule,
   PREBUILT_RULE_VERSION,
+  seedCoverageGap,
   seedPrebuiltRuleAsset,
   type CoveringRule,
 } from './seed';

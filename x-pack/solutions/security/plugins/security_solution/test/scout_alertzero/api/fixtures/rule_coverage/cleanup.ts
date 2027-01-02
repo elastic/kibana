@@ -20,6 +20,25 @@ import {
   SYSTEM_INDEX_WRITE,
 } from './seed';
 
+/** Removes the gap seeded under `gapName` and its events. */
+export const gapCleanUpSteps = (esClient: EsClient, gapName: string): CleanupStep[] => [
+  {
+    name: `delete gap ${gapName}`,
+    run: async () => {
+      await esClient.delete(
+        { index: GAP_INDICATOR_INDEX, id: gapIndicatorId(gapName), refresh: 'wait_for' },
+        { ignore: [404] }
+      );
+    },
+  },
+  {
+    name: `delete the events of gap ${gapName}`,
+    run: async () => {
+      await esClient.indices.deleteDataStream({ name: gapEventsIndex(gapName) }, { ignore: [404] });
+    },
+  },
+];
+
 /** Removes the rules the review created, and the seeded gap and its events. */
 export const coverageCleanUpSteps = ({
   apiClient,
@@ -44,21 +63,7 @@ export const coverageCleanUpSteps = ({
       }
     },
   },
-  {
-    name: 'delete the gap indicator',
-    run: async () => {
-      await esClient.delete(
-        { index: GAP_INDICATOR_INDEX, id: gapIndicatorId(gapName), refresh: 'wait_for' },
-        { ignore: [404] }
-      );
-    },
-  },
-  {
-    name: 'delete the gap events',
-    run: async () => {
-      await esClient.indices.deleteDataStream({ name: gapEventsIndex(gapName) }, { ignore: [404] });
-    },
-  },
+  ...gapCleanUpSteps(esClient, gapName),
   {
     // A test writes the asset at its version and, to make a proposal stale, at the next one.
     name: 'delete the prebuilt rule assets',
