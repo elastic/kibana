@@ -176,7 +176,6 @@ const SECURITY_PACKAGES_DIR = 'x-pack/solutions/security/packages';
  */
 const REDUX_TOOLKIT_V1_DIRS = [
   'src/platform/packages/private/kbn-ambient-common-types',
-  'src/platform/packages/shared/kbn-coloring',
   'src/platform/packages/shared/kbn-test-jest-helpers',
   'src/platform/packages/shared/kbn-lens-embeddable-utils',
   'src/platform/packages/shared/shared-ux',
