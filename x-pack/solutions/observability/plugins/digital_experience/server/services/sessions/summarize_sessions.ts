@@ -17,6 +17,7 @@ import {
 } from '../../../common/sessions';
 import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
+import { discoverWindowSources, type DiscoveredSources } from './source_streams';
 import type {
   BulkPlacement,
   PlacedDocument,
@@ -480,7 +481,8 @@ async function* companionPages(
   batch: string[],
   first: estypes.EsqlEsqlResult,
   signal: AbortSignal,
-  maxRows: number
+  maxRows: number,
+  logSources?: string
 ): AsyncGenerator<estypes.EsqlEsqlResult> {
   const keyIndex = first.columns.findIndex(({ name }) => name === PAGE_KEY_COLUMN);
   let page = first;
@@ -490,7 +492,11 @@ async function* companionPages(
     if (typeof after !== 'string') {
       throw new Error(`The ${companion.name} rows of session ${batch[0]} have no page key.`);
     }
-    page = await queryEsql(esClient, companion.summaryQuery(window, batch, maxRows, after), signal);
+    page = await queryEsql(
+      esClient,
+      companion.summaryQuery(window, batch, maxRows, after, logSources),
+      signal
+    );
     yield page;
   }
 }
@@ -502,7 +508,7 @@ export const supplementSessionIdsOf = (
   batch: readonly string[],
   keys: readonly SessionKey[]
 ): string[] => {
-  const sessions = new Set(keys.map(({ session }) => session));
+  const sessions = new Set(keys.map(({ session }) => session.toLowerCase()));
   return batch.filter((id) => sessions.has(id.toLowerCase()));
 };
 
@@ -573,14 +579,19 @@ const summarizeBatch = async (
   signal: AbortSignal,
   logger: Logger,
   maxRows: number,
-  waitForRefresh: boolean
+  waitForRefresh: boolean,
+  discovered?: DiscoveredSources
 ): Promise<BatchResult> => {
-  const { companions, supplementQueries = [] } = platform;
+  const { companions, supplementQueries = [], replayStartQuery } = platform;
   const [summaryResponse, companionResponses] = await Promise.all([
-    queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal),
+    queryEsql(esClient, platform.summaryQuery(window, batch, maxRows, discovered?.all), signal),
     Promise.all(
       companions.map((companion) =>
-        queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+        queryEsql(
+          esClient,
+          companion.summaryQuery(window, batch, maxRows, undefined, discovered?.logs),
+          signal
+        )
       )
     ),
   ]);
@@ -595,14 +606,18 @@ const summarizeBatch = async (
   // Read for the sessions the summary returned, so a cut response never joins another's row.
   const keys = sessionKeysOf(summaryResponse);
   const sessionIds = supplementSessionIdsOf(batch, keys);
+  const activeSupplements = [
+    ...supplementQueries.map((query) =>
+      query(window, sessionIds, keys, maxRows, discovered?.traces)
+    ),
+    ...(discovered?.hasReplay && replayStartQuery
+      ? [replayStartQuery(window, sessionIds, keys, maxRows)]
+      : []),
+  ];
   const supplementResponses =
     keys.length === 0
       ? []
-      : await Promise.all(
-          supplementQueries.map((query) =>
-            queryEsql(esClient, query(window, sessionIds, keys, maxRows), signal)
-          )
-        );
+      : await Promise.all(activeSupplements.map((query) => queryEsql(esClient, query, signal)));
   const written = await writeSummaries(
     esClient,
     joinSessionColumns(summaryResponse, supplementResponses),
@@ -624,7 +639,8 @@ const summarizeBatch = async (
       batch,
       companionResponses[index],
       signal,
-      maxRows
+      maxRows,
+      discovered?.logs
     )) {
       await writeSummaries(
         esClient,
@@ -660,7 +676,10 @@ export const summarizeSessionIds = async (
   logger: Logger,
   maxRows: number,
   stopAt: number,
-  { waitForRefresh = false }: { waitForRefresh?: boolean } = {}
+  {
+    waitForRefresh = false,
+    discovered,
+  }: { waitForRefresh?: boolean; discovered?: DiscoveredSources } = {}
 ): Promise<{ written: number; finished: boolean }> => {
   const batchSize = sessionsPerQuery(maxRows);
   const roundSize = Math.max(1, concurrency);
@@ -700,7 +719,17 @@ export const summarizeSessionIds = async (
     }
     const results = await Promise.allSettled(
       round.map((batch) =>
-        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows, waitForRefresh)
+        summarizeBatch(
+          platform,
+          esClient,
+          window,
+          batch,
+          signal,
+          logger,
+          maxRows,
+          waitForRefresh,
+          discovered
+        )
       )
     );
     for (const result of results) {
@@ -793,13 +822,22 @@ export const summarizeSessions = async ({
             maxRows
           );
         }
+        const rebuildWindow: RebuildWindow = {
+          changedTo: iso(Math.max(to, rebuildUntil ?? to)),
+          rebuildFrom: iso(Math.max(earliest, from - platform.rebuildHours * HOUR_MS)),
+        };
+        const discovered = await discoverWindowSources({
+          esClient,
+          window: rebuildWindow,
+          events: platform.events,
+          replayCondition: platform.replayCondition,
+          signal,
+          logger,
+        });
         const { written, finished } = await summarizeSessionIds(
           platform,
           esClient,
-          {
-            changedTo: iso(Math.max(to, rebuildUntil ?? to)),
-            rebuildFrom: iso(Math.max(earliest, from - platform.rebuildHours * HOUR_MS)),
-          },
+          rebuildWindow,
           changedSessionIds(esClient, window, platform.events, changed, signal, maxRows),
           signal,
           concurrency,
@@ -813,6 +851,7 @@ export const summarizeSessions = async ({
             // refresh interval for each batch. The ones inside the probes' horizon wait too, as a
             // probe later in the run diffs against them.
             waitForRefresh: (waitForRefreshAtEnd && to >= until) || to > waitForRefreshAfter,
+            discovered,
           }
         );
         sessions += written;

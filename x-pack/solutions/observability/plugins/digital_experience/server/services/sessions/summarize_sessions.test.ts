@@ -167,17 +167,33 @@ const setUp = ({
   ids = () => ['a', 'b'],
   summaryRows = () => [summaryRow('a'), summaryRow('b')],
   crashGroupRows = () => [crashGroupRow('a', 'one'), crashGroupRow('a', 'two')],
+  discoveredIndices = [],
+  replayRows = [],
   beforeSummary = async () => {},
 }: {
   changed?: (params: estypes.EsqlNamedValue[]) => number;
   ids?: (params: estypes.EsqlNamedValue[]) => string[];
   summaryRows?: (query: string) => unknown[][];
   crashGroupRows?: (query: string) => unknown[][];
+  discoveredIndices?: string[];
+  replayRows?: unknown[][];
   beforeSummary?: () => Promise<void>;
 } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   esClient.esql.query.mockImplementation((async ({ query, params = [] }) => {
     const named = params as estypes.EsqlNamedValue[];
+    if (query.includes('METADATA _index')) {
+      return result(
+        ['_index'],
+        discoveredIndices.map((index) => [index])
+      );
+    }
+    if (query.includes('FROM logs-rum.replay.otel-*')) {
+      if (query.endsWith('| LIMIT 1')) {
+        return result(['@timestamp'], replayRows.length > 0 ? [['2026-11-11T11:50:00.000Z']] : []);
+      }
+      return result(['replay_start_count', 'service', 'session'], replayRows);
+    }
     if (query.includes('sessions = COUNT_DISTINCT')) {
       return result(['sessions'], [[changed(named)]]);
     }
@@ -223,14 +239,17 @@ const threeRanges = {
 
 /** Each query of a run, as `count`, `ids` or the size of the summary batch. */
 const queriesOf = (esClient: ReturnType<typeof setUp>): Array<string | number> =>
-  esClient.esql.query.mock.calls.map(([{ query }]) => {
+  esClient.esql.query.mock.calls.flatMap<string | number>(([{ query }]) => {
+    if (query.includes('METADATA _index') || query.includes('FROM logs-rum.replay.otel-*')) {
+      return [];
+    }
     if (query.includes('sessions = COUNT_DISTINCT')) {
-      return 'count';
+      return ['count'];
     }
     if (query.includes('VALUES(session_id)')) {
-      return 'ids';
+      return ['ids'];
     }
-    return query.match(/IN \(([^)]*)\)/)?.[1].split(', ').length ?? 0;
+    return [query.match(/IN \(([^)]*)\)/)?.[1].split(', ').length ?? 0];
   });
 
 const run = (esClient: ReturnType<typeof setUp>, overrides = {}) =>
@@ -931,11 +950,9 @@ describe('summarizeSessions', () => {
       })
     ).rejects.toMatchObject({ name: 'AbortError' });
 
-    expect(esClient.esql.query.mock.calls.map(([, options]) => options?.signal)).toEqual([
-      controller.signal,
-      controller.signal,
-      controller.signal,
-    ]);
+    const signals = esClient.esql.query.mock.calls.map(([, options]) => options?.signal);
+    expect(signals.length).toBeGreaterThanOrEqual(3);
+    expect(signals.every((s) => s === controller.signal)).toBe(true);
     expect(esClient.transport.request).not.toHaveBeenCalled();
   });
 
@@ -1111,7 +1128,12 @@ describe('summarizeSessions', () => {
 
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
 
-    const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
+    const queries = esClient.esql.query.mock.calls
+      .map(([{ query }]) => query)
+      .filter(
+        (query) =>
+          !query.includes('METADATA _index') && !query.includes('FROM logs-rum.replay.otel-*')
+      );
     // Count, ids, then the batch's summary and crash group queries, then the request durations of
     // the sessions the summary returned.
     expect(queries).toHaveLength(5);
@@ -1120,7 +1142,11 @@ describe('summarizeSessions', () => {
     );
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(queries[4]).toContain(REQUEST_DURATION_QUERY);
-    const [, , [summaryRequest], , [durationRequest]] = esClient.esql.query.mock.calls;
+    const nonDiscoveryCalls = esClient.esql.query.mock.calls.filter(
+      ([{ query }]) =>
+        !query.includes('METADATA _index') && !query.includes('FROM logs-rum.replay.otel-*')
+    );
+    const [, , [summaryRequest], , [durationRequest]] = nonDiscoveryCalls;
     expect(summaryRequest).not.toHaveProperty('filter');
     expect(durationRequest.filter).toEqual({
       bool: {
@@ -1370,6 +1396,70 @@ describe('summarizeSessions', () => {
     expect(bucketQueries).toHaveLength(0);
     expect(progress.observedBucketCounts).toEqual({});
   });
+
+  it('narrows summary, companion and supplement queries to the concrete data streams discovered for the window', async () => {
+    const esClient = setUp({
+      discoveredIndices: [
+        '.ds-logs-android.otel-default-2026.11.11-000001',
+        '.ds-traces-android.otel-default-2026.11.11-000001',
+      ],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const calls = esClient.esql.query.mock.calls.map(([{ query }]) => query);
+    expect(calls.find((q) => q.includes('crash_count = COUNT'))).toContain(
+      'FROM logs-android.otel-default, traces-android.otel-default\n'
+    );
+    expect(calls.find((q) => q.includes('first_time = MIN'))).toContain(
+      'FROM logs-android.otel-default'
+    );
+    expect(calls.find((q) => q.includes(REQUEST_DURATION_QUERY))).toContain(
+      'FROM traces-android.otel-default\n'
+    );
+  });
+
+  it('joins replay_start_count from logs-rum.replay.otel-* when replay exists, and skips it when absent', async () => {
+    const withoutReplay = setUp({ ids: () => ['S1'], summaryRows: () => [summaryRow('S1')] });
+    await run(withoutReplay);
+    expect(
+      withoutReplay.esql.query.mock.calls.some(
+        ([{ query }]) =>
+          query.includes('FROM logs-rum.replay.otel-*') && query.includes('replay_start_count')
+      )
+    ).toBe(false);
+    expect(bulksOf(withoutReplay)[0][1]).toMatchObject({
+      session: { id: 'S1' },
+      has_replay: false,
+    });
+
+    const withReplay = setUp({
+      ids: () => ['S1', 's2'],
+      summaryRows: () => [summaryRow('S1'), summaryRow('s2')],
+      replayRows: [[2, 'app', 'S1']],
+    });
+    await run(withReplay);
+    const replayQuery = withReplay.esql.query.mock.calls.find(
+      ([{ query }]) =>
+        query.includes('FROM logs-rum.replay.otel-*') && query.includes('replay_start_count')
+    );
+    expect(replayQuery?.[0].filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['S1', 's2'] } },
+          { terms: { 'resource.attributes.service.name': ['app'] } },
+        ],
+      },
+    });
+    const docs = bulksOf(withReplay)[0].filter((line) => 'session' in line);
+    expect(docs).toEqual([
+      expect.objectContaining({ session: expect.objectContaining({ id: 'S1' }), has_replay: true }),
+      expect.objectContaining({
+        session: expect.objectContaining({ id: 's2' }),
+        has_replay: false,
+      }),
+    ]);
+  });
 });
 
 describe('syncWatermark', () => {
@@ -1441,8 +1531,9 @@ describe('sessionKeysOf', () => {
 describe('supplementSessionIdsOf', () => {
   const keyOf = (session: string) => ({ service: 'app', session });
 
-  it('keeps the batch ids of the keys’ sessions alone, as sent', () => {
+  it('keeps the batch ids of the keys’ sessions alone, as sent, regardless of key case', () => {
     expect(supplementSessionIdsOf(['A', 'b', 'c'], [keyOf('a'), keyOf('c')])).toEqual(['A', 'c']);
+    expect(supplementSessionIdsOf(['DX-1', 'dx-2'], [keyOf('DX-1')])).toEqual(['DX-1']);
   });
 
   it('keeps an id once for a session that several services use', () => {

@@ -193,8 +193,9 @@ describe('reconcile_buckets helpers', () => {
       ['s1'],
       BROWSER_SESSIONS_PLATFORM.events
     );
-    expect(rawQ.query).toContain('elastic.replay.start');
-    expect(rawQ.query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
+    expect(rawQ.query).toContain('-logs-rum.replay.otel-*');
+    expect(rawQ.query).toContain('STATS event_count = COUNT(*)');
+    expect(rawQ.query).not.toContain('replay_start_count');
   });
 });
 
@@ -231,6 +232,14 @@ const fakeEs = (answers: EsqlAnswers) => {
   };
   const summaryQueries: string[] = [];
   const client = createEsClient((query) => {
+    if (query.includes('METADATA _index')) {
+      return esqlResponse(['_index'], []);
+    }
+    if (query.includes('FROM logs-rum.replay.otel-*')) {
+      return query.endsWith('| LIMIT 1')
+        ? esqlResponse(['@timestamp'], [])
+        : esqlResponse(['replay_start_count', 'service', 'session'], []);
+    }
     if (query.includes('BUCKET(@timestamp')) {
       asked.push('buckets');
       return esqlResponse(
@@ -261,7 +270,7 @@ const fakeEs = (answers: EsqlAnswers) => {
         rowsOf(answers.existing, query)
       );
     }
-    if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
+    if (!query.includes('FORK') && query.includes('STATS event_count = COUNT(*)')) {
       asked.push('raw');
       return esqlResponse(
         ['event_count', 'replay_start_count', 'service', 'session'],
@@ -661,7 +670,7 @@ describe('reconcileRecentBuckets', () => {
 
     // Up to date when the newest bucket checked it, so the older bucket doesn't diff it again.
     expect(asked.filter((kind) => kind === 'raw')).toHaveLength(1);
-    expect(paramsOf(esqlQuery, 'replay_start_count = COUNT(*)')[0].rebuild_from).toBe(
+    expect(paramsOf(esqlQuery, 'STATS event_count = COUNT(*)')[0].rebuild_from).toBe(
       new Date(r1 - 24 * HOUR).toISOString()
     );
     expect(res.state.bucketCounts).toEqual({ [String(r1)]: 20, [String(r2)]: 20 });

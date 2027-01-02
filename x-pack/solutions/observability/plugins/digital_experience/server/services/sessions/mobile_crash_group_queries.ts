@@ -52,14 +52,15 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   { rebuildFrom, changedTo },
   sessionIds,
   maxRows = ESQL_MAX_ROWS,
-  after
+  after,
+  sources
 ) => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
   const crashOsVersion = resultColumn('crashOsVersion');
   const kind = resultColumn('kind');
   const records = esql(
-    `${mobileSessionLogEvents('rebuild_from', 'changed_to')}
+    `${mobileSessionLogEvents('rebuild_from', 'changed_to', sources)}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})`
   ).pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()}`
     .pipe`EVAL ${crashTime} = CASE(${inValues('eventName', CRASH_EVENTS)}, ${esql.exp(

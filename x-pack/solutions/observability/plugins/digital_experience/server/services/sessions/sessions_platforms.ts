@@ -25,6 +25,8 @@ import { mobileSessionsIndexTemplate } from './mobile_sessions_index';
 import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
   MOBILE_REBUILD_HOURS,
+  MOBILE_REPLAY_CONDITION,
+  mobileReplayStartQuery,
   mobileSessionEvents,
   mobileSessionRequestDurationQuery,
   mobileSessionSummaryQuery,
@@ -32,6 +34,8 @@ import {
 import { sessionsIndexTemplate, type SessionsIndex } from './sessions_index';
 import { toSessionDocuments, type EsqlRow } from './summary_documents';
 import {
+  BROWSER_REPLAY_CONDITION,
+  browserReplayStartQuery,
   browserSessionEvents,
   sessionSummaryQuery,
   type CompanionQueryOf,
@@ -185,6 +189,10 @@ export interface SessionsPlatform extends SessionsIndex {
    * platforms.
    */
   supplementQueries?: readonly SupplementQueryOf[];
+  /** ES|QL condition identifying this platform's records inside `logs-rum.replay.otel-*`. */
+  replayCondition?: string;
+  /** Supplement counting `elastic.replay.start` records in `logs-rum.replay.otel-*` when present. */
+  replayStartQuery?: SupplementQueryOf;
   toDocuments: (rows: EsqlRow[]) => SummaryDocument[];
   taskType: string;
   taskId: string;
@@ -225,6 +233,8 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   indexTemplate: sessionsIndexTemplate,
   events: browserSessionEvents,
   summaryQuery: sessionSummaryQuery,
+  replayCondition: BROWSER_REPLAY_CONDITION,
+  replayStartQuery: browserReplayStartQuery,
   toDocuments: toSessionDocuments,
   taskType: SESSIONS_TASK_TYPE,
   taskId: SESSIONS_TASK_ID,
@@ -246,6 +256,8 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   events: mobileSessionEvents,
   summaryQuery: mobileSessionSummaryQuery,
   supplementQueries: [mobileSessionRequestDurationQuery],
+  replayCondition: MOBILE_REPLAY_CONDITION,
+  replayStartQuery: mobileReplayStartQuery,
   toDocuments: toMobileSessionDocuments,
   taskType: MOBILE_SESSIONS_TASK_TYPE,
   taskId: MOBILE_SESSIONS_TASK_ID,
