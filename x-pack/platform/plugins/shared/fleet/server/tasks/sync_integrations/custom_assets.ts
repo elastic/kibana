@@ -24,9 +24,13 @@ import type { CustomAssetsData, IntegrationsData, SyncIntegrationsData } from '.
 
 const DELETED_ASSET_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 export const CUSTOM_ASSETS_PREFIX = '*@custom';
+const CUSTOM_ASSET_NAME_REGEX = /^(\w*)?(?:\-)?(\w*)(?:\-)?(?:\.)?(?:\w*)?@custom$/;
+
+export const isCustomAssetName = (assetName: string): boolean =>
+  CUSTOM_ASSET_NAME_REGEX.test(assetName);
 
 export const findIntegration = (assetName: string, integrations: IntegrationsData[]) => {
-  const matches = assetName.match(/^(\w*)?(?:\-)?(\w*)(?:\-)?(?:\.)?(?:\w*)?@custom$/);
+  const matches = assetName.match(CUSTOM_ASSET_NAME_REGEX);
   if (!matches) return undefined;
 
   return integrations.find((integration) => {
@@ -116,7 +120,12 @@ export const getCustomAssets = async (
     []
   );
 
-  const customPipelineFromVars = await getPipelinesFromVars(esClient, soClient, signal);
+  const customPipelineFromVars = await getPipelinesFromVars(
+    esClient,
+    soClient,
+    integrations,
+    signal
+  );
 
   const updatedAssets = [
     ...customAssetsComponentTemplates,
@@ -132,6 +141,7 @@ export const getCustomAssets = async (
 export async function getPipelinesFromVars(
   esClient: ElasticsearchClient,
   soClient: SavedObjectsClientContract,
+  integrations: IntegrationsData[],
   signal: AbortSignal
 ): Promise<CustomAssetsData[]> {
   const packagePolicies = await packagePolicyService.list(soClient, {
@@ -143,8 +153,11 @@ export async function getPipelinesFromVars(
     for (const input of packagePolicy.inputs) {
       for (const stream of input.streams) {
         // find stream vars called `pipeline`
-        if (stream.vars?.pipeline && stream.vars.pipeline.value) {
-          const pipelineName = stream.vars.pipeline.value;
+        const pipelineName = stream.vars?.pipeline?.value;
+        if (pipelineName && typeof pipelineName === 'string') {
+          // only sync @custom pipelines that belong to an installed integration
+          const integration = findIntegration(pipelineName, integrations);
+          if (!integration) continue;
           // find pipeline definition for the matching var value
           const pipelineDef = await getPipeline(esClient, pipelineName, signal);
 
@@ -152,8 +165,8 @@ export async function getPipelinesFromVars(
             customPipelineFromVars.push({
               type: 'ingest_pipeline',
               name: pipelineName,
-              package_name: packagePolicy.package?.name ?? '',
-              package_version: packagePolicy.package?.version ?? '',
+              package_name: integration.package_name ?? '',
+              package_version: integration.package_version ?? '',
               is_deleted: false,
               pipeline: pipelineDef[pipelineName],
             });
@@ -173,6 +186,8 @@ function updateDeletedAssets(
 
   Object.values(previousSyncIntegrationsData?.custom_assets ?? {}).forEach(
     (existingAsset: CustomAssetsData) => {
+      // assets outside of the @custom naming convention are not managed by the sync
+      if (!isCustomAssetName(existingAsset.name)) return;
       if (existingAsset.is_deleted) {
         if (
           existingAsset.deleted_at &&

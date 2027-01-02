@@ -247,6 +247,109 @@ describe('custom assets', () => {
 
       expect(customAssets).toEqual([]);
     });
+    it('should not mark previously synced assets outside of the @custom convention as deleted', async () => {
+      mockPackagePolicyService.list.mockResolvedValue({
+        items: [
+          {
+            package: { name: 'filestream', version: '1.1.0' },
+            inputs: [{ streams: [{ vars: { pipeline: { value: 'other-pipeline' } } }] }],
+          },
+        ],
+      } as any);
+      esClientMock = {
+        cluster: {
+          getComponentTemplate: jest.fn().mockResolvedValue({
+            component_templates: [],
+          }),
+        },
+        ingest: {
+          getPipeline: jest
+            .fn()
+            .mockImplementation((request) =>
+              Promise.resolve(
+                request?.id === 'other-pipeline' ? { 'other-pipeline': { processors: [] } } : {}
+              )
+            ),
+        },
+      };
+      const previousSyncIntegrationsData = {
+        remote_es_hosts: [],
+        integrations: [],
+        custom_assets: {
+          'ingest_pipeline:other-pipeline': {
+            is_deleted: false,
+            name: 'other-pipeline',
+            package_name: 'filestream',
+            package_version: '1.1.0',
+            pipeline: { processors: [] },
+            type: 'ingest_pipeline',
+          },
+          'ingest_pipeline:another-pipeline': {
+            is_deleted: true,
+            deleted_at: new Date().toISOString(),
+            name: 'another-pipeline',
+            package_name: 'filestream',
+            package_version: '1.1.0',
+            pipeline: { processors: [] },
+            type: 'ingest_pipeline',
+          },
+        },
+      };
+
+      const customAssets = await getCustomAssets(
+        esClientMock,
+        {} as any,
+        integrations,
+        new AbortController().signal,
+        previousSyncIntegrationsData
+      );
+
+      expect(customAssets).toEqual([]);
+    });
+
+    it('should mark previously synced @custom pipeline from vars as deleted when removed', async () => {
+      esClientMock = {
+        cluster: {
+          getComponentTemplate: jest.fn().mockResolvedValue({
+            component_templates: [],
+          }),
+        },
+        ingest: {
+          getPipeline: jest.fn().mockResolvedValue({}),
+        },
+      };
+      const previousSyncIntegrationsData = {
+        remote_es_hosts: [],
+        integrations: [],
+        custom_assets: {
+          'ingest_pipeline:logs-system.auth@custom': {
+            is_deleted: false,
+            name: 'logs-system.auth@custom',
+            package_name: 'system',
+            package_version: '0.1.0',
+            pipeline: { processors: [] },
+            type: 'ingest_pipeline',
+          },
+        },
+      };
+
+      const customAssets = await getCustomAssets(
+        esClientMock,
+        {} as any,
+        integrations,
+        new AbortController().signal,
+        previousSyncIntegrationsData
+      );
+
+      expect(customAssets).toEqual([
+        expect.objectContaining({
+          name: 'logs-system.auth@custom',
+          type: 'ingest_pipeline',
+          is_deleted: true,
+          deleted_at: expect.any(String),
+        }),
+      ]);
+    });
   });
 
   describe('getPipelinesFromVars', () => {
@@ -266,7 +369,21 @@ describe('custom assets', () => {
                   {
                     vars: {
                       pipeline: {
+                        value: 'logs-system.auth@custom',
+                      },
+                    },
+                  },
+                  {
+                    vars: {
+                      pipeline: {
                         value: 'filestream-pipeline1',
+                      },
+                    },
+                  },
+                  {
+                    vars: {
+                      pipeline: {
+                        value: 'logs-other.generic@custom',
                       },
                     },
                   },
@@ -337,7 +454,13 @@ describe('custom assets', () => {
       esClientMock = {
         ingest: {
           getPipeline: jest.fn().mockImplementation((request) => {
-            if (request?.id === 'filestream-pipeline1') {
+            if (
+              [
+                'logs-system.auth@custom',
+                'filestream-pipeline1',
+                'logs-other.generic@custom',
+              ].includes(request?.id)
+            ) {
               return Promise.resolve({
                 [request?.id as string]: {
                   processors: [],
@@ -351,25 +474,43 @@ describe('custom assets', () => {
       };
     });
 
-    it('should return pipelines from vars', async () => {
+    it('should return @custom pipelines from vars belonging to an installed integration', async () => {
       const pipelines = await getPipelinesFromVars(
         esClientMock,
         {} as any,
+        integrations,
         new AbortController().signal
       );
 
       expect(pipelines).toEqual([
         {
           is_deleted: false,
-          name: 'filestream-pipeline1',
-          package_name: 'filestream',
-          package_version: '1.1.0',
+          name: 'logs-system.auth@custom',
+          package_name: 'system',
+          package_version: '0.1.0',
           pipeline: {
             processors: [],
           },
           type: 'ingest_pipeline',
         },
       ]);
+      expect(esClientMock.ingest.getPipeline).toHaveBeenCalledTimes(1);
+      expect(esClientMock.ingest.getPipeline).toHaveBeenCalledWith(
+        { id: 'logs-system.auth@custom' },
+        expect.anything()
+      );
+    });
+
+    it('should not return pipelines from vars outside of the @custom convention', async () => {
+      const pipelines = await getPipelinesFromVars(
+        esClientMock,
+        {} as any,
+        integrations,
+        new AbortController().signal
+      );
+
+      expect(pipelines.map(({ name }) => name)).not.toContain('filestream-pipeline1');
+      expect(pipelines.map(({ name }) => name)).not.toContain('logs-other.generic@custom');
     });
   });
 
