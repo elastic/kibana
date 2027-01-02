@@ -347,7 +347,7 @@ describe('ChangeHistoryModal', () => {
     });
   });
 
-  it('refetches and selects the new current version after a successful restore', async () => {
+  const createRestoreAdapter = (): ChangeHistoryAdapter => {
     const historicalItem = {
       id: 'evt-2',
       timestamp: '2026-06-15T12:00:00.000Z',
@@ -377,7 +377,7 @@ describe('ChangeHistoryModal', () => {
       .mockResolvedValueOnce({ items: [listItem, historicalItem], total: 2 })
       .mockResolvedValue({ items: [restoredItem, listItem, historicalItem], total: 3 });
 
-    const adapter = createAdapter({
+    return createAdapter({
       listChanges,
       getChange: jest.fn().mockImplementation(({ changeId }) => {
         if (changeId === 'evt-2') {
@@ -390,6 +390,10 @@ describe('ChangeHistoryModal', () => {
       }),
       restoreChange: jest.fn().mockResolvedValue(undefined),
     });
+  };
+
+  it('refetches and selects the new current version after a successful restore', async () => {
+    const adapter = createRestoreAdapter();
 
     renderModal({
       adapter,
@@ -422,6 +426,47 @@ describe('ChangeHistoryModal', () => {
     });
     await waitFor(() => {
       expect(screen.queryByTestId('changeHistoryRestoreButton')).not.toBeInTheDocument();
+    });
+  });
+
+  it('keeps focus inside the history modal after a restore so Escape still closes it', async () => {
+    renderModal({
+      adapter: createRestoreAdapter(),
+      features: { restore: true },
+      permissions: { canRestore: true },
+    });
+
+    openModal();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('changeHistoryItem-evt-2')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('changeHistoryItem-evt-2'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('changeHistoryRestoreButton')).toBeInTheDocument();
+    });
+
+    const restoreButton = screen.getByTestId('changeHistoryRestoreButton');
+    restoreButton.focus();
+    fireEvent.click(restoreButton);
+
+    const confirmButton = screen.getByTestId('confirmModalConfirmButton');
+    confirmButton.focus();
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('changeHistoryRestoreButton')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('changeHistoryModal').contains(document.activeElement)).toBe(true);
+    });
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('changeHistoryModal')).not.toBeInTheDocument();
     });
   });
 

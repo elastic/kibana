@@ -50,6 +50,8 @@ export function ChangeHistoryModal(): JSX.Element | null {
   const [selectedChangeId, setSelectedChangeId] = useState<string | undefined>();
   const [compareMode, setCompareMode] = useState<ChangeHistoryCompareMode | undefined>();
   const [restoreConfirmChangeId, setRestoreConfirmChangeId] = useState<string | undefined>();
+  const [isRestoreFocusPending, setIsRestoreFocusPending] = useState(false);
+  const splitLayoutRef = useRef<HTMLDivElement>(null);
   const lastReportedChangeIdBySourceRef = useRef<
     Partial<Record<ChangeHistorySelectionSource, string>>
   >({});
@@ -102,14 +104,45 @@ export function ChangeHistoryModal(): JSX.Element | null {
       setSelectedChangeId(undefined);
       setCompareMode(initialCompareMode);
       setRestoreConfirmChangeId(undefined);
+      setIsRestoreFocusPending(false);
       lastReportedChangeIdBySourceRef.current = {};
       unlockSelectionDecision();
     }
   }, [initialCompareMode, isOpen, unlockSelectionDecision]);
 
+  const handleRestored = useCallback(() => {
+    unlockSelectionDecision();
+    setIsRestoreFocusPending(true);
+  }, [unlockSelectionDecision]);
+
+  const latestChangeId = items[0]?.id;
+
+  // The control that opened the restore confirmation unmounts once the restored version is selected.
+  useEffect(() => {
+    if (
+      !isRestoreFocusPending ||
+      restoreConfirmChangeId !== undefined ||
+      isFetchingFirstPage ||
+      selectedChangeId === undefined ||
+      selectedChangeId !== latestChangeId
+    ) {
+      return;
+    }
+
+    setIsRestoreFocusPending(false);
+    splitLayoutRef.current?.focus();
+  }, [
+    isFetchingFirstPage,
+    isRestoreFocusPending,
+    latestChangeId,
+    restoreConfirmChangeId,
+    selectedChangeId,
+  ]);
+
   const handleSelectItem = useCallback(
     (item: ChangeHistoryListItem) => {
       lockSelectionDecision();
+      setIsRestoreFocusPending(false);
       setCompareMode(initialCompareMode);
       setSelectedChangeId(item.id);
       reportChangeSelected(item, 'user_click');
@@ -240,6 +273,10 @@ export function ChangeHistoryModal(): JSX.Element | null {
         align-items: stretch;
         gap: ${euiTheme.size.s};
         overflow: hidden;
+
+        &:focus {
+          outline: none;
+        }
       `,
       sidebarEmptyState: css`
         display: flex;
@@ -278,7 +315,7 @@ export function ChangeHistoryModal(): JSX.Element | null {
     <ChangeHistoryDefaultPreviewHeaderActions
       selectedChangeId={selectedChangeId}
       currentChange={currentChange}
-      onRestored={unlockSelectionDecision}
+      onRestored={handleRestored}
     />
   ) : undefined;
 
@@ -342,7 +379,7 @@ export function ChangeHistoryModal(): JSX.Element | null {
         aria-labelledby={modalTitleId}
       >
         <EuiModalBody css={styles.modalBody}>
-          <div css={styles.splitLayout}>
+          <div ref={splitLayoutRef} tabIndex={-1} css={styles.splitLayout}>
             <ChangeHistoryPreviewShell
               backLabel={labels.previewBackLabel}
               title={labels.previewTitle}
@@ -369,7 +406,7 @@ export function ChangeHistoryModal(): JSX.Element | null {
           change={restoreConfirmChange}
           currentChange={currentChange}
           onClose={() => setRestoreConfirmChangeId(undefined)}
-          onRestored={unlockSelectionDecision}
+          onRestored={handleRestored}
         />
       ) : null}
     </ChangeHistoryModalSelectionContext.Provider>
