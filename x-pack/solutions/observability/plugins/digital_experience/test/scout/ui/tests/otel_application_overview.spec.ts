@@ -13,6 +13,11 @@ import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_erro
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
+import type { SavedViewsResponse } from '../../../../common/saved_views';
+
+const SAVED_VIEWS_PATH = '/internal/digital_experience/views';
+const INTERNAL_ORIGIN_HEADERS = { 'x-elastic-internal-origin': 'kibana' };
+const SAVED_VIEW_NAME_PREFIX = 'Scout UI view';
 
 /** The `filters` param of the URL: Kibana filters as rison, `negate:!t` for an excluded value. */
 const filtersParam = (page: ScoutPage) => new URL(page.url()).searchParams.get('filters') ?? '';
@@ -27,10 +32,11 @@ const WIDE_VIEWPORT = { width: 1800, height: 900 };
 // row of filters takes, but wide enough for the query bar and date picker together.
 const NARROW_CONTENT_WIDTH = 900;
 const NARROW_HEIGHT = 760;
+/** How long one attempt at a filter choice waits before it is made again. */
+const FILTER_CHOICE_ATTEMPT_MS = 2_000;
 
 // EDOT Browser applications need no ux plugin, so these run on serverless too.
-// Failing: See https://github.com/elastic/kibana/issues/308483
-test.describe.skip(
+test.describe(
   'Digital Experience EDOT Browser application',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
@@ -41,6 +47,27 @@ test.describe.skip(
     test.beforeEach(async ({ browserAuth, page }) => {
       await browserAuth.loginAsViewer();
       await page.setViewportSize(WIDE_VIEWPORT);
+    });
+
+    test.afterEach(async ({ kbnClient }) => {
+      const {
+        data: { views },
+      } = await kbnClient.request<SavedViewsResponse>({
+        method: 'GET',
+        path: SAVED_VIEWS_PATH,
+        headers: INTERNAL_ORIGIN_HEADERS,
+      });
+      await Promise.all(
+        views
+          .filter(({ name }) => name.startsWith(SAVED_VIEW_NAME_PREFIX))
+          .map(({ id }) =>
+            kbnClient.request({
+              method: 'DELETE',
+              path: `${SAVED_VIEWS_PATH}/${id}`,
+              headers: INTERNAL_ORIGIN_HEADERS,
+            })
+          )
+      );
     });
 
     test.afterAll(async ({ apiServices }) => {
@@ -202,8 +229,16 @@ test.describe.skip(
       await page.getByTestId('digitalExperienceErrorsFiltersFlyoutOverlay').click();
       const flyout = page.getByTestId('digitalExperienceErrorsFiltersFlyout');
       await flyout.getByRole('button', { name: 'Browser', exact: true, expanded: false }).click();
-      await page.getByTestId('digitalExperienceErrorsFiltersFlyout-browserOption-Firefox').click();
-      await page.getByTestId('digitalExperienceErrorsFiltersApply').click();
+      const firefox = page.getByTestId(
+        'digitalExperienceErrorsFiltersFlyout-browserOption-Firefox'
+      );
+      const apply = page.getByTestId('digitalExperienceErrorsFiltersApply');
+      // The panel's draft follows the applied filters, so a change to them while it is open clears
+      // the choice and leaves Apply disabled. The choice is made again until Apply takes it.
+      await expect(async () => {
+        await firefox.check({ timeout: FILTER_CHOICE_ATTEMPT_MS });
+        await apply.click({ timeout: FILTER_CHOICE_ATTEMPT_MS });
+      }).toPass();
       await expect(flyout).toBeHidden();
       await expect(timeline).toContainText('Peak · 1 error');
     });
@@ -743,7 +778,7 @@ test.describe.skip(
     }) => {
       // Saving needs the privilege to change the views: the viewer only reads them.
       await browserAuth.loginAsAdmin();
-      const name = `Safari ${Date.now()}`;
+      const name = `${SAVED_VIEW_NAME_PREFIX} ${Date.now()}`;
       await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
         ...testData.TIME_RANGE,
         source: 'otel',
@@ -800,32 +835,28 @@ test.describe.skip(
       });
     });
 
-    test('lists a saved view for a viewer without offering to change it', async ({
+    test('lists a view for someone who can only read it, without a way to change it', async ({
       kbnClient,
       page,
       pageObjects: { digitalExperience },
     }) => {
-      const name = `Shared view ${Date.now()}`;
-      const path = '/internal/digital_experience/views';
-      const headers = { 'x-elastic-internal-origin': 'kibana' };
-      const { data } = await kbnClient.request<{ id: string }>({
+      const name = `${SAVED_VIEW_NAME_PREFIX} ${Date.now()}`;
+      await kbnClient.request({
         method: 'POST',
-        path,
-        headers,
+        path: SAVED_VIEWS_PATH,
+        headers: INTERNAL_ORIGIN_HEADERS,
         body: { name },
       });
-      try {
-        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
-          source: 'otel',
-        });
-        await page.getByTestId('digitalExperienceOverviewSavedViews').click();
-        await expect(page.getByTestId(`digitalExperienceSavedViewApply-${name}`)).toBeVisible();
-        await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
-        await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
-      } finally {
-        await kbnClient.request({ method: 'DELETE', path: `${path}/${data.id}`, headers });
-      }
+
+      await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+        ...testData.TIME_RANGE,
+        source: 'otel',
+      });
+      await page.getByTestId('digitalExperienceOverviewSavedViews').click();
+
+      await expect(page.getByTestId(`digitalExperienceSavedViewApply-${name}`)).toBeVisible();
+      await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
+      await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
     });
 
     test('shows the load time at the percentile picked, and keeps it in the URL', async ({

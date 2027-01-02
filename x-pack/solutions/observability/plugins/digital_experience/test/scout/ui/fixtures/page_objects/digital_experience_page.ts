@@ -6,6 +6,7 @@
  */
 
 import { AppMenu } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/ui';
 import type {
   EuiBasicTableObject,
   EuiSelectableObject,
@@ -86,6 +87,8 @@ export class DigitalExperiencePage {
   public readonly otelOverviewTopClicks: Locator;
   public readonly otelOverviewFrustration: Locator;
   public readonly frustrationDashboardLink: Locator;
+  /** The loading placeholders still on the page: panels that have not drawn their data yet. */
+  public readonly loadingPanels: Locator;
   public readonly frustrationPageTitle: Locator;
   public readonly frustrationDashboardSlot: Locator;
   public readonly frustrationDashboardErrors: Locator;
@@ -243,6 +246,9 @@ export class DigitalExperiencePage {
     this.networkSlowestResources = page.getByTestId('digitalExperienceNetworkSlowestResources');
     this.otelOverviewTopClicks = page.getByTestId('digitalExperienceOverviewTopClicks');
     this.otelOverviewFrustration = page.getByTestId('digitalExperienceOverviewFrustration');
+    this.loadingPanels = page.locator(
+      '[data-test-subj="euiSkeletonLoadingAriaWrapper"][aria-busy="true"]'
+    );
     this.frustrationDashboardLink = page.getByTestId(
       'digitalExperienceOverviewFrustrationDashboardLink'
     );
@@ -487,6 +493,22 @@ export class DigitalExperiencePage {
   /** Opens the list with the given URL query, by default only the time range. */
   async gotoApplications(query: Record<string, string> = TIME_RANGE): Promise<void> {
     await this.page.goto(this.kbnUrl.get(`${APP_PATH}?${new URLSearchParams(query)}`));
+  }
+
+  /**
+   * Opens the frustration dashboard from the Overview's link. Panels above the link grow as their
+   * data arrives and move it, so it is clicked once the page has drawn them.
+   */
+  async openFrustrationDashboard(): Promise<void> {
+    await expect(this.frustrationDashboardLink).toBeVisible();
+    await expect(this.loadingPanels).toHaveCount(0);
+    await this.frustrationDashboardLink.click();
+  }
+
+  /** Waits until the mobile Overview has drawn its KPIs and none of its panels is still loading. */
+  async waitForMobileKpisLoaded(): Promise<void> {
+    await expect(this.mobileKpis).toBeVisible();
+    await expect(this.loadingPanels).toHaveCount(0);
   }
 
   /** Opens the Overview with the given URL query, by default only the time range. */
