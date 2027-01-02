@@ -42,9 +42,13 @@ export type PrivateLocationRebalanceReason =
   | 'no_healthy_agents'
   | 'error';
 
+export type PrivateLocationRebalanceErrorStage = 'get_agents' | 'rebalance_writes';
+
 export interface PrivateLocationRebalanceEvent {
   locationHash: string;
   reason: PrivateLocationRebalanceReason;
+  errorStage?: PrivateLocationRebalanceErrorStage;
+  errorCode?: string;
   agentsTotal: number;
   agentsHealthy: number;
   agentsStale: number;
@@ -66,13 +70,14 @@ export interface PrivateLocationShardingSnapshotEvent {
   locationHash: string;
   agentsTotal: number;
   agentsHealthy: number;
+  agentsBrowserCapable: number;
   agentsWithCapacity: number;
   monitorsTotal: number;
   browserMonitors: number;
   monitorsPerAgentMin: number;
   monitorsPerAgentMedian: number;
   monitorsPerAgentMax: number;
-  /** max / mean monitors per healthy agent; 1 is perfectly even. */
+  /** max / max(mean, 1) monitors per healthy agent; 1 is even, 0 when no monitors. */
   skewRatio: number;
   stackVersion: string;
   issuedTo?: string;

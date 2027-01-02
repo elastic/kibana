@@ -803,20 +803,102 @@ describe('RebalancePrivateLocationShardsTask', () => {
       expect(first.state.shardingMode).toBe('unlicensed');
     });
 
-    it('reports a location error once, then again after it recovers and fails anew', async () => {
+    it('does not report agent churn when no monitors failed over or moved', async () => {
+      givenHealthyLocation();
+      mockRebalanceShards.mockResolvedValue(rebalanceResult({ total: 4 }));
+
+      await run({
+        ...SNAPSHOT_STATE,
+        healthySince: {
+          [healthySinceKey('ap-1', 'agent-1')]: NOW - 1,
+          [healthySinceKey('ap-1', 'agent-3')]: NOW - 1,
+        },
+      });
+
+      expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([]);
+    });
+
+    it('reports recovery when a returning agent crosses RECOVERY_STABILITY_MS and receives monitors', async () => {
       jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
-      jest.spyOn(getAgentInfoModule, 'getAgentInfo').mockRejectedValue(new Error('fleet boom'));
+      const getAgentInfo = jest.spyOn(getAgentInfoModule, 'getAgentInfo').mockResolvedValue(
+        new Map([
+          ['agent-1', agentInfo(NOW)],
+          ['agent-2', agentInfo(NOW)],
+        ])
+      );
+      mockRebalanceShards.mockResolvedValueOnce(rebalanceResult({ total: 4, moved: 0 }));
+
+      // agent-2 just returned; hysteresis prevents moves on this run.
+      const first = await run({
+        ...SNAPSHOT_STATE,
+        healthySince: {
+          [healthySinceKey('ap-1', 'agent-1')]: NOW - RECOVERY_STABILITY_MS - 60_000,
+        },
+      });
+      expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([]);
+
+      // Advance past RECOVERY_STABILITY_MS: agent-2 becomes recovery-eligible and takes monitors.
+      const afterHysteresis = NOW + RECOVERY_STABILITY_MS;
+      jest.setSystemTime(afterHysteresis);
+      getAgentInfo.mockResolvedValue(
+        new Map([
+          ['agent-1', agentInfo(afterHysteresis)],
+          ['agent-2', agentInfo(afterHysteresis)],
+        ])
+      );
+      mockRebalanceShards.mockResolvedValueOnce(rebalanceResult({ total: 4, moved: 2 }));
+
+      await run({ ...first.state, snapshotAt: { 'loc-1': afterHysteresis } });
+
+      expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([
+        expect.objectContaining({
+          reason: 'recovery',
+          monitorsMoved: 2,
+          agentsRecoveryEligible: 2,
+        }),
+      ]);
+    });
+
+    it('reports a location error once with stage and code, not every run', async () => {
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
+      const boom = Object.assign(new Error('fleet timeout'), { code: 'ETIMEDOUT' });
+      jest.spyOn(getAgentInfoModule, 'getAgentInfo').mockRejectedValue(boom);
 
       const first = await run(SNAPSHOT_STATE);
       await run({ ...SNAPSHOT_STATE, ...first.state });
 
       expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([
-        expect.objectContaining({ reason: 'error' }),
+        expect.objectContaining({
+          reason: 'error',
+          errorStage: 'get_agents',
+          errorCode: 'ETIMEDOUT',
+        }),
+      ]);
+    });
+
+    it('reports rebalance_writes as errorStage when rebalanceShards fails', async () => {
+      givenHealthyLocation();
+      mockRebalanceShards.mockRejectedValueOnce({ statusCode: 503, message: 'unavailable' });
+
+      await run(SNAPSHOT_STATE);
+
+      expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([
+        expect.objectContaining({
+          reason: 'error',
+          errorStage: 'rebalance_writes',
+          errorCode: 'http_503',
+        }),
       ]);
     });
 
     it('emits the daily snapshot when due and not again within 24h', async () => {
-      givenHealthyLocation();
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
+      jest.spyOn(getAgentInfoModule, 'getAgentInfo').mockResolvedValue(
+        new Map([
+          ['agent-1', agentInfo(NOW, null, true)],
+          ['agent-2', agentInfo(NOW, null, false)],
+        ])
+      );
       mockRebalanceShards.mockResolvedValue(
         rebalanceResult({
           total: 10,
@@ -832,6 +914,7 @@ describe('RebalancePrivateLocationShardsTask', () => {
         expect.objectContaining({
           agentsTotal: 2,
           agentsHealthy: 2,
+          agentsBrowserCapable: 1,
           monitorsTotal: 10,
           browserMonitors: 4,
           monitorsPerAgentMin: 2,
@@ -840,6 +923,15 @@ describe('RebalancePrivateLocationShardsTask', () => {
         }),
       ]);
       expect(first.state.snapshotAt).toEqual({ 'loc-1': NOW });
+    });
+
+    it('skips pin_drain telemetry when no pins were cleared or failed', async () => {
+      mockGetLicense.mockResolvedValue(licenseMock.createLicense({ license: { type: 'basic' } }));
+      mockClearShardConditions.mockResolvedValue({ cleared: 0, failed: 0 });
+
+      await run();
+
+      expect(eventsOf(PL_SHARDING_STATE_EVENT_TYPE)).toEqual([]);
     });
 
     it('reports mode changes and the pin drain when the license is lost', async () => {
