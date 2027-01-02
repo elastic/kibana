@@ -31,6 +31,7 @@ import { ALERTS_ACTIONS } from '../../lib/apm/user_actions';
 import { EventsTdContent } from '../../../timelines/components/timeline/styles';
 import { AlertContextMenu } from '../../../detections/components/alerts_table/timeline_actions/alert_context_menu';
 import { InvestigateInTimelineAction } from '../../../detections/components/alerts_table/timeline_actions/investigate_in_timeline_action';
+import { InvestigateInDiscoverAction } from '../../../detections/components/alerts_table/timeline_actions/investigate_in_discover_action';
 import * as i18n from './translations';
 import { DEFAULT_ACTION_BUTTON_WIDTH, isAlert } from './helpers';
 import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
@@ -203,6 +204,9 @@ const ActionsComponent: React.FC<ActionsComponentProps> = ({
             key="investigate-in-timeline"
             ecsRowData={ecsData}
           />
+        )}
+        {!disableTimelineAction && timelineId !== TimelineId.active && (
+          <InvestigateInDiscoverAction key="investigate-in-discover" ecsRowData={ecsData} />
         )}
         {!isEventViewer && showNotes && (
           <AddEventNoteAction
