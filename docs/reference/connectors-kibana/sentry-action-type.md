@@ -47,14 +47,9 @@ Authentication
 | `bulkUpdateIssues` | Update status and/or assignee for multiple issues in one call. Parameters: `project` (required), `issueIds` (required), `status`, `assignedTo` (at least one of `status`/`assignedTo` is required). |
 | `deleteIssue` | Permanently delete an issue. Requires the `event:admin` scope. Parameters: `issueId` (required). |
 | `listProjects` | List the organization's projects. Parameters: `cursor`. |
-| `listIssueAlertRules` {applies_to}`stack: preview =9.6` | List issue alert rules configured on a project. Parameters: `project` (required), `cursor`. |
-| `createIssueAlertRule` {applies_to}`stack: preview =9.6` | Create a new issue alert rule. Requires the `alerts:write` scope. Parameters: `project` (required), `name` (required), `conditions` (required), `actions` (required), `actionMatch`, `frequency`. |
-| `updateIssueAlertRule` {applies_to}`stack: preview =9.6` | Update an existing issue alert rule. Requires the `alerts:write` scope. Parameters: `project` (required), `ruleId` (required), `name`, `actionMatch`, `conditions`, `actions`, `frequency`. |
-| `listAlerts` {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` | List the organization's alerts, optionally for one project. Parameters: `project`, `query`, `cursor`. |
-| `createAlert` {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` | Create an alert on a project's issues (`project`) or on other monitors (`monitorIds`). Requires the `alerts:write` scope. Parameters: `name` (required), `triggers` (required), `actions` (required), `project` or `monitorIds` (one is required), `filterMatch`, `filters`, `frequency`, `environment`, `enabled`. |
-| `updateAlert` {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` | Update an alert. Any parameter you leave out keeps its current value. Requires the `alerts:write` scope. Parameters: `alertId` (required), `name`, `triggers`, `actions`, `filterMatch`, `filters`, `frequency`, `environment`, `enabled`. |
-
-{applies_to}`stack: preview =9.6` The `listIssueAlertRules`, `createIssueAlertRule`, and `updateIssueAlertRule` actions fail on Sentry SaaS (`sentry.io`), because Sentry removed the API they use in August 2026. They work only with self-hosted Sentry versions that still provide that API. To manage alerts on Sentry SaaS, upgrade to {{stack}} 9.7 or later and use `listAlerts`, `createAlert`, and `updateAlert`.
+| `listAlerts` | List the organization's alerts, optionally for one project. Parameters: `project`, `query`, `cursor`. |
+| `createAlert` | Create an alert on a project's issues (`project`) or on other monitors (`monitorIds`). Requires the `alerts:write` scope. Parameters: `name` (required), `triggers` (required), `actions` (required), `project` or `monitorIds` (one is required), `filterMatch`, `filters`, `frequency`, `environment`, `enabled`. |
+| `updateAlert` | Update an alert. Any parameter you leave out keeps its current value. Requires the `alerts:write` scope. Parameters: `alertId` (required), `name`, `triggers`, `actions`, `filterMatch`, `filters`, `frequency`, `environment`, `enabled`. |
 
 ## Connector networking configuration [sentry-connector-networking-configuration]
 
