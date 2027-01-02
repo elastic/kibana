@@ -1977,6 +1977,8 @@
       "@kbn/nightshift-investigation-evaluators/*": ["./x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators/*"],
       "@kbn/nightshift-investigations-plugin": ["./x-pack/solutions/observability/plugins/nightshift_investigations"],
       "@kbn/nightshift-investigations-plugin/*": ["./x-pack/solutions/observability/plugins/nightshift_investigations/*"],
+      "@kbn/nightshift-isomer": ["./x-pack/solutions/observability/packages/kbn-nightshift-isomer"],
+      "@kbn/nightshift-isomer/*": ["./x-pack/solutions/observability/packages/kbn-nightshift-isomer/*"],
       "@kbn/nightshift-plugin": ["./x-pack/solutions/observability/plugins/nightshift"],
       "@kbn/nightshift-plugin/*": ["./x-pack/solutions/observability/plugins/nightshift/*"],
       "@kbn/nightshift-shared": ["./x-pack/solutions/observability/packages/kbn-nightshift-shared"],

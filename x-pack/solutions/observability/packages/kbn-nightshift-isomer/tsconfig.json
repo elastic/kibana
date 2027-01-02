@@ -1,0 +1,18 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "types": ["jest", "node", "react"]
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["target/**/*"],
+  "kbn_references": [
+    "@kbn/i18n",
+    "@kbn/isomer",
+    "@kbn/isomer-components",
+    "@kbn/nightshift-shared",
+    "@kbn/proposals-common",
+    "@kbn/significant-events-schema",
+    "@kbn/utility-types"
+  ]
+}

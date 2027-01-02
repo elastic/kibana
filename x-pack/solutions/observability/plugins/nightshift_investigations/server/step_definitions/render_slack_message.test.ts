@@ -11,7 +11,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import { InvestigationLocatorDefinition } from '../../common/locators';
 import { getTestIsomerRuntime } from '../lib/notifications/notification_routing.mock';
-import type { SlackBlock } from '../lib/notifications/investigation_slack_composition';
+import type { SlackBlock } from '@kbn/nightshift-isomer';
 import { renderSlackMessageStepDefinition } from './render_slack_message';
 
 jest.mock('@kbn/workflows-extensions/server', () => ({

@@ -6,10 +6,10 @@
  */
 
 import type { IsomerPluginStart } from '@kbn/isomer-plugin/server';
+import { renderInvestigationSlackMessage } from '@kbn/nightshift-isomer';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { InvestigationLocator } from '../../common/locators';
 import type { GetInvestigationsClient } from '../routes/types';
-import { renderInvestigationSlackMessage } from '../lib/notifications/investigation_slack_composition';
 import {
   renderSlackMessageStepCommonDefinition,
   renderSlackMessageStepInputSchema,
@@ -45,7 +45,7 @@ export const renderSlackMessageStepDefinition = ({
         spaceId
       ).getNotifiableInvestigation(investigationId);
       return {
-        output: renderInvestigationSlackMessage({
+        output: await renderInvestigationSlackMessage({
           runtime: await getIsomerRuntime(),
           investigation,
           url: new URL(

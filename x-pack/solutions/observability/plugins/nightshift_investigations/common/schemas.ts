@@ -266,8 +266,3 @@ export type V2AlertSnapshot = z.infer<typeof v2AlertSnapshotSchema>;
 export type InvestigationAlertSnapshot = z.infer<typeof investigationAlertSnapshotSchema>;
 export type AlertInvestigationContext = z.infer<typeof alertInvestigationContextSchema>;
 export type InvestigationContext = z.infer<typeof freeFormContextSchema>;
-
-/** The lifecycle phase an investigation notification reports. */
-export const notificationPhaseSchema = lazySchema(() =>
-  z.enum(['started', 'completed', 'failed', 'timed_out'])
-);

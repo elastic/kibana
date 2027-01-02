@@ -9,36 +9,14 @@ import { i18n } from '@kbn/i18n';
 import type { JsonObject } from '@kbn/utility-types';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
-import type { ProposalConfidence, ProposalImpact } from '@kbn/proposals-common';
+import type { NotifiableInvestigation } from '@kbn/nightshift-isomer';
 import { investigationNotificationDestinationSchema } from '../../../common';
-import type { InvestigationNotificationDestination, Severity } from '../../../common';
+import type { InvestigationNotificationDestination } from '../../../common';
 import { InvalidNotificationDestinationError } from '../../client/errors';
 import type { NotificationPhase, NotificationOutcome } from './notification_routing';
 import { slackNotificationHandler } from './slack_notification';
 
-/** What a lifecycle message says about an investigation. */
-export interface NotifiableInvestigation {
-  investigation_id: string;
-  title: string;
-  severity?: Severity;
-  summary?: string;
-  /** The conclusion: what caused it. */
-  verdict?: string;
-  impact?: { summary?: string; entities?: ReadonlyArray<{ name: string }> };
-  hypotheses?: ReadonlyArray<{
-    candidate: string;
-    confidence: number;
-    status: string;
-    reason?: string;
-  }>;
-  /** Pending proposed actions; the message lists them in its details. */
-  recommendations?: ReadonlyArray<{
-    title: string;
-    impact?: ProposalImpact;
-    confidence?: ProposalConfidence;
-  }>;
-  error?: string;
-}
+export type { NotifiableInvestigation } from '@kbn/nightshift-isomer';
 
 export interface NotificationExecution {
   actionId: string;
@@ -68,7 +46,7 @@ export interface NotificationDeliveryContext {
 
 export interface NotificationHandler {
   validateParams: (params: JsonObject) => void;
-  prepareDelivery: (context: NotificationDeliveryContext) => NotificationDelivery;
+  prepareDelivery: (context: NotificationDeliveryContext) => Promise<NotificationDelivery>;
 }
 
 const getNotificationHandler = (type: string): NotificationHandler => {
@@ -94,7 +72,7 @@ export const validateNotificationDestination = (
 /** Prepares connector parameters and delivery confirmation using the selected notification handler. */
 export const prepareNotificationDelivery = (
   context: NotificationDeliveryContext
-): NotificationDelivery => {
+): Promise<NotificationDelivery> => {
   const notificationDestination = investigationNotificationDestinationSchema.parse(
     context.notificationDestination
   );

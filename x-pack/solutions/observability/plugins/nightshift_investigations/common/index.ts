@@ -65,9 +65,9 @@ export {
   MAX_INVESTIGATION_NOTIFICATIONS,
   MAX_RULE_TYPE_CONTEXT_LENGTH,
   MAX_V2_ALERT_DATA_LENGTH,
-  notificationPhaseSchema,
   v2AlertSnapshotSchema,
 } from './schemas';
+export { MAX_KEYWORD_LENGTH, notificationPhaseSchema } from '@kbn/nightshift-shared';
 
 import type {
   AlertInvestigationContext,
@@ -161,9 +161,6 @@ export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
 
 /** Answers one telemetry question from the sandbox without running an investigation. */
 export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
-
-/** Bound for investigation ids, concurrency keys, and other keyword-sized strings. */
-export const MAX_KEYWORD_LENGTH = 500;
 
 export const DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID = 'manual';
 

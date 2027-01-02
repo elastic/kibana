@@ -9,7 +9,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { types } from '@kbn/storage-adapter';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import { defineInvestigationAttachment } from '@kbn/agentic-investigations-plugin/server';
-import type { notificationPhaseSchema } from '../../../common';
 import { investigationNotificationDestinationSchema } from '../../../common';
 
 export const NOTIFICATION_ROUTING_ATTACHMENT_TYPE = 'nightshift.notification_routing';
@@ -84,7 +83,7 @@ export const notificationRoutingSchema = lazySchema(() =>
   storedNotificationRoutingSchema.extend({ id: identifier })
 );
 
-export type NotificationPhase = z.infer<typeof notificationPhaseSchema>;
+export type { NotificationPhase } from '@kbn/nightshift-shared';
 export type NotificationAttempt = z.infer<typeof notificationAttemptSchema>;
 export type NotificationOutcome = Pick<
   NotificationAttempt,
