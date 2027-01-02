@@ -229,6 +229,7 @@ network:
     - calendar-json.googleapis.com
     - cloudresourcemanager.googleapis.com
     - container.googleapis.com
+    - crowdsecurity.github.io
     - csrc.nist.gov
     - dac-static.atlassian.com
     - developer.atlassian.com

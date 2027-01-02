@@ -91,3 +91,9 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: get_ip_reputation
+    type: crowdsec_cti.getIpReputation
+    connector-id: __CROWDSEC_CTI_CONNECTOR_ID__
+    with:
+      ip: 192.0.2.10

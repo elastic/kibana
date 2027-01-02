@@ -206,6 +206,13 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__CROWDSEC_CTI_CONNECTOR_ID__',
+        name: 'scout-rebuild-crowdsec-cti',
+        connectorTypeId: '.crowdsec_cti',
+        // Creating a connector does not call out, so the CTI API is never reached.
+        secrets: { authType: 'api_key_header', 'x-api-key': 'scout' },
+      },
     ],
     knownGaps: [],
   },
