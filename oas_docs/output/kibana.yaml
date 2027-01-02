@@ -175577,6 +175577,9 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFiltersOperation'
           description: Breakdown dimension configuration using date histogram, terms, numeric histogram, value ranges, or custom filters.
           title: Breakdown Operation
+        x_aggregate_first:
+          description: When `true`, aggregates X before Y. Defaults to `false` (Y before X).
+          type: boolean
         'y':
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_visDateHistogramOperation'
@@ -201938,6 +201941,9 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFiltersOperation'
           description: Breakdown dimension configuration using date histogram, terms, numeric histogram, value ranges, or custom filters.
           title: Breakdown Operation
+        x_aggregate_first:
+          description: When `true`, aggregates X before Y. Defaults to `false` (Y before X).
+          type: boolean
         'y':
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_visDateHistogramOperation'

@@ -155,6 +155,9 @@ const heatmapSharedConfigSchema = lazySchema(() =>
 
 const heatmapAxesConfigShape = {
   x: bucketOperationDefinitionSchema,
+  x_aggregate_first: z.boolean().optional().meta({
+    description: 'When `true`, aggregates X before Y. Defaults to `false` (Y before X).',
+  }),
   y: bucketOperationDefinitionSchema.optional(),
 };
 
