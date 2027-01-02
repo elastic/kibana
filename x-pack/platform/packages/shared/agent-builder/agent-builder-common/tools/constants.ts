@@ -34,6 +34,8 @@ export const platformCoreTools = {
   listWorkflowExecutions: platformCoreTool('list_workflow_executions'),
   findWorkflows: platformCoreTool('find_workflows'),
   productDocumentation: platformCoreTool('product_documentation'),
+  elasticDocsGetDocument: platformCoreTool('elastic_docs_get_document'),
+  elasticApiReference: platformCoreTool('elastic_api_reference'),
   cases: platformCoreTool('cases'),
   integrationKnowledge: platformCoreTool('integration_knowledge'),
   // SML tools
@@ -202,6 +204,8 @@ export const defaultAgentToolIds = [
   platformCoreTools.smlAttach,
   platformCoreTools.executeConnectorSubAction,
   platformCoreTools.productDocumentation,
+  platformCoreTools.elasticDocsGetDocument,
+  platformCoreTools.elasticApiReference,
 ];
 
 /**

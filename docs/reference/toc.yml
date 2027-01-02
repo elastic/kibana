@@ -7,6 +7,7 @@ toc:
   - file: configuration-reference.md
     children:
       - file: cloud/elastic-cloud-kibana-settings.md
+      - file: configuration-reference/agent-builder-settings.md
       - file: configuration-reference/alerting-settings.md
       - file: configuration-reference/apm-settings.md
       - file: configuration-reference/search-sessions-settings.md

@@ -1,0 +1,43 @@
+---
+# This file is used to generate "Agent Builder settings" page in the product docs
+# For the schema and an example refer to the automated settings reference:
+# https://github.com/elastic/docs-builder/blob/main/docs/syntax/automated_settings.md
+
+product: Kibana
+collection: Agent Builder settings in Kibana
+id: agent-builder-settings
+page_description: |
+  You do not need to configure any settings to use Agent Builder in {{kib}}. To control whether its built-in tools can read the public Elastic documentation, you can configure the following settings in the `kibana.yml` file:
+
+groups:
+  - group: Elastic documentation tools
+    id: agent-builder-elastic-docs-settings
+    settings:
+
+      - setting: xpack.agentBuilderPlatform.elasticDocs.enabled
+        description: |
+          Controls whether Agent Builder's built-in documentation tools read the public Elastic documentation. By default, these tools are available to the Elastic AI Agent, and to any custom agent that has **Enable Elastic capabilities** turned on:
+
+          * `platform.core.product_documentation` searches the documentation. It searches the public documentation first, and uses the product documentation that you installed from the GenAI Settings page, if any, when the public documentation is turned off or cannot be reached. The public documentation covers all Elastic products and needs no installation. The installed documentation covers {{es}}, {{kib}}, {{observability}} and {{elastic-sec}} only.
+          * `platform.core.elastic_docs_get_document` reads one documentation page.
+          * `platform.core.elastic_api_reference` searches and reads REST API operations.
+
+          When this is `true`, each tool call sends a request to the server at `xpack.agentBuilderPlatform.elasticDocs.url`. The request carries the search text, page URL, or API operation that the agent chose, which can be derived from the user's question, and a `User-Agent` header that names the {{kib}} version.
+
+          Set this to `false` on air-gapped or restricted deployments, or wherever prompts must not leave your network. When the server cannot be reached, a request fails after at most 10 seconds. When this is `false`, nothing calls out: `platform.core.product_documentation` uses only the documentation that you installed, and the other two tools are not available to agents.
+        datatype: bool
+        default: true
+        applies_to:
+          stack: ga 9.7
+          self: ga
+
+      - setting: xpack.agentBuilderPlatform.elasticDocs.url
+        description: |
+          The base URL of the Elastic documentation that the tools read. The tools send API requests to `<url>/_api/v1` and read pages as Markdown from `<url>/<page path>.md`. The tools only request, and only follow redirects to, addresses on this origin and under this path.
+
+          Change it only to point at a server that serves the same API and Markdown pages.
+        datatype: string
+        default: "https://www.elastic.co/docs"
+        applies_to:
+          stack: ga 9.7
+          self: ga
