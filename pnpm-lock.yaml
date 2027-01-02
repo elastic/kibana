@@ -6194,7 +6194,7 @@ importers:
         version: link:packages/kbn-yarn-lock-validator
       '@msw/serve':
         specifier: 0.11.0
-        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
+        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.12(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
       '@octokit/rest':
         specifier: 22.0.1
         version: 22.0.1
@@ -6832,8 +6832,8 @@ importers:
         specifier: 5.5.0
         version: 5.5.0
       msw:
-        specifier: 3.0.11
-        version: 3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: 3.0.12
+        version: 3.0.12(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       nock:
         specifier: 14.0.17
         version: 14.0.17
@@ -7245,21 +7245,15 @@ importers:
 
   src/core/packages/base/browser: {}
 
-
   src/core/packages/base/common: {}
-
 
   src/core/packages/base/server: {}
 
-
   src/core/packages/capabilities/browser: {}
-
 
   src/core/packages/capabilities/common: {}
 
   src/core/packages/capabilities/server: {}
-
-
 
   src/core/packages/chrome/app-header: {}
 
@@ -7325,8 +7319,6 @@ importers:
 
   src/core/packages/data-streams/server: {}
 
-
-
   src/core/packages/deprecations/browser: {}
 
   src/core/packages/deprecations/browser-internal: {}
@@ -7357,11 +7349,7 @@ importers:
 
   src/core/packages/doc-links/browser: {}
 
-
-
   src/core/packages/doc-links/server: {}
-
-
 
   src/core/packages/elasticsearch/client-server-internal: {}
 
@@ -7376,7 +7364,6 @@ importers:
   src/core/packages/elasticsearch/server-utils: {}
 
   src/core/packages/environment/server: {}
-
 
   src/core/packages/execution-context/browser: {}
 
@@ -7468,7 +7455,6 @@ importers:
 
   src/core/packages/integrations/browser: {}
 
-
   src/core/packages/lifecycle/browser: {}
 
   src/core/packages/lifecycle/browser-internal: {}
@@ -7505,10 +7491,7 @@ importers:
 
   src/core/packages/mount-utils/browser: {}
 
-
   src/core/packages/node/server: {}
-
-
 
   src/core/packages/notifications/browser: {}
 
@@ -7542,17 +7525,11 @@ importers:
 
   src/core/packages/preboot/server: {}
 
-
-
   src/core/packages/pricing/browser: {}
-
-
 
   src/core/packages/pricing/common: {}
 
   src/core/packages/pricing/server: {}
-
-
 
   src/core/packages/pubsub/server: {}
 
@@ -7636,7 +7613,6 @@ importers:
 
   src/core/packages/theme/browser: {}
 
-
   src/core/packages/threads/server-internal: {}
 
   src/core/packages/ui-settings/browser: {}
@@ -7662,8 +7638,6 @@ importers:
   src/core/packages/usage-data/server-mocks: {}
 
   src/core/packages/user-activity/server: {}
-
-
 
   src/core/packages/user-profile/browser: {}
 
@@ -20368,6 +20342,7 @@ packages:
 
   license-checker@25.0.1:
     resolution: {integrity: sha512-mET5AIwl7MR2IAKYYoVBBpV0OnkKQ1xGj2IMMeEFIs42QAkEVjRtFZGWmQ28WeU7MP779iAgOaOy93Mn44mn6g==}
+    deprecated: "This package has been\_deprecated. Please switch to @lizenz/checker."
     hasBin: true
 
   lie@3.3.0:
@@ -21210,8 +21185,8 @@ packages:
     engines: {node: '>=18.19.0'}
     hasBin: true
 
-  msw@3.0.11:
-    resolution: {integrity: sha512-+GcjqNEEo8Z1v6xtGI1+4b8zMmqBjb8najJKKfqXSRHn08uuwVrSdls3R/K9at0JGASzkahJ08n6b3irThS+BA==}
+  msw@3.0.12:
+    resolution: {integrity: sha512-GzSeNZMpgbo52yi4cthsRtrUdUlHKluJYk48rzGmCzckZgTtFB6SWzupa4zyOdEx8DEQv9HMaJAiqeHY0un6ZQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -28858,9 +28833,9 @@ snapshots:
   '@moonrepo/core-windows-x64-msvc@2.6.9':
     optional: true
 
-  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
+  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.12(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
     dependencies:
-      msw: 3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+      msw: 3.0.12(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       ws: 8.23.4
     optionalDependencies:
       express: 5.2.1(supports-color@10.2.2)
@@ -38494,7 +38469,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  msw@3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
+  msw@3.0.12(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
     dependencies:
       '@inquirer/confirm': 6.4.1(@types/node@24.10.13)
       '@msw/url': 0.1.3
