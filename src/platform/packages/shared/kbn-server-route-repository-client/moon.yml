@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/core-lifecycle-browser'
   - '@kbn/core-http-browser'
   - '@kbn/sse-utils-client'
+  - '@kbn/zod'
 tags:
   - shared-browser
   - package

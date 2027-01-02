@@ -11,11 +11,10 @@ import type { CoreSetup } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { z } from '@kbn/zod/v4';
-import * as t from 'io-ts';
 import { NEVER } from 'rxjs';
 import * as makeZodValidationObject from './make_zod_validation_object';
 import { registerRoutes } from './register_routes';
-import { passThroughValidationObject, noParamsValidationObject } from './validation_objects';
+import { noParamsValidationObject } from './validation_objects';
 import type { ServerRouteRepository } from '@kbn/server-route-repository-utils';
 
 const disabledAuthz = {
@@ -107,7 +106,7 @@ describe('registerRoutes', () => {
     expect(internalRoute.options).toEqual({
       access: 'internal',
     });
-    expect(internalRoute.validate).toEqual(noParamsValidationObject);
+    expect(internalRoute.validate()).toEqual(noParamsValidationObject);
 
     const [internalRouteWithSecurity] = post.mock.calls[1];
 
@@ -129,7 +128,7 @@ describe('registerRoutes', () => {
 
     const [versionedRoute] = postAddVersion.mock.calls[0];
     expect(versionedRoute.version).toEqual('version');
-    expect(versionedRoute.validate).toStrictEqual({
+    expect(versionedRoute.validate()).toStrictEqual({
       request: noParamsValidationObject,
     });
 
@@ -194,13 +193,13 @@ describe('registerRoutes', () => {
     } satisfies ServerRouteRepository);
 
     const [internalRoute] = post.mock.calls[0];
-    expect(internalRoute.validate).toEqual({
+    expect(internalRoute.validate()).toEqual({
       request: noParamsValidationObject,
       response: responses,
     });
 
     const [versionedRoute] = postAddVersion.mock.calls[0];
-    expect(versionedRoute.validate).toEqual({
+    expect(versionedRoute.validate()).toEqual({
       request: noParamsValidationObject,
       response: responses,
     });
@@ -370,7 +369,7 @@ describe('registerRoutes', () => {
       }),
     });
 
-    it('uses Core validation', () => {
+    it('defers Core validation schema construction until validate() is invoked', () => {
       callRegisterRoutes({
         'POST /internal/route': {
           endpoint: 'POST /internal/route',
@@ -380,8 +379,10 @@ describe('registerRoutes', () => {
       });
 
       const [internalRoute] = post.mock.calls[0];
+      expect(makeZodValidationObjectSpy).not.toHaveBeenCalled();
+      const validationObject = internalRoute.validate();
       expect(makeZodValidationObjectSpy).toHaveBeenCalledWith(zodParamsRt);
-      expect(internalRoute.validate).toEqual(makeZodValidationObjectSpy.mock.results[0].value);
+      expect(validationObject).toEqual(makeZodValidationObjectSpy.mock.results[0].value);
     });
 
     it('passes on params', async () => {
@@ -390,78 +391,6 @@ describe('registerRoutes', () => {
         'POST /internal/route': {
           endpoint: 'POST /internal/route',
           params: zodParamsRt,
-          handler,
-        },
-      });
-
-      const [_, wrappedHandler] = post.mock.calls[0];
-
-      await wrappedHandler(
-        mockContext,
-        {
-          ...mockRequest,
-          params: {
-            pathParam: 'path',
-          },
-          query: {
-            queryParam: 'query',
-          },
-          body: {
-            bodyParam: 'body',
-          },
-        },
-        kibanaResponseFactory
-      );
-
-      expect(handler).toHaveBeenCalledTimes(1);
-      const [args] = handler.mock.calls[0];
-      const { params } = args;
-      expect(params).toEqual({
-        path: {
-          pathParam: 'path',
-        },
-        query: {
-          queryParam: 'query',
-        },
-        body: {
-          bodyParam: 'body',
-        },
-      });
-    });
-  });
-
-  describe('when using io-ts', () => {
-    const iotsParamsRt = t.type({
-      body: t.type({
-        bodyParam: t.string,
-      }),
-      query: t.type({
-        queryParam: t.string,
-      }),
-      path: t.type({
-        pathParam: t.string,
-      }),
-    });
-
-    it('bypasses Core validation', () => {
-      callRegisterRoutes({
-        'POST /internal/route': {
-          endpoint: 'POST /internal/route',
-          params: iotsParamsRt,
-          handler: jest.fn,
-        },
-      });
-
-      const [internalRoute] = post.mock.calls[0];
-      expect(internalRoute.validate).toEqual(passThroughValidationObject);
-    });
-
-    it('decodes params', async () => {
-      const handler = jest.fn();
-      callRegisterRoutes({
-        'POST /internal/route': {
-          endpoint: 'POST /internal/route',
-          params: iotsParamsRt,
           handler,
         },
       });

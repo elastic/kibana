@@ -7,7 +7,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import Boom from '@hapi/boom';
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import { wildcardQuery } from '@kbn/observability-plugin/server';
 import type { estypes } from '@elastic/elasticsearch';
 import type { AWSIndexName } from '../../../common/aws_firehose';
@@ -110,12 +110,14 @@ const createFirehoseOnboardingFlowRoute = createObservabilityOnboardingServerRou
 
 const hasFirehoseDataRoute = createObservabilityOnboardingServerRoute({
   endpoint: 'GET /internal/observability_onboarding/firehose/has-data',
-  params: t.type({
-    query: t.type({
-      streamName: t.string,
-      stackName: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        streamName: boundedString({ maxLength: 512 }),
+        stackName: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       enabled: false,

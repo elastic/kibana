@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import Boom from '@hapi/boom';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
@@ -56,18 +56,9 @@ export interface ApiEndpointVerificationResponse {
 
 const MAX_API_KEY_ID_LENGTH = 64;
 
-export interface ApiKeyIdBrand {
-  readonly ApiKeyId: unique symbol;
-}
-
 // The id is opaque to us, only its shape is worth guarding. An empty id makes Elasticsearch
 // list every key the caller owns, which passes the ownership check and searches for nothing.
-const apiKeyIdRt = t.brand(
-  t.string,
-  (value): value is t.Branded<string, ApiKeyIdBrand> =>
-    value.length > 0 && value.length <= MAX_API_KEY_ID_LENGTH,
-  'ApiKeyId'
-);
+const apiKeyIdSchema = boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }).min(1);
 
 // ES-compatible bulk availability is based on managed ingest URL presence, not the legacy OTLP feature flag.
 export const hasManagedElasticsearchBulkEndpoint = (managedOtlpServiceUrl?: string): boolean =>
@@ -171,17 +162,19 @@ const createApiKeyRoute = createObservabilityOnboardingServerRoute({
       reason: 'Authorization is checked by custom logic using the Elasticsearch client',
     },
   },
-  params: t.type({
-    path: t.type({
-      id: t.keyof({
-        [ApiEndpointId.Prometheus]: null,
-        [ApiEndpointId.OpenTelemetry]: null,
-        [ApiEndpointId.Elasticsearch]: null,
-        [ApiEndpointId.Supabase]: null,
-        [ApiEndpointId.Vercel]: null,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        id: z.enum([
+          ApiEndpointId.Prometheus,
+          ApiEndpointId.OpenTelemetry,
+          ApiEndpointId.Elasticsearch,
+          ApiEndpointId.Supabase,
+          ApiEndpointId.Vercel,
+        ]),
       }),
-    }),
-  }),
+    })
+  ),
   async handler(resources): Promise<ApiEndpointApiKeyResponse> {
     const {
       context,
@@ -255,11 +248,13 @@ const verificationRoute = createObservabilityOnboardingServerRoute({
       reason: 'Authorization is checked by custom logic using the Elasticsearch client',
     },
   },
-  params: t.type({
-    query: t.type({
-      apiKeyId: apiKeyIdRt,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        apiKeyId: apiKeyIdSchema,
+      }),
+    })
+  ),
   async handler(resources): Promise<ApiEndpointVerificationResponse> {
     const {
       context,

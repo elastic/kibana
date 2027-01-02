@@ -9,7 +9,6 @@
 
 export enum KbnZodTypes {
   BooleanFromString = 'BooleanFromString',
-  PassThroughAny = 'PassThroughAny',
 }
 
 export interface KbnZodType {

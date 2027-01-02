@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import type {
   DataStreamDocsStat,
   FailedDocsDetails,
   FailedDocsErrorsResponse,
 } from '../../../../common/api_types';
-import { rangeRt, typesRt } from '../../../types/default_api_types';
+import { rangeSchema, typesSchema } from '../../../types/default_api_types';
 import { createDatasetQualityServerRoute } from '../../create_datasets_quality_server_route';
 import { getFailedDocsPaginated } from './get_failed_docs';
 import { getFailedDocsDetails } from './get_failed_docs_details';
@@ -19,15 +19,14 @@ import { getFailedDocsErrors } from './get_failed_docs_errors';
 
 const failedDocsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/failed_docs',
-  params: t.type({
-    query: t.intersection([
-      rangeRt,
-      t.type({ types: typesRt }),
-      t.partial({
-        datasetQuery: t.string,
+  params: lazySchema(() =>
+    z.object({
+      query: rangeSchema.extend({
+        types: typesSchema,
+        datasetQuery: boundedString({ maxLength: 1024 }).optional(),
       }),
-    ]),
-  }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -67,12 +66,14 @@ const failedDocsRoute = createDatasetQualityServerRoute({
 
 const failedDocsDetailsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/failed_docs',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    query: rangeRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      query: rangeSchema,
+    })
+  ),
   options: {
     tags: [],
   },
@@ -100,12 +101,14 @@ const failedDocsDetailsRoute = createDatasetQualityServerRoute({
 
 const failedDocsErrorsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/failed_docs/errors',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    query: rangeRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      query: rangeSchema,
+    })
+  ),
   options: {
     tags: [],
   },

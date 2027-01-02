@@ -9,15 +9,13 @@
 import * as t from 'io-ts';
 import { DATA_SELECTOR, FAILURE_STORE_SELECTOR } from '../constants';
 
-export const dataStreamTypesRt = t.keyof({
-  logs: null,
-  metrics: null,
-  traces: null,
-  synthetics: null,
-  profiling: null,
-});
+export const DATA_STREAM_TYPES = ['logs', 'metrics', 'traces', 'synthetics', 'profiling'] as const;
 
-export type DataStreamType = t.TypeOf<typeof dataStreamTypesRt>;
+export type DataStreamType = (typeof DATA_STREAM_TYPES)[number];
+
+export const dataStreamTypesRt = t.keyof(
+  Object.fromEntries(DATA_STREAM_TYPES.map((type) => [type, null])) as Record<DataStreamType, null>
+);
 
 export const dataStreamSelectorsRt = t.keyof({
   [FAILURE_STORE_SELECTOR]: null,

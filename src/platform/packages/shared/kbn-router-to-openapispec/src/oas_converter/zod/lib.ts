@@ -9,7 +9,6 @@
 
 import { z, isZod } from '@kbn/zod';
 import type { OasMetaExtensions } from '@kbn/zod';
-import { isPassThroughAny } from '@kbn/zod-helpers/v4';
 import type { OpenAPIV3 } from 'openapi-types';
 
 import type { ConvertOptions, KnownParameters } from '../../type';
@@ -267,30 +266,9 @@ const convertObjectMembersToParameterObjects = (
   });
 };
 
-// Returns a z.ZodRawShape to passes through all known parameters with z.any
-const getPassThroughShape = (knownParameters: KnownParameters, isPathParameter = false) => {
-  const passThroughShape: Record<string, z.ZodTypeAny> = {};
-  for (const [key, { optional }] of Object.entries(knownParameters)) {
-    passThroughShape[key] = optional && !isPathParameter ? z.string().optional() : z.string();
-  }
-  return passThroughShape as z.ZodRawShape;
-};
-
 export const convertQuery = (schema: unknown, opts: ConvertOptions = {}) => {
   assertInstanceOfZodType(schema);
   const unwrappedSchema = unwrapZodType(schema, true);
-
-  if (isPassThroughAny(unwrappedSchema)) {
-    return {
-      query: convertObjectMembersToParameterObjects(
-        getPassThroughShape({}, false),
-        true,
-        undefined,
-        opts.env
-      ),
-      shared: {},
-    };
-  }
 
   if (!instanceofZodTypeObject(unwrappedSchema)) {
     throw createError('Query schema must be an _object_ schema validator!');
@@ -318,18 +296,6 @@ export const convertPathParameters = (
 
   if (paramsCount === 0 && instanceofZodTypeLikeVoid(unwrappedSchema)) {
     return { params: [], shared: {} };
-  }
-
-  if (isPassThroughAny(unwrappedSchema)) {
-    return {
-      params: convertObjectMembersToParameterObjects(
-        getPassThroughShape(knownParameters, true),
-        true,
-        undefined,
-        opts.env
-      ),
-      shared: {},
-    };
   }
 
   if (!instanceofZodTypeObject(unwrappedSchema)) {

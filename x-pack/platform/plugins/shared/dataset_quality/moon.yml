@@ -89,6 +89,8 @@ dependsOn:
   - '@kbn/scout-synthtrace'
   - '@kbn/synthtrace-client'
   - '@kbn/core-http-browser'
+  - '@kbn/zod'
+  - '@kbn/zod-helpers'
 tags:
   - plugin
   - prod

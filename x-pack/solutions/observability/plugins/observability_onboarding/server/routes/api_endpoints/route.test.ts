@@ -6,7 +6,6 @@
  */
 
 import Boom from '@hapi/boom';
-import { isRight } from 'fp-ts/Either';
 import { of } from 'rxjs';
 import type { ElasticsearchConfig } from '@kbn/core/server';
 import { ApiEndpointId } from '../../../common/api_endpoints';
@@ -167,18 +166,18 @@ describe('api_endpoints handler', () => {
 const createKeyEndpoint =
   'POST /internal/observability_onboarding/api_endpoints/create_key/{id}' as const;
 
-describe('create_key path codec', () => {
+describe('create_key path schema', () => {
   const { params } = apiEndpointsRouteRepository[createKeyEndpoint];
 
   it.each(['supabase', 'vercel', 'opentelemetry', 'prometheus', 'elasticsearch'])(
     'accepts %s',
     (id) => {
-      expect(isRight(params.decode({ path: { id } }))).toBe(true);
+      expect(params.safeParse({ path: { id } }).success).toBe(true);
     }
   );
 
   it('rejects unknown ids', () => {
-    expect(isRight(params.decode({ path: { id: 'netlify' } }))).toBe(false);
+    expect(params.safeParse({ path: { id: 'netlify' } }).success).toBe(false);
   });
 });
 

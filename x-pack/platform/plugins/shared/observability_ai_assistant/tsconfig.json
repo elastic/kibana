@@ -61,6 +61,7 @@
     "@kbn/usage-collection-plugin",
     "@kbn/agent-builder-browser",
     "@kbn/zod",
+    "@kbn/zod-helpers",
     "@kbn/search-inference-endpoints",
     "@kbn/inference-connectors",
     "@kbn/react-query",

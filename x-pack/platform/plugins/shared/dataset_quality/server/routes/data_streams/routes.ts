@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
-import { toBooleanRt } from '@kbn/io-ts-utils';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
+import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import type {
   CheckAndLoadIntegrationResponse,
   DataStreamDetails,
@@ -23,7 +23,7 @@ import type {
 } from '../../../common/api_types';
 import { indexNameToDataStreamParts } from '../../../common/utils';
 import { dataStreamService, datasetQualityPrivileges } from '../../services';
-import { rangeRt, typeRt, typesRt } from '../../types/default_api_types';
+import { rangeSchema, typeSchema, typesSchema } from '../../types/default_api_types';
 import { createDatasetQualityESClient } from '../../utils';
 import { createDatasetQualityServerRoute } from '../create_datasets_quality_server_route';
 import { checkAndLoadIntegration } from './check_and_load_integration';
@@ -46,17 +46,20 @@ import { getDataStreamDefaultRetentionPeriod } from './get_data_streams_default_
 
 const statsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/stats',
-  params: t.type({
-    // Each branch declares both keys so strict excess-key validation accepts
-    // requests that carry `types` and `datasetQuery` together.
-    query: t.intersection([
-      t.union([
-        t.intersection([t.type({ types: typesRt }), t.partial({ datasetQuery: t.string })]),
-        t.intersection([t.type({ datasetQuery: t.string }), t.partial({ types: typesRt })]),
-      ]),
-      t.partial({ includeCreationDate: toBooleanRt, statsTypes: typesRt }),
-    ]),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z
+        .object({
+          types: typesSchema.optional(),
+          datasetQuery: boundedString({ maxLength: 1024 }).optional(),
+          includeCreationDate: BooleanFromString.optional(),
+          statsTypes: typesSchema.optional(),
+        })
+        .refine((q) => q.types !== undefined || q.datasetQuery !== undefined, {
+          message: 'Either types or datasetQuery must be provided',
+        }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -151,15 +154,14 @@ const statsRoute = createDatasetQualityServerRoute({
 
 const degradedDocsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/degraded_docs',
-  params: t.type({
-    query: t.intersection([
-      rangeRt,
-      t.type({ types: typesRt }),
-      t.partial({
-        datasetQuery: t.string,
+  params: lazySchema(() =>
+    z.object({
+      query: rangeSchema.extend({
+        types: typesSchema,
+        datasetQuery: boundedString({ maxLength: 1024 }).optional(),
       }),
-    ]),
-  }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -191,9 +193,11 @@ const degradedDocsRoute = createDatasetQualityServerRoute({
 
 const totalDocsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/total_docs',
-  params: t.type({
-    query: t.intersection([rangeRt, typeRt]),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: rangeSchema.extend(typeSchema.shape),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -244,15 +248,14 @@ const totalDocsRoute = createDatasetQualityServerRoute({
 
 const nonAggregatableDatasetsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/non_aggregatable',
-  params: t.type({
-    query: t.intersection([
-      rangeRt,
-      t.type({ types: typesRt }),
-      t.partial({
-        dataStream: t.string,
+  params: lazySchema(() =>
+    z.object({
+      query: rangeSchema.extend({
+        types: typesSchema,
+        dataStream: boundedString({ maxLength: 512 }).optional(),
       }),
-    ]),
-  }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -278,12 +281,14 @@ const nonAggregatableDatasetsRoute = createDatasetQualityServerRoute({
 
 const nonAggregatableDatasetRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/non_aggregatable',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    query: rangeRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      query: rangeSchema,
+    })
+  ),
   options: {
     tags: [],
   },
@@ -310,12 +315,14 @@ const nonAggregatableDatasetRoute = createDatasetQualityServerRoute({
 
 const degradedFieldsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/degraded_fields',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    query: rangeRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      query: rangeSchema,
+    })
+  ),
   options: {
     tags: [],
   },
@@ -354,12 +361,14 @@ const degradedFieldsRoute = createDatasetQualityServerRoute({
 const degradedFieldValuesRoute = createDatasetQualityServerRoute({
   endpoint:
     'GET /internal/dataset_quality/data_streams/{dataStream}/degraded_field/{degradedField}/values',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-      degradedField: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+        degradedField: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -387,11 +396,13 @@ const degradedFieldValuesRoute = createDatasetQualityServerRoute({
 
 const dataStreamSettingsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/settings',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -423,11 +434,13 @@ const dataStreamSettingsRoute = createDatasetQualityServerRoute({
 
 const checkAndLoadIntegrationRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/integration/check',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -462,12 +475,14 @@ const checkAndLoadIntegrationRoute = createDatasetQualityServerRoute({
 
 const dataStreamDetailsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/data_streams/{dataStream}/details',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    query: rangeRt,
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      query: rangeSchema,
+    })
+  ),
   options: {
     tags: [],
   },
@@ -519,15 +534,17 @@ const dataStreamDetailsRoute = createDatasetQualityServerRoute({
 const analyzeDegradedFieldRoute = createDatasetQualityServerRoute({
   endpoint:
     'GET /internal/dataset_quality/data_streams/{dataStream}/degraded_field/{degradedField}/analyze',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-      degradedField: t.string,
-    }),
-    query: t.type({
-      lastBackingIndex: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+        degradedField: boundedString({ maxLength: 512 }),
+      }),
+      query: z.object({
+        lastBackingIndex: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -556,14 +573,16 @@ const analyzeDegradedFieldRoute = createDatasetQualityServerRoute({
 
 const updateFieldLimitRoute = createDatasetQualityServerRoute({
   endpoint: 'PUT /internal/dataset_quality/data_streams/{dataStream}/update_field_limit',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    body: t.type({
-      newFieldLimit: t.number,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      body: z.object({
+        newFieldLimit: z.number(),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -593,11 +612,13 @@ const updateFieldLimitRoute = createDatasetQualityServerRoute({
 
 const rolloverDataStream = createDatasetQualityServerRoute({
   endpoint: 'POST /internal/dataset_quality/data_streams/{dataStream}/rollover',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },
@@ -624,15 +645,17 @@ const rolloverDataStream = createDatasetQualityServerRoute({
 
 const updateFailureStoreRoute = createDatasetQualityServerRoute({
   endpoint: 'PUT /internal/dataset_quality/data_streams/{dataStream}/update_failure_store',
-  params: t.type({
-    path: t.type({
-      dataStream: t.string,
-    }),
-    body: t.type({
-      failureStoreEnabled: t.boolean,
-      customRetentionPeriod: t.union([t.string, t.undefined]),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        dataStream: boundedString({ maxLength: 512 }),
+      }),
+      body: z.object({
+        failureStoreEnabled: z.boolean(),
+        customRetentionPeriod: boundedString({ maxLength: 64 }).optional(),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },

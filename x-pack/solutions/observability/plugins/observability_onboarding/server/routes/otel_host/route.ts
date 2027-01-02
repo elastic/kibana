@@ -6,7 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import Boom from '@hapi/boom';
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticAgentVersionInfo } from '../../../common/types';
@@ -85,9 +85,14 @@ const setupFlowRoute = createObservabilityOnboardingServerRoute({
 
 const hasOtelHostDataRoute = createObservabilityOnboardingServerRoute({
   endpoint: 'GET /internal/observability_onboarding/otel_host/has-data',
-  params: t.type({
-    query: t.intersection([t.type({ start: t.string }), t.partial({ osType: t.string })]),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        start: boundedString({ maxLength: 128 }),
+        osType: boundedString({ maxLength: 128 }).optional(),
+      }),
+    })
+  ),
   security: {
     authz: {
       enabled: false,

@@ -6,7 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import Boom from '@hapi/boom';
 import type { estypes } from '@elastic/elasticsearch';
 import { createManagedOtlpServiceApiKey } from '../../lib/api_key/create_managed_otlp_service_api_key';
@@ -68,12 +68,14 @@ const createCloudForwarderOnboardingFlowRoute = createObservabilityOnboardingSer
 
 const hasCloudForwarderDataRoute = createObservabilityOnboardingServerRoute({
   endpoint: 'GET /internal/observability_onboarding/cloudforwarder/has-data',
-  params: t.type({
-    query: t.type({
-      logType: t.keyof({ vpcflow: null, elbaccess: null, cloudtrail: null }),
-      start: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        logType: z.enum(['vpcflow', 'elbaccess', 'cloudtrail']),
+        start: boundedString({ maxLength: 128 }),
+      }),
+    })
+  ),
   security: {
     authz: {
       enabled: false,

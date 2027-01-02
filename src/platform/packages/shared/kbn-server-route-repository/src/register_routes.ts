@@ -23,13 +23,12 @@ import type {
 import { parseEndpoint } from '@kbn/server-route-repository-utils';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream } from '@kbn/sse-utils-server';
-import { isZod } from '@kbn/zod/v4';
 import { merge, omit } from 'lodash';
 import type { Observable } from 'rxjs';
 import { isObservable } from 'rxjs';
 import { makeZodValidationObject } from './make_zod_validation_object';
-import { validateAndDecodeParams } from './validate_and_decode_params';
-import { noParamsValidationObject, passThroughValidationObject } from './validation_objects';
+import { stripNullishRequestParameters } from './strip_nullish_request_parameters';
+import { noParamsValidationObject } from './validation_objects';
 
 const CLIENT_CLOSED_REQUEST = {
   statusCode: 499,
@@ -70,7 +69,14 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
       response: KibanaResponseFactory
     ) => {
       try {
-        const validatedParams = validateAndDecodeParams(request, params);
+        const validatedParams =
+          params === undefined
+            ? undefined
+            : stripNullishRequestParameters({
+                params: request.params,
+                body: request.body,
+                query: request.query,
+              });
 
         const { aborted, result } = await Promise.race([
           handler({
@@ -165,14 +171,12 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
 
     logger.debug(`Registering endpoint ${endpoint}`);
 
-    let validationObject;
-    if (params === undefined) {
-      validationObject = noParamsValidationObject;
-    } else if (isZod(params)) {
-      validationObject = makeZodValidationObject(params as ZodParamsObject);
-    } else {
-      validationObject = passThroughValidationObject;
-    }
+    // Defer building the validation object to first request so lazySchema() proxies
+    // are not materialized synchronously during plugin.setup().
+    const makeValidationObject = () =>
+      params === undefined
+        ? noParamsValidationObject
+        : makeZodValidationObject(params as ZodParamsObject);
 
     const access = options?.access ?? (pathname.startsWith('/internal/') ? 'internal' : 'public');
 
@@ -187,8 +191,8 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
           },
           security,
           validate: responses
-            ? { request: validationObject, response: responses }
-            : validationObject,
+            ? () => ({ request: makeValidationObject(), response: responses })
+            : makeValidationObject,
         },
         wrappedHandler
       );
@@ -215,10 +219,10 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
         {
           version,
           options,
-          validate: {
-            request: validationObject,
+          validate: () => ({
+            request: makeValidationObject(),
             ...(responses ? { response: responses } : {}),
-          },
+          }),
         },
         wrappedHandler
       );

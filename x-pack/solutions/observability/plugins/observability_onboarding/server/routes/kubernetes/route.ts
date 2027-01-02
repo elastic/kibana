@@ -6,8 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import * as t from 'io-ts';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import Boom from '@hapi/boom';
 import { termQuery } from '@kbn/observability-plugin/server';
 import type { estypes } from '@elastic/elasticsearch';
@@ -43,9 +42,11 @@ export interface HasKubernetesDataRouteResponse {
 
 const createKubernetesOnboardingFlowRoute = createObservabilityOnboardingServerRoute({
   endpoint: 'POST /internal/observability_onboarding/kubernetes/flow',
-  params: t.type({
-    body: t.type({ pkgName: t.union([t.literal('kubernetes'), t.literal('kubernetes_otel')]) }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({ pkgName: z.enum(['kubernetes', 'kubernetes_otel']) }),
+    })
+  ),
   security: {
     authz: {
       enabled: false,

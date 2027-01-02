@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import * as t from 'io-ts';
+import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import type { IntegrationType, IntegrationDashboardsResponse } from '../../../common/api_types';
 import { createDatasetQualityServerRoute } from '../create_datasets_quality_server_route';
 import { getIntegrations } from './get_integrations';
@@ -39,11 +39,13 @@ const integrationsRoute = createDatasetQualityServerRoute({
 
 const integrationDashboardsRoute = createDatasetQualityServerRoute({
   endpoint: 'GET /internal/dataset_quality/integrations/{integration}/dashboards',
-  params: t.type({
-    path: t.type({
-      integration: t.string,
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        integration: boundedString({ maxLength: 512 }),
+      }),
+    })
+  ),
   options: {
     tags: [],
   },

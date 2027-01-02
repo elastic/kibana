@@ -24,7 +24,6 @@ import type {
 } from '@kbn/core/server';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import type { z } from '@kbn/zod/v4';
-import type * as t from 'io-ts';
 import type { Observable } from 'rxjs';
 import type { Readable } from 'stream';
 import type { Required, RequiredKeys, ValuesType } from 'utility-types';
@@ -32,26 +31,13 @@ import type { Required, RequiredKeys, ValuesType } from 'utility-types';
 type MaybeOptional<T extends { params?: Record<string, any> }> =
   RequiredKeys<T['params']> extends never ? { params?: T['params'] } : { params: T['params'] };
 
-type WithoutIncompatibleMethods<T extends t.Any> = Omit<T, 'encode' | 'asEncoder'> & {
-  encode: t.Encode<any, any>;
-  asEncoder: () => t.Encoder<any, any>;
-};
-
-export interface RouteParams {
-  path?: any;
-  query?: any;
-  body?: any;
-}
-
 export type ZodParamsObject = z.ZodObject<{
   path?: z.ZodType;
   query?: z.ZodType;
   body?: z.ZodType;
 }>;
 
-export type IoTsParamsObject = WithoutIncompatibleMethods<t.Type<RouteParams>>;
-
-export type RouteParamsRT = IoTsParamsObject | ZodParamsObject;
+export type RouteParamsRT = ZodParamsObject;
 export type ServerRouteHandlerResources = Record<string, any>;
 
 export interface ServerRouteCreateOptions {
@@ -195,28 +181,18 @@ export type ServerRouteRepository = Record<
 >;
 
 type ClientRequestParamsOfType<TRouteParamsRT extends RouteParamsRT> =
-  TRouteParamsRT extends t.Mixed
+  z.input<TRouteParamsRT> extends Record<string, any>
     ? MaybeOptional<{
-        params: t.OutputOf<TRouteParamsRT>;
+        params: z.input<TRouteParamsRT>;
       }>
-    : TRouteParamsRT extends z.ZodType
-      ? z.input<TRouteParamsRT> extends Record<string, any>
-        ? MaybeOptional<{
-            params: z.input<TRouteParamsRT>;
-          }>
-        : never
-      : never;
+    : never;
 
 type DecodedRequestParamsOfType<TRouteParamsRT extends RouteParamsRT> =
-  TRouteParamsRT extends t.Mixed
+  TRouteParamsRT extends z.ZodType<infer O extends Record<string, any>>
     ? MaybeOptional<{
-        params: t.TypeOf<TRouteParamsRT>;
+        params: O;
       }>
-    : TRouteParamsRT extends z.ZodType<infer O extends Record<string, any>>
-      ? MaybeOptional<{
-          params: O;
-        }>
-      : never;
+    : never;
 
 export type EndpointOf<TServerRouteRepository extends ServerRouteRepository> =
   keyof TServerRouteRepository & string;
