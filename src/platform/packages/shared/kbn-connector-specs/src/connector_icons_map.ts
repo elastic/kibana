@@ -658,6 +658,13 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
   ],
   [
+    '.glimps_malware',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconGlimpsMalware" */ './specs/glimps_malware/icon')
+    ),
+  ],
+  [
     '.cisa_kev',
     lazy(() => import(/* webpackChunkName: "connectorIconCisaKev" */ './specs/cisa_kev/icon')),
   ],

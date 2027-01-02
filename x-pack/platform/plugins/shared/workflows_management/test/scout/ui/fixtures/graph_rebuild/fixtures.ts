@@ -206,6 +206,18 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__GLIMPS_MALWARE_CONNECTOR_ID__',
+        name: 'scout-rebuild-glimps-malware',
+        connectorTypeId: '.glimps_malware',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: {
+          authType: 'api_key_header_with_tls',
+          apiKey: 'scout',
+          headerField: 'X-Auth-Token',
+        },
+      },
     ],
     knownGaps: [],
   },

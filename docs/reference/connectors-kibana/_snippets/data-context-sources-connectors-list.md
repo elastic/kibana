@@ -144,6 +144,7 @@
 - [AlienVault OTX](/reference/connectors-kibana/alienvault-otx-action-type.md): Retrieve community-driven threat intelligence.
 - [Censys](/reference/connectors-kibana/censys-action-type.md): Enrich hosts, web properties, and certificates, submit assets for rescanning, and run CensEye threat-hunting jobs.
 - [CISA KEV](/reference/connectors-kibana/cisa-kev-action-type.md): Check CVEs against the CISA Known Exploited Vulnerabilities catalog and list catalog entries by vendor, product, or date added.
+- [GLIMPS Malware](/reference/connectors-kibana/glimps-malware-action-type.md): Find file analyses by SHA-256, submit files, read verdicts, export reports, and check URLs.
 - [Google Threat Intelligence](/reference/connectors-kibana/google-threat-intelligence-action-type.md): Search threat collections and IOC streams, enrich IP, domain, URL, and file indicators, and scan URLs.
 - [GreyNoise](/reference/connectors-kibana/greynoise-action-type.md): Detect and classify Internet scanning noise.
 - [MISP](/reference/connectors-kibana/misp-action-type.md): Search attributes and events, check indicators and warninglists, and write sightings, events, attributes, and tags back to MISP.

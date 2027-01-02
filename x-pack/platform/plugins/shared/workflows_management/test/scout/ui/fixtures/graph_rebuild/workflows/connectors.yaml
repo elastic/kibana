@@ -91,3 +91,13 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: submit_file
+    type: glimps_malware.submitFile
+    connector-id: __GLIMPS_MALWARE_CONNECTOR_ID__
+    with:
+      file: TVogc2FtcGxl
+      fileName: sample.exe
+      tags:
+        - scout
+      bypassCache: true
