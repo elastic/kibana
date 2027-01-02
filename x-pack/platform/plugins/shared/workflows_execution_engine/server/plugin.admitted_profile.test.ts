@@ -150,4 +150,84 @@ describe('admitted profile', () => {
     ).rejects.toThrow('You do not have permission to execute this workflow.');
     expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
   });
+
+  it('stores the admitted profile when testing a saved private workflow with unsaved YAML via an API key', async () => {
+    mockGetWorkflow.mockResolvedValue({
+      id: workflow.id,
+      enabled: true,
+      owner_id: 'u_alice',
+      access_control: { access_mode: 'private', entries: [] },
+    });
+    coreStart.userProfile.getCurrentProfileId.mockResolvedValue('u_alice');
+
+    await pluginStart.executeWorkflow(
+      { ...workflow, isTestRun: true, isEphemeral: true },
+      { spaceId: 'default' },
+      request
+    );
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        admittedProfileUid: 'u_alice',
+        executedByUser: { name: 'api-key-user', username: 'api-key-user' },
+      }),
+      expect.anything()
+    );
+  });
+
+  it('stores the admitted profile when testing a single step of a saved private workflow via an API key', async () => {
+    mockGetWorkflow.mockResolvedValue({
+      id: workflow.id,
+      enabled: true,
+      owner_id: 'u_alice',
+      access_control: { access_mode: 'private', entries: [] },
+    });
+    coreStart.userProfile.getCurrentProfileId.mockResolvedValue('u_alice');
+
+    await pluginStart.executeWorkflowStep(
+      { ...workflow, isTestRun: true, isEphemeral: true, spaceId: 'default' },
+      'step-1',
+      undefined,
+      {},
+      request
+    );
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        admittedProfileUid: 'u_alice',
+        stepId: 'step-1',
+        executedByUser: { name: 'api-key-user', username: 'api-key-user' },
+      })
+    );
+  });
+
+  it('refuses editor YAML and single-step tests on a saved private workflow for an unauthorized profile', async () => {
+    mockGetWorkflow.mockResolvedValue({
+      id: workflow.id,
+      enabled: true,
+      owner_id: 'u_alice',
+      access_control: { access_mode: 'private', entries: [] },
+    });
+    coreStart.userProfile.getCurrentProfileId.mockResolvedValue('u_bob');
+
+    await expect(
+      pluginStart.executeWorkflow(
+        { ...workflow, isTestRun: true, isEphemeral: true },
+        { spaceId: 'default' },
+        request
+      )
+    ).rejects.toThrow('You do not have permission to execute this workflow.');
+
+    await expect(
+      pluginStart.executeWorkflowStep(
+        { ...workflow, isTestRun: true, isEphemeral: true, spaceId: 'default' },
+        'step-1',
+        undefined,
+        {},
+        request
+      )
+    ).rejects.toThrow('You do not have permission to execute this workflow.');
+
+    expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+  });
 });

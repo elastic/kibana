@@ -25,6 +25,10 @@ import {
   withVerifiedOwnerCredential,
 } from '@kbn/workflows/server';
 import type { ContextDependencies } from '../workflow_context_manager/types';
+import {
+  throwIfWorkflowTaskAborted,
+  WorkflowTaskManagerAbortError,
+} from '../workflow_task_shutdown';
 
 export type StoredWorkflow = Pick<
   EsWorkflow,
@@ -67,8 +71,21 @@ export const isOwnerRun = (execution: EsWorkflowExecution): boolean =>
   !execution.isEphemeral &&
   !execution.stepId &&
   !execution.context?.debug &&
-  !execution.context?.contextOverride &&
-  execution.triggeredBy !== 'scheduled';
+  !execution.context?.contextOverride;
+
+export const getOwnerExecutionError = (error: unknown) => ({
+  type: 'OwnerExecutionError',
+  message: Boom.isBoom(error) ? error.message : 'Could not verify workflow owner access.',
+});
+
+export const getOwnerEffectiveIdentity = ({ owner, activationId }: OwnerCredentialParams) => ({
+  type: 'user' as const,
+  mode: 'owner' as const,
+  username: owner.username,
+  realm: owner.realm,
+  profileUid: owner.profile_uid,
+  activationId,
+});
 
 /** Checks the calling credential itself, not the user who originally started the parent. */
 export const assertParentCanExecute = async (
@@ -106,9 +123,14 @@ const currentActivation = (
 const checkProfiles = (
   { authz, coreStart }: OwnerDependencies,
   spaceId: string,
-  uids: Set<string>
+  uids: Set<string>,
+  onError?: (error: Error) => void
 ): Promise<OwnerProfileAccess> =>
-  checkOwnerProfilesExecuteAccess({ authz, userProfile: coreStart.userProfile }, spaceId, uids);
+  checkOwnerProfilesExecuteAccess(
+    { authz, userProfile: coreStart.userProfile, onError },
+    spaceId,
+    uids
+  );
 
 const errorForCredentialStatus = (
   status: Exclude<OwnerCredentialStatusResult['status'], 'valid'>
@@ -137,18 +159,6 @@ const assertOwnerAccess = (
   if (status !== 'valid') throw errorForCredentialStatus(status);
 };
 
-const toOwnerIdentity = ({
-  owner,
-  activationId,
-}: OwnerCredentialParams): WorkflowEffectiveIdentity => ({
-  type: 'user',
-  mode: 'owner',
-  username: owner.username,
-  realm: owner.realm,
-  profileUid: owner.profile_uid,
-  activationId,
-});
-
 const verifyOwnerDeps = (dependencies: OwnerDependencies) => ({
   credentials: dependencies.ownerCredentials,
   elasticsearch: dependencies.coreStart.elasticsearch,
@@ -162,19 +172,45 @@ export const withOwnerRequest = async <T>(
   spaceId: string,
   dependencies: OwnerDependencies,
   callback: (owner: ResolvedOwnerRequest) => Promise<T>,
-  expected?: OwnerExecution
+  expected?: OwnerExecution,
+  options?: { signal?: AbortSignal; onError?: (error: Error) => void }
 ): Promise<T> => {
-  const params = currentActivation(workflow, spaceId, expected);
-  const profiles = await checkProfiles(dependencies, spaceId, new Set([params.owner.profile_uid]));
-  assertOwnerAccess(workflow, params, profiles);
-  const effectiveIdentity = toOwnerIdentity(params);
-  const result = await withVerifiedOwnerCredential(
-    params,
-    verifyOwnerDeps(dependencies),
-    (runRequest) => callback({ runRequest, effectiveIdentity })
-  );
-  if (result.status !== 'valid') throw errorForCredentialStatus(result.status);
-  return result.value;
+  const signal = options?.signal;
+  throwIfWorkflowTaskAborted(signal);
+  // Profile and credential-store calls have no signal API. Stop waiting on abort, and
+  // detach before entering execution so cancellation never races an active runner.
+  const aborted = Promise.withResolvers<never>();
+  const abort = () => aborted.reject(signal?.reason ?? new WorkflowTaskManagerAbortError());
+  const detach = () => signal?.removeEventListener('abort', abort);
+  signal?.addEventListener('abort', abort, { once: true });
+  const verify = async () => {
+    const params = currentActivation(workflow, spaceId, expected);
+    const profiles = await checkProfiles(
+      dependencies,
+      spaceId,
+      new Set([params.owner.profile_uid]),
+      options?.onError
+    );
+    throwIfWorkflowTaskAborted(options?.signal);
+    assertOwnerAccess(workflow, params, profiles);
+    const effectiveIdentity = getOwnerEffectiveIdentity(params);
+    const result = await withVerifiedOwnerCredential(
+      params,
+      { ...verifyOwnerDeps(dependencies), ...options },
+      (runRequest) => {
+        detach();
+        throwIfWorkflowTaskAborted(signal);
+        return callback({ runRequest, effectiveIdentity });
+      }
+    );
+    if (result.status !== 'valid') throw errorForCredentialStatus(result.status);
+    return result.value;
+  };
+  try {
+    return await Promise.race([verify(), aborted.promise]);
+  } finally {
+    detach();
+  }
 };
 
 const BULK_CREDENTIAL_CONCURRENCY = 5;
@@ -233,7 +269,10 @@ export const withBulkOwnerRequests = async <T>(
       // scheduling finishes would deadlock batches larger than the concurrency limit.
       const opened = Promise.withResolvers<void>();
       const scope = withVerifiedOwnerCredential(params, deps, (runRequest) => {
-        resolved.set(workflow, { runRequest, effectiveIdentity: toOwnerIdentity(params) });
+        resolved.set(workflow, {
+          runRequest,
+          effectiveIdentity: getOwnerEffectiveIdentity(params),
+        });
         opened.resolve();
         return release.promise;
       }).then((result) => {
@@ -256,14 +295,26 @@ export const assertOwnerRunCurrent = async (
   workflow: StoredWorkflow,
   execution: EsWorkflowExecution,
   request: KibanaRequest,
-  dependencies: OwnerDependencies
+  dependencies: OwnerDependencies,
+  options?: { signal?: AbortSignal; onError?: (error: Error) => void }
 ): Promise<void> => {
   if (!workflow.enabled && !execution.isTestRun) throw Boom.forbidden('The workflow is disabled.');
   const params = currentActivation(workflow, execution.spaceId, execution);
   const uid = params.owner.profile_uid;
-  const profiles = await checkProfiles(dependencies, execution.spaceId, new Set([uid]));
+  const profiles = await checkProfiles(
+    dependencies,
+    execution.spaceId,
+    new Set([uid]),
+    options?.onError
+  );
+  throwIfWorkflowTaskAborted(options?.signal);
   assertOwnerAccess(workflow, params, profiles);
   assertCredentialValid(
-    await authenticateOwnerCredentialRequest(request, params, dependencies.coreStart.elasticsearch)
+    await authenticateOwnerCredentialRequest(
+      request,
+      params,
+      dependencies.coreStart.elasticsearch,
+      options
+    )
   );
 };

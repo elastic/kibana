@@ -36,6 +36,7 @@ describe.each([
           workflowTaskManager: { isResumeInProgress: async () => false },
           internalResumeWorkflowExecution: handOff,
           assertLicensed: async () => {},
+          assertOwnerCanResume: async () => {},
           resolveResumedBy: async () => 'analyst',
           logger: loggingSystemMock.createLogger(),
         },

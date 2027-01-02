@@ -116,6 +116,7 @@ export const checkOwnerProfilesExecuteAccess = async (
   deps: {
     authz?: OwnerProfilePrivilegeChecker;
     userProfile: Pick<CoreStart['userProfile'], 'bulkGet'>;
+    onError?: (error: Error) => void;
   },
   spaceId: string,
   uids: Set<string>
@@ -144,7 +145,8 @@ export const checkOwnerProfilesExecuteAccess = async (
         .map(({ uid }) => uid)
     );
     return { allowed, unavailable };
-  } catch {
+  } catch (error) {
+    if (error instanceof Error) deps.onError?.(error);
     return null;
   }
 };
@@ -153,11 +155,15 @@ export const checkOwnerProfilesExecuteAccess = async (
 export const authenticateOwnerCredentialRequest = async (
   request: KibanaRequest,
   params: OwnerCredentialParams,
-  elasticsearch: CoreStart['elasticsearch']
+  elasticsearch: CoreStart['elasticsearch'],
+  options?: Pick<VerifyStoredOwnerCredentialDeps, 'signal' | 'onError'>
 ): Promise<OwnerCredentialCheckResult> => {
   if (request.spaceId !== params.spaceId) return { status: 'unavailable' };
   try {
-    const user = await elasticsearch.client.asScoped(request).asCurrentUser.security.authenticate();
+    const { security } = elasticsearch.client.asScoped(request).asCurrentUser;
+    const user = options?.signal
+      ? await security.authenticate({}, { signal: options.signal })
+      : await security.authenticate();
     if (user.enabled === false) return { status: 'access_denied' };
     if (user.username !== params.owner.username) return { status: 'unavailable' };
     return { status: 'valid', request };
@@ -166,11 +172,14 @@ export const authenticateOwnerCredentialRequest = async (
     const statusCode = err?.statusCode ?? err?.meta?.statusCode;
     if (statusCode === 401) return { status: 'needs_repair' };
     if (statusCode === 403) return { status: 'access_denied' };
+    if (error instanceof Error) options?.onError?.(error);
     return { status: 'unavailable' };
   }
 };
 
 export interface VerifyStoredOwnerCredentialDeps {
+  signal?: AbortSignal;
+  onError?: (error: Error) => void;
   credentials?: OwnerCredentialStoreReader;
   elasticsearch: CoreStart['elasticsearch'];
   isNotFoundError: (error: Error) => boolean;
@@ -197,7 +206,8 @@ export const withVerifiedOwnerCredential = async <T>(
         const verified = await authenticateOwnerCredentialRequest(
           request,
           params,
-          deps.elasticsearch
+          deps.elasticsearch,
+          deps
         );
         if (verified.status !== 'valid') return verified;
         try {
@@ -219,6 +229,7 @@ export const withVerifiedOwnerCredential = async <T>(
     ) {
       return { status: 'needs_repair' };
     }
+    if (error instanceof Error) deps.onError?.(error);
     return { status: 'unavailable' };
   }
 };

@@ -13,6 +13,8 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
+import { INITIATOR_CREDENTIAL_ERROR, isInitiatorRun } from './resolve_initiator_request';
+import { isOwnerRun } from './resolve_owner_request';
 import { getUnsupportedRunAsError } from './unsupported_run_as_mode';
 import {
   finalizeOrphanedCancellation,
@@ -459,13 +461,18 @@ export async function failExecutionMissingIdentity(params: {
     return null;
   }
 
-  const error = getUnsupportedRunAsError(
-    execution.workflowDefinition?.settings,
-    execution.effectiveIdentity
-  ) ?? {
+  const missing = {
     type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
     message: MISSING_EXECUTION_IDENTITY_MESSAGE,
-  };
+  } as const;
+  const error = isInitiatorRun(execution)
+    ? INITIATOR_CREDENTIAL_ERROR
+    : isOwnerRun(execution)
+      ? missing
+      : (getUnsupportedRunAsError(
+          execution.workflowDefinition?.settings,
+          execution.effectiveIdentity
+        ) ?? missing);
   const finalized = await finalizeWorkflowStartFailure({
     workflowRunId,
     spaceId,

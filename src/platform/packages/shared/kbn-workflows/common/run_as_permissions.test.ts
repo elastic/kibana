@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getRunAsPermissions, isOwner } from './run_as_permissions';
+import {
+  getInitiatorTriggerRestriction,
+  getRunAsPermissions,
+  isInitiatorSupportedTriggerType,
+  isOwner,
+} from './run_as_permissions';
 
 const creator = { username: 'alice', realm: 'native', profile_uid: 'u_alice' };
 const editor = { username: 'bob', realm: 'native', profile_uid: 'u_bob' };
@@ -196,5 +201,19 @@ describe('getRunAsPermissions', () => {
       service_account: allowed,
     });
     expect(getRunAsPermissions({ ...input, workflow, caller: editor }).initiator).toEqual(notOwner);
+  });
+
+  it('classifies trigger compatibility consistently for Initiator', () => {
+    expect(isInitiatorSupportedTriggerType('manual')).toBe(true);
+    expect(isInitiatorSupportedTriggerType('form')).toBe(true);
+    expect(isInitiatorSupportedTriggerType('page')).toBe(false);
+    expect(getInitiatorTriggerRestriction([{ type: 'manual' }, { type: 'form' }])).toBeUndefined();
+    expect(getInitiatorTriggerRestriction([{ type: 'manual' }, { type: 'page' }])).toBe(
+      'has_event_trigger'
+    );
+    expect(getInitiatorTriggerRestriction([{ type: 'manual' }, null])).toBe('has_event_trigger');
+    expect(getInitiatorTriggerRestriction([{ type: 'alert' }, { type: 'scheduled' }])).toBe(
+      'has_schedule'
+    );
   });
 });

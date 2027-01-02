@@ -55,6 +55,7 @@
     "@kbn/config",
     "@kbn/core-elasticsearch-client-server-mocks",
     "@kbn/liquid-engine",
+    "@kbn/core-http-server-utils",
   ],
   "exclude": ["target/**/*"]
 }

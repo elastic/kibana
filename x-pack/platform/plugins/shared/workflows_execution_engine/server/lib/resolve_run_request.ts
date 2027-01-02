@@ -10,6 +10,13 @@ import isEqual from 'lodash/isEqual';
 import type { KibanaRequest } from '@kbn/core/server';
 import { getRunAsServiceAccountId, isWorkflowStepTriggered } from '@kbn/workflows';
 import type { WorkflowEffectiveIdentity, WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type { ResolvedExecutionIdentity } from './get_user';
+import {
+  isInitiatorWorkflow,
+  resolveInitiatorRequest,
+  supportsInitiator,
+  supportsInitiatorSource,
+} from './resolve_initiator_request';
 import {
   assertParentCanExecute,
   type BulkOwnerResolution,
@@ -17,7 +24,7 @@ import {
   type StoredWorkflow,
   withOwnerRequest,
 } from './resolve_owner_request';
-import { assertRunAsSupported } from './unsupported_run_as_mode';
+import { assertRunAsSupported, UNSUPPORTED_INITIATOR } from './unsupported_run_as_mode';
 import type { ContextDependencies } from '../workflow_context_manager/types';
 
 export interface RunRequests {
@@ -25,11 +32,15 @@ export interface RunRequests {
   starterRequest: KibanaRequest;
   /** The request the run's task is scheduled with, or an inline run uses. */
   runRequest: KibanaRequest;
-  /** Whose identity the run acts as, when it isn't the starter's. */
+  /** A verified starter snapshot, when admission itself authenticated the caller. */
+  starter?: ResolvedExecutionIdentity;
+  /** Whose identity the run acts as for an explicit Run as setting. */
   effectiveIdentity?: WorkflowEffectiveIdentity;
 }
 
 interface Admission {
+  path: 'execute' | 'step' | 'schedule' | 'bulk';
+  admittedProfileUid?: string;
   stored?: StoredWorkflow | null;
   spaceId: string;
   dependencies: ContextDependencies;
@@ -84,7 +95,7 @@ export const shouldResolveOwnerRun = ({
 }: {
   workflow: WorkflowExecutionEngineModel;
   inheritedIdentity?: WorkflowEffectiveIdentity;
-  admission?: Pick<Admission, 'stored' | 'context'>;
+  admission?: Pick<Admission, 'path' | 'stored' | 'context'>;
 }): boolean =>
   Boolean(
     admission?.stored &&
@@ -92,8 +103,39 @@ export const shouldResolveOwnerRun = ({
     isOwnerWorkflow(workflow) &&
     !inheritedIdentity &&
     !workflow.isEphemeral &&
+    admission.path !== 'step' &&
     admission.context.triggeredBy !== 'scheduled'
   );
+
+const admitInitiator = (
+  starterRequest: KibanaRequest,
+  workflow: WorkflowExecutionEngineModel,
+  stored: StoredWorkflow,
+  { context, spaceId, dependencies, admittedProfileUid, path }: Admission
+): Promise<RunRequests> => {
+  const triggeredBy = context.triggeredBy as string | undefined;
+  if (
+    stored.deleted_at ||
+    stored.spaceId !== spaceId ||
+    (path !== 'execute' && path !== 'step') ||
+    !supportsInitiatorSource(context, triggeredBy) ||
+    !supportsInitiator(stored.definition) ||
+    !supportsInitiator(workflow.definition)
+  ) {
+    throw Boom.badRequest(UNSUPPORTED_INITIATOR);
+  }
+
+  // Only explicit tests may replace the saved steps, never the saved identity.
+  const child = isWorkflowStepTriggered(triggeredBy);
+  if (workflow.isEphemeral || path === 'step') {
+    if (!workflow.isTestRun || !workflow.isEphemeral || child) {
+      throw Boom.badRequest(UNSUPPORTED_INITIATOR);
+    }
+  } else if (!isEqual(stored.definition, workflow.definition)) {
+    throw Boom.badRequest('Run as initiator requires the latest saved workflow. Reload and retry.');
+  }
+  return resolveInitiatorRequest(starterRequest, spaceId, dependencies, child, admittedProfileUid);
+};
 
 /** Resolves who started a run, and which credential and identity it runs with, scoped to `callback`. */
 export const withRunRequest = async <T>(
@@ -112,28 +154,36 @@ export const withRunRequest = async <T>(
 ): Promise<T> => {
   const settings = workflow.definition?.settings;
   const stored = admission?.stored;
-  if (admission && stored && shouldResolveOwnerRun({ workflow, inheritedIdentity, admission })) {
-    const { spaceId, dependencies, context, bulkOwnerResolved } = admission;
-    if (bulkOwnerResolved) {
-      // `bulkScheduleWorkflow` already validated Owner admission before opening credentials.
-      const resolved = bulkOwnerResolved.get(stored);
-      if (!resolved) {
-        throw Boom.serverUnavailable('The workflow owner credential is unavailable. Please retry.');
-      }
-      if ('error' in resolved) throw resolved.error;
-      return callback({ starterRequest, ...resolved });
+  if (admission && stored && !inheritedIdentity) {
+    if (isInitiatorWorkflow(stored) && isInitiatorWorkflow(workflow)) {
+      const resolved = await admitInitiator(starterRequest, workflow, stored, admission);
+      return callback(resolved);
     }
-    await validateOwnerAdmission({
-      starterRequest,
-      workflow,
-      stored,
-      spaceId,
-      dependencies,
-      context,
-    });
-    return withOwnerRequest(stored, spaceId, dependencies, (owner) =>
-      callback({ starterRequest, ...owner })
-    );
+    if (shouldResolveOwnerRun({ workflow, inheritedIdentity, admission })) {
+      const { spaceId, dependencies, context, bulkOwnerResolved } = admission;
+      if (bulkOwnerResolved) {
+        // `bulkScheduleWorkflow` already validated Owner admission before opening credentials.
+        const resolved = bulkOwnerResolved.get(stored);
+        if (!resolved) {
+          throw Boom.serverUnavailable(
+            'The workflow owner credential is unavailable. Please retry.'
+          );
+        }
+        if ('error' in resolved) throw resolved.error;
+        return callback({ starterRequest, ...resolved });
+      }
+      await validateOwnerAdmission({
+        starterRequest,
+        workflow,
+        stored,
+        spaceId,
+        dependencies,
+        context,
+      });
+      return withOwnerRequest(stored, spaceId, dependencies, (owner) =>
+        callback({ starterRequest, ...owner })
+      );
+    }
   }
   assertRunAsSupported(stored?.definition?.settings);
   assertRunAsSupported(settings, inheritedIdentity);

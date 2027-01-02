@@ -6,14 +6,16 @@
  */
 
 import { withTimeout } from '@kbn/std';
-import type { ParallelConcurrencyObject, StackFrame } from '@kbn/workflows';
-import {
-  DEFAULT_PARALLEL_CONCURRENCY,
-  DEFAULT_PARALLEL_MAX_CONCURRENCY,
-  DEFAULT_PARALLEL_MAX_FAN_OUT,
-  ExecutionStatus,
-} from '@kbn/workflows';
+import type { StackFrame } from '@kbn/workflows';
+import { DEFAULT_PARALLEL_MAX_FAN_OUT, ExecutionStatus } from '@kbn/workflows';
 import type { EnterParallelNode } from '@kbn/workflows/graph';
+import {
+  buildParallelBranchScope,
+  hasRunnableBranch,
+  resolveConcurrency,
+  resolveMode,
+  TERMINAL_BRANCH_STATUSES,
+} from './parallel_scheduling';
 import type {
   ParallelBranchResult,
   ParallelBranchState,
@@ -27,7 +29,6 @@ import type { StepExecutionRuntimeFactory } from '../../workflow_context_manager
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { WorkflowExecutionState } from '../../workflow_context_manager/workflow_execution_state';
 import type { RuntimeGraphView } from '../../workflow_context_manager/workflow_runtime_graph';
-import { WorkflowScopeStack } from '../../workflow_context_manager/workflow_scope_stack';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 import { getIdleTimeoutResumeDeadlineMs } from '../../workflow_execution_loop/handle_execution_delay';
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
@@ -52,16 +53,6 @@ const RETICK_FLOOR_MS = 1_000;
 // its per-branch (or the overall step) timeout. Shared by every timeout path so
 // the per-branch step record carries a consistent reason.
 const PARALLEL_BRANCH_TIMEOUT_MESSAGE = 'Parallel branch was terminated by a timeout.';
-
-const TERMINAL_BRANCH_STATUSES = new Set<ParallelBranchState['status']>([
-  'completed',
-  'failed',
-  'skipped',
-  'timed_out',
-]);
-
-type ParallelMode = 'fail-fast' | 'settled';
-const DEFAULT_PARALLEL_MODE: ParallelMode = 'fail-fast';
 
 export class EnterParallelNodeImpl implements NodeImplementation, CancellableNode {
   /**
@@ -231,7 +222,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
       return;
     }
 
-    const { max, countWaiting } = this.resolveConcurrency();
+    const { max, countWaiting } = resolveConcurrency(this.node);
 
     // A branch occupies a slot while running. When count-waiting is true (the
     // default) a branch parked in a durable wait keeps holding its slot; when
@@ -248,7 +239,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
 
     // fail-fast (default): once a branch has failed (or timed out), stop
     // scheduling branches that have not started yet, but let in-flight drain.
-    const failFast = this.resolveMode() === 'fail-fast';
+    const failFast = resolveMode(this.node) === 'fail-fast';
     const hasFailure = state.branches.some(
       (b) => b.status === 'failed' || b.status === 'timed_out'
     );
@@ -294,7 +285,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
             ? branch.startedAt + branchTimeoutMs
             : undefined;
         const deadline = this.minDefined(overallDeadline, branchDeadline);
-        const branchStackFrames = this.buildBranchStackFramesFrom(baseScope, branch.index);
+        const branchStackFrames = buildParallelBranchScope(this.node, baseScope, branch.index);
         const result = await this.advanceBranch(
           branch.index,
           branchStackFrames,
@@ -745,25 +736,11 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
   }
 
   private buildBranchStackFrames(index: number): StackFrame[] {
-    return this.buildBranchStackFramesFrom(
+    return buildParallelBranchScope(
+      this.node,
       this.wfExecutionRuntimeManager.getCurrentNodeScope(),
       index
     );
-  }
-
-  /**
-   * Builds a branch's stack frames from an explicit base scope. Used during
-   * concurrent advancement so every branch derives from the SAME stable base
-   * captured before any branch ran, never a base mutated by a sibling branch's
-   * temporary scope install.
-   */
-  private buildBranchStackFramesFrom(base: StackFrame[], index: number): StackFrame[] {
-    return WorkflowScopeStack.fromStackFrames(base).enterScope({
-      nodeId: this.node.id,
-      nodeType: this.node.type,
-      stepId: this.node.stepId,
-      scopeId: index.toString(),
-    }).stackFrames;
   }
 
   private computeResumeAt(state: ParallelStepState): Date {
@@ -773,7 +750,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     // is parked in a durable wait. When any branch would advance on the next tick
     // (e.g. queued behind the concurrency window with a free slot), the step must
     // re-tick at the floor — parking until a far-off timeout would strand it.
-    if (this.hasRunnableBranch(state)) {
+    if (hasRunnableBranch(this.node, state)) {
       return new Date(now + RETICK_FLOOR_MS);
     }
 
@@ -817,38 +794,6 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
       return new Date(earliest);
     }
     return new Date(now + RETICK_FLOOR_MS);
-  }
-
-  /**
-   * Whether the next tick would advance at least one branch, mirroring the
-   * tick's scheduling gate: a started non-terminal branch that is not parked in
-   * a durable wait, or a pending branch that is not blocked by fail-fast and has
-   * a free concurrency slot.
-   */
-  private hasRunnableBranch(state: ParallelStepState): boolean {
-    const { max, countWaiting } = this.resolveConcurrency();
-    const failFast = this.resolveMode() === 'fail-fast';
-    const hasFailure = state.branches.some(
-      (b) => b.status === 'failed' || b.status === 'timed_out'
-    );
-    const slotsInUse = state.branches.filter((b) => {
-      if (TERMINAL_BRANCH_STATUSES.has(b.status)) return false;
-      if (b.status !== 'running') return false;
-      if (countWaiting) return true;
-      return !b.waiting;
-    }).length;
-    return state.branches.some((branch) => {
-      if (TERMINAL_BRANCH_STATUSES.has(branch.status)) {
-        return false;
-      }
-      if (branch.started) {
-        return !branch.waiting;
-      }
-      if (failFast && hasFailure) {
-        return false;
-      }
-      return slotsInUse < max;
-    });
   }
 
   /** Earliest idle deadline enclosing a branch: workflow timeout, step-timeout zones, and HITL. */
@@ -980,7 +925,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     // then bubbles it up the scope stack, exactly like a failing atomic step. We
     // still navigate to the exit node so the graph cursor is consistent (the
     // mirror of `navigateToNextNode()` on a failing atomic step).
-    if (this.resolveMode() === 'fail-fast' && failed > 0) {
+    if (resolveMode(this.node) === 'fail-fast' && failed > 0) {
       this.stepExecutionRuntime.failStep(this.buildAggregateFailureError(output), output);
       this.wfExecutionRuntimeManager.navigateToNode(this.node.exitNodeId);
       return;
@@ -1047,37 +992,11 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     return projection;
   }
 
-  private resolveMode(): ParallelMode {
-    return (this.node.configuration.mode as ParallelMode | undefined) ?? DEFAULT_PARALLEL_MODE;
-  }
-
   private resolveTimeoutMs(duration: string | undefined): number | undefined {
     if (!duration) {
       return undefined;
     }
     return parseDuration(duration);
-  }
-
-  private resolveConcurrency(): { max: number; countWaiting: boolean } {
-    const concurrency = this.node.configuration.concurrency;
-    if (concurrency == null) {
-      return { max: DEFAULT_PARALLEL_CONCURRENCY, countWaiting: true };
-    }
-    if (typeof concurrency === 'number') {
-      return { max: this.clampConcurrency(concurrency), countWaiting: true };
-    }
-    const obj = concurrency as ParallelConcurrencyObject;
-    return {
-      max: this.clampConcurrency(obj.max ?? DEFAULT_PARALLEL_CONCURRENCY),
-      countWaiting: obj['count-waiting'] ?? true,
-    };
-  }
-
-  // Defensive runtime clamp: schema validation already rejects values above the
-  // ceiling, but the engine must never let a malformed/legacy definition pin a
-  // worker with an unbounded lane count.
-  private clampConcurrency(requested: number): number {
-    return Math.min(Math.max(1, requested), DEFAULT_PARALLEL_MAX_CONCURRENCY);
   }
 
   private getItems(): unknown[] {

@@ -136,7 +136,7 @@ describe('WorkflowAccessControlService', () => {
       });
     });
 
-    it('allows only the supported mode for a creator with the flag enabled', async () => {
+    it('allows both user modes for a creator with the flag enabled', async () => {
       const enabled = new WorkflowAccessControlService(
         core,
         crud,
@@ -145,7 +145,7 @@ describe('WorkflowAccessControlService', () => {
       );
       expect((await enabled.toDto(document, request)).run_as_permissions).toEqual({
         owner: { allowed: true },
-        initiator: { allowed: false },
+        initiator: { allowed: true },
         service_account: { allowed: true },
       });
     });

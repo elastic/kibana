@@ -7,8 +7,11 @@
 
 import { isAlias, isMap, isScalar, parseDocument } from 'yaml';
 import { findRunAsMode } from '@kbn/workflows';
-import type { RunAsPermissions, WorkflowDetailDto } from '@kbn/workflows';
-import { readRunAs } from '../../../../entities/workflows/store/workflow_detail/utils/run_as_access';
+import type { RunAsPermissionReason, RunAsPermissions, WorkflowDetailDto } from '@kbn/workflows';
+import {
+  getInitiatorRestriction,
+  readRunAs,
+} from '../../../../entities/workflows/store/workflow_detail/utils/run_as_access';
 
 const runAsPath = ['settings', 'run_as'];
 
@@ -24,6 +27,7 @@ export const getRunAsDraft = (yaml: string) => {
   return {
     runAs,
     mode,
+    initiatorRestriction: getInitiatorRestriction(document),
     broken:
       document.errors.length > 0 ||
       !isMap(document.contents) ||
@@ -55,6 +59,7 @@ export const getRunAsDraft = (yaml: string) => {
 /** Only a new workflow lacks a server permission decision. Never infer grants on an existing one. */
 export const getPickerPermissions = (
   workflow: WorkflowDetailDto | undefined,
+  initiatorRestriction: RunAsPermissionReason | undefined,
   accountsEnabled: boolean,
   canCreateAccount: boolean,
   hasCreatorProfile: boolean
@@ -66,7 +71,7 @@ export const getPickerPermissions = (
     ? workflow.run_as_permissions
     : {
         owner: newUserMode,
-        initiator: { allowed: false },
+        initiator: newUserMode,
         service_account: canCreateAccount
           ? { allowed: true }
           : { allowed: false, reason: 'needs_bind_permission' },
@@ -74,6 +79,10 @@ export const getPickerPermissions = (
   if (!permissions) return;
   return {
     ...permissions,
+    initiator:
+      initiatorRestriction && permissions.initiator.allowed
+        ? { allowed: false, reason: initiatorRestriction }
+        : permissions.initiator,
     service_account: accountsEnabled ? permissions.service_account : { allowed: false },
   };
 };

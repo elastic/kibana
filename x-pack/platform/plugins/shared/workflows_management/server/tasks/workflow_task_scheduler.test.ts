@@ -71,6 +71,8 @@ const makeMockTaskManager = (
     ...overrides,
   }) as any;
 
+const makeScheduler = (tm: TaskManagerStartContract, workflow = makeWorkflow()) =>
+  new WorkflowTaskScheduler(mockLogger, tm, async () => workflow);
 const mockRequest = {} as KibanaRequest;
 
 const makeWorkflow = (overrides?: Partial<EsWorkflow>): EsWorkflow => ({
@@ -101,9 +103,22 @@ describe('WorkflowTaskScheduler', () => {
   });
 
   describe('scheduleWorkflowTasks', () => {
+    it('never installs a directly stored Initiator schedule with the editor credential', async () => {
+      const mockTm = makeMockTaskManager();
+      const scheduler = makeScheduler(mockTm);
+      const workflow = makeWorkflow();
+      if (!workflow.definition) throw new Error('Missing definition');
+      workflow.definition.settings = { run_as: ' INITIATOR ' };
+      await expect(
+        scheduler.scheduleWorkflowTasks(workflow, 'default', mockRequest)
+      ).rejects.toThrow('Choose Owner or a service account');
+      expect(mockTm.schedule).not.toHaveBeenCalled();
+      expect(mockTm.removeIfExists).not.toHaveBeenCalled();
+    });
+
     it('schedules a task for each scheduled trigger and returns task IDs', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       const result = await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -126,7 +141,7 @@ describe('WorkflowTaskScheduler', () => {
 
     it('returns empty array when workflow has no scheduled triggers', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       const result = await scheduler.scheduleWorkflowTasks(
         makeWorkflow({
@@ -148,7 +163,7 @@ describe('WorkflowTaskScheduler', () => {
 
     it('returns empty array when definition has no triggers', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       const result = await scheduler.scheduleWorkflowTasks(
         makeWorkflow({ definition: undefined }),
@@ -167,7 +182,7 @@ describe('WorkflowTaskScheduler', () => {
         callCount++;
         return makeTaskInstance(`task-${callCount}`);
       });
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       const result = await scheduler.scheduleWorkflowTasks(
         makeWorkflow({
@@ -195,7 +210,7 @@ describe('WorkflowTaskScheduler', () => {
       mockTm.schedule
         .mockResolvedValueOnce(makeTaskInstance('task-1'))
         .mockRejectedValueOnce(new Error('connection refused'));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await expect(
         scheduler.scheduleWorkflowTasks(
@@ -227,15 +242,181 @@ describe('WorkflowTaskScheduler', () => {
     const withStatus = (message: string, statusCode: number) =>
       Object.assign(new Error(message), { statusCode });
 
+    const scheduledWorkflow = (runAs: string, activationId?: string) =>
+      makeWorkflow({
+        workflowUid: 'uid',
+        run_as_activation_id: activationId,
+        yaml: `settings:\n  run_as: ${runAs}`,
+        definition: {
+          name: 'Scheduled',
+          version: '1',
+          enabled: true,
+          triggers: [{ type: 'scheduled', with: { every: '30s' } }],
+          steps: [],
+          settings: { run_as: runAs },
+        },
+      });
+
+    it('reconciles an older successful replacement against a newer activation with identical YAML', async () => {
+      const tm = makeMockTaskManager();
+      const latest = scheduledWorkflow('owner', 'B');
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(scheduledWorkflow('owner', 'A'))
+        .mockResolvedValue(latest);
+      const scheduler = new WorkflowTaskScheduler(mockLogger, tm, read);
+      await scheduler.updateWorkflowTasks(scheduledWorkflow('owner', 'A'), 'default', mockRequest);
+      expect(
+        tm.schedule.mock.calls.map(([task, options]) => [task.params.activationId, options])
+      ).toEqual([
+        ['A', undefined],
+        ['B', undefined],
+      ]);
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(read).toHaveBeenCalledWith(latest.id, 'default');
+    });
+
+    it.each(['disabled', 'unscheduled', 'new key', 'deleted'])(
+      'leaves a newer save alone before removal (%s)',
+      async (change) => {
+        const tm = makeMockTaskManager();
+        const owner = scheduledWorkflow('owner', 'A');
+        const latest =
+          change === 'deleted'
+            ? null
+            : change === 'disabled'
+              ? { ...owner, enabled: false }
+              : change === 'unscheduled'
+                ? { ...owner, definition: undefined }
+                : scheduledWorkflow('kibana/runner');
+        const scheduler = new WorkflowTaskScheduler(mockLogger, tm, async () => latest);
+        await expect(
+          scheduler.updateWorkflowTasks(owner, 'default', mockRequest)
+        ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+        expect(tm.removeIfExists).not.toHaveBeenCalled();
+        expect(tm.schedule).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['disabled', 'unscheduled'])(
+      'avoids an unversioned delete if the workflow became %s during replacement',
+      async (change) => {
+        const tm = makeMockTaskManager();
+        const owner = scheduledWorkflow('owner', 'A');
+        const latest =
+          change === 'disabled'
+            ? { ...owner, enabled: false }
+            : { ...owner, definition: undefined };
+        const task = makeTaskInstance(taskId, { version: 'v1' });
+        tm.schedule.mockResolvedValue(task);
+        tm.get.mockResolvedValue(task);
+        const scheduler = new WorkflowTaskScheduler(
+          mockLogger,
+          tm,
+          jest.fn().mockResolvedValueOnce(owner).mockResolvedValue(latest)
+        );
+        await scheduler.updateWorkflowTasks(owner, 'default', mockRequest);
+        expect(tm.removeIfExists).toHaveBeenCalledTimes(1);
+        expect(tm.get).toHaveBeenCalledTimes(1);
+        expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('unscheduled'));
+      }
+    );
+
+    it('does not delete the task a concurrent re-enable schedules under the same ID', async () => {
+      const tm = makeMockTaskManager();
+      const owner = scheduledWorkflow('owner', 'A');
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(owner)
+        .mockImplementationOnce(async () => {
+          // A re-enable wins just after the read of the disabled workflow.
+          tm.get.mockResolvedValue(makeTaskInstance(taskId, { version: 'v2' }));
+          return { ...owner, enabled: false };
+        });
+      const scheduler = new WorkflowTaskScheduler(mockLogger, tm, read);
+      await scheduler.updateWorkflowTasks(owner, 'default', mockRequest);
+      expect(tm.removeIfExists).toHaveBeenCalledTimes(1);
+      expect(tm.removeIfExists.mock.invocationCallOrder[0]).toBeLessThan(
+        tm.schedule.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('warns and reports a conflict rather than using the stale request to rebuild a keyed schedule', async () => {
+      const tm = makeMockTaskManager();
+      const owner = scheduledWorkflow('owner', 'A');
+      const scheduler = new WorkflowTaskScheduler(
+        mockLogger,
+        tm,
+        jest.fn().mockResolvedValueOnce(owner).mockResolvedValue(scheduledWorkflow('kibana/runner'))
+      );
+      await expect(
+        scheduler.updateWorkflowTasks(owner, 'default', mockRequest)
+      ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+      expect(tm.schedule).toHaveBeenCalledTimes(1);
+      expect(tm.schedule.mock.calls[0][1]).toBeUndefined();
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('no longer matches'));
+    });
+
+    it('reports a conflict instead of retrying indefinitely when the activation keeps changing', async () => {
+      const tm = makeMockTaskManager();
+      let reads = 0;
+      const scheduler = new WorkflowTaskScheduler(mockLogger, tm, async () =>
+        scheduledWorkflow('owner', String(Math.floor(++reads / 2)))
+      );
+      await expect(
+        scheduler.updateWorkflowTasks(scheduledWorkflow('owner', '0'), 'default', mockRequest)
+      ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+      expect(tm.schedule).toHaveBeenCalledTimes(3);
+    });
+
+    it('replaces the writer key on entry, keeps editor saves keyless and restores keyed scheduling on exit', async () => {
+      const tm = makeMockTaskManager();
+      const read = jest.fn();
+      const scheduler = new WorkflowTaskScheduler(mockLogger, tm, read);
+      const editor = { spaceId: 'default' } as KibanaRequest;
+      const owner = scheduledWorkflow('owner', 'activation');
+      const keyed = scheduledWorkflow('kibana/runner');
+
+      read.mockResolvedValue(keyed);
+      await scheduler.updateWorkflowTasks(keyed, 'default', mockRequest);
+      read.mockResolvedValue(owner);
+      await scheduler.updateWorkflowTasks(owner, 'default', mockRequest);
+      await scheduler.updateWorkflowTasks(owner, 'default', editor);
+      read.mockResolvedValue(keyed);
+      await scheduler.updateWorkflowTasks(keyed, 'default', editor);
+
+      expect(tm.removeIfExists).toHaveBeenCalledTimes(4);
+      expect(tm.schedule.mock.calls.map(([, options]) => options)).toEqual([
+        { request: mockRequest },
+        undefined,
+        undefined,
+        { request: editor },
+      ]);
+      expect(tm.schedule.mock.calls[2][0].params).toEqual({
+        workflowId: owner.id,
+        spaceId: 'default',
+        triggerType: 'scheduled',
+        workflowUid: 'uid',
+        activationId: 'activation',
+        definitionHash: computeDefinitionBinding(owner),
+      });
+      expect(tm.schedule.mock.calls[3][0].params).not.toHaveProperty('activationId');
+    });
+
+    it('never falls back to the writer when the owner activation is missing', async () => {
+      const tm = makeMockTaskManager();
+      await expect(
+        makeScheduler(tm).updateWorkflowTasks(scheduledWorkflow('owner'), 'default', mockRequest)
+      ).rejects.toThrow('owner activation');
+      expect(tm.schedule).not.toHaveBeenCalled();
+    });
+
     it('creates the task with the hash of the saved yaml, from the request', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const saved = makeWorkflow({ yaml: 'name: Saved' });
+      const scheduler = makeScheduler(mockTm, saved);
 
-      await scheduler.scheduleWorkflowTasks(
-        makeWorkflow({ yaml: 'name: Saved' }),
-        'default',
-        mockRequest
-      );
+      await scheduler.scheduleWorkflowTasks(saved, 'default', mockRequest);
 
       expect(mockTm.schedule).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -255,7 +436,7 @@ describe('WorkflowTaskScheduler', () => {
       };
       const scheduleWith = async (overrides: Partial<EsWorkflow>) => {
         const mockTm = makeMockTaskManager();
-        await new WorkflowTaskScheduler(mockLogger, mockTm).scheduleWorkflowTasks(
+        await makeScheduler(mockTm, makeWorkflow(overrides)).scheduleWorkflowTasks(
           makeWorkflow(overrides),
           'default',
           mockRequest
@@ -288,7 +469,7 @@ describe('WorkflowTaskScheduler', () => {
       const mockTm = makeMockTaskManager();
       mockTm.get.mockResolvedValueOnce(makeTaskInstance(taskId, { scheduledAt }));
       mockTm.schedule.mockResolvedValueOnce(makeTaskInstance(taskId));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       const result = await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -314,7 +495,7 @@ describe('WorkflowTaskScheduler', () => {
       mockTm.get.mockRejectedValueOnce(
         SavedObjectsErrorHelpers.createGenericNotFoundError('task', taskId)
       );
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -327,7 +508,7 @@ describe('WorkflowTaskScheduler', () => {
     it('leaves the task alone when reading the existing one fails', async () => {
       const mockTm = makeMockTaskManager();
       mockTm.get.mockRejectedValueOnce(withStatus('Server error', 500));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await expect(
         scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
@@ -340,6 +521,24 @@ describe('WorkflowTaskScheduler', () => {
       const notFound = () => SavedObjectsErrorHelpers.createGenericNotFoundError('task', taskId);
       const conflict = () => SavedObjectsErrorHelpers.createConflictError('task', taskId);
 
+      it('rejects a conflicting task for identical YAML under another activation', async () => {
+        const tm = makeMockTaskManager();
+        const workflow = scheduledWorkflow('owner', 'new');
+        tm.get.mockRejectedValueOnce(notFound()).mockResolvedValueOnce(
+          makeTaskInstance(taskId, {
+            params: {
+              definitionHash: computeDefinitionBinding(workflow),
+              workflowUid: 'uid',
+              activationId: 'old',
+            },
+          })
+        );
+        tm.schedule.mockRejectedValueOnce(conflict());
+        await expect(
+          makeScheduler(tm, workflow).updateWorkflowTasks(workflow, 'default', mockRequest)
+        ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+      });
+
       it('keeps the task another save created for the same yaml', async () => {
         const mockTm = makeMockTaskManager();
         mockTm.get.mockRejectedValueOnce(notFound()).mockResolvedValueOnce(
@@ -348,7 +547,7 @@ describe('WorkflowTaskScheduler', () => {
           })
         );
         mockTm.schedule.mockRejectedValueOnce(conflict());
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         const result = await scheduler.scheduleWorkflowTasks(
           makeWorkflow(),
@@ -370,7 +569,7 @@ describe('WorkflowTaskScheduler', () => {
             makeTaskInstance(taskId, { params: { definitionHash: 'hash-of-another-yaml' } })
           );
         mockTm.schedule.mockRejectedValueOnce(conflict());
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         await expect(
           scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
@@ -382,7 +581,7 @@ describe('WorkflowTaskScheduler', () => {
         const mockTm = makeMockTaskManager();
         mockTm.get.mockRejectedValue(notFound());
         mockTm.schedule.mockRejectedValueOnce(conflict());
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         await expect(
           scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
@@ -404,7 +603,7 @@ describe('WorkflowTaskScheduler', () => {
             status: TaskStatus.Idle,
           })
         );
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -427,7 +626,7 @@ describe('WorkflowTaskScheduler', () => {
               status,
             })
           );
-          const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+          const scheduler = makeScheduler(mockTm);
 
           await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -443,7 +642,7 @@ describe('WorkflowTaskScheduler', () => {
         mockTm.get.mockResolvedValueOnce(
           makeTaskInstance(taskId, { scheduledAt, runAt, schedule: { interval: '10m' } })
         );
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -471,7 +670,7 @@ describe('WorkflowTaskScheduler', () => {
 
       it('removes the task of an earlier save and reports the error', async () => {
         const mockTm = makeMockTaskManager();
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         await expect(
           scheduler.scheduleWorkflowTasks(withInvalidSchedule(), 'default', mockRequest)
@@ -510,7 +709,7 @@ describe('WorkflowTaskScheduler', () => {
             scheduledAt: new Date('2020-01-01T00:00:00.000Z'),
           })
         );
-        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const scheduler = makeScheduler(mockTm);
 
         await expect(
           scheduler.scheduleWorkflowTasks(withEndlessInterval(), 'default', mockRequest)
@@ -524,7 +723,7 @@ describe('WorkflowTaskScheduler', () => {
     it('propagates non-409 errors from schedule', async () => {
       const mockTm = makeMockTaskManager();
       mockTm.schedule.mockRejectedValueOnce(withStatus('Server error', 500));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await expect(
         scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
@@ -535,7 +734,7 @@ describe('WorkflowTaskScheduler', () => {
   describe('unscheduleWorkflowTasks', () => {
     it('removes scheduled task by id', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.unscheduleWorkflowTasks('wf-1');
 
@@ -547,7 +746,7 @@ describe('WorkflowTaskScheduler', () => {
     it('logs error and re-throws when removeIfExists fails', async () => {
       const mockTm = makeMockTaskManager();
       mockTm.removeIfExists.mockRejectedValueOnce(new Error('remove failed'));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await expect(scheduler.unscheduleWorkflowTasks('wf-1')).rejects.toThrow('remove failed');
       expect(mockLogger.error).toHaveBeenCalled();
@@ -560,7 +759,7 @@ describe('WorkflowTaskScheduler', () => {
       mockTm.bulkRemove.mockResolvedValueOnce({
         statuses: [makeBulkRemoveStatus('wf-1', true), makeBulkRemoveStatus('wf-2', true)],
       });
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2']);
 
@@ -573,7 +772,7 @@ describe('WorkflowTaskScheduler', () => {
 
     it('does nothing when workflowIds is empty', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.bulkUnscheduleWorkflowTasks([]);
 
@@ -585,7 +784,7 @@ describe('WorkflowTaskScheduler', () => {
       mockTm.bulkRemove.mockResolvedValueOnce({
         statuses: [makeBulkRemoveStatus('wf-1', true), makeBulkRemoveStatus('wf-2', false, 404)],
       });
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2']);
 
@@ -601,7 +800,7 @@ describe('WorkflowTaskScheduler', () => {
           makeBulkRemoveStatus('wf-3', false, 503, 'unavailable'),
         ],
       });
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await expect(
         scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2', 'wf-3'])
@@ -618,7 +817,7 @@ describe('WorkflowTaskScheduler', () => {
     it('logs error but does not throw when bulkRemove fails', async () => {
       const mockTm = makeMockTaskManager();
       mockTm.bulkRemove.mockRejectedValueOnce(new Error('ES unavailable'));
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await expect(scheduler.bulkUnscheduleWorkflowTasks(['wf-1'])).resolves.toBeUndefined();
       expect(mockLogger.error).toHaveBeenCalledWith(
@@ -630,7 +829,7 @@ describe('WorkflowTaskScheduler', () => {
   describe('updateWorkflowTasks', () => {
     it('replaces the scheduled tasks of the workflow', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.updateWorkflowTasks(makeWorkflow(), 'default', mockRequest);
 
@@ -642,7 +841,7 @@ describe('WorkflowTaskScheduler', () => {
   describe('logging', () => {
     it('logs RRule scheduling details with readable format', async () => {
       const mockTm = makeMockTaskManager();
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const scheduler = makeScheduler(mockTm);
 
       await scheduler.scheduleWorkflowTasks(
         makeWorkflow({

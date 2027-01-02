@@ -139,7 +139,7 @@ export async function collectFullWorkflowYamlValidationResults({
       yamlDocument,
       lineCounter,
       context.lookupServiceAccount,
-      context.runAsModesEnabled ? ['owner'] : []
+      context.runAsModesEnabled ? ['owner', 'initiator'] : []
     )
   );
 

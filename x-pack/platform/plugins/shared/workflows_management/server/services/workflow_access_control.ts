@@ -198,10 +198,10 @@ export class WorkflowAccessControlService {
       savedRunAs: getSavedRunAs(workflow),
     });
     // A stored mode stays readable across rollbacks, but cannot be selected while disabled.
-    if (!this.identities.runAsModesEnabled && permissions.owner.allowed) {
-      permissions.owner = { allowed: false };
+    if (!this.identities.runAsModesEnabled) {
+      if (permissions.owner.allowed) permissions.owner = { allowed: false };
+      if (permissions.initiator.allowed) permissions.initiator = { allowed: false };
     }
-    if (permissions.initiator.allowed) permissions.initiator = { allowed: false };
     return permissions;
   }
 

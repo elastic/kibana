@@ -210,11 +210,12 @@ export class WorkflowExecutionRepository {
 
   public async tryUpdateWorkflowExecutionWithVersion(
     update: Partial<EsWorkflowExecution> & { id: string },
-    revision: { seqNo: number; primaryTerm: number }
+    revision: { seqNo: number; primaryTerm: number },
+    { refresh = 'wait_for' }: { refresh?: boolean | 'wait_for' } = {}
   ): Promise<boolean> {
     const response = await this.workflowExecutionsDataClient.bulk({
       items: [{ operation: 'update', document: update, ...revision }],
-      refresh: 'wait_for',
+      refresh,
     });
     const item = response.items[0];
     if (!item) throw new Error(`Missing update result for workflow execution ${update.id}.`);
@@ -837,7 +838,7 @@ export class WorkflowExecutionRepository {
         {
           operation: 'update',
           documentId: ref.workflowExecutionId,
-          sourceFields: ['spaceId', 'context'] as const,
+          sourceFields: ['spaceId', 'context', 'currentNodeId', 'scopeStack'] as const,
           retryOnConflict: UPDATE_RETRY_ON_CONFLICT,
           updater: (current) => {
             const take = getResumeInputTake(current, ref);

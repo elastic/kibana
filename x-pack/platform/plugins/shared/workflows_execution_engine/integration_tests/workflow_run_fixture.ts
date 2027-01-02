@@ -127,6 +127,8 @@ export class WorkflowRunFixture {
     executionId = 'fake_workflow_execution_id',
     effectiveIdentity,
     concurrencyGroupKey,
+    workflowUid,
+    admittedProfileUid,
   }: {
     workflowYaml: string;
     inputs?: Record<string, unknown>;
@@ -146,6 +148,8 @@ export class WorkflowRunFixture {
     effectiveIdentity?: EsWorkflowExecution['effectiveIdentity'];
     /** The evaluated concurrency group the execution was admitted into. */
     concurrencyGroupKey?: string;
+    workflowUid?: string;
+    admittedProfileUid?: string;
   }) {
     // clean up before running workflow
     this.cleanup();
@@ -157,6 +161,8 @@ export class WorkflowRunFixture {
       spaceId: this.spaceId,
       workflowId,
       isTestRun,
+      ...(workflowUid && { workflowUid }),
+      ...(admittedProfileUid && { admittedProfileUid }),
       workflowDefinition,
       context: {
         inputs,
@@ -174,7 +180,7 @@ export class WorkflowRunFixture {
       executionId,
       workflowExecution as EsWorkflowExecution
     );
-    if (effectiveIdentity) {
+    if (effectiveIdentity?.type === 'service_account') {
       // A service account identity runs through a request Core mints for its binding, which
       // the fixture stands in for with its own.
       const { serviceAccounts } = this.dependencies.coreStart.security;
@@ -230,9 +236,10 @@ export class WorkflowRunFixture {
     }
   }
 
-  public resumeWorkflow() {
+  public resumeWorkflow(canDeferIdentityVerification?: boolean) {
     this.bindIoClient();
     return resumeWorkflow({
+      canDeferIdentityVerification,
       workflowRunId: this.executionId,
       spaceId: this.spaceId,
       signal: this.taskAbortController.signal,

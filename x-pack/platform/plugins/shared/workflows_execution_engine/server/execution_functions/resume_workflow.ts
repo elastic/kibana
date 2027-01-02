@@ -5,44 +5,195 @@
  * 2.0.
  */
 
-import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
-import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
 import {
-  finalizeOrphanedCancellation,
-  finalizeWorkflowStartFailure,
-} from './finalize_workflow_start_failure';
+  type EsWorkflowExecution,
+  type EsWorkflowStepExecution,
+  ExecutionStatus,
+  isTerminalStatus,
+  WorkflowRepository,
+} from '@kbn/workflows';
+import {
+  type EnterParallelNode,
+  type GraphNodeUnion,
+  isEnterParallel,
+  isGraphBuildError,
+  WorkflowGraph,
+} from '@kbn/workflows/graph';
+import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
+import { finalizeOrphanedCancellation } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
+import {
+  handleWorkflowIdentityFailure,
+  ownerVerificationOptions,
+  type WorkflowExecutionParams,
+} from './handle_workflow_identity_failure';
 import { setupDependencies } from './setup_dependencies';
 import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
-import type { WorkflowsExecutionEngineConfig } from '../config';
+import { defaultWorkflowSettings } from '../default_workflow_settings';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
-import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
-import {
-  getWorkflowIdentityFailure,
-  toWorkflowIdentityTaskError,
-} from '../lib/workflow_identity_task_error';
-import type { WorkflowsMeteringService } from '../metering';
-import type { StepExecutionRepository } from '../repositories/step_execution_repository';
-import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { assertInitiatorRequest, isInitiatorRun } from '../lib/resolve_initiator_request';
+import { isOwnerRun } from '../lib/resolve_owner_request';
+import { withOwnerResumeRequest } from '../lib/resolve_resume_request';
+import { discardedResumeInput, hasStaleResumeInput } from '../repositories/resume_context_revert';
 import { withWorkflowExecutionIdentity } from '../service_account_execution';
-import type {
-  InternalResumeWorkflowExecution,
-  WorkflowsExecutionEnginePluginStart,
-} from '../types';
-import type { ContextDependencies } from '../workflow_context_manager/types';
+import {
+  buildParallelBranchScope,
+  hasRunnableBranch,
+} from '../step/parallel_step/parallel_scheduling';
+import type { ParallelStepState } from '../step/parallel_step/types';
+import { buildStepExecutionId } from '../utils/build_step_execution_id/build_step_execution_id';
+import { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
+import { WorkflowRuntimeGraph } from '../workflow_context_manager/workflow_runtime_graph';
 import { workflowExecutionLoop } from '../workflow_execution_loop';
 import {
   ensureWorkflowIdleTimeoutResumeAfterLoop,
   getIdleTimeoutResumeDeadlineMs,
 } from '../workflow_execution_loop/handle_execution_delay';
 import { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 /** Delay before re-reading an execution whose loaded resume response was taken back. */
 const LOST_RESUME_INPUT_RETRY_MS = 1_000;
 
 // Give the owner time to observe cancellation and flush its final updates.
 const CANCEL_GRACE_MS = 30_000;
+
+const isIdleWait = (execution: EsWorkflowExecution): boolean =>
+  !execution.cancelRequested &&
+  (execution.status === ExecutionStatus.WAITING ||
+    execution.status === ExecutionStatus.WAITING_FOR_CHILD ||
+    (execution.status === ExecutionStatus.WAITING_FOR_INPUT &&
+      (execution.context?.resumeInput == null || hasStaleResumeInput(execution.id, execution))));
+
+async function allChildrenRunning(
+  repository: WorkflowExecutionParams['workflowExecutionRepository'],
+  spaceId: string,
+  ids: string[]
+): Promise<boolean> {
+  if (!ids.length) return true;
+  const statuses = await repository.getWorkflowExecutionStatusesByIds(ids, spaceId);
+  return ids.every((id) => {
+    const status = statuses.get(id);
+    return status != null && !isTerminalStatus(status);
+  });
+}
+
+// A synchronous child has no timer. Its completion must wake the branch before its timeout.
+function getParallelChildIds(
+  node: EnterParallelNode,
+  stepState: EsWorkflowStepExecution['state'],
+  graph: WorkflowRuntimeGraph,
+  executionState: WorkflowExecutionState
+): string[] | undefined {
+  const state = stepState as ParallelStepState | undefined;
+  if (!Array.isArray(state?.branches) || hasRunnableBranch(node, state)) return;
+  const execution = executionState.getWorkflowExecution();
+  const ids: string[] = [];
+  const waiting = state.branches.filter((branch) => branch.waiting && branch.status === 'running');
+  for (const branch of waiting) {
+    const current = branch.currentNodeId && graph.getNode(branch.currentNodeId);
+    if (!current) return;
+    if (current.type === 'workflow.execute') {
+      const scope = buildParallelBranchScope(node, execution.scopeStack ?? [], branch.index);
+      const step = executionState.getStepExecution(
+        buildStepExecutionId(execution.id, current.stepId, scope)
+      );
+      const id = step?.state?.executionId;
+      if (typeof id !== 'string' || !id) return;
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+function getChildIds(state: EsWorkflowStepExecution['state']): string[] | undefined {
+  const id = state?.executionId;
+  return typeof id === 'string' && id ? [id] : undefined;
+}
+
+function getWaitDeadline(
+  ignoresTimer: boolean,
+  state: EsWorkflowStepExecution['state'],
+  deadline?: number
+): { retryAt?: Date } | undefined {
+  const resumeAt = state?.resumeAt;
+  if (!ignoresTimer && typeof resumeAt !== 'string') return;
+  const timer = !ignoresTimer && typeof resumeAt === 'string' ? Date.parse(resumeAt) : Infinity;
+  const nextRunAt = Math.min(timer, deadline ?? Infinity);
+  if (nextRunAt > Date.now()) {
+    return Number.isFinite(nextRunAt) ? { retryAt: new Date(nextRunAt) } : {};
+  }
+}
+
+async function getParkedResume(
+  loadedExecution: EsWorkflowExecution,
+  workflowExecutionGraph: WorkflowRuntimeGraph,
+  workflowExecutionState: WorkflowExecutionState,
+  node: GraphNodeUnion | null | undefined,
+  repository?: WorkflowExecutionParams['workflowExecutionRepository']
+): Promise<{ retryAt?: Date } | undefined> {
+  const waitingForInput = loadedExecution.status === ExecutionStatus.WAITING_FOR_INPUT;
+  const childWait = loadedExecution.status === ExecutionStatus.WAITING_FOR_CHILD;
+  // Only the pre-verification check needs to inspect branch or child readiness.
+  if (!repository && (childWait || node?.type === 'enter-parallel')) return;
+  if (!isIdleWait(loadedExecution) || !node?.stepId) return;
+  // resume() is what loads step documents, and it also marks the run RUNNING.
+  // The deadline has to be read first, from the persisted step (resumeAt,
+  // startedAt, dynamicTimeout). Without this load the index is empty and a
+  // notification is parked on the workflow timeout instead of the step's.
+  await workflowExecutionState.load();
+  const stepExecution = workflowExecutionState.getLatestStepExecution(node.stepId);
+  const state = stepExecution?.state;
+  const deadline = getIdleTimeoutResumeDeadlineMs(
+    { workflowExecutionGraph, workflowExecutionState },
+    loadedExecution,
+    loadedExecution.scopeStack ?? [],
+    { node, startedAt: stepExecution?.startedAt, state }
+  );
+  if (deadline !== undefined && deadline <= Date.now()) return;
+  const parked = getWaitDeadline(waitingForInput || childWait, state, deadline);
+  if (!parked || !repository) return parked;
+  let ids: string[] | undefined;
+  if (isEnterParallel(node)) {
+    ids = getParallelChildIds(node, state, workflowExecutionGraph, workflowExecutionState);
+  } else if (childWait) {
+    ids = getChildIds(state);
+  } else {
+    return parked;
+  }
+  if (ids && (await allChildrenRunning(repository, loadedExecution.spaceId, ids))) return parked;
+}
+
+// Polling a parked task needs only the graph and persisted steps, never a scoped client.
+async function checkUserModeWait(execution: EsWorkflowExecution, params: WorkflowExecutionParams) {
+  if (!execution.currentNodeId || !isIdleWait(execution)) {
+    return;
+  }
+  let graph: WorkflowGraph;
+  try {
+    graph = WorkflowGraph.fromWorkflowDefinition(
+      execution.workflowDefinition,
+      defaultWorkflowSettings
+    );
+  } catch (error) {
+    if (isGraphBuildError(error)) return; // setupDependencies records the graph failure.
+    throw error;
+  }
+  const runtimeGraph = new WorkflowRuntimeGraph(graph, execution.scopeStack ?? []);
+  const state = new WorkflowExecutionState(
+    execution,
+    params.workflowExecutionRepository,
+    params.stepExecutionRepository,
+    params.logger
+  );
+  return getParkedResume(
+    execution,
+    runtimeGraph,
+    state,
+    runtimeGraph.getNode(execution.currentNodeId),
+    params.workflowExecutionRepository
+  );
+}
 
 async function resumeWorkflowWithRequest({
   workflowRunId,
@@ -57,20 +208,7 @@ async function resumeWorkflowWithRequest({
   internalResumeWorkflowExecution,
   workflowExecutionRepository,
   stepExecutionRepository,
-}: {
-  workflowRunId: string;
-  spaceId: string;
-  signal: AbortSignal;
-  logger: Logger;
-  config: WorkflowsExecutionEngineConfig;
-  fakeRequest: KibanaRequest;
-  dependencies: ContextDependencies;
-  workflowsExecutionEngine: WorkflowsExecutionEnginePluginStart;
-  meteringService?: WorkflowsMeteringService;
-  internalResumeWorkflowExecution?: InternalResumeWorkflowExecution;
-  workflowExecutionRepository: WorkflowExecutionRepository;
-  stepExecutionRepository: StepExecutionRepository;
-}): Promise<{ retryAt?: Date }> {
+}: WorkflowExecutionParams): Promise<{ retryAt?: Date }> {
   let setupResult: Awaited<ReturnType<typeof setupDependencies>>;
   try {
     setupResult = await setupDependencies(
@@ -121,7 +259,8 @@ async function resumeWorkflowWithRequest({
   }
 
   const waitingForInput = loadedExecution.status === ExecutionStatus.WAITING_FOR_INPUT;
-  const hasResumeInput = loadedExecution.context?.resumeInput != null;
+  const staleInput = hasStaleResumeInput(workflowRunId, loadedExecution);
+  const hasResumeInput = !staleInput && loadedExecution.context?.resumeInput != null;
   const node = loadedExecution.currentNodeId ? workflowRuntime.getCurrentNode() : undefined;
   const { resumedBy, resumedAt } = loadedExecution.context ?? {};
   if (
@@ -144,32 +283,25 @@ async function resumeWorkflowWithRequest({
       return { retryAt: new Date(Date.now() + LOST_RESUME_INPUT_RETRY_MS) };
     }
   }
-  if (
-    !loadedExecution.cancelRequested &&
-    (loadedExecution.status === ExecutionStatus.WAITING || (waitingForInput && !hasResumeInput)) &&
-    node?.type !== 'enter-parallel' &&
-    node?.stepId
-  ) {
-    // resume() is what loads step documents, and it also marks the run RUNNING.
-    // The deadline has to be read first, from the persisted step (resumeAt,
-    // startedAt, dynamicTimeout). Without this load the index is empty and a
-    // notification is parked on the workflow timeout instead of the step's.
-    await workflowExecutionState.load();
-    const stepExecution = workflowExecutionState.getLatestStepExecution(node.stepId);
-    const deadline = getIdleTimeoutResumeDeadlineMs(
-      { workflowExecutionGraph, workflowExecutionState },
-      loadedExecution,
-      workflowExecutionCursor.currentStackFrames,
-      { node, startedAt: stepExecution?.startedAt, state: stepExecution?.state }
+  const parked = await getParkedResume(
+    loadedExecution,
+    workflowExecutionGraph,
+    workflowExecutionState,
+    node
+  );
+  if (parked) return parked;
+  if (staleInput) {
+    logger.warn(
+      `Discarding stale resume input from a previous step of workflow execution ${workflowRunId}`
     );
-    const resumeAt = stepExecution?.state?.resumeAt;
-    const waitDeadline = typeof resumeAt === 'string' ? new Date(resumeAt).getTime() : Infinity;
-    const nextRunAt = Math.min(waitingForInput ? Infinity : waitDeadline, deadline ?? Infinity);
-    if ((waitingForInput || typeof resumeAt === 'string') && nextRunAt > Date.now()) {
-      // A notification is not approval. Keep HITL parked until input, cancellation, or a deadline.
-      if (!Number.isFinite(nextRunAt)) return {};
-      return { retryAt: new Date(nextRunAt) };
-    }
+    // A timeout can have loaded its checkpoint before the response landed. Never pass that
+    // response to a later step, even when its own deadline is now due.
+    workflowExecutionState.updateWorkflowExecution({
+      context: {
+        ...loadedExecution.context,
+        ...discardedResumeInput,
+      },
+    });
   }
 
   // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,
@@ -239,8 +371,8 @@ async function resumeWorkflowWithRequest({
 }
 
 export const resumeWorkflow = async (
-  params: Parameters<typeof resumeWorkflowWithRequest>[0]
-): ReturnType<typeof resumeWorkflowWithRequest> => {
+  params: WorkflowExecutionParams
+): Promise<{ retryAt?: Date; retryIdentityVerification?: boolean }> => {
   const execution = await params.workflowExecutionRepository.getWorkflowExecutionById(
     params.workflowRunId,
     params.spaceId
@@ -275,7 +407,40 @@ export const resumeWorkflow = async (
     return {};
   }
   let enteredExecution = false;
+  const ownerRun = isOwnerRun(execution);
+  const initiatorRun = isInitiatorRun(execution);
+  if (ownerRun || initiatorRun) {
+    throwIfWorkflowTaskAborted(params.signal);
+    const parked = await checkUserModeWait(execution, params);
+    throwIfWorkflowTaskAborted(params.signal);
+    if (parked) return parked;
+  }
   try {
+    if (ownerRun) {
+      const { dependencies, spaceId, logger } = params;
+      const workflows = new WorkflowRepository({
+        esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
+        logger,
+      });
+      return await withOwnerResumeRequest(
+        execution,
+        spaceId,
+        workflows,
+        dependencies,
+        (runRequest) => {
+          enteredExecution = true;
+          return resumeWorkflowWithRequest({ ...params, fakeRequest: runRequest });
+        },
+        ownerVerificationOptions(params)
+      );
+    }
+    if (initiatorRun) {
+      const { dependencies, fakeRequest } = params;
+      await assertInitiatorRequest(execution, fakeRequest, dependencies, params.signal);
+      throwIfWorkflowTaskAborted(params.signal);
+      enteredExecution = true;
+      return await resumeWorkflowWithRequest(params);
+    }
     return await withWorkflowExecutionIdentity(
       params.dependencies.coreStart,
       execution,
@@ -286,29 +451,10 @@ export const resumeWorkflow = async (
       }
     );
   } catch (error) {
-    const executionError = !enteredExecution && getWorkflowIdentityFailure(execution, error);
-    if (executionError) {
-      const failedExecution = await finalizeWorkflowStartFailure({
-        ...params,
-        error: executionError,
-      });
-      if (!failedExecution) throw toWorkflowIdentityTaskError(error);
-      if (failedExecution.status === ExecutionStatus.FAILED) {
-        await emitWorkflowStartFailureEvent({
-          execution: failedExecution,
-          request: params.fakeRequest,
-          emitEvent: params.workflowsExecutionEngine.triggerEvents.emitEvent,
-          logger: params.logger,
-          maxEventChainDepth: params.config.eventDriven.maxChainDepth,
-        });
-      }
-      await completeStartFailureCleanup(failedExecution, {
-        ...params,
-        workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
-        cloudSetup: params.dependencies.cloudSetup,
-      });
-      throw toWorkflowIdentityTaskError(error);
-    }
-    throw error;
+    if (enteredExecution) throw error;
+    return (
+      (await handleWorkflowIdentityFailure({ error, execution, ownerRun, initiatorRun, params })) ??
+      {}
+    );
   }
 };

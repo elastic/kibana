@@ -1202,6 +1202,73 @@ steps:
     });
 
     describe('when testing with workflowId parameter', () => {
+      it('passes the saved Initiator definition or the edited draft and the tester’s request', async () => {
+        const definition = {
+          version: '1' as const,
+          name: 'Saved workflow',
+          enabled: true,
+          triggers: [],
+          steps: [],
+          settings: { run_as: 'initiator' },
+        };
+        const yaml = `${mockWorkflowYaml}\nsettings:\n  run_as: initiator`;
+        const workflowId = mockWorkflowDetailDto.id;
+        Object.assign(mockWorkflowsService, { runAsModesEnabled: true });
+        mockWorkflowsService.getWorkflow.mockResolvedValue({
+          ...mockWorkflowDetailDto,
+          yaml,
+          definition,
+        });
+        const draft = { ...definition, name: 'Draft' };
+        mockWorkflowsService.validateWorkflow.mockResolvedValue({
+          valid: true,
+          diagnostics: [],
+          parsedWorkflow: draft,
+        });
+        const params = { workflowId, inputs, spaceId, request: mockRequest };
+        await api.testWorkflow(params);
+        expect(mockWorkflowsExecutionEngine.executeWorkflow).toHaveBeenCalledWith(
+          expect.objectContaining({
+            definition,
+            isTestRun: true,
+            isEphemeral: false,
+          }),
+          expect.anything(),
+          mockRequest
+        );
+        const workflowYaml = `${yaml}\n# edit`;
+        await api.testWorkflow({ ...params, workflowYaml });
+        const expectedDraft = expect.objectContaining({
+          definition: draft,
+          isTestRun: true,
+          isEphemeral: true,
+        });
+        expect(mockWorkflowsExecutionEngine.executeWorkflow).toHaveBeenLastCalledWith(
+          expectedDraft,
+          expect.anything(),
+          mockRequest
+        );
+        mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValueOnce({
+          workflowExecutionId: 'test-step',
+        });
+        await api.testStep(
+          workflowYaml,
+          'step-one',
+          workflowId,
+          undefined,
+          {},
+          spaceId,
+          mockRequest
+        );
+        expect(mockWorkflowsExecutionEngine.executeWorkflowStep).toHaveBeenCalledWith(
+          expectedDraft,
+          'step-one',
+          undefined,
+          {},
+          mockRequest
+        );
+      });
+
       describe('Run as owner', () => {
         const definition = {
           version: '1',
@@ -4220,7 +4287,7 @@ steps:
         'default',
         { approved: true },
         mockRequest,
-        { fastResume: true }
+        { fastResume: true, stepExecutionId: 'step-exec-1' }
       );
       expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenNthCalledWith(
         2,
@@ -4228,7 +4295,7 @@ steps:
         'default',
         { approved: true },
         mockRequest,
-        undefined
+        { stepExecutionId: 'step-exec-2' }
       );
     });
 

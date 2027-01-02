@@ -836,7 +836,7 @@ describe('WorkflowValidationService', () => {
       }
     );
 
-    it('accepts owner but still marks initiator invalid with runAsModeUnavailable when runAsModesEnabled is true', async () => {
+    it('accepts owner and initiator when runAsModesEnabled is true, and rejects aliased initiator when disabled', async () => {
       const { deps } = makeDeps();
       const service = new WorkflowValidationService({ ...deps, runAsModesEnabled: true });
       const makeYaml = (mode: string) =>
@@ -854,35 +854,19 @@ describe('WorkflowValidationService', () => {
           '      message: hi',
         ].join('\n');
 
-      const ownerResult = await service.validateWorkflow(makeYaml('owner'), 'default', {} as any, {
-        isManaged: false,
-        includeVariableRules: false,
-        includeEsqlRules: false,
-      });
-      expect(ownerResult.valid).toBe(true);
-      expect(ownerResult.diagnostics).not.toContainEqual(
-        expect.objectContaining({ ruleId: 'runAsModeUnavailable' })
-      );
-
-      const initiatorResult = await service.validateWorkflow(
-        makeYaml('initiator'),
-        'default',
-        {} as any,
-        {
+      for (const mode of ['owner', 'initiator'] as const) {
+        const result = await service.validateWorkflow(makeYaml(mode), 'default', {} as any, {
           isManaged: false,
           includeVariableRules: false,
           includeEsqlRules: false,
-        }
-      );
-      expect(initiatorResult.valid).toBe(false);
-      expect(initiatorResult.diagnostics).toContainEqual(
-        expect.objectContaining({
-          severity: 'error',
-          ruleId: 'runAsModeUnavailable',
-          path: ['settings', 'run_as'],
-        })
-      );
+        });
+        expect(result.valid).toBe(true);
+        expect(result.diagnostics).not.toContainEqual(
+          expect.objectContaining({ ruleId: 'runAsModeUnavailable' })
+        );
+      }
 
+      const disabledService = new WorkflowValidationService({ ...deps, runAsModesEnabled: false });
       const aliasedInitiatorYaml = [
         "version: '1'",
         'name: &mode initiator',
@@ -896,7 +880,7 @@ describe('WorkflowValidationService', () => {
         '    with:',
         '      message: hi',
       ].join('\n');
-      const aliasedResult = await service.validateWorkflow(
+      const aliasedResult = await disabledService.validateWorkflow(
         aliasedInitiatorYaml,
         'default',
         {} as any,

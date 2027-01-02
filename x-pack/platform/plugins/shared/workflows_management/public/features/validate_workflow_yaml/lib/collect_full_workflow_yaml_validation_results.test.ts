@@ -178,13 +178,13 @@ describe('collectFullWorkflowYamlValidationResults', () => {
 
   it.each([
     { runAs: 'owner', enabled: true, unavailable: false },
-    { runAs: 'initiator', enabled: true, unavailable: true },
+    { runAs: 'initiator', enabled: true, unavailable: false },
     { runAs: 'owner', enabled: false, unavailable: true },
     { runAs: 'initiator', enabled: false, unavailable: true },
     { runAs: 'kibana/reader', enabled: true, unavailable: false },
-    { runAs: 'initiator', enabled: true, unavailable: true, trigger: 'scheduled' },
-    { runAs: 'initiator', enabled: true, unavailable: true, trigger: 'alert' },
-    { runAs: 'initiator', enabled: true, unavailable: true, trigger: 'custom.event' },
+    { runAs: 'initiator', enabled: true, unavailable: false, trigger: 'scheduled' },
+    { runAs: 'initiator', enabled: true, unavailable: false, trigger: 'alert' },
+    { runAs: 'initiator', enabled: true, unavailable: false, trigger: 'custom.event' },
   ])(
     'validates $runAs when modes enabled=$enabled and trigger=$trigger',
     async ({ runAs, enabled, unavailable, trigger }) => {

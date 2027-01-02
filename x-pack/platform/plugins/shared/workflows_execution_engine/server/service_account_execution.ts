@@ -169,6 +169,10 @@ export const ensureInheritedBindingCurrent = async (
 export const getWorkflowOriginalRequest = (request: KibanaRequest): KibanaRequest =>
   executionContexts.get(request)?.originalRequest ?? request;
 
+/** A service-account parent may have an original caller, but that caller is not the parent. */
+export const isWorkflowBindingRequest = (request: KibanaRequest): boolean =>
+  bindingRequests.has(request) || executionContexts.has(request);
+
 const getWorkflowCaller = (request: KibanaRequest): KibanaRequest | undefined => {
   if (bindingRequests.has(request)) {
     return undefined;

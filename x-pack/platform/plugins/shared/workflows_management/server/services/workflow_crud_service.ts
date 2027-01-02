@@ -71,7 +71,12 @@ import type {
   WorkflowDocumentGetOptions,
   WriteWorkflowDocumentWithOccParams,
 } from './workflow_occ_types';
-import { getSavedRunAs, prepareRunAsSave } from './workflow_run_as';
+import {
+  getSavedRunAs,
+  hasIncompatibleInitiatorTriggers,
+  INITIATOR_TRIGGER_ERROR,
+  prepareRunAsSave,
+} from './workflow_run_as';
 import {
   ensureManagedOrphanDisablePreservesBinding,
   ensureManagedOrphanUnchanged,
@@ -479,6 +484,7 @@ export class WorkflowCrudService {
     const operationWriteIndexes: number[] = [];
 
     for (const [writeIndex, { id, document, previous }] of writes.entries()) {
+      const next = getSavedRunAs(document);
       // Backstop for any caller. ManagedWorkflowsService is the main guard: it refuses bound
       // workflows before writing.
       if (
@@ -491,10 +497,15 @@ export class WorkflowCrudService {
             `Workflow ${id} is bound to a service account and cannot be written in bulk.`
           ),
         };
-      } else if (getSavedRunAs(document) !== getSavedRunAs(previous?.source)) {
+      } else if (next !== getSavedRunAs(previous?.source)) {
         results[writeIndex] = {
           status: 'failed',
           error: new Error('Changing Run as requires a user request.'),
+        };
+      } else if (hasIncompatibleInitiatorTriggers(document, next)) {
+        results[writeIndex] = {
+          status: 'failed',
+          error: new Error(INITIATOR_TRIGGER_ERROR),
         };
       } else {
         operationWriteIndexes.push(writeIndex);
@@ -1110,6 +1121,8 @@ export class WorkflowCrudService {
 
     await scheduleWorkflowTriggers({
       workflowId: id,
+      workflowUid: workflowData.workflowUid,
+      run_as_activation_id: workflowData.run_as_activation_id,
       definition,
       definitionHash: computeDefinitionBinding(workflowData),
       enabled: workflowData.enabled,
@@ -1352,6 +1365,8 @@ export class WorkflowCrudService {
         workflowsToSchedule.map((vw) =>
           scheduleWorkflowTriggers({
             workflowId: vw.id,
+            workflowUid: vw.workflowData.workflowUid,
+            run_as_activation_id: vw.workflowData.run_as_activation_id,
             definition: vw.definition,
             definitionHash: computeDefinitionBinding(vw.workflowData),
             enabled: vw.workflowData.enabled,
@@ -2234,7 +2249,7 @@ export class WorkflowCrudService {
     };
   }
 
-  private async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
+  public async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
     const { must } = buildWorkflowFilters({
       ids: [id],
       space: { id: spaceId },
@@ -2251,6 +2266,7 @@ export class WorkflowCrudService {
     const source = hit._source;
     return {
       id: hit._id,
+      workflowUid: source.workflowUid,
       run_as_owner: source.run_as_owner,
       run_as_activation_id: source.run_as_activation_id,
       name: source.name,

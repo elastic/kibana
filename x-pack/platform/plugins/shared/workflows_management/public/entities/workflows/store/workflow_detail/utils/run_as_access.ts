@@ -8,8 +8,12 @@
 import { isEqual } from 'lodash';
 import { type Document, parseDocument } from 'yaml';
 import type { AccessControlInput } from '@kbn/entity-access-control';
-import type { WorkflowAccessControlRole, WorkflowDetailDto } from '@kbn/workflows';
-import { findRunAsMode } from '@kbn/workflows';
+import type {
+  RunAsPermissionReason,
+  WorkflowAccessControlRole,
+  WorkflowDetailDto,
+} from '@kbn/workflows';
+import { findRunAsMode, getInitiatorTriggerRestriction } from '@kbn/workflows';
 
 export type WorkflowAccessInput = AccessControlInput<WorkflowAccessControlRole>;
 
@@ -40,6 +44,19 @@ export const readRunAs = (document: Document): string | undefined => {
       ? (settings as Record<string, unknown>).run_as
       : undefined;
   return typeof value === 'string' && value ? (findRunAsMode(value) ?? value) : undefined;
+};
+
+/** Check triggers in the current draft, which the server's saved permissions cannot see. */
+export const getInitiatorRestriction = (document: Document): RunAsPermissionReason | undefined => {
+  const triggers = toPlainObject(document)?.triggers;
+  if (!Array.isArray(triggers)) return undefined;
+  return getInitiatorTriggerRestriction(
+    triggers.map((trigger) =>
+      trigger && typeof trigger === 'object' && !Array.isArray(trigger)
+        ? (trigger as { type?: unknown })
+        : null
+    )
+  );
 };
 
 export const isOwnerMode = (yaml: string): boolean => readRunAs(parseDocument(yaml)) === 'owner';

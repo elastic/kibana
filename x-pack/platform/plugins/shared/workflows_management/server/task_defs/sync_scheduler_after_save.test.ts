@@ -152,6 +152,24 @@ describe('syncSchedulerAfterSave', () => {
       expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
     });
 
+    it('does not recreate the task if a concurrent save disabled the same YAML', async () => {
+      (mockTaskScheduler.updateWorkflowTasks as jest.Mock).mockRejectedValueOnce(conflict());
+      const getWorkflow = jest
+        .fn()
+        .mockResolvedValueOnce(baseWorkflow)
+        .mockResolvedValueOnce({ ...baseWorkflow, enabled: false });
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: baseWorkflow.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: mockTaskScheduler,
+        logger,
+      });
+      expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
+    });
+
     it('tries again only once', async () => {
       (mockTaskScheduler.updateWorkflowTasks as jest.Mock)
         .mockRejectedValueOnce(conflict())

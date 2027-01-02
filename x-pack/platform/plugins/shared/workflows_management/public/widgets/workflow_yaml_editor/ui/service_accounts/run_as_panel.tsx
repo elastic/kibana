@@ -117,6 +117,7 @@ export const RunAsPanel = ({
   });
   const permissions = getPickerPermissions(
     workflow,
+    draft.initiatorRestriction,
     security.serviceAccounts.isEnabled(),
     security.serviceAccounts.canCreate(),
     creator === 'owner'

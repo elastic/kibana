@@ -125,8 +125,12 @@ import {
   UNKNOWN_EXECUTION_IDENTITY,
 } from './lib/execution_identity';
 import { getAuthenticatedUser } from './lib/get_user';
+import { UNSUPPORTED_INITIATOR } from './lib/unsupported_run_as_mode';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
-import { withWorkflowExecutionIdentity } from './service_account_execution';
+import {
+  withWorkflowBindingRequest,
+  withWorkflowExecutionIdentity,
+} from './service_account_execution';
 import { publishFinishedWorkflowExecution } from './topics/publish_finished_workflow_execution';
 import {
   getWorkflowWakeTaskId,
@@ -858,8 +862,241 @@ describe('bulkScheduleWorkflow', () => {
     });
   });
 
+  describe('saved Initiator workflows', () => {
+    const workflow = workflowWithRunAs('initiator');
+    const spaceId = 'default';
+    const stored = { ...workflow, workflowUid: 'saved-uid', spaceId };
+    const starter = httpServerMock.createKibanaRequest({ spaceId });
+    const child = {
+      spaceId,
+      triggeredBy: 'workflow-step',
+      parentWorkflowId: 'parent',
+      parentWorkflowExecutionId: 'parent-run',
+    };
+    const asUser = (username: string) => {
+      const profile = `u_${username}`;
+      jest.mocked(coreStart.security.authc.getPrincipal).mockReturnValue({
+        type: 'user',
+        username,
+        userProfileId: profile,
+      });
+      jest.mocked(coreStart.security.authc.getCurrentUser).mockReturnValue(
+        securityServiceMock.createMockAuthenticatedUser({
+          username,
+          profile_uid: profile,
+        })
+      );
+    };
+    beforeEach(() => {
+      mockGetWorkflow.mockResolvedValue(stored);
+      asUser('alice');
+    });
+
+    it.each(['manual', 'api', 'saved test', 'draft test', 'step test'])(
+      'uses the authenticated tester or caller for a %s, including the task and history',
+      async (path) => {
+        const isEphemeral = path === 'draft test' || path === 'step test';
+        if (!workflow.definition) throw new Error('Missing definition');
+        const model = {
+          ...workflow,
+          workflowUid: 'untrusted',
+          isTestRun: path.endsWith('test'),
+          isEphemeral,
+          definition: isEphemeral ? { ...workflow.definition, name: 'Draft' } : workflow.definition,
+        };
+        for (const username of ['alice', 'bob']) {
+          asUser(username);
+          const caller = httpServerMock.createKibanaRequest({ spaceId });
+          if (path === 'api') {
+            jest.mocked(coreStart.security.authc.getPrincipal).mockReturnValue({
+              type: 'api_key',
+              apiKeyId: 'key',
+              variant: 'uiam',
+            });
+            coreStart.userProfile.getCurrentProfileId.mockResolvedValue(`u_${username}`);
+          }
+          if (path === 'step test') {
+            await pluginStart.executeWorkflowStep(model, 'step', undefined, {}, caller);
+          } else {
+            await pluginStart.executeWorkflow(
+              model,
+              {
+                spaceId,
+                triggeredBy: path === 'api' ? 'api' : 'manual',
+                authenticatedUser: 'someone-else',
+              },
+              caller
+            );
+          }
+          expect(mockCreateWorkflowExecution.mock.calls.at(-1)?.[0]).toMatchObject({
+            workflowUid: 'saved-uid',
+            executedBy: `u_${username}`,
+            executedByUser: { username },
+            effectiveIdentity: {
+              type: 'user',
+              mode: 'initiator',
+              username,
+              profileUid: `u_${username}`,
+              realm: 'native1',
+            },
+          });
+          expect(taskManager.schedule.mock.calls.at(-1)?.[1]?.request).toBe(caller);
+        }
+        expect(ownerCredentials.withRequest).not.toHaveBeenCalled();
+        expect(getAuthenticatedUser).not.toHaveBeenCalled();
+      }
+    );
+
+    it('checks and schedules with the actual user or owner parent credential', async () => {
+      const parent = httpServerMock.createKibanaRequest({ spaceId });
+      Object.defineProperty(parent, 'isFakeRequest', { value: true });
+      jest.mocked(coreStart.security.authc.getPrincipal).mockReturnValue(null);
+      coreStart.userProfile.getCurrentProfileId.mockResolvedValue('u_parent');
+      const scoped = elasticsearchServiceMock.createScopedClusterClient();
+      scoped.asCurrentUser.security.authenticate.mockResolvedValue({
+        username: 'parent',
+        enabled: true,
+        authentication_realm: { name: 'native' },
+      } as never);
+      jest.spyOn(coreStart.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
+      security.authz.checkPrivilegesWithRequest.mockReturnValue({
+        atSpace: jest.fn().mockResolvedValue({ hasAllRequested: true }),
+      } as never);
+      await pluginStart.executeWorkflow(workflow, child, parent);
+      expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalledWith(parent);
+      expect(coreStart.elasticsearch.client.asScoped).toHaveBeenCalledWith(parent);
+      expect(mockCreateWorkflowExecution.mock.calls[0][0]).toMatchObject({
+        executedByUser: { username: 'parent' },
+        effectiveIdentity: {
+          mode: 'initiator',
+          username: 'parent',
+          profileUid: 'u_parent',
+        },
+      });
+      expect(taskManager.schedule.mock.calls[0][1]?.request).toBe(parent);
+    });
+
+    it('refuses a background service-account parent even with a user snapshot', async () => {
+      await expect(
+        withWorkflowBindingRequest(
+          starter,
+          'parent-run',
+          {
+            workloadType: 'workflow',
+            workloadId: 'parent',
+            spaceId,
+            expectedServiceAccountId: 'kibana/parent',
+          },
+          () => pluginStart.executeWorkflow(workflow, child, starter)
+        )
+      ).rejects.toThrow('Choose Owner or a service account');
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      'alert',
+      'cases.created',
+      'scheduled',
+      'schedule disguised as manual',
+      'event disguised as manual',
+      'fake manual',
+      'bulk',
+      'unsupported',
+      'stale',
+      'anonymous',
+      'service_account',
+      'missing user',
+      'inline',
+      'task-manager',
+    ])('refuses %s even with a saved Initiator mode', async (path) => {
+      if (path === 'anonymous')
+        jest
+          .mocked(coreStart.security.authc.getPrincipal)
+          .mockReturnValue({ type: 'anonymous', username: 'anonymous' });
+      if (path === 'service_account')
+        jest.mocked(coreStart.security.authc.getPrincipal).mockReturnValue({
+          type: 'service_account',
+          serviceAccountId: 'kibana/runner',
+          variant: 'uiam',
+        });
+      if (path === 'missing user')
+        jest.mocked(coreStart.security.authc.getCurrentUser).mockReturnValue(null);
+      const caller = httpServerMock.createKibanaRequest({ spaceId });
+      if (path === 'fake manual') Object.defineProperty(caller, 'isFakeRequest', { value: true });
+      if (path === 'bulk') {
+        mockGetWorkflowExecutionStates.mockResolvedValue(new Map([['default:initiator', stored]]));
+        await expect(
+          pluginStart.bulkScheduleWorkflow(
+            [{ workflow, context: { spaceId, triggeredBy: 'manual' } }],
+            starter
+          )
+        ).resolves.toEqual([{ status: 'error', error: { message: UNSUPPORTED_INITIATOR } }]);
+      } else {
+        if (!workflow.definition) throw new Error('Missing definition');
+        const model = {
+          ...workflow,
+          isEphemeral: path === 'inline',
+          definition:
+            path === 'stale' ? { ...workflow.definition, name: 'Stale' } : workflow.definition,
+        };
+        const start =
+          path === 'schedule disguised as manual'
+            ? pluginStart.scheduleWorkflow(model, { spaceId, triggeredBy: 'manual' }, starter, {
+                authenticatedUser: 'alice',
+              })
+            : pluginStart.executeWorkflow(
+                model,
+                {
+                  spaceId,
+                  triggeredBy: ['alert', 'cases.created', 'scheduled', 'unsupported'].includes(path)
+                    ? path
+                    : 'manual',
+                  source: path === 'task-manager' ? path : undefined,
+                  metadata:
+                    path === 'event disguised as manual'
+                      ? { eventTriggerId: 'cases.created' }
+                      : undefined,
+                },
+                caller
+              );
+        await expect(start).rejects.toThrow(
+          path === 'stale' ? 'latest saved workflow' : 'Choose Owner or a service account'
+        );
+      }
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+    });
+
+    it.each(['draft', 'step'])(
+      'rejects an incompatible trigger introduced by a %s test',
+      async (path) => {
+        if (!workflow.definition) throw new Error('Missing definition');
+        const model = {
+          ...workflow,
+          isTestRun: true,
+          isEphemeral: true,
+          definition: {
+            ...workflow.definition,
+            triggers: [{ type: 'alert' as const }],
+          },
+        };
+        const test =
+          path === 'step'
+            ? pluginStart.executeWorkflowStep(model, 'step', undefined, {}, starter)
+            : pluginStart.executeWorkflow(model, { spaceId }, starter);
+        await expect(test).rejects.toThrow('Choose Owner or a service account');
+        expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe.each(['owner', 'initiator'])('unverified Run as %s', (mode) => {
-    const message = `Run as ${mode} isn't supported on this path yet.`;
+    const message =
+      mode === 'initiator'
+        ? UNSUPPORTED_INITIATOR
+        : `Run as ${mode} isn't supported on this path yet.`;
 
     it.each([
       'manual',
@@ -1012,7 +1249,7 @@ describe('bulkScheduleWorkflow', () => {
     expect(result).toEqual([
       { status: 'error', error: { message: "Run as owner isn't supported on this path yet." } },
       { status: 'scheduled', workflowExecutionId: expect.any(String) },
-      { status: 'error', error: { message: "Run as initiator isn't supported on this path yet." } },
+      { status: 'error', error: { message: UNSUPPORTED_INITIATOR } },
     ]);
     expect(mockBulkCreateWorkflowExecutions).toHaveBeenCalledWith(
       [expect.objectContaining({ workflowId: 'legacy' })],

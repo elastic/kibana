@@ -171,7 +171,13 @@ export type {
   WorkflowPermissions,
   WorkflowAccessSubject,
 } from './common/access_control';
-export { getRunAsPermissions, isOwner, runAsOwnerSchema } from './common/run_as_permissions';
+export {
+  getInitiatorTriggerRestriction,
+  getRunAsPermissions,
+  isInitiatorSupportedTriggerType,
+  isOwner,
+  runAsOwnerSchema,
+} from './common/run_as_permissions';
 export type {
   RunAsOwner,
   RunAsPermissionReason,

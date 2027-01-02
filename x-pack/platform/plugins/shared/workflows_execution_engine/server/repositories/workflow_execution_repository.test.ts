@@ -121,20 +121,30 @@ describe('WorkflowExecutionRepository', () => {
   });
 
   describe('conditional terminal updates', () => {
-    it('uses the observed revision without retrying a stale update', async () => {
-      workflowExecutionsDataClient.bulk.mockResolvedValue({
-        errors: false,
-        items: [{ id: 'execution', index: '.workflows-executions' }],
-      });
-      const update = { id: 'execution', status: ExecutionStatus.FAILED };
-      await expect(
-        repository.tryUpdateWorkflowExecutionWithVersion(update, { seqNo: 4, primaryTerm: 2 })
-      ).resolves.toBe(true);
-      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith({
-        items: [{ operation: 'update', document: update, seqNo: 4, primaryTerm: 2 }],
-        refresh: 'wait_for',
-      });
-    });
+    it.each([
+      { options: undefined, refresh: 'wait_for' },
+      { options: { refresh: false }, refresh: false },
+    ])(
+      'uses the observed revision without retrying a stale update (refresh=$refresh)',
+      async ({ options, refresh }) => {
+        workflowExecutionsDataClient.bulk.mockResolvedValue({
+          errors: false,
+          items: [{ id: 'execution', index: '.workflows-executions' }],
+        });
+        const update = { id: 'execution', status: ExecutionStatus.FAILED };
+        await expect(
+          repository.tryUpdateWorkflowExecutionWithVersion(
+            update,
+            { seqNo: 4, primaryTerm: 2 },
+            options
+          )
+        ).resolves.toBe(true);
+        expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith({
+          items: [{ operation: 'update', document: update, seqNo: 4, primaryTerm: 2 }],
+          refresh,
+        });
+      }
+    );
 
     it.each(['version_conflict_engine_exception', 'document_missing_exception'])(
       'preserves a concurrent winner on %s',
@@ -1787,6 +1797,8 @@ describe('WorkflowExecutionRepository', () => {
       expect(item.updater(pendingDoc() as never)).toEqual({
         context: {
           resumeInput: null,
+          resumeInputStepExecutionId: null,
+          resumeInputStepResumedAt: null,
           resumedBy: 'earlier-analyst',
           resumedAt: '2026-10-19T09:00:00.000Z',
           pendingInteractiveResume: false,
@@ -1806,6 +1818,8 @@ describe('WorkflowExecutionRepository', () => {
       expect(item.updater(pendingDoc() as never)).toEqual({
         context: {
           resumeInput: null,
+          resumeInputStepExecutionId: null,
+          resumeInputStepResumedAt: null,
           resumedBy: null,
           resumedAt: null,
           pendingInteractiveResume: null,
@@ -1928,6 +1942,30 @@ describe('WorkflowExecutionRepository', () => {
       return patches;
     };
 
+    it('refuses the previous answer when a timeout advanced the current step before the take', async () => {
+      const patches = mockBulkRunningUpdater('noop', {
+        ...storedDoc({
+          resumeInputStepExecutionId: 'first',
+          resumeInputStepResumedAt: ref.resumedAt,
+        }),
+        currentNodeId: 'second',
+      });
+      await expect(repository.tryTakeResumeInput(ref)).resolves.toBe(false);
+      expect(patches).toEqual(['noop']);
+    });
+
+    it('takes a newer response written by an older node that retained the previous step tag', async () => {
+      const patches = mockBulkRunningUpdater('updated', {
+        ...storedDoc({
+          resumeInputStepExecutionId: 'first',
+          resumeInputStepResumedAt: '2026-10-20T16:00:00.000Z',
+        }),
+        currentNodeId: 'second',
+      });
+      await expect(repository.tryTakeResumeInput(ref)).resolves.toBe(true);
+      expect(patches).toEqual([{ context: { resumeInputTakenFor: ref.resumedAt } }]);
+    });
+
     it('marks the stored response as taken', async () => {
       const patches = mockBulkRunningUpdater('updated', storedDoc());
 
@@ -1940,7 +1978,7 @@ describe('WorkflowExecutionRepository', () => {
           expect.objectContaining({
             operation: 'update',
             documentId: 'exec-1',
-            sourceFields: ['spaceId', 'context'],
+            sourceFields: ['spaceId', 'context', 'currentNodeId', 'scopeStack'],
             retryOnConflict: 3,
           }),
         ],

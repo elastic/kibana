@@ -335,8 +335,14 @@ describe('Access and Run as', () => {
     expect(screen.getByTestId('workflowAccessAndRunAsApply')).toBeDisabled();
   });
 
-  it.each(['manual', 'scheduled'])('disables Initiator for new %s workflows', async (trigger) => {
-    setup(undefined, true, `triggers:\n  - type: ${trigger}\nsteps: []`);
+  it('enables Initiator for new manual workflows', async () => {
+    setup(undefined, true, 'triggers:\n  - type: manual\nsteps: []');
+    await waitFor(() => expect(screen.getByTestId('runAsModeOwner')).toBeEnabled());
+    expect(screen.getByTestId('runAsModeInitiator')).toBeEnabled();
+  });
+
+  it('disables Initiator for new scheduled workflows', async () => {
+    setup(undefined, true, 'triggers:\n  - type: scheduled\nsteps: []');
     await waitFor(() => expect(screen.getByTestId('runAsModeOwner')).toBeEnabled());
     expect(screen.getByTestId('runAsModeInitiator')).toBeDisabled();
   });
