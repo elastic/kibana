@@ -320,8 +320,6 @@ overrides:
   vega-util: 2.1.7
   vscode-languageserver-types: 3.17.5
 
-pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
-
 importers:
 
   .:
@@ -4305,11 +4303,11 @@ importers:
         specifier: 1.8.4
         version: 1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.4)
       '@launchdarkly/node-server-sdk':
-        specifier: 9.17.2
-        version: 9.17.2(supports-color@10.2.2)
+        specifier: 9.18.1
+        version: 9.18.1(supports-color@10.2.2)
       '@launchdarkly/openfeature-node-server':
-        specifier: 2.1.13
-        version: 2.1.13(@launchdarkly/node-server-sdk@9.17.2(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
+        specifier: 2.1.16
+        version: 2.1.16(@launchdarkly/node-server-sdk@9.18.1(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
       '@lezer/common':
         specifier: 1.5.5
         version: 1.5.5
@@ -5017,13 +5015,13 @@ importers:
         version: 2.6.5
       redux-devtools-extension:
         specifier: 2.13.8
-        version: 2.13.8
+        version: 2.13.8(redux@5.0.1)
       redux-saga:
         specifier: 1.3.0
         version: 1.3.0
       redux-thunk-v2:
         specifier: npm:redux-thunk@2.4.2
-        version: redux-thunk@2.4.2
+        version: redux-thunk@2.4.2(redux@5.0.1)
       redux-toolkit-v1:
         specifier: npm:@reduxjs/toolkit@1.9.7
         version: '@reduxjs/toolkit@1.9.7(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)'
@@ -7245,21 +7243,15 @@ importers:
 
   src/core/packages/base/browser: {}
 
-
   src/core/packages/base/common: {}
-
 
   src/core/packages/base/server: {}
 
-
   src/core/packages/capabilities/browser: {}
-
 
   src/core/packages/capabilities/common: {}
 
   src/core/packages/capabilities/server: {}
-
-
 
   src/core/packages/chrome/app-header: {}
 
@@ -7325,8 +7317,6 @@ importers:
 
   src/core/packages/data-streams/server: {}
 
-
-
   src/core/packages/deprecations/browser: {}
 
   src/core/packages/deprecations/browser-internal: {}
@@ -7357,11 +7347,7 @@ importers:
 
   src/core/packages/doc-links/browser: {}
 
-
-
   src/core/packages/doc-links/server: {}
-
-
 
   src/core/packages/elasticsearch/client-server-internal: {}
 
@@ -7376,7 +7362,6 @@ importers:
   src/core/packages/elasticsearch/server-utils: {}
 
   src/core/packages/environment/server: {}
-
 
   src/core/packages/execution-context/browser: {}
 
@@ -7468,7 +7453,6 @@ importers:
 
   src/core/packages/integrations/browser: {}
 
-
   src/core/packages/lifecycle/browser: {}
 
   src/core/packages/lifecycle/browser-internal: {}
@@ -7505,10 +7489,7 @@ importers:
 
   src/core/packages/mount-utils/browser: {}
 
-
   src/core/packages/node/server: {}
-
-
 
   src/core/packages/notifications/browser: {}
 
@@ -7542,17 +7523,11 @@ importers:
 
   src/core/packages/preboot/server: {}
 
-
-
   src/core/packages/pricing/browser: {}
-
-
 
   src/core/packages/pricing/common: {}
 
   src/core/packages/pricing/server: {}
-
-
 
   src/core/packages/pubsub/server: {}
 
@@ -7636,7 +7611,6 @@ importers:
 
   src/core/packages/theme/browser: {}
 
-
   src/core/packages/threads/server-internal: {}
 
   src/core/packages/ui-settings/browser: {}
@@ -7662,8 +7636,6 @@ importers:
   src/core/packages/usage-data/server-mocks: {}
 
   src/core/packages/user-activity/server: {}
-
-
 
   src/core/packages/user-profile/browser: {}
 
@@ -12451,25 +12423,25 @@ packages:
     peerDependencies:
       '@langchain/core': 1.4.0
 
-  '@launchdarkly/eventsource@0.2.6':
-    resolution: {integrity: sha512-G9FVgQaTqrUnaS4XjXQd6rx2MxAimKX+rgoH9g1fvBsCKj2vHX0LOT5GqDOXzw3cdcxqJpWSNOpT3++hsNtWOQ==}
+  '@launchdarkly/eventsource@0.2.8':
+    resolution: {integrity: sha512-NHbkOV1uO2y6ipUpd1kpUGDg3RoEIVwJXGP+schAx8yp78iIlZVScG8wKLHZomgw+SmqTPxMYBv89zKg0WXhvA==}
 
-  '@launchdarkly/js-sdk-common@2.32.4':
-    resolution: {integrity: sha512-0m2+UlNO7ec6+Mo2ZlrRfesmRx/+TD6bGTFlhJQ5SVac8O9UV7NebHFT5hisTAGev1RafcBc5rLsxGEl9yai5Q==}
+  '@launchdarkly/js-sdk-common@2.34.0':
+    resolution: {integrity: sha512-Up2h8ctiu9vMAR4xaoAr7S+xVaIT6vjIMiTg2424XCdwliTT6k08Swq1N3y6ttZG3NZ0gW2LDKsznN2Za3vB0g==}
 
-  '@launchdarkly/js-server-sdk-common@2.27.0':
-    resolution: {integrity: sha512-E6aZyu6qw1Vv5X+HWJ2HC1knq+FMn6ExlHsSyGp7Yq3ofRVabCwRCKPDFzeQLTy0oir+Yq+e2TuE0+V88MgY3Q==}
+  '@launchdarkly/js-server-sdk-common@2.28.1':
+    resolution: {integrity: sha512-PLFLGIYPiGG3RD6rhrC/ljuxGgxG4mjLCk5NnhHieZs0SlBRf1QtN54pfBtLSG2Nb/NhpO++yaOmlLgelCyw/Q==}
 
-  '@launchdarkly/node-server-sdk@9.17.2':
-    resolution: {integrity: sha512-k3gnWgxMErc/XDA4uC2sv8tIPYoSNZ7x5EU8yY091J0OEIMOJUjQLNcgAoesV+z26B0g3VbNQh3PWo9/7tjeXw==}
+  '@launchdarkly/node-server-sdk@9.18.1':
+    resolution: {integrity: sha512-cmJ67JputOIrUizxq+mKmqmsJlHXumNyGnpwUYH9NdGKbrL5pvSGpdpiC3fjN7t0JC/no2W6IE1N1RBKA8Iu/Q==}
 
-  '@launchdarkly/openfeature-js-server-common@2.2.5':
-    resolution: {integrity: sha512-rU/zOKSkwtxb8RYkw+hbcZvr2EtiWh9vW8RIeoWMhQlQeuRPa2oJO0DFbEiNff7Wt5Cb30ibObC+1kTuFwovJA==}
+  '@launchdarkly/openfeature-js-server-common@2.2.7':
+    resolution: {integrity: sha512-s0EtnN5ZbNIdjhaIrHfDBl5c1rMtcTfiNUxnSWOvFLhmx809RgFFVhjKN01WLwTyM9Udf2gnJKH2/M/qD3mRPQ==}
     peerDependencies:
       '@openfeature/server-sdk': ^1.16.0
 
-  '@launchdarkly/openfeature-node-server@2.1.13':
-    resolution: {integrity: sha512-kPOy6ECiESrEv1A8/BgRPxMioP6ZSxh7zyU9MYKNcJ8CZ5eR5r1qSsWe0a/5/yL1xv957P0Hfb68gNykqtkZ/A==}
+  '@launchdarkly/openfeature-node-server@2.1.16':
+    resolution: {integrity: sha512-5M1ifV2pQFYauPz/5it1cJesaQAiNiDID85+Oc63296gT7EEmLMOWu83N01+LYFWH33hwJpyaJdL2YeCPaFAkA==}
     engines: {node: '>=20'}
     peerDependencies:
       '@launchdarkly/node-server-sdk': ^9.0.0
@@ -20368,6 +20340,7 @@ packages:
 
   license-checker@25.0.1:
     resolution: {integrity: sha512-mET5AIwl7MR2IAKYYoVBBpV0OnkKQ1xGj2IMMeEFIs42QAkEVjRtFZGWmQ28WeU7MP779iAgOaOy93Mn44mn6g==}
+    deprecated: "This package has been\_deprecated. Please switch to @lizenz/checker."
     hasBin: true
 
   lie@3.3.0:
@@ -22800,12 +22773,16 @@ packages:
   redux-devtools-extension@2.13.8:
     resolution: {integrity: sha512-8qlpooP2QqPtZHQZRhx3x3OP5skEV1py/zUdMY28WNAocbafxdG2tRD1MWE7sp8obGMNYuLWanhhQ7EQvT1FBg==}
     deprecated: Package moved to @redux-devtools/extension.
+    peerDependencies:
+      redux: ^3.1.0 || ^4.0.0
 
   redux-saga@1.3.0:
     resolution: {integrity: sha512-J9RvCeAZXSTAibFY0kGw6Iy4EdyDNW7k6Q+liwX+bsck7QVsU78zz8vpBRweEfANxnnlG/xGGeOvf6r8UXzNJQ==}
 
   redux-thunk@2.4.2:
     resolution: {integrity: sha512-+P3TjtnP0k/FEjcBL5FZpoovtvrTNT/UXd4/sluaSyrURlSlhLSzEdfsTBW7WsKB6yPvgd7q/iZPICFjW4o57Q==}
+    peerDependencies:
+      redux: ^4
 
   redux-thunk@3.1.0:
     resolution: {integrity: sha512-NW2r5T6ksUKXCabzhL9z+h206HQw/NJkcLm1GPImRQ8IzfXwRGqjVhKJGauHirT0DAuyy6hjdnMZaRoAcy0Klw==}
@@ -23404,11 +23381,6 @@ packages:
 
   semver@6.3.2:
     resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
-    hasBin: true
-
-  semver@7.5.4:
-    resolution: {integrity: sha512-1bCSESV6Pv+i21Hvpxp3Dx+pSD8lIPt8uVjRrxAUt/nbswYc+tK6Y2btiULjd4+fnq15PX+nqQDC7Oft7WkwcA==}
-    engines: {node: '>=10'}
     hasBin: true
 
   semver@7.7.3:
@@ -28596,32 +28568,32 @@ snapshots:
       '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       js-tiktoken: 1.0.21
 
-  '@launchdarkly/eventsource@0.2.6': {}
+  '@launchdarkly/eventsource@0.2.8': {}
 
-  '@launchdarkly/js-sdk-common@2.32.4': {}
+  '@launchdarkly/js-sdk-common@2.34.0': {}
 
-  '@launchdarkly/js-server-sdk-common@2.27.0':
+  '@launchdarkly/js-server-sdk-common@2.28.1':
     dependencies:
-      '@launchdarkly/js-sdk-common': 2.32.4
-      semver: 7.5.4
+      '@launchdarkly/js-sdk-common': 2.34.0
+      semver: 7.8.6
 
-  '@launchdarkly/node-server-sdk@9.17.2(supports-color@10.2.2)':
+  '@launchdarkly/node-server-sdk@9.18.1(supports-color@10.2.2)':
     dependencies:
-      '@launchdarkly/eventsource': 0.2.6
-      '@launchdarkly/js-server-sdk-common': 2.27.0
+      '@launchdarkly/eventsource': 0.2.8
+      '@launchdarkly/js-server-sdk-common': 2.28.1
       https-proxy-agent: 7.0.6(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
 
-  '@launchdarkly/openfeature-js-server-common@2.2.5(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
+  '@launchdarkly/openfeature-js-server-common@2.2.7(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
     dependencies:
-      '@launchdarkly/js-sdk-common': 2.32.4
+      '@launchdarkly/js-sdk-common': 2.34.0
       '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
 
-  '@launchdarkly/openfeature-node-server@2.1.13(@launchdarkly/node-server-sdk@9.17.2(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
+  '@launchdarkly/openfeature-node-server@2.1.16(@launchdarkly/node-server-sdk@9.18.1(supports-color@10.2.2))(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))':
     dependencies:
-      '@launchdarkly/node-server-sdk': 9.17.2(supports-color@10.2.2)
-      '@launchdarkly/openfeature-js-server-common': 2.2.5(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
+      '@launchdarkly/node-server-sdk': 9.18.1(supports-color@10.2.2)
+      '@launchdarkly/openfeature-js-server-common': 2.2.7(@openfeature/server-sdk@1.23.0(@openfeature/core@1.12.0))
       '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
 
   '@lezer/common@1.5.5': {}
@@ -29874,7 +29846,7 @@ snapshots:
     dependencies:
       immer: 9.0.21
       redux: 4.2.1
-      redux-thunk: 2.4.2
+      redux-thunk: 2.4.2(redux@4.2.1)
       reselect: 4.1.8
     optionalDependencies:
       react: 18.2.0
@@ -40385,17 +40357,21 @@ snapshots:
       reduce-reducers: 0.4.3
       to-camel-case: 1.0.0
 
-  redux-devtools-extension@2.13.8:
+  redux-devtools-extension@2.13.8(redux@5.0.1):
     dependencies:
-      redux: 4.2.1
+      redux: 5.0.1
 
   redux-saga@1.3.0:
     dependencies:
       '@redux-saga/core': 1.3.0
 
-  redux-thunk@2.4.2:
+  redux-thunk@2.4.2(redux@4.2.1):
     dependencies:
       redux: 4.2.1
+
+  redux-thunk@2.4.2(redux@5.0.1):
+    dependencies:
+      redux: 5.0.1
 
   redux-thunk@3.1.0(redux@5.0.1):
     dependencies:
@@ -41033,10 +41009,6 @@ snapshots:
   semver@5.7.3: {}
 
   semver@6.3.2: {}
-
-  semver@7.5.4:
-    dependencies:
-      lru-cache: 6.0.0
 
   semver@7.7.3: {}
 
