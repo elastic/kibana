@@ -107,3 +107,4 @@ Follow existing patterns in the target area first; below are common defaults.
 - Never remove, skip, or comment out tests to make them pass; fix the underlying code.
 - Only comment exported functions with one concise sentence and non-trivial code paths.
 - Use the `gh` CLI when interacting with GitHub. Only make a change there (PRs, issues, comments, reviews, labels, merging) that the user asked for or approved; if no one can approve, skip it and report it.
+- Before writing a PR description, read the `AGENTS.md` files in the directories of the changed files and in their parent directories up to the repo root. Teams use them for PR description rules.
