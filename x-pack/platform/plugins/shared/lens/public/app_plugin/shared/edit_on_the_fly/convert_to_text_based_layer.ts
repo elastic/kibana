@@ -269,9 +269,11 @@ export function convertFormBasedToTextBasedLayer({
     ...attributes,
     state: {
       ...attributes.state,
-      // The panel query is already inlined into the layer ES|QL (see useEsqlConversionCheck),
-      // so clear it to avoid applying it twice. Panel filter pills are not inlined and stay.
+      // The panel query and pills are inlined into the layer ES|QL (see useEsqlConversionCheck), so
+      // clear them to avoid applying them twice. An ES|QL chart cannot show or edit panel pills, and
+      // disabled or ES|QL pills never changed the data.
       query: EMPTY_KQL_QUERY,
+      filters: [],
       datasourceStates: {
         ...(hasRemainingFormBasedLayers
           ? { formBased: { ...formBasedState, layers: remainingFormBasedLayers } }

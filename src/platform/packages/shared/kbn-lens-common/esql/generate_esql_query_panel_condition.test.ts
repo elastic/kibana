@@ -16,11 +16,16 @@ import {
 } from '@kbn/lens-test-helpers';
 import type { DateRange, IndexPattern } from '../types';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
+import { BooleanRelation, FILTERS, type CombinedFilter, type Filter } from '@kbn/es-query';
 import { generateEsqlQuery } from './generate_esql_query';
+import { getPanelQueryCondition } from './panel_query_condition';
 
 const PANEL_CONDITION = 'KQL("extension : css")';
 
-const generateWithPanelCondition = (conversionCase: SuccessfulEsqlConversionCase) => {
+const generateWithPanelCondition = (
+  conversionCase: SuccessfulEsqlConversionCase,
+  panelCondition: string = PANEL_CONDITION
+) => {
   const { esAggEntries, layer, indexPattern, uiSettings, dateRange, now, columnRoles } =
     createEsqlConversionInput(conversionCase);
 
@@ -32,7 +37,7 @@ const generateWithPanelCondition = (conversionCase: SuccessfulEsqlConversionCase
     dateRange as unknown as DateRange,
     now,
     columnRoles,
-    PANEL_CONDITION
+    panelCondition
   );
 };
 
@@ -42,11 +47,13 @@ const casesWithSubquery = Object.values(buildEsqlConversionCasesByGroup())
   .filter(isSuccessfulEsqlConversionCase)
   .filter(({ expected }) => expected.esql.includes('IN ('));
 
-const everySourceHasPanelCondition = (esql: string): boolean => {
+const everySourceHasPanelCondition = (
+  esql: string,
+  panelCondition: string = PANEL_CONDITION
+): boolean => {
   const sources = esql.match(/\bFROM\b/g)?.length ?? 0;
   const filteredSources =
-    esql.match(new RegExp(`FROM [^|]+\\| WHERE ${escapeRegExp(PANEL_CONDITION)}`, 'g'))?.length ??
-    0;
+    esql.match(new RegExp(`FROM [^|]+\\| WHERE ${escapeRegExp(panelCondition)}`, 'g'))?.length ?? 0;
   return sources > 1 && filteredSources === sources;
 };
 
@@ -62,4 +69,55 @@ describe('generateEsqlQuery with a panel query condition', () => {
     expect(casesWithSubquery.length).toBeGreaterThan(0);
     expect(unfiltered).toEqual([]);
   });
+
+  const bytesExistsPill: Filter = {
+    meta: { key: 'bytes' },
+    query: { exists: { field: 'bytes' } },
+  };
+  const bytesOrPill: CombinedFilter = {
+    meta: {
+      type: FILTERS.COMBINED,
+      relation: BooleanRelation.OR,
+      params: [bytesExistsPill, { meta: { key: 'bytes' }, query: { match_phrase: { bytes: 0 } } }],
+    },
+  };
+
+  const negatedBytesRangePill: Filter = {
+    meta: { key: 'bytes', type: 'range', negate: true },
+    query: { range: { bytes: { gte: 1000, lt: 5000 } } },
+  };
+
+  // The query is printed from its AST, which drops only the parentheses that the precedence makes redundant
+  it.each<[string, Filter, string]>([
+    [
+      'a negated range pill',
+      negatedBytesRangePill,
+      'KQL("extension : css") AND (bytes IS NULL OR NOT (bytes >= 1000 AND bytes < 5000))',
+    ],
+    ['an OR pill', bytesOrPill, 'KQL("extension : css") AND (bytes IS NOT NULL OR (bytes : 0))'],
+  ])(
+    'applies the panel query and %s to every source, including the Top values subqueries',
+    (_, pill, printedCondition) => {
+      const conversionCase = casesWithSubquery.find(({ dataset }) => dataset.fieldTypes.bytes);
+      if (!conversionCase) {
+        throw new Error('Expected a Top values case with a bytes field');
+      }
+      const { indexPattern } = createEsqlConversionInput(conversionCase);
+      const panelCondition = getPanelQueryCondition({
+        panelQuery: { query: 'extension : css', language: 'kuery' },
+        panelFilters: [pill],
+        // The conversion fixtures have no data view only fields
+        indexPattern: { ...indexPattern, fields: [] } as unknown as IndexPattern,
+      });
+      if (!panelCondition.success || !panelCondition.condition) {
+        throw new Error('Expected a panel condition');
+      }
+
+      const result = generateWithPanelCondition(conversionCase, panelCondition.condition);
+
+      expect(result.success && everySourceHasPanelCondition(result.esql, printedCondition)).toBe(
+        true
+      );
+    }
+  );
 });
