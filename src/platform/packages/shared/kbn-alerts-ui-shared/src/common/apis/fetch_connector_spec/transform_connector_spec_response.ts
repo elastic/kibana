@@ -14,6 +14,7 @@ export interface ConnectorActionDef {
   description?: string;
   isTool: boolean;
   scope?: ActionScope;
+  supportedAuthTypes?: string[];
 }
 
 /**
@@ -42,6 +43,7 @@ export interface ConnectorActionWireDef {
   description?: string;
   is_tool: boolean;
   scope?: ActionScope;
+  supported_auth_types?: string[];
 }
 
 /** Client-side connector spec after normalising API casing. */
@@ -83,12 +85,21 @@ export function transformConnectorSpecResponse(
     isTestable: wire.is_testable ?? false,
     ...(wire.actions !== undefined
       ? {
-          actions: wire.actions.map(({ name, description: desc, is_tool: isTool, scope }) => ({
-            name,
-            isTool,
-            ...(desc !== undefined ? { description: desc } : {}),
-            ...(scope !== undefined ? { scope } : {}),
-          })),
+          actions: wire.actions.map(
+            ({
+              name,
+              description: desc,
+              is_tool: isTool,
+              scope,
+              supported_auth_types: supportedAuthTypes,
+            }) => ({
+              name,
+              isTool,
+              ...(desc !== undefined ? { description: desc } : {}),
+              ...(scope !== undefined ? { scope } : {}),
+              ...(supportedAuthTypes !== undefined ? { supportedAuthTypes } : {}),
+            })
+          ),
         }
       : {}),
   };

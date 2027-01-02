@@ -19,6 +19,8 @@ import type { ConnectorAttachmentData } from '@kbn/agent-builder-common/attachme
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import {
   formatConnectorActionLine,
+  getConnectorAuthType,
+  isActionSupportedForAuthType,
   isSpecificActionsSelection,
   type SelectedActions,
 } from '@kbn/connector-specs';
@@ -100,9 +102,16 @@ export const createConnectorSmlType = (deps: ConnectorSmlTypeDeps): SmlTypeDefin
         const displayName = spec?.displayName ?? actionTypeId;
         const description = spec?.description ?? '';
 
-        const isRestricted = isSpecificActionsSelection(selectedActions);
+        const authType = getConnectorAuthType({ config: attrs.config });
+        const isRestricted =
+          isSpecificActionsSelection(selectedActions) ||
+          (authType !== undefined &&
+            spec?.actions.some(
+              (action) => action.isTool && !isActionSupportedForAuthType(action, authType)
+            ));
         const visibleActions = spec
           ? filterSpecActionsBySelection(spec.actions, selectedActions, {
+              authType,
               requireDescription: true,
             })
           : [];
@@ -178,6 +187,7 @@ export const createConnectorSmlType = (deps: ConnectorSmlTypeDeps): SmlTypeDefin
         const connectorName = attrs.name ?? originId;
         const connectorType = attrs.actionTypeId ?? '';
         const attachmentSelectedActions = attrs.config?.selectedActions as SelectedActions;
+        const authType = getConnectorAuthType({ config: attrs.config });
 
         const data: ConnectorAttachmentData = {
           connector_id: originId,
@@ -186,6 +196,7 @@ export const createConnectorSmlType = (deps: ConnectorSmlTypeDeps): SmlTypeDefin
           ...(isSpecificActionsSelection(attachmentSelectedActions)
             ? { selected_actions: attachmentSelectedActions }
             : {}),
+          ...(authType !== undefined ? { auth_type: authType } : {}),
         };
 
         return {

@@ -13,9 +13,11 @@ export const formatConnectorSpecAction = ({
   description,
   isTool,
   scope,
+  supportedAuthTypes,
 }: ConnectorSpecActionSummary): GetConnectorSpecResponseV1['actions'][number] => ({
   name,
   is_tool: isTool,
   ...(description !== undefined ? { description } : {}),
   scope,
+  ...(supportedAuthTypes !== undefined ? { supported_auth_types: [...supportedAuthTypes] } : {}),
 });

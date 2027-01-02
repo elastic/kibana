@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { filterActionsBySelection } from '@kbn/connector-specs';
+import { filterActionsBySelection, isActionSupportedForAuthType } from '@kbn/connector-specs';
 import type { SelectedActions } from '@kbn/connector-specs';
 import type {
   ConnectorSpecActionDetail,
@@ -139,16 +139,20 @@ export function createConnectorSpecProvider({
 }
 
 /**
- * Actions an agent can call (`isTool`), narrowed to the instance's `selectedActions` when set.
+ * Actions an agent can call (`isTool`), narrowed to the instance's `selectedActions` when set
+ * and to the actions its `authType` can run. Older connectors keep `authType` only in secrets, so
+ * when it's unknown every action stays.
  * Pass `requireDescription` to drop actions without a description.
  */
 export const filterSpecActionsBySelection = <T extends ConnectorSpecActionSummary>(
   actions: T[],
   selectedActions: SelectedActions,
-  options?: { requireDescription?: boolean }
+  { authType, requireDescription }: { authType: string | undefined; requireDescription?: boolean }
 ): T[] =>
   filterActionsBySelection(
     Object.fromEntries(actions.map((action) => [action.name, action])),
     selectedActions,
-    options
-  ).map(([, action]) => action);
+    { requireDescription }
+  )
+    .map(([, action]) => action)
+    .filter((action) => authType === undefined || isActionSupportedForAuthType(action, authType));

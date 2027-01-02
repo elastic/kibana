@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { isSelectedActionEnabled } from '@kbn/connector-specs';
+import { getConnectorAuthType } from '@kbn/connector-specs';
 import type { SelectedActions } from '@kbn/connector-specs';
-import type {
-  ConnectorSpecProvider,
-  ConnectorSpecSummaryProvider,
+import {
+  filterSpecActionsBySelection,
+  type ConnectorSpecProvider,
+  type ConnectorSpecSummaryProvider,
 } from './connector_spec_provider';
 import { formatSchemaForLlm } from './tools';
 
@@ -28,6 +29,7 @@ interface MinimalActionsClient {
     name: string;
     actionTypeId: string;
     config?: Record<string, unknown>;
+    authType?: string;
   }>;
 }
 
@@ -105,13 +107,17 @@ export const getAgentConnectorDetail = async (
 
   const selectedActions = connector.config?.selectedActions as SelectedActions;
 
-  const subActions: ConnectorSubActionDetail[] = spec.actions
-    .filter(({ name, isTool }) => isTool && isSelectedActionEnabled(name, selectedActions))
-    .map(({ name, description, inputSchema }) => ({
-      name,
-      description: description ?? name,
-      params: formatSchemaForLlm(inputSchema),
-    }));
+  const authType = connector.authType ?? getConnectorAuthType({ config: connector.config });
+
+  const subActions: ConnectorSubActionDetail[] = filterSpecActionsBySelection(
+    spec.actions,
+    selectedActions,
+    { authType }
+  ).map(({ name, description, inputSchema }) => ({
+    name,
+    description: description ?? name,
+    params: formatSchemaForLlm(inputSchema),
+  }));
 
   return {
     id: connector.id,

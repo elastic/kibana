@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ConnectorActionDef } from '../apis/fetch_connector_spec';
@@ -23,9 +23,11 @@ const ACTIONS: ConnectorActionDef[] = Array.from({ length: 12 }, (_, i) => ({
 function Fixture({
   initialSelected,
   onValueChange,
+  actions = ACTIONS,
 }: {
   initialSelected: string[] | null;
   onValueChange?: (value: string[] | null) => void;
+  actions?: ConnectorActionDef[];
 }) {
   const [value, setValue] = useState<string[] | null>(initialSelected);
   const errorMessage =
@@ -39,7 +41,7 @@ function Fixture({
         setValue(next);
         onValueChange?.(next);
       }}
-      actions={ACTIONS}
+      actions={actions}
       readOnly={false}
       errorMessage={errorMessage}
     />
@@ -92,6 +94,39 @@ describe('ConnectorActionSelector — cross-page selection', () => {
     expect(rowCheckbox('action12')).not.toBeChecked();
   });
 
+  it('lets the user deselect an action right after Select all', async () => {
+    const user = userEvent.setup();
+
+    render(<Fixture initialSelected={['action01']} />);
+
+    await user.click(screen.getByTestId('connectorActionSelectorSelectAll'));
+    await user.click(rowCheckbox('action01'));
+
+    expect(rowCheckbox('action01')).not.toBeChecked();
+    expect(screen.getByText('11 selected')).toBeInTheDocument();
+  });
+
+  it('keeps every action selected after Select all when names differ in case', async () => {
+    const user = userEvent.setup();
+    const onValueChange = jest.fn();
+    // Only a case-sensitive sort puts `listUserZones` before `listUsers`, and so on page 1.
+    const actions = [
+      ...ACTIONS.slice(0, 9),
+      { name: 'listUsers', isTool: true },
+      { name: 'listUserZones', isTool: true },
+    ];
+
+    render(
+      <Fixture initialSelected={['action01']} onValueChange={onValueChange} actions={actions} />
+    );
+
+    await user.click(screen.getByTestId('connectorActionSelectorSelectAll'));
+
+    expect(rowCheckbox('listUsers')).toBeChecked();
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('11 selected')).toBeInTheDocument();
+  });
+
   it('counter reflects total selected across all pages', async () => {
     const user = userEvent.setup();
 
@@ -130,5 +165,157 @@ describe('ConnectorActionSelector — mode switching', () => {
     await user.click(screen.getByTestId('connectorActionSelectorClearSelection'));
 
     expect(screen.getByText('Select at least one action, or enable All.')).toBeInTheDocument();
+  });
+});
+
+describe('ConnectorActionSelector — auth type support', () => {
+  // The only action the integration key can run is not a read action, as in the PagerDuty connector.
+  const AUTH_ACTIONS: ConnectorActionDef[] = [
+    ...ACTIONS.map((action) => ({
+      ...action,
+      scope: 'read' as const,
+      supportedAuthTypes: ['api_key'],
+    })),
+    {
+      name: 'sendEvent',
+      isTool: true,
+      scope: 'destroy',
+      supportedAuthTypes: ['integration_key'],
+    },
+  ];
+  const READ_ACTION_NAMES = ACTIONS.map(({ name }) => name);
+  const UNSUPPORTED_LABEL = 'Not available with the selected authentication method.';
+
+  const onValueChange = jest.fn();
+
+  function AuthFixture({
+    authType,
+    initialSelected = null,
+    readOnly,
+  }: {
+    authType?: string;
+    initialSelected?: string[] | null;
+    readOnly?: boolean;
+  }) {
+    const [value, setValue] = useState<string[] | null>(initialSelected);
+    const onChange = useCallback((next: string[] | null) => {
+      setValue(next);
+      onValueChange(next);
+    }, []);
+    return (
+      <ConnectorActionSelector
+        value={value}
+        onChange={onChange}
+        actions={AUTH_ACTIONS}
+        authType={authType}
+        readOnly={readOnly}
+      />
+    );
+  }
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('preselects the only supported action in Custom mode, and disables the others', async () => {
+    const user = userEvent.setup();
+    render(<AuthFixture authType="integration_key" />);
+
+    await user.click(screen.getByRole('button', { name: 'Custom' }));
+
+    expect(onValueChange).toHaveBeenLastCalledWith(['sendEvent']);
+    // Supported actions come first, so `sendEvent` is on page 1 although its name sorts last.
+    expect(rowCheckbox('sendEvent')).toBeChecked();
+    expect(rowCheckbox('sendEvent')).toBeEnabled();
+    expect(rowCheckbox('action01')).not.toBeChecked();
+    expect(rowCheckbox('action01')).toBeDisabled();
+    expect(screen.getAllByText(UNSUPPORTED_LABEL)).toHaveLength(9);
+  });
+
+  it('preselects the supported read actions when there are any', async () => {
+    const user = userEvent.setup();
+    render(<AuthFixture authType="api_key" />);
+
+    await user.click(screen.getByRole('button', { name: 'Custom' }));
+
+    expect(onValueChange).toHaveBeenLastCalledWith(READ_ACTION_NAMES);
+  });
+
+  it('selects only supported actions with Select all', async () => {
+    const user = userEvent.setup();
+    render(<AuthFixture authType="api_key" initialSelected={['action01']} />);
+
+    await user.click(screen.getByTestId('connectorActionSelectorSelectAll'));
+
+    expect(onValueChange).toHaveBeenLastCalledWith(READ_ACTION_NAMES);
+  });
+
+  it('replaces the selection when the new auth type can run none of it', () => {
+    const { rerender } = render(
+      <AuthFixture authType="api_key" initialSelected={['action01', 'action02']} />
+    );
+    expect(onValueChange).not.toHaveBeenCalled();
+
+    rerender(<AuthFixture authType="integration_key" />);
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith(['sendEvent']);
+  });
+
+  it('keeps the supported part of the selection when the auth type changes', () => {
+    const { rerender } = render(
+      <AuthFixture authType="integration_key" initialSelected={['action02', 'sendEvent']} />
+    );
+
+    // Switching the auth method unregisters its field for a moment, so the auth type is unknown.
+    rerender(<AuthFixture />);
+    rerender(<AuthFixture authType="api_key" />);
+
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith(['action02']);
+  });
+
+  it('keeps a saved selection that the auth type cannot run, and asks for a supported action', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AuthFixture initialSelected={['action01']} />);
+    // The form sets the auth type after the first render.
+    rerender(<AuthFixture authType="integration_key" />);
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('connectorActionSelectorNoneSupported')).toBeInTheDocument();
+
+    await user.click(rowCheckbox('sendEvent'));
+    expect(onValueChange).toHaveBeenLastCalledWith(['action01', 'sendEvent']);
+    expect(screen.queryByTestId('connectorActionSelectorNoneSupported')).not.toBeInTheDocument();
+
+    await user.click(rowCheckbox('action01'));
+    expect(onValueChange).toHaveBeenLastCalledWith(['sendEvent']);
+    expect(rowCheckbox('action01')).toBeDisabled();
+  });
+
+  it('does not restore unsupported actions when toggling All → Custom', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AuthFixture authType="api_key" initialSelected={['action01']} />);
+    await user.click(screen.getByRole('button', { name: 'All' }));
+
+    rerender(<AuthFixture authType="integration_key" />);
+    await user.click(screen.getByRole('button', { name: 'Custom' }));
+
+    expect(onValueChange).toHaveBeenLastCalledWith(['sendEvent']);
+  });
+
+  it('keeps every action available when the auth type is unknown', async () => {
+    const user = userEvent.setup();
+    render(<AuthFixture initialSelected={['action01', 'sendEvent']} />);
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.queryByText(UNSUPPORTED_LABEL)).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('connectorActionSelectorSelectAll'));
+    expect(onValueChange).toHaveBeenLastCalledWith([...READ_ACTION_NAMES, 'sendEvent']);
+  });
+
+  it('does not change the selection when read only', () => {
+    render(<AuthFixture authType="integration_key" initialSelected={['action01']} readOnly />);
+
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 });

@@ -114,13 +114,17 @@ export interface ScreenContextAttachmentData {
  */
 export const CONNECTOR_TAG_PREFIX = 'connector:';
 
-export const connectorAttachmentDataSchema = z.object({
-  connector_id: z.string(),
-  connector_name: z.string(),
-  connector_type: z.string(),
-  /** Explicit allowlist of sub-actions; omit for recommended (isTool) actions. */
-  selected_actions: z.array(z.string()).optional(),
-});
+export const connectorAttachmentDataSchema = lazySchema(() =>
+  z.object({
+    connector_id: z.string(),
+    connector_name: z.string(),
+    connector_type: z.string(),
+    /** Explicit allowlist of sub-actions; omit for recommended (isTool) actions. */
+    selected_actions: z.array(z.string()).optional(),
+    /** Auth type of the connector; omit when unknown. */
+    auth_type: z.string().max(100).optional(),
+  })
+);
 
 /**
  * Data for a connector attachment.
@@ -134,6 +138,8 @@ export interface ConnectorAttachmentData {
   connector_type: string;
   /** Explicit allowlist of sub-actions; omit for recommended (isTool) actions. */
   selected_actions?: string[];
+  /** Auth type of the connector; omit when unknown. */
+  auth_type?: string;
 }
 
 export type AttachmentDataOf<Type extends AttachmentType> = AttachmentDataMap[Type];

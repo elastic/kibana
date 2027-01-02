@@ -8,11 +8,12 @@
  */
 
 import React, { Suspense } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import { docLinksServiceMock } from '@kbn/core/public/mocks';
-import { connectorsSpecs } from '@kbn/connector-specs';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { connectorsSpecs, getSupportedActionNames } from '@kbn/connector-specs';
 import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import { Form, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import type { ConnectorFormHiddenSection } from '../types/action_types';
@@ -95,5 +96,76 @@ describe('SpecConnectorFormFields hiddenSections', () => {
     expect(onFormData).toHaveBeenCalledWith(
       expect.objectContaining({ config: expect.objectContaining({ selectedActions: ['first'] }) })
     );
+  });
+});
+
+describe('SpecConnectorFormFields auth type', () => {
+  const { PagerdutyConnector, Slack } = connectorsSpecs;
+
+  const renderAuthForm = (connectorSpec: ConnectorSpec, authType: string) => {
+    const { actionConnectorFields: ConnectorFields } = transformSpecToActionTypeModel(
+      {
+        ...spec,
+        metadata: connectorSpec.metadata,
+        schema: serializeConnectorSpec(connectorSpec).schema as Record<string, unknown>,
+        actions: Object.entries(connectorSpec.actions).map(
+          ([name, { isTool = false, scope, supportedAuthTypes }]) => ({
+            name,
+            isTool,
+            scope,
+            ...(supportedAuthTypes ? { supportedAuthTypes: [...supportedAuthTypes] } : {}),
+          })
+        ),
+      },
+      docLinks
+    );
+
+    const ConnectorForm = () => {
+      const { form } = useForm({ defaultValue: { secrets: { authType } } });
+      if (!ConnectorFields) return null;
+      return (
+        <Form form={form}>
+          <Suspense fallback={null}>
+            <ConnectorFields
+              readOnly={false}
+              isEdit={false}
+              registerPreSubmitValidator={() => {}}
+            />
+          </Suspense>
+          <button data-test-subj="readFormData" onClick={() => onFormData(form.getFormData())} />
+        </Form>
+      );
+    };
+
+    render(
+      <I18nProvider>
+        <ConnectorForm />
+      </I18nProvider>
+    );
+  };
+
+  const readSelectedActions = async (): Promise<string[]> => {
+    await userEvent.click(screen.getByTestId('readFormData'));
+    return onFormData.mock.lastCall[0].config.selectedActions;
+  };
+
+  it('selects only actions the auth type can run, also after the auth type changes', async () => {
+    renderAuthForm(Slack, 'bearer');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Custom' }));
+    const selected = await readSelectedActions();
+    expect(selected).toContain('listChannels');
+    expect(getSupportedActionNames(Slack, 'bearer')).toEqual(expect.arrayContaining(selected));
+
+    await userEvent.click(screen.getByRole('radio', { name: /webhook/i }));
+    await waitFor(async () => expect(await readSelectedActions()).toEqual(['sendMessage']));
+  });
+
+  it('selects only sendEvent for a PagerDuty integration key', async () => {
+    renderAuthForm(PagerdutyConnector, 'pagerduty_integration_key');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Custom' }));
+
+    expect(await readSelectedActions()).toEqual(['sendEvent']);
   });
 });

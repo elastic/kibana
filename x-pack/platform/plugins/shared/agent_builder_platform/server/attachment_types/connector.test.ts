@@ -30,6 +30,7 @@ interface TestAction {
   isTool: boolean;
   scope?: 'read' | 'write' | 'destroy';
   description?: string;
+  supportedAuthTypes?: string[];
 }
 
 /** Makes the actions registry serve a spec for the type, and the client serve its action detail. */
@@ -46,12 +47,7 @@ const givenSpec = ({
   skill?: string;
   actions: TestAction[];
 }) => {
-  const summaries = actions.map(({ name, isTool, scope = 'read', description: actionText }) => ({
-    name,
-    isTool,
-    scope,
-    ...(actionText !== undefined ? { description: actionText } : {}),
-  }));
+  const summaries = actions.map((action) => ({ scope: 'read', ...action }));
   mockListTypes.mockReturnValue([
     {
       id,
@@ -198,7 +194,7 @@ describe('connector attachment type', () => {
           id: '.github',
           displayName: 'GitHub',
           description: 'Generic GitHub connector',
-          actions: [],
+          actions: [{ name: 'searchCode', isTool: true }],
         });
 
         const attachment = createAttachment(validData);
@@ -369,6 +365,71 @@ describe('connector attachment type', () => {
         );
       });
 
+      it('lists only sub-actions the auth type can run, and says that the skill can name others', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
+          skill: 'Use searchMessages first.',
+          actions: [
+            {
+              name: 'searchMessages',
+              isTool: true,
+              scope: 'read',
+              description: 'Search Slack messages',
+              supportedAuthTypes: ['bearer'],
+            },
+            {
+              name: 'sendMessage',
+              isTool: true,
+              scope: 'write',
+              description: 'Send a message',
+              supportedAuthTypes: ['bearer', 'webhook'],
+            },
+          ],
+        });
+        formatSchemaForLlmMock.mockReturnValue('No parameters');
+
+        const formatted = (await connectorType.format(
+          createAttachment({ ...validData, connector_type: '.slack2', auth_type: 'webhook' }),
+          formatContext
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
+
+        expect(representation.value).toContain('sendMessage');
+        expect(representation.value).not.toContain('searchMessages: Search Slack messages');
+        expect(representation.value).toContain(
+          'Note: not every action may be available on this instance.'
+        );
+      });
+
+      it('says that no sub-actions are available when the auth type can run none of the selected ones', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
+          actions: [
+            { name: 'listChannels', isTool: true, supportedAuthTypes: ['bearer'] },
+            { name: 'sendMessage', isTool: true, supportedAuthTypes: ['bearer', 'webhook'] },
+          ],
+        });
+
+        const formatted = (await connectorType.format(
+          createAttachment({
+            ...validData,
+            connector_type: '.slack2',
+            selected_actions: ['listChannels'],
+            auth_type: 'webhook',
+          }),
+          formatContext
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
+
+        expect(representation.value).toContain('No sub-actions are available on this connector');
+        expect(representation.value).not.toContain('Required JSON shape');
+        expect(representation.value).not.toContain('documented for this connector type');
+      });
+
       describe('annotation hints', () => {
         beforeEach(() => {
           formatSchemaForLlmMock.mockReturnValue('channel (string, required): Channel name');
@@ -530,6 +591,18 @@ describe('connector attachment type', () => {
 
       expect(soClient.get).toHaveBeenCalledWith('action', 'connector-123');
       expect(result).toEqual(validData);
+    });
+
+    it('includes the auth type of the connector', async () => {
+      mockConnector({
+        name: 'My Github Connector',
+        actionTypeId: '.github',
+        config: { authType: 'bearer' },
+      });
+
+      const result = await connectorType.resolve!('connector-123', formatContext as never);
+
+      expect(result).toEqual({ ...validData, auth_type: 'bearer' });
     });
   });
 

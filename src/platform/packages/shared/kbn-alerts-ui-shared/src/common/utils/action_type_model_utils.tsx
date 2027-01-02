@@ -15,8 +15,12 @@ import type { EuiIconProps, IconType } from '@elastic/eui';
 import { getConnectorSpec, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
 import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
-import { getMeta, setMeta } from '@kbn/connector-specs';
-import { UseField, type FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import { getConnectorAuthType, getMeta, setMeta } from '@kbn/connector-specs';
+import {
+  UseField,
+  useFormData,
+  type FieldHook,
+} from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { ConnectorTypeIcon } from '../components/connector_type_icon';
 import { resolveConnectorTypeIcon } from './resolve_connector_type_icon';
 import { ConnectorActionSelector } from '../components/connector_action_selector';
@@ -146,15 +150,19 @@ export function transformSpecToActionTypeModel(
         field: FieldHook<string[] | null>;
         actions: ConnectorActionDef[];
         readOnly?: boolean;
-      }) => (
-        <ConnectorActionSelector
-          value={field.value ?? null}
-          onChange={field.setValue}
-          actions={actions}
-          readOnly={readOnly}
-          errorMessage={field.errors[0]?.message}
-        />
-      );
+      }) => {
+        const [formData] = useFormData({ watch: 'secrets.authType' });
+        return (
+          <ConnectorActionSelector
+            value={field.value ?? null}
+            onChange={field.setValue}
+            actions={actions}
+            authType={getConnectorAuthType({ secrets: formData.secrets })}
+            readOnly={readOnly}
+            errorMessage={field.errors[0]?.message}
+          />
+        );
+      };
 
       // Keeps `config.selectedActions` registered (value and validation) while rendering nothing.
       const HiddenConnectorActionSelectorField = () => null;

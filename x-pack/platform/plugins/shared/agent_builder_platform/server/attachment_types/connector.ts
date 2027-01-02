@@ -24,6 +24,7 @@ import {
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import {
   formatConnectorActionLine,
+  getConnectorAuthType,
   isSpecificActionsSelection,
   type SelectedActions,
 } from '@kbn/connector-specs';
@@ -70,6 +71,7 @@ export const createConnectorAttachmentType = ({
         config?: Record<string, unknown>;
       }>('action', origin);
       const selectedActions = attributes.config?.selectedActions as SelectedActions;
+      const authType = getConnectorAuthType({ config: attributes.config });
       return {
         connector_id: origin,
         connector_name: attributes.name ?? origin,
@@ -77,6 +79,7 @@ export const createConnectorAttachmentType = ({
         ...(isSpecificActionsSelection(selectedActions)
           ? { selected_actions: selectedActions }
           : {}),
+        ...(authType !== undefined ? { auth_type: authType } : {}),
       };
     },
 
@@ -94,6 +97,7 @@ export const createConnectorAttachmentType = ({
         connector_name: connectorName,
         connector_type: connectorType,
         selected_actions: selectedActions,
+        auth_type: authType,
       } = attachment.data;
 
       return {
@@ -102,7 +106,7 @@ export const createConnectorAttachmentType = ({
           const specProvider = createSpecProvider(await getActionsStart(), request);
           const spec = await specProvider.getSpecDetail(connectorType);
           const subActionEntries = spec
-            ? filterSpecActionsBySelection(spec.actions, selectedActions)
+            ? filterSpecActionsBySelection(spec.actions, selectedActions, { authType })
             : [];
           const description = spec?.description ?? connectorType;
           const toolId = platformCoreTools.executeConnectorSubAction;
@@ -112,12 +116,22 @@ export const createConnectorAttachmentType = ({
             `Description: ${description}`,
             `Connector ID: ${connectorId}`,
             '',
+          ];
+
+          if (spec && subActionEntries.length === 0) {
+            parts.push(
+              `No sub-actions are available on this connector with its current settings. Do not call ${toolId} for it.`
+            );
+            return { type: 'text', value: parts.join('\n') };
+          }
+
+          parts.push(
             `Required JSON shape for tool ${toolId}:`,
             `{"connectorId":"${connectorId}","subAction":"<sub-action name>","params":{ ... }}`,
             subActionEntries.length > 0
               ? 'Use a sub-action name exactly as listed below; pass its arguments only inside params, not as top-level keys.'
-              : 'Put every sub-action argument inside params; use names documented for this connector type.',
-          ];
+              : 'Put every sub-action argument inside params; use names documented for this connector type.'
+          );
 
           if (subActionEntries.length > 0) {
             parts.push('');
@@ -132,8 +146,10 @@ export const createConnectorAttachmentType = ({
             }
 
             if (spec?.skill) {
+              const hasUnavailableActions =
+                subActionEntries.length < spec.actions.filter(({ isTool }) => isTool).length;
               parts.push('');
-              if (Array.isArray(selectedActions)) {
+              if (Array.isArray(selectedActions) || hasUnavailableActions) {
                 parts.push(
                   'Note: not every action may be available on this instance. ' +
                     'Before calling any action, verify it appears in the list above.'
@@ -156,13 +172,16 @@ export const createConnectorAttachmentType = ({
         connector_name: connectorName,
         connector_type: connectorType,
         selected_actions: selectedActions,
+        auth_type: authType,
       },
     }) => {
       const spec = createConnectorSpecProvider({ actionsStart: await getActionsStart() }).getSpec(
         connectorType
       );
       const actionNames = spec
-        ? filterSpecActionsBySelection(spec.actions, selectedActions).map(({ name }) => name)
+        ? filterSpecActionsBySelection(spec.actions, selectedActions, { authType }).map(
+            ({ name }) => name
+          )
         : [];
       const typeName = spec?.displayName ?? connectorType;
       const description = spec?.description;

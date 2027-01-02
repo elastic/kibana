@@ -204,6 +204,41 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
       });
     });
 
+    it('lists only sub-actions the auth type can run', async () => {
+      mockStartListTypes.mockReturnValue([
+        {
+          id: '.catalog-only',
+          specSummary: {
+            id: '.catalog-only',
+            displayName: 'Catalog only',
+            description: 'Not in the in-tree package',
+            isTechnicalPreview: false,
+            authTypeIds: ['bearer', 'webhook'],
+            isEarsExperimental: false,
+            actions: [
+              { name: 'search', isTool: true, scope: 'read', supportedAuthTypes: ['bearer'] },
+              { name: 'send', isTool: true, scope: 'write', supportedAuthTypes: ['webhook'] },
+            ],
+          },
+        },
+      ]);
+      mockGetAll.mockResolvedValue([
+        { ...catalogConnector('saved'), config: { authType: 'webhook' } },
+        { ...catalogConnector('preconfigured'), authType: 'bearer' },
+        catalogConnector('unknown'),
+      ]);
+
+      const connectors = await list();
+
+      expect(
+        connectors.map(({ id, subActions }) => [id, subActions.map(({ name }) => name)])
+      ).toEqual([
+        ['saved', ['send']],
+        ['preconfigured', ['search']],
+        ['unknown', ['search', 'send']],
+      ]);
+    });
+
     it('returns the spec metadata and sub-actions from _get_connector', async () => {
       mockGet.mockResolvedValue(catalogConnector('c1'));
 

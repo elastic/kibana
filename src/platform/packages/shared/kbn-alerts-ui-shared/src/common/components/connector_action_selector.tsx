@@ -30,7 +30,8 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ActionScope } from '@kbn/connector-specs';
-import { resolveActionScope } from '@kbn/connector-specs';
+import { isActionSupportedForAuthType, resolveActionScope } from '@kbn/connector-specs';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { ConnectorActionDef } from '../apis/fetch_connector_spec';
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -74,10 +75,17 @@ const MODE_OPTIONS = [
   },
 ];
 
+const UNSUPPORTED_ACTION_LABEL = i18n.translate(
+  'alertsUIShared.connectorActionSelector.unsupportedAction',
+  { defaultMessage: 'Not available with the selected authentication method.' }
+);
+
 export interface ConnectorActionSelectorProps {
   value: string[] | null;
   onChange: (value: string[] | null) => void;
   actions: ConnectorActionDef[];
+  /** Disables the actions this auth type can't run. All stay available when it's unknown. */
+  authType?: string;
   readOnly?: boolean;
   errorMessage?: string;
 }
@@ -87,12 +95,25 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
   value: rawSelected,
   onChange,
   actions,
+  authType,
   readOnly = false,
   errorMessage,
 }) => {
   const isAll = rawSelected === null;
 
-  const allActionNames = useMemo(() => actions.map((a) => a.name), [actions]);
+  const unsupportedActionNames = useMemo(
+    () =>
+      new Set(
+        actions
+          .filter((a) => authType !== undefined && !isActionSupportedForAuthType(a, authType))
+          .map((a) => a.name)
+      ),
+    [actions, authType]
+  );
+  const supportedActions = useMemo(
+    () => actions.filter((a) => !unsupportedActionNames.has(a.name)),
+    [actions, unsupportedActionNames]
+  );
 
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -114,9 +135,18 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
     );
   }, []);
 
-  const defaultReadActionNames = useMemo(
-    () => actions.filter((a) => resolveActionScope(a) === 'read').map((a) => a.name),
-    [actions]
+  // Some auth types can't run any read action, e.g. a Slack webhook can only send messages.
+  const defaultActionNames = useMemo(() => {
+    const readActions = supportedActions.filter((a) => resolveActionScope(a) === 'read');
+    return (readActions.length > 0 ? readActions : supportedActions).map((a) => a.name);
+  }, [supportedActions]);
+
+  const keepSupported = useCallback(
+    (names: string[]) => {
+      const supported = names.filter((name) => !unsupportedActionNames.has(name));
+      return supported.length > 0 ? supported : defaultActionNames;
+    },
+    [unsupportedActionNames, defaultActionNames]
   );
 
   // Remember the last non-empty specific selection so toggling modes does not wipe it.
@@ -128,6 +158,27 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
       previousSpecificRef.current = rawSelected;
     }
   }, [rawSelected]);
+
+  // Only a switch to another auth type changes the selection. Opening a saved connector must not,
+  // because the next save would then enable actions that the user did not select.
+  const previousAuthTypeRef = useRef(authType);
+  useEffect(() => {
+    const previousAuthType = previousAuthTypeRef.current;
+    if (authType === undefined || authType === previousAuthType) return;
+    previousAuthTypeRef.current = authType;
+    if (
+      previousAuthType !== undefined &&
+      !readOnly &&
+      rawSelected?.some((name) => unsupportedActionNames.has(name))
+    ) {
+      onChange(keepSupported(rawSelected));
+    }
+  }, [authType, readOnly, rawSelected, unsupportedActionNames, keepSupported, onChange]);
+
+  const isNoneSupported =
+    Array.isArray(rawSelected) &&
+    rawSelected.length > 0 &&
+    rawSelected.every((name) => unsupportedActionNames.has(name));
 
   const filteredActions = useMemo(() => {
     let result = actions;
@@ -148,19 +199,18 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
   const sortedFilteredActions = useMemo(
     () =>
       [...filteredActions].sort((a, b) => {
+        const supportedFirst =
+          Number(unsupportedActionNames.has(a.name)) - Number(unsupportedActionNames.has(b.name));
         const cmp = a.name.localeCompare(b.name);
-        return sortDirection === 'asc' ? cmp : -cmp;
+        return supportedFirst || (sortDirection === 'asc' ? cmp : -cmp);
       }),
-    [filteredActions, sortDirection]
+    [filteredActions, sortDirection, unsupportedActionNames]
   );
 
   const currentPageActions = useMemo(
     () => sortedFilteredActions.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize),
     [sortedFilteredActions, pageIndex, pageSize]
   );
-
-  // handleSelectAll already set the correct value; skip EUI's reactive onSelectionChange.
-  const isSelectAllActiveRef = useRef(false);
 
   // Refs keep callbacks stable; recreating them triggers EUI's componentDidUpdate → loop.
   const rawSelectedRef = useRef(rawSelected);
@@ -173,36 +223,29 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
     setPageIndex(0);
     setScopeFilters([]);
     if (isAll) {
-      onChange(previousSpecificRef.current ?? defaultReadActionNames);
+      onChange(keepSupported(previousSpecificRef.current ?? []));
     } else {
       if (Array.isArray(rawSelected) && rawSelected.length > 0) {
         previousSpecificRef.current = rawSelected;
       }
       onChange(null);
     }
-  }, [isAll, onChange, rawSelected, defaultReadActionNames]);
+  }, [isAll, onChange, rawSelected, keepSupported]);
 
   const handleSelectionChange = useCallback(
     (newItems: ConnectorActionDef[]) => {
-      // Ignore the page-clamped second call that follows a select-all.
-      if (isSelectAllActiveRef.current && newItems.length < actions.length) {
-        isSelectAllActiveRef.current = false;
-        return;
-      }
-      isSelectAllActiveRef.current = false;
       const currentPageNames = new Set(currentPageActionsRef.current.map((a) => a.name));
       const offPageSelected = (rawSelectedRef.current ?? []).filter(
         (n) => !currentPageNames.has(n)
       );
       onChange([...offPageSelected, ...newItems.map((a) => a.name)]);
     },
-    [actions.length, onChange]
+    [onChange]
   );
 
   const handleSelectAll = useCallback(() => {
-    isSelectAllActiveRef.current = true;
-    onChange([...allActionNames]);
-  }, [allActionNames, onChange]);
+    onChange(supportedActions.map((a) => a.name));
+  }, [supportedActions, onChange]);
 
   const handleClearSelection = useCallback(() => onChange([]), [onChange]);
 
@@ -215,11 +258,14 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
 
   const selection: EuiInMemoryTableProps<ConnectorActionDef>['selection'] = useMemo(
     () => ({
-      selectable: () => !readOnly,
+      // A saved action that the auth type can't run stays enabled until the user clears it.
+      selectable: (action) =>
+        !readOnly &&
+        (!unsupportedActionNames.has(action.name) || selectedCurrentPageItems.includes(action)),
       onSelectionChange: handleSelectionChange,
       selected: selectedCurrentPageItems,
     }),
-    [readOnly, handleSelectionChange, selectedCurrentPageItems]
+    [readOnly, handleSelectionChange, selectedCurrentPageItems, unsupportedActionNames]
   );
 
   const columns = useMemo<Array<EuiBasicTableColumn<ConnectorActionDef>>>(
@@ -229,7 +275,9 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
         name: i18n.translate('alertsUIShared.connectorActionSelector.actionColumnName', {
           defaultMessage: 'Action',
         }),
-        sortable: true,
+        // EUI compares names differently, so its pages could differ from `currentPageActions`.
+        sortable: (action: ConnectorActionDef) =>
+          sortedFilteredActions.indexOf(action) * (sortDirection === 'asc' ? 1 : -1),
         render: (name: string, action: ConnectorActionDef) => (
           <EuiFlexGroup direction="column" gutterSize="xs">
             <EuiFlexItem grow={false}>
@@ -257,6 +305,13 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
                 </EuiText>
               </EuiFlexItem>
             )}
+            {unsupportedActionNames.has(name) && (
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="warning">
+                  {UNSUPPORTED_ACTION_LABEL}
+                </EuiText>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         ),
       },
@@ -270,7 +325,7 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
         },
       },
     ],
-    []
+    [unsupportedActionNames, sortedFilteredActions, sortDirection]
   );
 
   const selectedCount = (rawSelected ?? []).length;
@@ -375,9 +430,14 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
         <>
           <EuiSpacer size="xs" />
           <EuiText size="xs" color="subdued">
-            {i18n.translate('alertsUIShared.connectorActionSelector.allActionsHint', {
-              defaultMessage: 'All actions are available to the agent.',
-            })}
+            {unsupportedActionNames.size > 0
+              ? i18n.translate('alertsUIShared.connectorActionSelector.supportedActionsHint', {
+                  defaultMessage:
+                    'All actions that the selected authentication method supports are available to the agent.',
+                })
+              : i18n.translate('alertsUIShared.connectorActionSelector.allActionsHint', {
+                  defaultMessage: 'All actions are available to the agent.',
+                })}
           </EuiText>
         </>
       ) : (
@@ -447,6 +507,20 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
               )}
             </EuiFlexGroup>
             <EuiSpacer size="s" />
+            {isNoneSupported && !readOnly && (
+              <>
+                <KbnWarningCallout
+                  announceOnMount
+                  size="s"
+                  title={i18n.translate('alertsUIShared.connectorActionSelector.noneSupported', {
+                    defaultMessage:
+                      'The selected authentication method supports none of the selected actions. Select at least one supported action.',
+                  })}
+                  data-test-subj="connectorActionSelectorNoneSupported"
+                />
+                <EuiSpacer size="s" />
+              </>
+            )}
             {tableHeader}
             <EuiSpacer size="xs" />
             <EuiFormRow isInvalid={Boolean(errorMessage)} error={errorMessage} fullWidth>
