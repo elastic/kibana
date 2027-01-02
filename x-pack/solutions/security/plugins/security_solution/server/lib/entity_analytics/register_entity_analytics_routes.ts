@@ -9,7 +9,6 @@ import { registerAssetCriticalityRoutes } from './asset_criticality/routes';
 import { registerRiskEngineRoutes } from './risk_engine/routes';
 import { registerRiskScoreRoutes } from './risk_score/routes';
 import type { EntityAnalyticsRoutesDeps } from './types';
-import { registerPrivilegeMonitoringRoutes } from './privilege_monitoring/routes/register_privilege_monitoring_routes';
 import { registerMigrationsRoutes } from './migrations/routes';
 import { registerEntityDetailsRoutes } from './entity_details/routes';
 import { registerLeadGenerationRoutes } from './lead_generation/routes/register_lead_generation_routes';
@@ -24,7 +23,6 @@ export const registerEntityAnalyticsRoutes = (routeDeps: EntityAnalyticsRoutesDe
   registerRiskEngineRoutes(routeDeps);
   registerRiskScoreRoutes(routeDeps);
   registerMigrationsRoutes(routeDeps);
-  registerPrivilegeMonitoringRoutes(routeDeps);
 
   registerEntityDetailsRoutes(routeDeps);
 

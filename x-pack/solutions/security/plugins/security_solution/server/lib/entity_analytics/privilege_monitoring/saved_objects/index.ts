@@ -5,7 +5,5 @@
  * 2.0.
  */
 
-export * from './privilege_monitoring';
 export * from './privilege_monitoring_type';
 export * from './monitoring_entity_source_type';
-export * from './monitoring_entity_source';

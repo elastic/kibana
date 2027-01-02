@@ -41,7 +41,7 @@ All paths relative to `x-pack/solutions/security/plugins/security_solution/`.
 | Risk Scoring | `server/lib/entity_analytics/risk_score/` | `public/entity_analytics/` |
 | Entity Store | `server/lib/entity_analytics/entity_store/` | `public/entity_analytics/` |
 | Asset Criticality | `server/lib/entity_analytics/asset_criticality/` | `public/entity_analytics/` |
-| Privileged User Monitoring | `server/lib/entity_analytics/privilege_monitoring/` | `public/entity_analytics/` |
+| Watchlists (includes Privileged Users) | `server/lib/entity_analytics/watchlists/` | `public/entity_analytics/` |
 
 ### Detection Engine Sub-areas
 
