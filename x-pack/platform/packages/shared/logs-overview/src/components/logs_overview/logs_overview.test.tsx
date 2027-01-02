@@ -17,6 +17,7 @@ import { LazySavedSearchComponent } from '@kbn/saved-search-component';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import '@testing-library/jest-dom';
+import { waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { type LogCategoriesDependencies } from '../log_categories';
@@ -229,19 +230,27 @@ describe('LogsOverview', () => {
     });
 
     it('allows switching to the pattern view and back', async () => {
-      const { findByTestId } = renderWithKibanaRenderContext(
+      const { findByTestId, getByLabelText } = renderWithKibanaRenderContext(
         <LogsOverview {...defaultProps} featureFlags={{ isPatternsEnabled: true }} />
       );
 
-      // Select the pattern view option
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelector'));
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelectorCategories'));
+      const chooseGrouping = async (option: 'Categories' | 'None') => {
+        await userEvent.click(await findByTestId('logsOverviewGroupingSelector'));
+        const item = await findByTestId(`logsOverviewGroupingSelector${option}`);
+        // The popover mounts before its opening animation enables pointer interaction.
+        await waitFor(() =>
+          expect(getByLabelText('Select grouping option')).not.toHaveStyle({
+            pointerEvents: 'none',
+          })
+        );
+        await userEvent.click(item);
+      };
+
+      await chooseGrouping('Categories');
 
       expect(await findByTestId('logsOverviewLogCategories')).toBeInTheDocument();
 
-      // Switch back to the log events view
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelector'));
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelectorNone'));
+      await chooseGrouping('None');
 
       expect(await findByTestId('embeddedSavedSearchMock')).toBeInTheDocument();
     });
