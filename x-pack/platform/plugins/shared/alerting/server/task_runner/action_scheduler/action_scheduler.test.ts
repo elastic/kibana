@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { ActionScheduler } from './action_scheduler';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
@@ -344,6 +345,32 @@ describe('Action Scheduler', () => {
       expect(getErrorSource(err)).toBe(TaskErrorSource.USER);
     }
   });
+
+  test.each([
+    ['Boom 403 error', TaskErrorSource.USER, Boom.forbidden('Unauthorized to execute connector')],
+    ['plain 403 error', TaskErrorSource.USER, { statusCode: 403, message: 'Forbidden' }],
+    ['Boom 500 error', TaskErrorSource.FRAMEWORK, Boom.badImplementation('Internal Server Error')],
+    ['generic Error', TaskErrorSource.FRAMEWORK, new Error('Unexpected failure')],
+  ])(
+    'classifies %s from bulkEnqueueExecution as %s',
+    async (_label, expectedErrorSource, error) => {
+      actionsClient.bulkEnqueueExecution.mockRejectedValue(error);
+      const actionScheduler = new ActionScheduler(getSchedulerContext());
+
+      let caughtError: unknown;
+      try {
+        await actionScheduler.run({
+          activeAlerts: generateAlert({ id: 1 }),
+          recoveredAlerts: {},
+        });
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeDefined();
+      expect(getErrorSource(caughtError as Error)).toBe(expectedErrorSource);
+    }
+  );
 
   test('skips the actions of a connector that is not found and reports a warning', async () => {
     actionsClient.bulkEnqueueExecution.mockResolvedValueOnce({
