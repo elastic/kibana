@@ -55,6 +55,17 @@ export const testSubjectIds = {
   GRAPH_NODE_ENTITY_AI_SUMMARY_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeAiSummary',
   GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID:
     'cloudSecurityGraphGraphInvestigationEntityNodeAiSummaryViewDetails',
+  GRAPH_ENTITY_NODE_BADGES_ROW_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeBadgesRow',
+  GRAPH_ENTITY_NODE_TYPE_BADGE_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeTypeBadge',
+  GRAPH_ENTITY_NODE_SOURCE_BADGE_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeSourceBadge',
+  GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID:
+    'cloudSecurityGraphGraphInvestigationEntityNodeRiskLevelBadge',
+  GRAPH_ENTITY_NODE_RISK_BADGE_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeRiskBadge',
+  GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID:
+    'cloudSecurityGraphGraphInvestigationEntityNodeRiskScoreSection',
+  GRAPH_ENTITY_NODE_RISK_SCORE_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeRiskScore',
+  GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID:
+    'cloudSecurityGraphGraphInvestigationEntityNodeRiskScoreChange',
   GRAPH_NODE_ENTITY_TAG_TEXT_ID: 'cloudSecurityGraphGraphInvestigationTagText',
   GRAPH_NODE_ENTITY_TAG_COUNT_ID: 'cloudSecurityGraphGraphInvestigationTagCount',
   GROUPED_ITEM_TITLE_TEST_ID_LINK: 'GraphGroupedNodePreviewPanelGroupedItemTitleLink',

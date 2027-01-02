@@ -157,6 +157,21 @@ describe('rebuildDocData', () => {
     expect(doc.entity).not.toHaveProperty('riskScoreChangeSince');
   });
 
+  it('emits the alias count on the entity doc', () => {
+    const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
+    const withCount = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { resolvedFromCount: 3 }],
+    ]);
+    const withoutCount = new Map<string, EntityEnrichmentFields>([
+      ['user:alice', { riskScore: 45 }],
+    ]);
+
+    expect(JSON.parse(rebuildDocData([item], withCount)[0]).entity.resolvedFromCount).toBe(3);
+    expect('resolvedFromCount' in JSON.parse(rebuildDocData([item], withoutCount)[0]).entity).toBe(
+      false
+    );
+  });
+
   it('emits aiSummary on the entity when the enrichment carries one', () => {
     const item = JSON.stringify({ id: 'user:alice', type: 'entity' });
     const aiSummary = { text: 'Summary text' };

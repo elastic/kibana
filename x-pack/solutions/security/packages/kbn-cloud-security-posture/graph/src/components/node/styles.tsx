@@ -54,12 +54,26 @@ export const ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT = 520;
  *
  * Calculation: the section adds up to ~73px to a single entity card
  *   (1px border-top + 8px top padding + "Risk score" label ~16px + score title ~36px
- *    + 12px bottom padding; the level badge and change sit beside the score),
+ *    + 12px bottom padding; the change sits beside the score),
  * rounded up to 80px, a multiple of GRID_SIZE×2=20.
  *
  * Must be a multiple of `GRID_SIZE * 2`.
  */
 export const ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT = 80;
+
+/**
+ * The extra height Dagre reserves for an entity node whose card shows the header badge row
+ * (entity type, source and risk level of an origin card), on top of the reservations above.
+ *
+ * Calculation: the badges wrap, and the widest set (type, "Resolved from N records" and risk
+ * level) needs two lines at the card width, so the row adds up to ~52px to a single entity card
+ *   (two lines of badges 2 × 20px + 4px gap + 8px bottom padding),
+ * rounded up to 60px, a multiple of GRID_SIZE×2=20. A card whose badges fit on one line (~28px)
+ * leaves the rest as spacing.
+ *
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_BADGES_ROW_HEIGHT = 60;
 
 /**
  * The width of an entity card node in the graph, in pixels.
@@ -69,7 +83,7 @@ export const NODE_WIDTH = 300;
 
 /**
  * Width of a single-entity card whose risk score section also shows the risk score change,
- * so the score, level badge and change fit on one line.
+ * so the score and change fit on one line.
  * Must be a multiple of `GRID_SIZE * 2`.
  */
 export const ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH = 360;

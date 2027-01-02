@@ -6,7 +6,7 @@
  */
 export { dataViewRouteHelpersFactory } from './data_view';
 export { EsIndexDataProvider } from './es_index_data_provider';
-export { waitForPluginInitialized, result, loadAlertArchive } from './helpers';
+export { waitForPluginInitialized, waitForFleetSetup, result, loadAlertArchive } from './helpers';
 export {
   waitForEntityDataIndexed,
   installCloudAssetInventoryPackage,

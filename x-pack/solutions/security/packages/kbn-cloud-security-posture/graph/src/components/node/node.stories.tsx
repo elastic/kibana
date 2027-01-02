@@ -12,6 +12,11 @@ import type { Meta, StoryFn, StoryObj } from '@storybook/react';
 import type { NodeViewModel } from '../types';
 import { GlobalStylesStorybookDecorator } from '../../../.storybook/decorators';
 import { EntityCardNode } from '.';
+import {
+  ENTITY_NODE_BADGES_ROW_HEIGHT,
+  ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
+  NODE_HEIGHT,
+} from './styles';
 
 import '@xyflow/react/dist/style.css';
 import { GlobalGraphStyles } from '../graph/styles';
@@ -100,6 +105,9 @@ const Template: StoryFn<NodeViewModel> = (args: NodeViewModel) => (
             'expandButtonClick',
             'toolbarItemsFn',
             'isOrigin',
+            'documentsData',
+            'riskScore',
+            'assetCriticality',
           ]),
           position: { x: 0, y: 0 },
         },
@@ -125,18 +133,37 @@ export const OriginHighlight: StoryObj<NodeViewModel> = {
   },
 };
 
+// A card is at most ~NODE_HEIGHT tall plus the badge row and the risk score section.
+const RISK_STORY_CARD_SPACING =
+  NODE_HEIGHT + ENTITY_NODE_BADGES_ROW_HEIGHT + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT + 40;
+
 const riskScoreChangeSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
 const riskUseCases = {
   'No risk score': {},
-  'Score and level': { riskScore: { min: 45, max: 45 } },
+  'Score and level': {
+    riskScore: { min: 45, max: 45 },
+    documentsData: [
+      {
+        id: 'risk-level',
+        type: 'entity',
+        entity: { engine_type: 'user', availableInEntityStore: true, riskLevel: 'Moderate' },
+      },
+    ],
+  },
   'Score increase': {
     riskScore: { min: 93, max: 93 },
     documentsData: [
       {
         id: 'risk-up',
         type: 'entity',
-        entity: { riskLevel: 'Critical', riskScoreChange: 24, riskScoreChangeSince },
+        entity: {
+          engine_type: 'user',
+          availableInEntityStore: true,
+          riskLevel: 'Critical',
+          riskScoreChange: 24,
+          riskScoreChangeSince,
+        },
       },
     ],
   },
@@ -146,19 +173,35 @@ const riskUseCases = {
       {
         id: 'risk-down',
         type: 'entity',
-        entity: { riskScoreChange: -8.25, riskScoreChangeSince },
+        entity: {
+          engine_type: 'user',
+          availableInEntityStore: true,
+          riskLevel: 'Low',
+          riskScoreChange: -8.25,
+          riskScoreChangeSince,
+        },
       },
     ],
   },
   'No change': {
     riskScore: { min: 72, max: 72 },
     documentsData: [
-      { id: 'risk-flat', type: 'entity', entity: { riskScoreChange: 0, riskScoreChangeSince } },
+      {
+        id: 'risk-flat',
+        type: 'entity',
+        entity: {
+          engine_type: 'user',
+          availableInEntityStore: true,
+          riskLevel: 'High',
+          riskScoreChange: 0,
+          riskScoreChangeSince,
+        },
+      },
     ],
   },
 };
 
-/** Origin risk score section with the score, level and change since its first score. */
+/** Origin risk score section (score and change since its first score) under the badge row. */
 export const RiskScoreChange: StoryObj = {
   parameters: {
     controls: { disable: true },
@@ -178,7 +221,7 @@ export const RiskScoreChange: StoryObj = {
         isOrigin: true,
         ...props,
       },
-      position: { x: 0, y: index * 340 },
+      position: { x: 0, y: index * RISK_STORY_CARD_SPACING },
     }));
 
     return (
@@ -207,10 +250,96 @@ export const OriginWithAiSummary: StoryObj<NodeViewModel> = {
         id: 'siem-windows',
         type: 'entity',
         entity: {
+          engine_type: 'user',
+          availableInEntityStore: true,
           sub_type: 'Administrator',
           sources: ['active_directory'],
           aiSummary: {
             text: 'CORP\\jdoe_admin is critical risk, up 31.0 in the last 24 hours. Most of it comes from 8 open alerts, led by "Mass file download from SharePoint". It is on the Privileged users watchlist, which raises the stakes. Start with the critical-severity alerts, then look at what it connects to. This extra sentence makes the summary long enough to be truncated with an ellipsis.',
+          },
+        },
+      },
+    ],
+  },
+};
+
+const originEntity = {
+  engine_type: 'host',
+  availableInEntityStore: true,
+  riskLevel: 'High',
+} as const;
+
+const originBadgesArgs = {
+  isOrigin: true,
+  count: 1,
+  label: 'tin-mpb-pro-15',
+  tag: 'Host',
+  icon: 'storage',
+  riskScore: { min: 72, max: 72 },
+} as const;
+
+/** Origin entity in the Entity Store: type, source and risk level badges, and the risk score. */
+export const OriginWithHeaderBadges: StoryObj<NodeViewModel> = {
+  render: Template,
+  args: {
+    ...originBadgesArgs,
+    documentsData: [{ id: 'siem-windows', type: 'entity', entity: { ...originEntity } }],
+  },
+};
+
+/** Origin entity that is the target of a resolution group: "Resolved from N records". */
+export const OriginResolvedGroup: StoryObj<NodeViewModel> = {
+  render: Template,
+  args: {
+    ...originBadgesArgs,
+    documentsData: [
+      {
+        id: 'siem-windows',
+        type: 'entity',
+        entity: { ...originEntity, resolvedFromCount: 3, riskLevel: 'Critical' },
+      },
+    ],
+  },
+};
+
+/** Origin entity that is not in the Entity Store: only the "Observed" badge. */
+export const OriginObserved: StoryObj<NodeViewModel> = {
+  render: Template,
+  args: {
+    isOrigin: true,
+    count: 1,
+    label: 'tin-mpb-pro-15',
+    tag: 'Host',
+    icon: 'storage',
+    documentsData: [
+      { id: 'siem-windows', type: 'entity', entity: { availableInEntityStore: false } },
+    ],
+  },
+};
+
+/** Full origin card: badge row, risk score section with its change, and the AI summary. */
+export const OriginFullCard: StoryObj<NodeViewModel> = {
+  render: Template,
+  args: {
+    ...originBadgesArgs,
+    label: 'CORP\\jdoe_admin',
+    tag: 'User',
+    icon: 'user',
+    riskScore: { min: 93, max: 93 },
+    documentsData: [
+      {
+        id: 'siem-windows',
+        type: 'entity',
+        entity: {
+          engine_type: 'user',
+          availableInEntityStore: true,
+          riskLevel: 'Critical',
+          riskScoreChange: 24,
+          riskScoreChangeSince,
+          sub_type: 'Administrator',
+          sources: ['active_directory'],
+          aiSummary: {
+            text: 'CORP\\jdoe_admin is critical risk, up 24.0 in the last 24 hours. Most of it comes from 8 open alerts, led by "Mass file download from SharePoint". Start with the critical-severity alerts, then look at what it connects to.',
           },
         },
       },

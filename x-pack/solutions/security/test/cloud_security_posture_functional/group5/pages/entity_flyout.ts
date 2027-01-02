@@ -18,6 +18,11 @@ import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
 import type { EsArchiveVariant } from '../../constants/es_archive_variants';
 import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
 import { createEsArchiveLoader } from '../../utils/es_archive_loader';
+import {
+  DAY_MS,
+  createRiskScoreFixtures,
+  getReferenceScoreTime,
+} from '../../utils/risk_score_fixtures';
 
 const {
   VISUALIZATIONS_SECTION_HEADER_TEST_ID,
@@ -491,6 +496,35 @@ const defineSuite = (
         });
       });
 
+      // The legacy `flyout` param carries no lookup mode, so the resolved flyout is opened
+      // through the flyoutV2 descriptor instead.
+      const openOriginHostFlyout = async (mode: 'single' | 'resolved'): Promise<void> => {
+        const flyoutParam =
+          mode === 'resolved'
+            ? `flyoutV2=!((kind:host,hostName:${AI_SUMMARY_ORIGIN_HOST_NAME},entityId:%27${AI_SUMMARY_ORIGIN_ENTITY_ID}%27,scopeId:${AI_SUMMARY_FLYOUT_SCOPE_ID},mode:resolved))`
+            : `flyout=(preview:!(),right:(id:host-panel,params:(contextID:${AI_SUMMARY_FLYOUT_SCOPE_ID},entityId:%27${AI_SUMMARY_ORIGIN_ENTITY_ID}%27,hostName:${AI_SUMMARY_ORIGIN_HOST_NAME},scopeId:${AI_SUMMARY_FLYOUT_SCOPE_ID})))`;
+        await pageObjects.common.navigateToUrlWithBrowserHistory(
+          'securitySolution',
+          '/entity_analytics_home_page',
+          `?${AI_SUMMARY_GRAPH_RANGE_QUERY}&${flyoutParam}`,
+          { ensureCurrentUrl: false }
+        );
+        await pageObjects.header.waitUntilLoadingHasFinished();
+        await entityFlyout.assertEntityPanelIsOpen('host');
+
+        const vizContent = await testSubjects.find(VISUALIZATIONS_SECTION_CONTENT_TEST_ID);
+        const isVizVisible = (await vizContent.getSize()).height > 0;
+        if (!isVizVisible) {
+          await testSubjects.click(VISUALIZATIONS_SECTION_HEADER_TEST_ID);
+        }
+        await testSubjects.existOrFail(GRAPH_PREVIEW_CONTENT_TEST_ID, { timeout: 10000 });
+      };
+
+      const openGraphTool = async (): Promise<void> => {
+        await expandedFlyoutGraph.expandGraph();
+        await expandedFlyoutGraph.waitGraphIsLoaded();
+      };
+
       describe('entity AI summary on the graph origin entity card', () => {
         const SINGLE_SUMMARY_TEXT =
           'Unusual outbound connections from this host to a rarely seen peer.';
@@ -540,35 +574,6 @@ const defineSuite = (
           seededSummaryIds.length = 0;
         };
 
-        // The legacy `flyout` param carries no lookup mode, so the resolved flyout is opened
-        // through the flyoutV2 descriptor instead.
-        const openOriginHostFlyout = async (mode: 'single' | 'resolved'): Promise<void> => {
-          const flyoutParam =
-            mode === 'resolved'
-              ? `flyoutV2=!((kind:host,hostName:${AI_SUMMARY_ORIGIN_HOST_NAME},entityId:%27${AI_SUMMARY_ORIGIN_ENTITY_ID}%27,scopeId:${AI_SUMMARY_FLYOUT_SCOPE_ID},mode:resolved))`
-              : `flyout=(preview:!(),right:(id:host-panel,params:(contextID:${AI_SUMMARY_FLYOUT_SCOPE_ID},entityId:%27${AI_SUMMARY_ORIGIN_ENTITY_ID}%27,hostName:${AI_SUMMARY_ORIGIN_HOST_NAME},scopeId:${AI_SUMMARY_FLYOUT_SCOPE_ID})))`;
-          await pageObjects.common.navigateToUrlWithBrowserHistory(
-            'securitySolution',
-            '/entity_analytics_home_page',
-            `?${AI_SUMMARY_GRAPH_RANGE_QUERY}&${flyoutParam}`,
-            { ensureCurrentUrl: false }
-          );
-          await pageObjects.header.waitUntilLoadingHasFinished();
-          await entityFlyout.assertEntityPanelIsOpen('host');
-
-          const vizContent = await testSubjects.find(VISUALIZATIONS_SECTION_CONTENT_TEST_ID);
-          const isVizVisible = (await vizContent.getSize()).height > 0;
-          if (!isVizVisible) {
-            await testSubjects.click(VISUALIZATIONS_SECTION_HEADER_TEST_ID);
-          }
-          await testSubjects.existOrFail(GRAPH_PREVIEW_CONTENT_TEST_ID, { timeout: 10000 });
-        };
-
-        const openGraphTool = async (): Promise<void> => {
-          await expandedFlyoutGraph.expandGraph();
-          await expandedFlyoutGraph.waitGraphIsLoaded();
-        };
-
         afterEach(async () => {
           await deleteSeededAiSummaries();
         });
@@ -598,6 +603,24 @@ const defineSuite = (
           await entityFlyout.assertEntityPanelCount('host', hostPanelsBeforeClick + 1);
         });
 
+        it('shows the flyout header badges only on the origin card', async () => {
+          await openOriginHostFlyout('single');
+
+          // The non-interactive graph preview in the flyout shows no badge row.
+          await expandedFlyoutGraph.assertPreviewHasNoHeaderBadges();
+
+          await openGraphTool();
+
+          // The origin host is in the entity store with a Moderate risk level. It has no alias,
+          // so the source badge is "Entity Store"; the resolved count is covered by the API test.
+          await expandedFlyoutGraph.assertNodeHeaderBadges(AI_SUMMARY_ORIGIN_ENTITY_ID, {
+            type: 'Host',
+            source: 'Entity Store',
+            riskLevel: 'Moderate',
+          });
+          await expandedFlyoutGraph.assertNodeHasNoHeaderBadges(AI_SUMMARY_PEER_ENTITY_ID);
+        });
+
         describe('resolved mode', () => {
           beforeEach(async () => {
             // Only a resolved-variant summary exists: it is not a fallback for the single mode.
@@ -620,6 +643,176 @@ const defineSuite = (
             await openGraphTool();
 
             await expandedFlyoutGraph.assertNodeHasNoAiSummary(AI_SUMMARY_ORIGIN_ENTITY_ID);
+          });
+        });
+      });
+
+      describe('entity risk score on the graph origin entity card', () => {
+        const ENTITY_STORE_LATEST_INDEX = '.entities.v2.latest.default-00001';
+        // The origin host in the entity store archive has a score of 65 and a Moderate level.
+        const ORIGIN_RISK_SCORE = '65.00';
+        const ORIGIN_OWN_REFERENCE_SCORE = 45;
+        // The score of the origin's resolution group and the score of that group before the range.
+        const GROUP_RISK_SCORE = 80;
+        const GROUP_REFERENCE_SCORE = 70;
+        const ALIAS_ENTITY_ID = 'host:origin-pinned-alias';
+        const ALIAS_DOCUMENT_ID = 'origin-pinned-alias';
+        const ORIGIN_DOCUMENT_ID = 'origin-pinned-server';
+
+        const riskScoreFixtures = createRiskScoreFixtures({ getService });
+        let isResolutionGroupSeeded = false;
+
+        // The entity flyout graph hardcodes a `now-30d` range start (see graph_visualization.tsx),
+        // and reads the reference score in the 2 hours before it. The start moves with the clock,
+        // so it is computed when seeding, 60 minutes before it (or 180 for a score out of the window).
+        const seedOriginReferenceScore = async ({
+          score,
+          scoreType,
+          minutesBeforeStart,
+        }: {
+          score: number;
+          scoreType: 'base' | 'resolution';
+          minutesBeforeStart?: number;
+        }): Promise<void> => {
+          await riskScoreFixtures.seedReferenceScore({
+            entityType: 'host',
+            entityId: AI_SUMMARY_ORIGIN_ENTITY_ID,
+            name: AI_SUMMARY_ORIGIN_HOST_NAME,
+            score,
+            level: 'Moderate',
+            scoreType,
+            timestamp: getReferenceScoreTime(Date.now() - 30 * DAY_MS, minutesBeforeStart),
+          });
+        };
+
+        // Makes the origin host the target of a resolution group of two records: an alias that
+        // resolves to it, and the group's score and level on the origin's own record.
+        const seedResolutionGroup = async (): Promise<void> => {
+          isResolutionGroupSeeded = true;
+          await es.index({
+            index: ENTITY_STORE_LATEST_INDEX,
+            id: ALIAS_DOCUMENT_ID,
+            document: {
+              '@timestamp': new Date().toISOString(),
+              entity: {
+                EngineMetadata: { Type: 'host' },
+                id: ALIAS_ENTITY_ID,
+                name: 'Origin Pinned Alias',
+                relationships: { resolution: { resolved_to: AI_SUMMARY_ORIGIN_ENTITY_ID } },
+              },
+              host: { name: 'origin-pinned-alias' },
+            },
+            refresh: true,
+          });
+          await es.update({
+            index: ENTITY_STORE_LATEST_INDEX,
+            id: ORIGIN_DOCUMENT_ID,
+            doc: {
+              entity: {
+                relationships: {
+                  resolution: {
+                    risk: {
+                      calculated_level: 'High',
+                      calculated_score: GROUP_RISK_SCORE,
+                      calculated_score_norm: GROUP_RISK_SCORE,
+                    },
+                  },
+                },
+              },
+            },
+            refresh: true,
+          });
+        };
+
+        const removeResolutionGroup = async (): Promise<void> => {
+          if (!isResolutionGroupSeeded) return;
+          isResolutionGroupSeeded = false;
+          await es.delete(
+            { index: ENTITY_STORE_LATEST_INDEX, id: ALIAS_DOCUMENT_ID, refresh: true },
+            { ignore: [404] }
+          );
+          await es.update({
+            index: ENTITY_STORE_LATEST_INDEX,
+            id: ORIGIN_DOCUMENT_ID,
+            script: { source: "ctx._source.entity.relationships.remove('resolution')" },
+            refresh: true,
+          });
+        };
+
+        before(async () => {
+          await riskScoreFixtures.ensureIndex();
+        });
+
+        after(async () => {
+          await riskScoreFixtures.removeCreatedIndex();
+        });
+
+        afterEach(async () => {
+          await riskScoreFixtures.deleteSeededScores();
+          await removeResolutionGroup();
+        });
+
+        it('shows the risk score and its change since the range start on the origin card only', async () => {
+          await seedOriginReferenceScore({
+            score: ORIGIN_OWN_REFERENCE_SCORE,
+            scoreType: 'base',
+          });
+
+          await openOriginHostFlyout('single');
+
+          // The non-interactive graph preview in the flyout shows no risk score section.
+          await expandedFlyoutGraph.assertPreviewHasNoRiskScoreSection();
+
+          await openGraphTool();
+
+          // 65 now, 45 in the 2 hours before the range: up by 20.
+          await expandedFlyoutGraph.assertNodeRiskScoreSection(AI_SUMMARY_ORIGIN_ENTITY_ID, {
+            score: ORIGIN_RISK_SCORE,
+            change: '+20.00 ↑',
+          });
+          // A non-origin card keeps the small score badge in its header and has no section.
+          await expandedFlyoutGraph.assertNodeHasNoRiskScoreSection(AI_SUMMARY_PEER_ENTITY_ID);
+          await expandedFlyoutGraph.assertNodeHasHeaderRiskScoreBadge(AI_SUMMARY_PEER_ENTITY_ID);
+        });
+
+        it('shows no change when the last score before the range is more than 2 hours older than it', async () => {
+          await seedOriginReferenceScore({
+            score: ORIGIN_OWN_REFERENCE_SCORE,
+            scoreType: 'base',
+            minutesBeforeStart: 180,
+          });
+
+          await openOriginHostFlyout('single');
+          await openGraphTool();
+
+          await expandedFlyoutGraph.assertNodeRiskScoreSection(AI_SUMMARY_ORIGIN_ENTITY_ID, {
+            score: ORIGIN_RISK_SCORE,
+          });
+        });
+
+        it('shows the group score, level and change on the origin card of a flyout opened in resolved mode', async () => {
+          await seedResolutionGroup();
+          // The group is compared with its last group score, not with the origin's own one.
+          await seedOriginReferenceScore({
+            score: ORIGIN_OWN_REFERENCE_SCORE,
+            scoreType: 'base',
+          });
+          await seedOriginReferenceScore({
+            score: GROUP_REFERENCE_SCORE,
+            scoreType: 'resolution',
+          });
+
+          await openOriginHostFlyout('resolved');
+          await openGraphTool();
+
+          await expandedFlyoutGraph.assertNodeHeaderBadges(AI_SUMMARY_ORIGIN_ENTITY_ID, {
+            type: 'Host',
+            source: 'Resolved from 2 records',
+            riskLevel: 'High',
+          });
+          await expandedFlyoutGraph.assertNodeRiskScoreSection(AI_SUMMARY_ORIGIN_ENTITY_ID, {
+            score: `${GROUP_RISK_SCORE}.00`,
+            change: `+${GROUP_RISK_SCORE - GROUP_REFERENCE_SCORE}.00 ↑`,
           });
         });
       });

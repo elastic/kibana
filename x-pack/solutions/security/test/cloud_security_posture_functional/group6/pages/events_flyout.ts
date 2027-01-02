@@ -7,6 +7,7 @@
 
 import {
   waitForPluginInitialized,
+  waitForFleetSetup,
   waitForEntityDataIndexed,
   dataViewRouteHelpersFactory,
   installEntityStoreV2,
@@ -17,6 +18,7 @@ import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
 import type { EsArchiveVariant } from '../../constants/es_archive_variants';
 import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
 import { createEsArchiveLoader } from '../../utils/es_archive_loader';
+import { createRiskScoreFixtures, getReferenceScoreTime } from '../../utils/risk_score_fixtures';
 
 // eslint-disable-next-line import/no-default-export
 export default function (context: SecurityTelemetryFtrProviderContext) {
@@ -56,6 +58,10 @@ const defineSuite = (
 
   describe(indexMode, function () {
     before(async () => {
+      // This suite is the first to run in its config, right after Kibana is ready, and the logs
+      // archive below needs the Fleet final pipeline, which Fleet's setup creates asynchronously.
+      await waitForFleetSetup({ supertest, logger });
+
       // Clean up any leftover alerts indices from previous failed runs
       for (const suffix of ['000001', '000002']) {
         try {
@@ -985,9 +991,14 @@ const defineSuite = (
           });
         });
 
-        describe('entity AI summary on the actor of the origin event', () => {
+        describe('entity AI summary, header badges and risk score on the actor of the origin event', () => {
           // The summaries live in the entity store metadata data stream of the (default) space.
           const METADATA_DATA_STREAM = '.entities.v2.metadata.default';
+          const ORIGIN_EVENT_ID = 'rel-hierarchy-event-ftr-1';
+          const GCP_AUDIT_DATA_STREAM = 'logs-gcp.audit-default';
+          // The actor is in the entity store archive: score 74.5, level High.
+          const ACTOR_RISK_SCORE = '74.50';
+          const ACTOR_REFERENCE_SCORE = 54.5;
           const ACTOR_ENTITY_ID = 'user:rel-hierarchy-root-user@gcp';
           const TARGET_ENTITY_IDS = [
             'user:rel-hierarchy-identity-1@gcp',
@@ -996,6 +1007,32 @@ const defineSuite = (
           const SUMMARY_TEXT =
             'Frequent policy updates from this identity across several projects.';
           const seededSummaryIds: string[] = [];
+          const riskScoreFixtures = createRiskScoreFixtures({ getService });
+
+          // The graph of an event spans 30 minutes either side of the event (see
+          // graph_visualization.tsx) and reads the reference score in the 2 hours before its
+          // start, so a score 60 minutes before the start is in that window. The event time is
+          // read from the loaded archive rather than repeated here.
+          const seedActorReferenceScore = async (): Promise<void> => {
+            const { hits } = await es.search<{ '@timestamp': string }>({
+              index: GCP_AUDIT_DATA_STREAM,
+              query: { ids: { values: [ORIGIN_EVENT_ID] } },
+              _source: ['@timestamp'],
+            });
+            const eventTimestamp = hits.hits[0]?._source?.['@timestamp'];
+            if (eventTimestamp === undefined) {
+              throw new Error(`Event ${ORIGIN_EVENT_ID} is not in ${GCP_AUDIT_DATA_STREAM}`);
+            }
+            const graphRangeStart = new Date(eventTimestamp).getTime() - 30 * 60 * 1000;
+            await riskScoreFixtures.seedReferenceScore({
+              entityType: 'user',
+              entityId: ACTOR_ENTITY_ID,
+              name: 'rel-hierarchy-root-user',
+              score: ACTOR_REFERENCE_SCORE,
+              level: 'Moderate',
+              timestamp: getReferenceScoreTime(graphRangeStart),
+            });
+          };
 
           const seedActorAiSummary = async (): Promise<void> => {
             const now = new Date();
@@ -1019,7 +1056,16 @@ const defineSuite = (
             seededSummaryIds.push(summaryId);
           };
 
+          before(async () => {
+            await riskScoreFixtures.ensureIndex();
+          });
+
+          after(async () => {
+            await riskScoreFixtures.removeCreatedIndex();
+          });
+
           afterEach(async () => {
+            await riskScoreFixtures.deleteSeededScores();
             if (seededSummaryIds.length === 0) return;
             await es.deleteByQuery({
               index: METADATA_DATA_STREAM,
@@ -1030,8 +1076,9 @@ const defineSuite = (
             seededSummaryIds.length = 0;
           });
 
-          it('shows the summary on the actor of the origin event only and opens the entity details from it', async () => {
+          it('shows the summary, header badges and risk score on the actor of the origin event only and opens the entity details from it', async () => {
             await seedActorAiSummary();
+            await seedActorReferenceScore();
 
             await networkEventsPage.navigateToNetworkEventsPage(
               `${networkEventsPage.getAbsoluteTimerangeFilter(
@@ -1043,16 +1090,30 @@ const defineSuite = (
 
             await networkEventsPage.flyout.expandVisualizations();
             await networkEventsPage.flyout.assertGraphPreviewVisible();
-            // The non-interactive graph preview in the flyout shows no summary.
+            // The non-interactive graph preview in the flyout shows no summary, badges or risk score.
             await expandedFlyoutGraph.assertPreviewHasNoAiSummary();
+            await expandedFlyoutGraph.assertPreviewHasNoHeaderBadges();
+            await expandedFlyoutGraph.assertPreviewHasNoRiskScoreSection();
 
             await expandedFlyoutGraph.expandGraph();
             await expandedFlyoutGraph.waitGraphIsLoaded();
 
-            // The actor of the origin event shows its summary, the targets have none.
+            // The actor of the origin event shows its summary, the header badges and its risk
+            // score, up by 20 since the score before the range. The targets show none of them.
             await expandedFlyoutGraph.assertNodeAiSummary(ACTOR_ENTITY_ID, SUMMARY_TEXT);
+            await expandedFlyoutGraph.assertNodeHeaderBadges(ACTOR_ENTITY_ID, {
+              type: 'User',
+              source: 'Entity Store',
+              riskLevel: 'High',
+            });
+            await expandedFlyoutGraph.assertNodeRiskScoreSection(ACTOR_ENTITY_ID, {
+              score: ACTOR_RISK_SCORE,
+              change: '+20.00 ↑',
+            });
             for (const targetEntityId of TARGET_ENTITY_IDS) {
               await expandedFlyoutGraph.assertNodeHasNoAiSummary(targetEntityId);
+              await expandedFlyoutGraph.assertNodeHasNoHeaderBadges(targetEntityId);
+              await expandedFlyoutGraph.assertNodeHasNoRiskScoreSection(targetEntityId);
             }
 
             await expandedFlyoutGraph.clickNodeAiSummaryViewDetails(ACTOR_ENTITY_ID);

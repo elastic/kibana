@@ -12,6 +12,7 @@ import {
   ENTITY_NODE_TOTAL_HEIGHT,
   ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
   ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
+  ENTITY_NODE_BADGES_ROW_HEIGHT,
 } from '../constants';
 
 describe('layoutGraph', () => {
@@ -511,15 +512,27 @@ describe('layoutGraph', () => {
       riskScore: { min: 72, max: 72 },
     };
 
-    it('reserves ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT more for an origin node with a risk score', () => {
+    it('reserves the risk score section and the badge row more for an origin node with a risk score', () => {
       const baseline = getTargetsGap({ target1: false, target2: false });
 
       expect(
         getTargetsGap({ target1: false, target2: false }, undefined, { target1: ORIGIN_WITH_RISK })
-      ).toBe(baseline + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT / 2);
+      ).toBe(
+        baseline + (ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT + ENTITY_NODE_BADGES_ROW_HEIGHT) / 2
+      );
     });
 
-    it('reserves both the risk score section and the AI summary panel when the card shows both', () => {
+    it('reserves only the badge row more for an origin node without a risk score', () => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: false, target2: false }, undefined, {
+          target1: { ...ORIGIN_WITH_RISK, riskScore: undefined },
+        })
+      ).toBe(baseline + ENTITY_NODE_BADGES_ROW_HEIGHT / 2);
+    });
+
+    it('reserves the AI summary panel, the risk score section and the badge row when the card shows all', () => {
       const baseline = getTargetsGap({ target1: false, target2: false });
 
       expect(
@@ -531,14 +544,14 @@ describe('layoutGraph', () => {
         baseline +
           ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT -
           ENTITY_NODE_TOTAL_HEIGHT +
-          ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT
+          ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT +
+          ENTITY_NODE_BADGES_ROW_HEIGHT
       );
     });
 
     it.each([
       ['not interactive', { ...ORIGIN_WITH_RISK, interactive: false }],
       ['neither the origin nor carrying risk details', { ...ORIGIN_WITH_RISK, isOrigin: false }],
-      ['without a risk score', { ...ORIGIN_WITH_RISK, riskScore: undefined }],
     ])('keeps the regular reservation for a node %s', (_label, data) => {
       const baseline = getTargetsGap({ target1: false, target2: false });
 

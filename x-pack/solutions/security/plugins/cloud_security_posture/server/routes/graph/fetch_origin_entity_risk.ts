@@ -29,6 +29,11 @@ export interface OriginEntityRisk {
   groupRiskScore?: number;
   /** The score the change is measured from: the last one in the 2h before the time range. */
   reference?: ReferenceScore;
+  /**
+   * The number of records the resolution group is resolved from: the target plus its aliases.
+   * For an entity other entities resolve to, in resolved mode with `includeDetails`.
+   */
+  resolvedFromCount?: number;
 }
 
 // Mirrors security_solution's `getRiskScoreTimeSeriesIndex`, which this plugin cannot depend on.
@@ -101,12 +106,15 @@ FROM ${entityStoreIndexName}
   return new Map(records.map((record) => [record['entity.id'], record]));
 };
 
-/** Returns the ids among `entityIds` that other entities resolve to (resolution group targets). */
-const fetchIdsWithAliases = async (
+/**
+ * Returns the number of aliases (entities resolved to it) of each id among `entityIds` that other
+ * entities resolve to (resolution group targets). Ids without aliases are left out.
+ */
+const fetchAliasCounts = async (
   esClient: IScopedClusterClient,
   entityIds: string[],
   entityStoreIndexName: string
-): Promise<Set<string>> => {
+): Promise<Map<string, number>> => {
   const { names, params } = buildIdParams(entityIds);
   const { records } = await esClient.asInternalUser.helpers
     .esql({
@@ -119,10 +127,13 @@ FROM ${entityStoreIndexName}
     })
     .toRecords<AliasCountRecord>();
 
-  return new Set(
+  return new Map(
     records
       .filter(({ alias_count: aliasCount }) => aliasCount > 0)
-      .map((record) => record['entity.relationships.resolution.resolved_to'])
+      .map((record): [string, number] => [
+        record['entity.relationships.resolution.resolved_to'],
+        record.alias_count,
+      ])
   );
 };
 
@@ -188,7 +199,8 @@ FROM ${getRiskScoreIndex(spaceId)}
  * In resolved mode (which requires an Enterprise license), an entity other entities resolve to
  * gets its resolution group's score, which replaces its own on the card and in the header badge.
  * With `includeDetails` (the interactive graph), each entity also gets its risk level and the
- * score its change is measured from. With neither, nothing is read.
+ * score its change is measured from, and an entity other entities resolve to gets the number of
+ * records its group is resolved from. With neither, nothing is read.
  *
  * Absent values are left out. A failure only drops these fields, never the graph.
  */
@@ -218,11 +230,11 @@ export const fetchOriginEntityRisk = async ({
 
   const startedAt = Date.now();
   try {
-    const [entityRecords, idsWithAliases, referenceScores] = await Promise.all([
+    const [entityRecords, aliasCounts, referenceScores] = await Promise.all([
       fetchEntityRiskRecords(esClient, originEntityIds, entityStoreIndexName),
       isResolvedMode
-        ? fetchIdsWithAliases(esClient, originEntityIds, entityStoreIndexName)
-        : Promise.resolve(new Set<string>()),
+        ? fetchAliasCounts(esClient, originEntityIds, entityStoreIndexName)
+        : Promise.resolve(new Map<string, number>()),
       includeDetails
         ? fetchReferenceScores({
             esClient,
@@ -243,13 +255,17 @@ export const fetchOriginEntityRisk = async ({
     for (const id of originEntityIds) {
       const record = entityRecords.get(id);
       const references = referenceScores.get(id);
-      const groupRiskScore = idsWithAliases.has(id)
+      const aliasCount = aliasCounts.get(id);
+      const groupRiskScore = aliasCounts.has(id)
         ? firstValue(record?.['entity.relationships.resolution.risk.calculated_score_norm'])
         : null;
 
       const risk: OriginEntityRisk = {};
       if (groupRiskScore != null) {
         risk.groupRiskScore = groupRiskScore;
+      }
+      if (includeDetails && aliasCount != null) {
+        risk.resolvedFromCount = aliasCount + 1;
       }
       if (includeDetails && groupRiskScore != null) {
         // A group is compared with its last group score, else its last own one.
@@ -286,13 +302,14 @@ export const fetchOriginEntityRisk = async ({
  */
 export const withOriginEntityRisk = (
   enrichment: EntityEnrichmentFields,
-  { riskLevel, groupRiskScore, reference }: OriginEntityRisk
+  { riskLevel, groupRiskScore, reference, resolvedFromCount }: OriginEntityRisk
 ): EntityEnrichmentFields => {
   const riskScore = groupRiskScore ?? enrichment.riskScore;
   return {
     ...enrichment,
     riskScore,
     ...(riskLevel ? { riskLevel } : {}),
+    ...(resolvedFromCount != null ? { resolvedFromCount } : {}),
     ...(riskScore != null && reference
       ? { riskScoreChange: riskScore - reference.score, riskScoreChangeSince: reference.at }
       : {}),

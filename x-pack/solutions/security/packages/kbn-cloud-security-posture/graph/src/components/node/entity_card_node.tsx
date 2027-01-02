@@ -28,7 +28,6 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { EuiThemeComputed } from '@elastic/eui';
-import type { RiskLevel } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import { NodeContainer, NodeShapeContainer, NodeButton, HandleStyleOverride } from './styles';
 import { NodeExpandButton } from './node_expand_button';
 import { ENTITY_CARD_HEADER_HEIGHT } from '../constants';
@@ -38,7 +37,6 @@ import {
   GRAPH_ENTITY_NODE_DETAILS_ID,
   GRAPH_ENTITY_NODE_LABEL_ID,
   GRAPH_ENTITY_NODE_RISK_BADGE_ID,
-  GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID,
   GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID,
   GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID,
   GRAPH_ENTITY_NODE_RISK_SCORE_ID,
@@ -54,6 +52,8 @@ import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
 import { showStackedShape } from '../utils';
 import { getEntityNodeWidth } from './utils/entity_node_size';
+import { EntityBadgesRow } from './entity_badges/entity_badges_row';
+import { getDisplayedEntityBadges } from './utils/get_displayed_entity_badges';
 import {
   getDisplayedEntityRisk,
   type DisplayedEntityRisk,
@@ -642,24 +642,6 @@ const RISK_SCORE_LABEL = i18n.translate('securitySolutionPackages.csp.graph.enti
   defaultMessage: 'Risk score',
 });
 
-const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
-  Unknown: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.unknown', {
-    defaultMessage: 'Unknown',
-  }),
-  Low: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.low', {
-    defaultMessage: 'Low',
-  }),
-  Moderate: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.moderate', {
-    defaultMessage: 'Moderate',
-  }),
-  High: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.high', {
-    defaultMessage: 'High',
-  }),
-  Critical: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.critical', {
-    defaultMessage: 'Critical',
-  }),
-};
-
 const RISK_SCORE_INCREASED_BY = i18n.translate(
   'securitySolutionPackages.csp.graph.entityNode.riskScoreChange.increasedBy',
   { defaultMessage: 'Increased by' }
@@ -680,42 +662,6 @@ const getRiskScoreChangeSinceLabel = (since: string): string =>
     defaultMessage: 'since {since}',
     values: { since },
   });
-
-/** Risk level badge with a coloured dot, e.g. "● Critical". */
-const RiskLevelBadge = memo<{ level: RiskLevel; euiTheme: EuiThemeComputed }>(
-  ({ level, euiTheme }) => {
-    const { background, text } = getRiskScoreColors(euiTheme, level);
-    return (
-      <EuiBadge
-        data-test-subj={GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID}
-        color={background}
-        css={css`
-          flex-shrink: 0;
-          white-space: nowrap;
-        `}
-      >
-        <EuiTextColor
-          color={text}
-          css={css`
-            font-weight: ${euiTheme.font.weight.medium};
-          `}
-        >
-          <EuiIcon
-            type="dot"
-            size="s"
-            color={text}
-            aria-hidden={true}
-            css={css`
-              margin-right: ${euiTheme.size.xs};
-            `}
-          />
-          {RISK_LEVEL_LABELS[level]}
-        </EuiTextColor>
-      </EuiBadge>
-    );
-  }
-);
-RiskLevelBadge.displayName = 'RiskLevelBadge';
 
 /**
  * Risk score change since the score before the graph's time range, e.g. "+24.00 ↑ since Dec 18".
@@ -767,14 +713,14 @@ const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, sinc
 RiskScoreChange.displayName = 'RiskScoreChange';
 
 /**
- * "Risk score" section below the header: large score, level badge and change. Without bottom
+ * "Risk score" section below the header: large score and change. Without bottom
  * padding when the AI summary panel follows, so the panel's own margin is the only gap.
  */
 const RiskScoreSection = memo<{
   risk: DisplayedEntityRisk;
   isFollowedByAiSummary: boolean;
   euiTheme: EuiThemeComputed;
-}>(({ risk: { score, level, change, changeSince }, isFollowedByAiSummary, euiTheme }) => (
+}>(({ risk: { score, change, changeSince }, isFollowedByAiSummary, euiTheme }) => (
   <div
     data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID}
     css={css`
@@ -790,9 +736,6 @@ const RiskScoreSection = memo<{
         <EuiTitle size="m">
           <span data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_ID}>{formatRiskScore(score)}</span>
         </EuiTitle>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <RiskLevelBadge level={level} euiTheme={euiTheme} />
       </EuiFlexItem>
       {change != null && (
         <EuiFlexItem grow={false}>
@@ -1073,6 +1016,10 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
   const riskNode = { interactive, count, riskScore, documentsData, isOrigin };
   const singleEntityRisk = getDisplayedEntityRisk(riskNode);
   const cardWidth = getEntityNodeWidth(riskNode);
+  const entityBadges = useMemo(
+    () => getDisplayedEntityBadges({ interactive, count, documentsData, isOrigin }),
+    [interactive, count, documentsData, isOrigin]
+  );
 
   // Sub type: taken from the first document's entity (only meaningful for single nodes).
   const subType = documentsData?.[0]?.entity?.sub_type ?? undefined;
@@ -1158,6 +1105,8 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                 euiTheme={euiTheme}
               />
             </EntityCardHeader>
+
+            {entityBadges && <EntityBadgesRow badges={entityBadges} />}
 
             {singleEntityRisk && (
               <RiskScoreSection

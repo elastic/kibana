@@ -245,8 +245,60 @@ describe('fetchOriginEntityRisk', () => {
       groupRiskScore: 85,
       riskLevel: 'High',
       reference: { score: 70, at: GROUP_SCORED_AT },
+      resolvedFromCount: 2,
     });
     expect(queriedIds(aliasCalls()[0])).toEqual(['user:alice@okta']);
+  });
+
+  it('sends the alias count of a group target', async () => {
+    mockEsql({
+      entities: {
+        'user:alice@okta': {
+          'entity.risk.calculated_level': 'Moderate',
+          'entity.relationships.resolution.risk.calculated_score_norm': 85,
+          'entity.relationships.resolution.risk.calculated_level': 'High',
+        },
+      },
+      aliasCounts: { 'user:alice@okta': 2 },
+      history: [
+        {
+          entity_id: 'user:alice@okta',
+          is_group: 1,
+          reference_score: 70,
+          reference_at: GROUP_SCORED_AT,
+        },
+      ],
+    });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['user:alice@okta'],
+    });
+
+    expect(result.get('user:alice@okta')).toEqual({
+      groupRiskScore: 85,
+      riskLevel: 'High',
+      reference: { score: 70, at: GROUP_SCORED_AT },
+      resolvedFromCount: 3,
+    });
+  });
+
+  it('sends the alias count of a group target without a group score', async () => {
+    mockEsql({
+      entities: { 'user:alice@okta': { 'entity.risk.calculated_level': 'Moderate' } },
+      aliasCounts: { 'user:alice@okta': 1 },
+    });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['user:alice@okta'],
+    });
+
+    expect(result.get('user:alice@okta')).toEqual({
+      riskLevel: 'Moderate',
+      resolvedFromCount: 2,
+    });
+    expect(result.get('user:alice@okta')).not.toHaveProperty('groupRiskScore');
   });
 
   it('measures a group target without a group score in the window from its own', async () => {
@@ -275,6 +327,7 @@ describe('fetchOriginEntityRisk', () => {
     expect(result.get('user:alice@okta')).toEqual({
       groupRiskScore: 85,
       reference: { score: 40, at: OWN_SCORED_AT },
+      resolvedFromCount: 3,
     });
   });
 
@@ -328,6 +381,22 @@ describe('fetchOriginEntityRisk', () => {
     expect(aliasCalls()).toHaveLength(0);
   });
 
+  it('omits the alias count outside resolved mode', async () => {
+    mockEsql({
+      entities: { id: { 'entity.risk.calculated_level': 'Moderate' } },
+      aliasCounts: { id: 1 },
+    });
+
+    const result = await fetchOriginEntityRisk({
+      ...baseParams,
+      originEntityIds: ['id'],
+      isResolvedMode: false,
+    });
+
+    expect(result.get('id')).not.toHaveProperty('resolvedFromCount');
+    expect(aliasCalls()).toHaveLength(0);
+  });
+
   it('reads nothing without the details or the resolved mode (e.g. the event graph preview)', async () => {
     mockEsql({ entities: { 'user:alice': { 'entity.risk.calculated_level': 'Low' } } });
 
@@ -362,6 +431,7 @@ describe('fetchOriginEntityRisk', () => {
     });
 
     expect(result.get('user:alice@okta')).toEqual({ groupRiskScore: 85 });
+    expect(result.get('user:alice@okta')).not.toHaveProperty('resolvedFromCount');
     expect(result.has('user:bob')).toBe(false);
     expect(historyCalls()).toHaveLength(0);
   });
@@ -441,6 +511,13 @@ describe('withOriginEntityRisk', () => {
       riskLevel: 'High',
       riskScoreChange: 15,
       riskScoreChangeSince: GROUP_SCORED_AT,
+    });
+  });
+
+  it('copies the alias count', () => {
+    expect(withOriginEntityRisk({ riskScore: 50 }, { resolvedFromCount: 3 })).toEqual({
+      riskScore: 50,
+      resolvedFromCount: 3,
     });
   });
 

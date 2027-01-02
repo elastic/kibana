@@ -37,6 +37,14 @@ const {
   GRAPH_ENTITY_NODE_TEST_ID,
   GRAPH_NODE_ENTITY_DETAILS_ID,
   GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+  GRAPH_ENTITY_NODE_BADGES_ROW_ID,
+  GRAPH_ENTITY_NODE_TYPE_BADGE_ID,
+  GRAPH_ENTITY_NODE_SOURCE_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID,
   GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID,
   GRAPH_NODE_ENTITY_TAG_TEXT_ID,
   GRAPH_NODE_ENTITY_TAG_COUNT_ID,
@@ -409,6 +417,94 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     expect(aiSummaries.length).to.be(0);
   }
 
+  /**
+   * Asserts the entity card of the node shows the flyout header badges: the entity type, the
+   * source and, when `riskLevel` is given, `Risk: <level>`. Without `riskLevel` no risk badge is
+   * expected.
+   */
+  async assertNodeHeaderBadges(
+    nodeId: string,
+    { type, source, riskLevel }: { type: string; source: string; riskLevel?: string }
+  ): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const row = await node.findByTestSubject(GRAPH_ENTITY_NODE_BADGES_ROW_ID);
+      const typeBadge = await row.findByTestSubject(GRAPH_ENTITY_NODE_TYPE_BADGE_ID);
+      expect(await typeBadge.getVisibleText()).to.be(type);
+      const sourceBadge = await row.findByTestSubject(GRAPH_ENTITY_NODE_SOURCE_BADGE_ID);
+      expect(await sourceBadge.getVisibleText()).to.be(source);
+      const riskBadges = await row.findAllByTestSubject(
+        GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID,
+        TOOLBAR_FIND_TIMEOUT
+      );
+      if (riskLevel === undefined) {
+        expect(riskBadges.length).to.be(0);
+        return;
+      }
+      expect(riskBadges.length).to.be(1);
+      expect(await riskBadges[0].getVisibleText()).to.be(`Risk: ${riskLevel}`);
+    });
+  }
+
+  /** Asserts the entity card of the node renders without the flyout header badge row. */
+  async assertNodeHasNoHeaderBadges(nodeId: string): Promise<void> {
+    // The card has to be rendered before its missing badge row means anything.
+    const node = await this.retry.try(async () => await this.selectNode(nodeId));
+    const rows = await node.findAllByTestSubject(
+      GRAPH_ENTITY_NODE_BADGES_ROW_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(rows.length).to.be(0);
+  }
+
+  /**
+   * Asserts the entity card of the node shows the "Risk score" section with the given score. With
+   * `change` the change element has to show it (e.g. `+20.00 ↑`) and a "since" label; without it
+   * no change element is expected.
+   */
+  async assertNodeRiskScoreSection(
+    nodeId: string,
+    { score, change }: { score: string; change?: string }
+  ): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const section = await node.findByTestSubject(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID);
+      const scoreElement = await section.findByTestSubject(GRAPH_ENTITY_NODE_RISK_SCORE_ID);
+      expect(await scoreElement.getVisibleText()).to.be(score);
+      const changeElements = await section.findAllByTestSubject(
+        GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID,
+        TOOLBAR_FIND_TIMEOUT
+      );
+      if (change === undefined) {
+        expect(changeElements.length).to.be(0);
+        return;
+      }
+      expect(changeElements.length).to.be(1);
+      const changeText = await changeElements[0].getVisibleText();
+      expect(changeText).to.contain(change);
+      expect(changeText).to.contain('since');
+    });
+  }
+
+  /** Asserts the entity card of the node renders without the "Risk score" section. */
+  async assertNodeHasNoRiskScoreSection(nodeId: string): Promise<void> {
+    // The card has to be rendered before its missing section means anything.
+    const node = await this.retry.try(async () => await this.selectNode(nodeId));
+    const sections = await node.findAllByTestSubject(
+      GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(sections.length).to.be(0);
+  }
+
+  /** Asserts the entity card of the node shows the small risk score badge of its header. */
+  async assertNodeHasHeaderRiskScoreBadge(nodeId: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      await node.findByTestSubject(GRAPH_ENTITY_NODE_RISK_BADGE_ID);
+    });
+  }
+
   /** Clicks the "View full summary" link of the AI summary on the entity card of the node. */
   async clickNodeAiSummaryViewDetails(nodeId: string): Promise<void> {
     await this.retry.try(async () => {
@@ -422,21 +518,33 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   }
 
   /**
-   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
-   * which shows an AI summary.
+   * Asserts the non-interactive graph preview rendered entity cards (so an absent element means
+   * something), none of which contains an element with the given test subject.
    */
-  async assertPreviewHasNoAiSummary(): Promise<void> {
+  private async assertPreviewEntityCardsLack(testSubject: string): Promise<void> {
     await this.retry.try(async () => {
       const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
       const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
       expect(entityCards.length).to.be.greaterThan(0);
     });
     const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-    const aiSummaries = await preview.findAllByTestSubject(
-      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
-      TOOLBAR_FIND_TIMEOUT
-    );
-    expect(aiSummaries.length).to.be(0);
+    const matches = await preview.findAllByTestSubject(testSubject, TOOLBAR_FIND_TIMEOUT);
+    expect(matches.length).to.be(0);
+  }
+
+  /** Asserts none of the entity cards of the graph preview shows an AI summary. */
+  async assertPreviewHasNoAiSummary(): Promise<void> {
+    await this.assertPreviewEntityCardsLack(GRAPH_NODE_ENTITY_AI_SUMMARY_ID);
+  }
+
+  /** Asserts none of the entity cards of the graph preview shows the flyout header badge row. */
+  async assertPreviewHasNoHeaderBadges(): Promise<void> {
+    await this.assertPreviewEntityCardsLack(GRAPH_ENTITY_NODE_BADGES_ROW_ID);
+  }
+
+  /** Asserts none of the entity cards of the graph preview shows the "Risk score" section. */
+  async assertPreviewHasNoRiskScoreSection(): Promise<void> {
+    await this.assertPreviewEntityCardsLack(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID);
   }
 
   async assertPreviewPanelGroupedItemTitleTextNumber(expected: number): Promise<void> {

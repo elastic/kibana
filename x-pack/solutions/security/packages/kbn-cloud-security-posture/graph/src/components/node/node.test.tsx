@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { ReactFlow, Position } from '@xyflow/react';
 import { TestProviders } from '../mock/test_providers';
@@ -18,6 +18,9 @@ import {
   GRAPH_ENTITY_NODE_BUTTON_ID,
   GRAPH_ENTITY_NODE_LABEL_ID,
   GRAPH_ENTITY_NODE_RISK_BADGE_ID,
+  GRAPH_ENTITY_NODE_BADGES_ROW_ID,
+  GRAPH_ENTITY_NODE_TYPE_BADGE_ID,
+  GRAPH_ENTITY_NODE_SOURCE_BADGE_ID,
   GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID,
   GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID,
   GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID,
@@ -315,6 +318,113 @@ describe('Entity Nodes', () => {
     });
   });
 
+  describe('Header badges', () => {
+    const withEntity = (
+      entity: NonNullable<NonNullable<EntityNodeViewModel['documentsData']>[number]['entity']>
+    ): Pick<EntityNodeViewModel, 'documentsData'> => ({
+      documentsData: [{ id: 'e1', type: 'entity', entity }],
+    });
+
+    it('shows type, source and risk badges on the origin card', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        riskScore: { min: 72, max: 72 },
+        ...withEntity({ engine_type: 'host', availableInEntityStore: true, riskLevel: 'High' }),
+      });
+      const row = screen.getByTestId(GRAPH_ENTITY_NODE_BADGES_ROW_ID);
+      expect(within(row).getByTestId(GRAPH_ENTITY_NODE_TYPE_BADGE_ID)).toHaveTextContent('Host');
+      expect(within(row).getByTestId(GRAPH_ENTITY_NODE_SOURCE_BADGE_ID)).toHaveTextContent(
+        'Entity Store'
+      );
+      expect(within(row).getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
+        'Risk: High'
+      );
+    });
+
+    it('lets the badges wrap when type, resolved source and risk level do not fit on one line', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        riskScore: { min: 90, max: 90 },
+        ...withEntity({
+          engine_type: 'host',
+          availableInEntityStore: true,
+          resolvedFromCount: 3,
+          riskLevel: 'Critical',
+        }),
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_BADGES_ROW_ID)).toHaveStyle('flex-wrap: wrap');
+    });
+
+    it('shows Resolved from N records for a group target', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        ...withEntity({ availableInEntityStore: true, resolvedFromCount: 3, engine_type: 'user' }),
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_SOURCE_BADGE_ID)).toHaveTextContent(
+        'Resolved from 3 records'
+      );
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_TYPE_BADGE_ID)).toHaveTextContent('User');
+    });
+
+    it('shows the Resolved from source together with the risk badge', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        ...withEntity({
+          availableInEntityStore: true,
+          resolvedFromCount: 2,
+          engine_type: 'host',
+          riskLevel: 'Moderate',
+        }),
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_SOURCE_BADGE_ID)).toHaveTextContent(
+        'Resolved from 2 records'
+      );
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
+        'Risk: Moderate'
+      );
+    });
+
+    it('shows Observed for an origin that is not in the store', () => {
+      renderNodeInFlow({ isOrigin: true, ...withEntity({ availableInEntityStore: false }) });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_SOURCE_BADGE_ID)).toHaveTextContent('Observed');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_TYPE_BADGE_ID)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).not.toBeInTheDocument();
+    });
+
+    it('stacks the badge row, risk score section and AI summary under the header', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        riskScore: { min: 93, max: 93 },
+        ...withEntity({
+          engine_type: 'user',
+          availableInEntityStore: true,
+          riskLevel: 'Critical',
+          aiSummary: { text: 'Critical risk, up 24.0.' },
+        }),
+      });
+      const row = screen.getByTestId(GRAPH_ENTITY_NODE_BADGES_ROW_ID);
+      const section = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID);
+      expect(row.nextElementSibling).toBe(section);
+      expect(section.nextElementSibling).toBe(screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID));
+      expect(screen.getByText('Critical risk, up 24.0.')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['a non-origin card', { ...withEntity({ availableInEntityStore: true }) }],
+      [
+        'the preview',
+        { isOrigin: true, interactive: false, ...withEntity({ availableInEntityStore: true }) },
+      ],
+      [
+        'a grouped origin',
+        { isOrigin: true, count: 3, ...withEntity({ availableInEntityStore: true }) },
+      ],
+    ])('shows no badge row on %s', (_, nodeData: EntityNodeTestData) => {
+      renderNodeInFlow(nodeData);
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_BADGES_ROW_ID)).not.toBeInTheDocument();
+    });
+  });
+
   describe('Risk Level and Score Change', () => {
     // In a past year, so the label is the full date whatever day the test runs.
     const FIRST_SCORED_AT = moment('2020-03-05T10:00:00').toISOString();
@@ -325,23 +435,29 @@ describe('Entity Nodes', () => {
       documentsData: [{ id: 'e1', type: 'entity', entity }],
     });
 
-    it('shows the stored risk level next to the origin score', () => {
+    it('shows the stored risk level in the badge row, not in the risk score section', () => {
       renderNodeInFlow({
         isOrigin: true,
         riskScore: { min: 72, max: 72 },
-        ...withRisk({ riskLevel: 'Critical' }),
+        ...withRisk({ availableInEntityStore: true, riskLevel: 'Critical' }),
       });
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('72.00');
-      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
-        'Critical'
-      );
+      expect(
+        within(screen.getByTestId(GRAPH_ENTITY_NODE_BADGES_ROW_ID)).getByTestId(
+          GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID
+        )
+      ).toHaveTextContent('Risk: Critical');
+      expect(
+        within(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).queryByTestId(
+          GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID
+        )
+      ).not.toBeInTheDocument();
     });
 
-    it('derives the risk level from the score when none is stored', () => {
+    it('shows no risk badge when no level is stored', () => {
       renderNodeInFlow({ isOrigin: true, riskScore: { min: 45, max: 45 } });
-      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
-        'Moderate'
-      );
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('45.00');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).not.toBeInTheDocument();
     });
 
     it('shows no risk score section for a non-origin node without risk details', () => {
@@ -350,14 +466,31 @@ describe('Entity Nodes', () => {
       expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).not.toBeInTheDocument();
     });
 
-    it('shows the risk score section for an origin event actor with risk details', () => {
+    it('shows the risk score section and the badge row for an origin event actor with risk details', () => {
       renderNodeInFlow({
         riskScore: { min: 72, max: 72 },
-        ...withRisk({ riskLevel: 'High', riskScoreChange: 22 }),
+        ...withRisk({
+          engine_type: 'user',
+          availableInEntityStore: true,
+          riskLevel: 'High',
+          riskScoreChange: 22,
+        }),
       });
+      const row = screen.getByTestId(GRAPH_ENTITY_NODE_BADGES_ROW_ID);
+      expect(within(row).getByTestId(GRAPH_ENTITY_NODE_TYPE_BADGE_ID)).toHaveTextContent('User');
+      expect(within(row).getByTestId(GRAPH_ENTITY_NODE_SOURCE_BADGE_ID)).toHaveTextContent(
+        'Entity Store'
+      );
+      expect(within(row).getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
+        'Risk: High'
+      );
       expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID)).not.toBeInTheDocument();
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('72.00');
-      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent('High');
+      expect(
+        within(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).queryByTestId(
+          GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID
+        )
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).toHaveTextContent(
         '+22.00 ↑'
       );
