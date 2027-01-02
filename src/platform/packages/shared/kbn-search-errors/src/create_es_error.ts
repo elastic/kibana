@@ -8,19 +8,21 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { i18n } from '@kbn/i18n';
 import type { ApplicationStart, CoreStart } from '@kbn/core/public';
 import type { AbstractDataView } from '@kbn/data-views-plugin/common';
-import type { IEsError } from './types';
-import { EsError } from './es_error';
+import { i18n } from '@kbn/i18n';
 import { CircuitBreakerError } from './circuit_breaker_error';
-import { UnknownColumnError } from './unknown_column_error';
-import { UnknownIndexError } from './unknown_index_error';
+import { EsError } from './es_error';
 import { getEsqlUnknownColumnNames } from './get_esql_unknown_column_names';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
 import { getNotFoundIndexNames } from './get_not_found_index_names';
+import { getUnauthorizedIndexNames } from './get_unauthorized_index_names';
 import { PainlessError } from './painless_error';
 import { TsdbError } from './tsdb_error';
+import type { IEsError } from './types';
+import { UnauthorizedIndexError } from './unauthorized_index_error';
+import { UnknownColumnError } from './unknown_column_error';
+import { UnknownIndexError } from './unknown_index_error';
 
 export interface Services {
   application: ApplicationStart;
@@ -85,6 +87,11 @@ export function createEsError(
   const unknownColumnNames = getEsqlUnknownColumnNames(err);
   if (unknownColumnNames.length) {
     return new UnknownColumnError(err, message, openInInspector, unknownColumnNames);
+  }
+
+  const unauthorizedIndexNames = getUnauthorizedIndexNames(err);
+  if (unauthorizedIndexNames.length) {
+    return new UnauthorizedIndexError(err, message, openInInspector, unauthorizedIndexNames);
   }
 
   return new EsError(err, message, openInInspector);
