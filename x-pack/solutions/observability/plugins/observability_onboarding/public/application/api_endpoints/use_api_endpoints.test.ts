@@ -111,7 +111,8 @@ describe('useApiEndpoints', () => {
       managedOtlpServiceUrl: 'https://otlp.example.com:443',
     });
 
-    expect(findEndpoint(result, 'elasticsearch')?.url).toBe('https://otlp.example.com:443/_es');
+    expect(findEndpoint(result, 'elasticsearch')?.url).toBe('https://es.example.com');
+    expect(result.current.managedBulkUrl).toBe('https://otlp.example.com:443/_es');
   });
 
   it('reports the OpenTelemetry endpoint as a managed input when the managed service is available', () => {
@@ -128,7 +129,7 @@ describe('useApiEndpoints', () => {
       managedOtlpServiceUrl: '   ',
     });
 
-    expect(findEndpoint(result, 'elasticsearch')?.usesManagedInput).toBe(false);
+    expect(result.current.managedBulkUrl).toBeUndefined();
   });
 
   it('reports the Prometheus endpoint as direct when managed PRW is disabled', () => {
@@ -141,7 +142,7 @@ describe('useApiEndpoints', () => {
     expect(findEndpoint(result, 'prometheus')?.usesManagedInput).toBe(false);
   });
 
-  it('labels the managed Elasticsearch-compatible endpoint as Elasticsearch when the managed OTLP URL is configured', () => {
+  it('labels the Elasticsearch tab as Elasticsearch when the managed OTLP URL is configured', () => {
     const { result } = setup({
       isManagedOtlpServiceAvailable: false,
       elasticsearchUrl: 'https://es.example.com',
@@ -159,10 +160,11 @@ describe('useApiEndpoints', () => {
       managedOtlpServiceUrl: 'https://otlp.example.com:443',
     });
 
-    expect(findEndpoint(result, 'elasticsearch')?.url).toBe('https://otlp.example.com:443/_es');
+    expect(findEndpoint(result, 'elasticsearch')?.url).toBe('https://es.example.com');
+    expect(result.current.managedBulkUrl).toBe('https://otlp.example.com:443/_es');
   });
 
-  it('labels the managed Elasticsearch-compatible endpoint as Elasticsearch', () => {
+  it('labels the Elasticsearch tab as Elasticsearch', () => {
     const { result } = setup({
       isManagedOtlpServiceAvailable: true,
       elasticsearchUrl: 'https://es.example.com',
@@ -172,7 +174,7 @@ describe('useApiEndpoints', () => {
     expect(findEndpoint(result, 'elasticsearch')?.label).toBe('Elasticsearch');
   });
 
-  it('falls back to the Elasticsearch URL when the managed OTLP URL is blank on Serverless', () => {
+  it('keeps the Elasticsearch URL when the managed OTLP URL is blank on Serverless', () => {
     const { result } = setup({
       isServerless: true,
       elasticsearchUrl: 'https://es.example.com',
@@ -269,61 +271,27 @@ describe('useApiEndpoints', () => {
     expect(result.current.isForbidden).toBe(false);
   });
 
-  it('resolves Supabase for the OpenTelemetry tab and both vendors for the popover when managed OTLP is available', () => {
+  it('resolves Supabase and Vercel as separate endpoint tabs', () => {
     const { result } = setup({
       isManagedOtlpServiceAvailable: true,
       managedOtlpServiceUrl: 'https://otlp.example.com:443',
     });
 
-    expect(
-      findEndpoint(result, 'opentelemetry')?.additionalEndpoints.map((endpoint) => endpoint.id)
-    ).toEqual(['supabase']);
-    expect(result.current.popoverEndpoints.map((endpoint) => endpoint.id)).toEqual([
-      'supabase',
-      'vercel',
-    ]);
+    expect(findEndpoint(result, 'supabase')?.url).toBe(
+      'https://otlp.example.com:443/sources/supabase/_default_/v1/logs'
+    );
+    expect(findEndpoint(result, 'vercel')?.url).toBe(
+      'https://otlp.example.com:443/sources/vercel/_default_'
+    );
   });
 
-  it('resolves vendor endpoint URLs from the managed OTLP URL', () => {
-    const { result } = setup({
-      isManagedOtlpServiceAvailable: true,
-      managedOtlpServiceUrl: 'https://otlp.example.com:443',
-    });
+  it.each([
+    { isManagedOtlpServiceAvailable: false, vendorEndpointsEnabled: true },
+    { isManagedOtlpServiceAvailable: true, vendorEndpointsEnabled: false },
+  ])('hides both vendor endpoints when unavailable (%j)', (options) => {
+    const { result } = setup({ ...options, managedOtlpServiceUrl: 'https://otlp.example.com:443' });
 
-    expect(findEndpoint(result, 'opentelemetry')?.additionalEndpoints[0]).toEqual({
-      id: 'supabase',
-      cardTitle: 'Supabase',
-      fieldLabel: 'Supabase logs endpoint',
-      logo: 'supabase',
-      url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
-    });
-  });
-
-  it('resolves no vendor endpoints when the managed OTLP service is unavailable', () => {
-    const { result } = setup({ managedOtlpServiceUrl: 'https://otlp.example.com:443' });
-
-    expect(findEndpoint(result, 'opentelemetry')?.additionalEndpoints).toEqual([]);
-    expect(result.current.popoverEndpoints).toEqual([]);
-  });
-
-  it('resolves no vendor endpoints for the Prometheus and Elasticsearch tabs', () => {
-    const { result } = setup({
-      isManagedOtlpServiceAvailable: true,
-      managedOtlpServiceUrl: 'https://otlp.example.com:443',
-    });
-
-    expect(findEndpoint(result, 'prometheus')?.additionalEndpoints).toEqual([]);
-    expect(findEndpoint(result, 'elasticsearch')?.additionalEndpoints).toEqual([]);
-  });
-
-  it('hides vendor endpoints when the vendor endpoints flag is disabled', () => {
-    const { result } = setup({
-      isManagedOtlpServiceAvailable: true,
-      managedOtlpServiceUrl: 'https://otlp.example.com:443',
-      vendorEndpointsEnabled: false,
-    });
-
-    expect(findEndpoint(result, 'opentelemetry')?.additionalEndpoints).toEqual([]);
-    expect(result.current.popoverEndpoints).toEqual([]);
+    expect(findEndpoint(result, 'supabase')).toBeUndefined();
+    expect(findEndpoint(result, 'vercel')).toBeUndefined();
   });
 });

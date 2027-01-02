@@ -130,6 +130,9 @@ export function ObservabilityOnboardingFlow() {
           </Route>
         )}
         {v2HostRoutes}
+        <Route exact path="/endpoints">
+          <LandingPage tab="endpoints" />
+        </Route>
         <Route>
           <LandingPage />
         </Route>

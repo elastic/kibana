@@ -8,8 +8,8 @@
 import { ApiEndpointId } from '../../../common/api_endpoints';
 import {
   API_ENDPOINTS,
-  getPopoverVendorEndpoints,
-  getVendorEndpointsForTab,
+  getManagedBulkUrl,
+  getVendorEndpoints,
   type ApiEndpointContext,
 } from './endpoints_config';
 
@@ -39,103 +39,24 @@ describe('API_ENDPOINTS', () => {
   });
 
   describe('getUrl', () => {
-    describe('Elasticsearch URL', () => {
-      it('uses the managed Elasticsearch-compatible endpoint when the managed URL is configured on non-Serverless deployments', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: false,
-              elasticsearchUrl: 'https://es.example.com',
-              managedOtlpServiceUrl: 'https://otlp.example.com:443',
-            })
-          )
-        ).toBe('https://otlp.example.com:443/_es');
+    describe('Elasticsearch URLs', () => {
+      it('keeps the Elasticsearch URL separate from the Managed bulk URL', () => {
+        const context = createContext({
+          elasticsearchUrl: 'https://es.example.com//',
+          managedOtlpServiceUrl: 'https://otlp.example.com:443//',
+        });
+
+        expect(getEndpoint('elasticsearch').getUrl(context)).toBe('https://es.example.com');
+        expect(getManagedBulkUrl(context)).toBe('https://otlp.example.com:443/_es');
       });
 
-      it('uses the managed Elasticsearch-compatible endpoint when the managed OTLP service is available on non-Serverless deployments', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: false,
-              isManagedOtlpServiceAvailable: true,
-              elasticsearchUrl: 'https://es.example.com',
-              managedOtlpServiceUrl: 'https://otlp.example.com:443',
-            })
-          )
-        ).toBe('https://otlp.example.com:443/_es');
+      it('omits Managed bulk when the managed URL is missing or blank', () => {
+        expect(getManagedBulkUrl(createContext())).toBeUndefined();
+        expect(getManagedBulkUrl(createContext({ managedOtlpServiceUrl: '   ' }))).toBeUndefined();
       });
 
-      it('trims trailing slashes from the Elasticsearch URL fallback', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: false,
-              elasticsearchUrl: 'https://es.example.com//',
-            })
-          )
-        ).toBe('https://es.example.com');
-      });
-
-      it('uses the managed Elasticsearch-compatible endpoint on Serverless', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: true,
-              isManagedOtlpServiceAvailable: true,
-              elasticsearchUrl: 'https://es.example.com',
-              managedOtlpServiceUrl: 'https://otlp.example.com:443',
-            })
-          )
-        ).toBe('https://otlp.example.com:443/_es');
-      });
-
-      it('trims trailing slashes from the managed URL before appending the managed Elasticsearch-compatible path', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: true,
-              isManagedOtlpServiceAvailable: true,
-              elasticsearchUrl: 'https://es.example.com',
-              managedOtlpServiceUrl: 'https://otlp.example.com:443//',
-            })
-          )
-        ).toBe('https://otlp.example.com:443/_es');
-      });
-
-      it('falls back to the Elasticsearch URL when the managed URL is missing', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: false,
-              elasticsearchUrl: 'https://es.example.com',
-              managedOtlpServiceUrl: undefined,
-            })
-          )
-        ).toBe('https://es.example.com');
-      });
-
-      it('falls back to the Elasticsearch URL when the managed URL is blank', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: false,
-              elasticsearchUrl: 'https://es.example.com',
-              managedOtlpServiceUrl: '   ',
-            })
-          )
-        ).toBe('https://es.example.com');
-      });
-
-      it('returns undefined when no Elasticsearch URL can be derived', () => {
-        expect(
-          getEndpoint('elasticsearch').getUrl(
-            createContext({
-              isServerless: true,
-              elasticsearchUrl: undefined,
-              managedOtlpServiceUrl: undefined,
-            })
-          )
-        ).toBeUndefined();
+      it('returns undefined when there is no Elasticsearch URL', () => {
+        expect(getEndpoint('elasticsearch').getUrl(createContext())).toBeUndefined();
       });
     });
 
@@ -293,9 +214,9 @@ describe('vendor endpoints', () => {
     managedOtlpServiceUrl: 'https://otlp.example.com:443',
   });
 
-  describe('getPopoverVendorEndpoints', () => {
+  describe('getVendorEndpoints', () => {
     it('resolves Supabase and Vercel when the managed OTLP service is available', () => {
-      const endpoints = getPopoverVendorEndpoints(managedContext);
+      const endpoints = getVendorEndpoints(managedContext);
 
       expect(endpoints).toEqual([
         {
@@ -318,25 +239,23 @@ describe('vendor endpoints', () => {
 
     it('returns an empty list when the managed OTLP service is unavailable', () => {
       expect(
-        getPopoverVendorEndpoints(
-          createContext({ managedOtlpServiceUrl: 'https://otlp.example.com:443' })
-        )
+        getVendorEndpoints(createContext({ managedOtlpServiceUrl: 'https://otlp.example.com:443' }))
       ).toEqual([]);
     });
 
     it('returns an empty list when the managed URL is missing or blank', () => {
+      expect(getVendorEndpoints(createContext({ isManagedOtlpServiceAvailable: true }))).toEqual(
+        []
+      );
       expect(
-        getPopoverVendorEndpoints(createContext({ isManagedOtlpServiceAvailable: true }))
-      ).toEqual([]);
-      expect(
-        getPopoverVendorEndpoints(
+        getVendorEndpoints(
           createContext({ isManagedOtlpServiceAvailable: true, managedOtlpServiceUrl: '   ' })
         )
       ).toEqual([]);
     });
 
     it('trims trailing slashes from the managed URL', () => {
-      const endpoints = getPopoverVendorEndpoints(
+      const endpoints = getVendorEndpoints(
         createContext({
           isManagedOtlpServiceAvailable: true,
           managedOtlpServiceUrl: 'https://otlp.example.com:443//',
@@ -350,42 +269,7 @@ describe('vendor endpoints', () => {
 
     it('returns an empty list when the vendor endpoints flag is disabled', () => {
       expect(
-        getPopoverVendorEndpoints(
-          createContext({
-            isManagedOtlpServiceAvailable: true,
-            managedOtlpServiceUrl: 'https://otlp.example.com:443',
-            vendorEndpointsEnabled: false,
-          })
-        )
-      ).toEqual([]);
-    });
-  });
-
-  describe('getVendorEndpointsForTab', () => {
-    it('places Supabase but not Vercel on the OpenTelemetry tab', () => {
-      const endpoints = getVendorEndpointsForTab(ApiEndpointId.OpenTelemetry, managedContext);
-
-      expect(endpoints.map((endpoint) => endpoint.id)).toEqual([ApiEndpointId.Supabase]);
-    });
-
-    it('places nothing on the Prometheus and Elasticsearch tabs', () => {
-      expect(getVendorEndpointsForTab(ApiEndpointId.Prometheus, managedContext)).toEqual([]);
-      expect(getVendorEndpointsForTab(ApiEndpointId.Elasticsearch, managedContext)).toEqual([]);
-    });
-
-    it('places nothing when the managed OTLP service is unavailable', () => {
-      expect(
-        getVendorEndpointsForTab(
-          ApiEndpointId.OpenTelemetry,
-          createContext({ managedOtlpServiceUrl: 'https://otlp.example.com:443' })
-        )
-      ).toEqual([]);
-    });
-
-    it('returns an empty list when the vendor endpoints flag is disabled', () => {
-      expect(
-        getVendorEndpointsForTab(
-          ApiEndpointId.OpenTelemetry,
+        getVendorEndpoints(
           createContext({
             isManagedOtlpServiceAvailable: true,
             managedOtlpServiceUrl: 'https://otlp.example.com:443',
