@@ -34,7 +34,7 @@ export const registerPrebuiltRulesRoutes = (
   performRuleInstallationRoute(router, logger);
   performRuleUpgradeRoute(router, logger);
   reviewRuleInstallationRoute(router, logger, ruleAiSearch);
-  reviewRuleUpgradeRoute(router, logger);
+  reviewRuleUpgradeRoute(router, logger, ruleAiSearch);
   bootstrapEaseRulesRoute(router, logger);
   getPrebuiltRuleBaseVersion(router);
   revertPrebuiltRule(router);

@@ -7,7 +7,6 @@
 
 import type { KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import { transformError } from '@kbn/securitysolution-es-utils';
 import type {
   ReviewRuleUpgradeRequestBody,
   ReviewRuleUpgradeResponseBody,
@@ -21,7 +20,7 @@ import type {
 import type { FacetCounts } from '../../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
 import type { RuleResponse, SortOrder } from '../../../../../../common/api/detection_engine';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
-import { buildSiemResponse } from '../../../routes/utils';
+import type { RuleAlertType } from '../../../rule_schema';
 import { calculateRuleDiff } from '../../logic/diff/calculate_rule_diff';
 import type { IPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';
 import { createPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';
@@ -39,15 +38,19 @@ import { findRules } from '../../../rule_management/logic/search/find_rules';
 import { internalRuleToAPIResponse } from '../../../rule_management/logic/detection_rules_client/converters/internal_rule_to_api_response';
 import { buildGranularRulesKql } from '../../../rule_management/logic/search/build_granular_rules_kql';
 import { fetchGranularFacetCountsChunked } from '../../../rule_management/logic/search/granular_facet_aggregations';
+import {
+  buildRuleAiSearchErrorResponse,
+  type RuleAiSearchService,
+} from '../../../rule_management/logic/search/ai_search';
 import { narrowRuleResponseFields } from '../narrow_rule_response_fields';
 
 export const reviewRuleUpgradeHandler = async (
   context: SecuritySolutionRequestHandlerContext,
   request: KibanaRequest<unknown, unknown, ReviewRuleUpgradeRequestBody>,
   response: KibanaResponseFactory,
-  logger: Logger
+  logger: Logger,
+  ruleAiSearch?: RuleAiSearchService
 ) => {
-  const siemResponse = buildSiemResponse(response);
   const {
     page = 1,
     per_page: perPage = 20,
@@ -73,6 +76,16 @@ export const reviewRuleUpgradeHandler = async (
 
     // Schema is an array to support multi sort in the future, but we currently only use the first item.
     const firstSort = sort?.[0];
+    const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
+    const aiSearch =
+      ruleAiSearch && aiSearchTerm
+        ? {
+            ruleAiSearch,
+            request,
+            spaceId: ctx.securitySolution.getSpaceId(),
+            term: aiSearchTerm,
+          }
+        : undefined;
 
     const {
       rules: upgradeInfo,
@@ -90,6 +103,7 @@ export const reviewRuleUpgradeHandler = async (
       filter,
       search,
       aggregations,
+      aiSearch,
     });
 
     const body: ReviewRuleUpgradeResponseBody = {
@@ -108,19 +122,15 @@ export const reviewRuleUpgradeHandler = async (
         current_rule: narrowRuleResponseFields(entry.current_rule, fields) as RuleResponse,
         target_rule: narrowRuleResponseFields(entry.target_rule, fields) as RuleResponse,
       })),
-      page,
-      per_page: perPage,
+      page: aiSearch ? 1 : page,
+      per_page: aiSearch ? upgradeInfo.length : perPage,
       total,
       ...(counts ? { counts } : {}),
     };
 
     return response.ok({ body });
   } catch (err) {
-    const error = transformError(err);
-    return siemResponse.error({
-      body: error.message,
-      statusCode: error.statusCode,
-    });
+    return buildRuleAiSearchErrorResponse(response, err);
   }
 };
 
@@ -136,6 +146,12 @@ interface CalculateUpgradeableRulesDiffArgs {
   filter: GranularRulesFilter | undefined;
   search: GranularRulesSearch | undefined;
   aggregations: SearchRulesAggregations | undefined;
+  aiSearch?: {
+    ruleAiSearch: RuleAiSearchService;
+    request: KibanaRequest;
+    spaceId: string;
+    term: string;
+  };
 }
 
 export async function calculateUpgradeableRulesDiff({
@@ -150,6 +166,7 @@ export async function calculateUpgradeableRulesDiff({
   filter,
   search,
   aggregations,
+  aiSearch,
 }: CalculateUpgradeableRulesDiffArgs) {
   const allLatestVersions = await ruleAssetsClient.fetchLatestVersions();
   const latestVersionsMap = new Map(allLatestVersions.map((version) => [version.rule_id, version]));
@@ -180,27 +197,17 @@ export async function calculateUpgradeableRulesDiff({
     return { rules: [], total: 0, counts: undefined };
   }
 
-  const pagedSoIds = upgradeableSoIds.slice((page - 1) * perPage, page * perPage);
+  const pagedRules = aiSearch
+    ? await aiSearch.ruleAiSearch.search({
+        request: aiSearch.request,
+        rulesClient,
+        spaceId: aiSearch.spaceId,
+        term: aiSearch.term,
+        filterRuleIds: upgradeableSoIds,
+      })
+    : await findPagedRules({ rulesClient, upgradeableSoIds, page, perPage, sortField, sortOrder });
 
-  // fetch pre-paged id list (<= perPage) so the OR-expanded
-  // KQL clause stays well-bounded. `combinedKql` is intentionally not re-passed
-  // here as it was already applied to the installed rule versions fetch.
-  const pageResult =
-    pagedSoIds.length === 0
-      ? { data: [] }
-      : await findRules({
-          rulesClient,
-          filter: undefined,
-          ruleIds: pagedSoIds,
-          sortField,
-          sortOrder,
-          page: 1,
-          perPage: pagedSoIds.length,
-          fields: undefined,
-          aggregations: undefined,
-        });
-
-  const pagedCurrentRules = pageResult.data.map((rule) => internalRuleToAPIResponse(rule));
+  const pagedCurrentRules = pagedRules.map((rule) => internalRuleToAPIResponse(rule));
 
   const categoryCounts = aggregations?.counts ?? [];
   let counts: FacetCounts | undefined;
@@ -208,7 +215,7 @@ export async function calculateUpgradeableRulesDiff({
   if (categoryCounts.length > 0) {
     counts = await fetchGranularFacetCountsChunked({
       rulesClient,
-      ruleIds: upgradeableSoIds,
+      ruleIds: aiSearch ? pagedRules.map(({ id }) => id) : upgradeableSoIds,
       categories: categoryCounts,
     });
   }
@@ -243,7 +250,43 @@ export async function calculateUpgradeableRulesDiff({
 
   return {
     rules: upgradeInfo,
-    total: upgradeableSoIds.length,
+    total: aiSearch ? upgradeInfo.length : upgradeableSoIds.length,
     counts,
   };
 }
+
+const findPagedRules = async ({
+  rulesClient,
+  upgradeableSoIds,
+  page,
+  perPage,
+  sortField,
+  sortOrder,
+}: {
+  rulesClient: RulesClient;
+  upgradeableSoIds: string[];
+  page: number;
+  perPage: number;
+  sortField: FindRulesSortField;
+  sortOrder: SortOrder;
+}): Promise<RuleAlertType[]> => {
+  const pagedSoIds = upgradeableSoIds.slice((page - 1) * perPage, page * perPage);
+  if (pagedSoIds.length === 0) {
+    return [];
+  }
+  // fetch pre-paged id list (<= perPage) so the OR-expanded
+  // KQL clause stays well-bounded. `combinedKql` is intentionally not re-passed
+  // here as it was already applied to the installed rule versions fetch.
+  const { data } = await findRules({
+    rulesClient,
+    filter: undefined,
+    ruleIds: pagedSoIds,
+    sortField,
+    sortOrder,
+    page: 1,
+    perPage: pagedSoIds.length,
+    fields: undefined,
+    aggregations: undefined,
+  });
+  return data;
+};

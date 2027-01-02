@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
+import { noop } from 'lodash';
 import { EuiButton, EuiToolTip } from '@elastic/eui';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { RuleUpgradeEventTypes } from '../../../common/lib/telemetry/events/rule_upgrade/types';
@@ -54,6 +55,7 @@ import type { UpgradePrebuiltRulesSortingOptions } from '../../rule_management_u
 import { RULES_TABLE_INITIAL_PAGE_SIZE } from '../../rule_management_ui/components/rules_table/constants';
 import type { RulesConflictStats } from '../../rule_management_ui/components/rules_table/upgrade_prebuilt_rules_table/use_upgrade_with_conflicts_modal/conflicts_description';
 import { useKibana } from '../../../common/lib/kibana';
+import { getRuleAiSearchErrorInfo } from '../../rule_management_ui/components/rules_table/ai_search/ai_search_error_callout';
 import { TabContentPadding } from '../components/rule_details/rule_details_flyout';
 
 const REVIEW_PREBUILT_RULES_UPGRADE_REFRESH_INTERVAL = 5 * 60 * 1000;
@@ -77,6 +79,7 @@ export interface UsePrebuiltRulesUpgradeParams {
   sort?: { order: UpgradePrebuiltRulesSortingOptions['order']; field: FindRulesSortField };
   filterOptions?: UsePrebuiltRulesUpgradeFilterOptions;
   searchTerm?: string;
+  aiSearch?: boolean;
   onUpgrade?: () => void;
   /**
    * Requests the `isCustomized` facet from the upgrade review so customized-rule counts can be
@@ -91,6 +94,7 @@ export function usePrebuiltRulesUpgrade({
   sort,
   filterOptions,
   searchTerm,
+  aiSearch = false,
   onUpgrade,
   withCustomizationCounts = false,
 }: UsePrebuiltRulesUpgradeParams) {
@@ -122,7 +126,8 @@ export function usePrebuiltRulesUpgrade({
   }, [searchTerm, filterOptions]);
 
   const {
-    data: upgradeReviewResponse,
+    data: reviewResponse,
+    error,
     refetch,
     dataUpdatedAt,
     isFetched,
@@ -141,13 +146,20 @@ export function usePrebuiltRulesUpgrade({
         ruleIds: filterOptions?.ruleIds,
       },
       searchTerm,
+      aiSearch,
       aggregations: shouldFetchCustomizationCounts ? { counts: ['isCustomized'] } : undefined,
     },
     {
-      refetchInterval: REVIEW_PREBUILT_RULES_UPGRADE_REFRESH_INTERVAL,
+      refetchInterval: aiSearch ? false : REVIEW_PREBUILT_RULES_UPGRADE_REFRESH_INTERVAL,
       keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
+      ...(aiSearch ? { onError: noop } : {}),
     }
   );
+
+  const aiSearchError =
+    aiSearch && error instanceof Error ? getRuleAiSearchErrorInfo(error) : undefined;
+  // `keepPreviousData` keeps the rows of the previous search after a failed AI search.
+  const upgradeReviewResponse = aiSearchError ? undefined : reviewResponse;
 
   const upgradeableRules = useMemo(
     () => upgradeReviewResponse?.rules ?? [],
@@ -267,7 +279,8 @@ export function usePrebuiltRulesUpgrade({
   );
 
   const upgradeAllRules = useCallback(async () => {
-    if (filterOptions?.ruleIds?.length) {
+    // AI search shows the best rules only, not all the rules that match the term.
+    if (filterOptions?.ruleIds?.length || aiSearch) {
       await upgradeRules(upgradeableRules.map((rule) => rule.rule_id));
       return;
     }
@@ -302,6 +315,7 @@ export function usePrebuiltRulesUpgrade({
     }
   }, [
     filterOptions?.ruleIds,
+    aiSearch,
     upgradeRules,
     upgradeableRules,
     upgradeRulesWithDryRun,
@@ -312,7 +326,7 @@ export function usePrebuiltRulesUpgrade({
   ]);
 
   const upgradeAllRulesToTarget = useCallback(async () => {
-    if (filterOptions?.ruleIds?.length) {
+    if (filterOptions?.ruleIds?.length || aiSearch) {
       await upgradeRulesToTarget(upgradeableRules.map((rule) => rule.rule_id));
       return;
     }
@@ -342,6 +356,7 @@ export function usePrebuiltRulesUpgrade({
   }, [
     confirmLegacyMLJobs,
     filterOptions?.ruleIds,
+    aiSearch,
     onUpgrade,
     performUpgradeFilter,
     upgradeableRules,
@@ -558,6 +573,7 @@ export function usePrebuiltRulesUpgrade({
   return {
     ruleUpgradeStates,
     upgradeReviewResponse,
+    aiSearchError,
     isFetched,
     isLoading: isLoading || areMlJobsLoading,
     isFetching,
