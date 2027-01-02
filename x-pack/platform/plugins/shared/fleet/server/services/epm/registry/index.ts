@@ -65,7 +65,7 @@ import { getPackageAssetsMapCache } from '../packages/cache';
 import { createArchiveIteratorFromMap } from '../archive/archive_iterator';
 
 import { fetchUrl, getResponse, getResponseStreamWithSize } from './requests';
-import { getRegistryUrl } from './registry_url';
+import { getRegistryFileUrl, getRegistryUrl } from './registry_url';
 
 export const splitPkgKey = split;
 
@@ -277,10 +277,10 @@ export async function fetchFile(filePath: string): Promise<Response | null> {
     );
     return null;
   }
-  const registryUrl = getRegistryUrl();
-  logger.debug(`fetchFile getting url: ${registryUrl}`);
+  const fileUrl = getRegistryFileUrl(filePath);
+  logger.debug(`fetchFile getting url: ${fileUrl}`);
 
-  return getResponse(`${registryUrl}${filePath}`);
+  return getResponse(fileUrl);
 }
 
 function setKibanaVersion(url: URL) {
@@ -596,9 +596,8 @@ export async function fetchArchiveBuffer({
   if (!archivePath) {
     archivePath = `/epr/${pkgName}/${pkgName}-${pkgVersion}.zip`;
   }
-  const registryUrl = getRegistryUrl();
-  const archiveUrl = `${registryUrl}${archivePath}`;
   try {
+    const archiveUrl = getRegistryFileUrl(archivePath);
     const archiveBuffer = await getResponseStreamWithSize(archiveUrl).then(({ stream, size }) =>
       streamToBuffer(stream, size)
     );
