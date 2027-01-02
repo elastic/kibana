@@ -131,3 +131,15 @@ describe('discoverSessionApiEsqlTabBaseSchema', () => {
     expect(validated.sample_size).toBe(500);
   });
 });
+
+describe('column_order limit shared with embeddable panels', () => {
+  const columns = (count: number) => Array.from({ length: count }, (_, index) => `field-${index}`);
+
+  it.each([
+    ['classic', discoverSessionApiClassicTabBaseSchema, classicTabInput],
+    ['ES|QL', discoverSessionApiEsqlTabBaseSchema, esqlTabInput],
+  ] as const)('keeps the %s tab base schema at 100 columns', (_name, schema, input) => {
+    expect(schema.safeParse({ ...input, column_order: columns(100) }).success).toBe(true);
+    expect(schema.safeParse({ ...input, column_order: columns(101) }).success).toBe(false);
+  });
+});
