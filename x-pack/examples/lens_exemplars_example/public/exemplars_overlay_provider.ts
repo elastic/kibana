@@ -143,9 +143,11 @@ export const createExemplarsOverlayProvider = ({
         yAccessor: VALUE_COLUMN,
       };
     },
-    onPointClick: ({ datum }) => {
-      const { [SIMULATED_COLUMN]: simulated, ...fields } = datum;
-      onExemplarClick({ simulated: simulated === true, fields });
+    pointInteraction: {
+      onClick: ({ datum }) => {
+        const { [SIMULATED_COLUMN]: simulated, ...fields } = datum;
+        onExemplarClick({ simulated: simulated === true, fields });
+      },
     },
   };
 };

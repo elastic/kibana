@@ -47,8 +47,14 @@ const exemplarsProvider: LensXYOverlayProvider = {
       yAccessor: 'value',
     };
   },
-  onPointClick: ({ datum }) => {
-    // `datum` is the clicked row: open a flyout, navigate, ...
+  pointInteraction: {
+    onClick: ({ datum }) => {
+      // `datum` is the clicked row: open a flyout, navigate, ...
+    },
+    getTooltip: ({ datum, formattedValue }) => [
+      { label: 'value', value: formattedValue },
+      { label: 'trace.id', value: String(datum.trace_id) },
+    ],
   },
 };
 
@@ -118,17 +124,35 @@ the layer. The overlay is dropped if that layer isn't drawn or has a categorical
 Lens draws at most 1,000 points per overlay. Extra points are dropped, and the chart shows a warning
 badge. Query only what you plan to draw.
 
-### `onPointClick(event)`
+### `pointInteraction`
 
-Optional. Called when the user clicks a point of the provider's overlay, with `providerId`, `layerId`
-and `datum`: the clicked row, the same object the provider returned in `data`. Put everything the
-click needs in the row, so the provider doesn't have to keep state between `fetchOverlay` and the
-click. Clicks aren't dispatched when the host disables the chart's triggers. When a click hits both
-an overlay point and a bar or line point, the overlay gets it. Without `onPointClick`, the click
-goes to the chart and applies its filter as usual.
+Optional. Makes the overlay points interactive. Leave it out and the points are still drawn, but the
+chart shows its own tooltip and handles clicks as usual.
+
+`onClick` is required and `getTooltip` is optional, so a point that shows details on hover always
+does something when it is clicked.
+
+#### `pointInteraction.onClick(event)`
+
+Called when the user clicks a point of the provider's overlay, with `providerId`, `layerId` and
+`datum`: the clicked row, the same object the provider returned in `data`. Put everything the click
+needs in the row, so the provider doesn't have to keep state between `fetchOverlay` and the click.
+Clicks aren't dispatched when the host disables the chart's triggers. When a click hits both an
+overlay point and a bar or line point, the overlay gets it.
 
 Open UI through core services, for example `core.overlays.openFlyout`, so it works on every surface
 and not only inside your own app.
+
+#### `pointInteraction.getTooltip(point)`
+
+Optional. When the user hovers a point of the overlay, Lens shows a tooltip for that point instead of
+the chart default tooltip: the overlay `title`, then the rows.
+
+- `point.datum` is the hovered row, the same object the provider returned in `data`.
+- `point.formattedValue` is the point's Y value, formatted like the chart's Y axis.
+- Each returned row is a `{ label, value }` pair of strings.
+
+A click while the tooltip is shown sends the same point to `onClick`.
 
 ## Lifecycle and failures
 

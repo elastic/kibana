@@ -221,12 +221,34 @@ describe('Lens XY overlay providers', () => {
     it('marks the overlay clickable only when its provider handles clicks', async () => {
       const { overlays } = await runActiveProviders({
         activeProviders: [
-          { provider: createExemplarsOverlayProvider({ onPointClick: jest.fn() }), layer },
+          {
+            provider: createExemplarsOverlayProvider({
+              pointInteraction: { onClick: jest.fn() },
+            }),
+            layer,
+          },
         ],
         ...createRunContext(jest.fn().mockResolvedValue(exemplarsTable)),
       });
 
       expect(overlays[0].clickable).toBe(true);
+    });
+
+    it('hands the overlay the tooltip rows of its provider', async () => {
+      const getTooltip = jest.fn();
+      const { overlays } = await runActiveProviders({
+        activeProviders: [
+          {
+            provider: createExemplarsOverlayProvider({
+              pointInteraction: { onClick: jest.fn(), getTooltip },
+            }),
+            layer,
+          },
+        ],
+        ...createRunContext(jest.fn().mockResolvedValue(exemplarsTable)),
+      });
+
+      expect(overlays[0].getPointTooltip).toBe(getTooltip);
     });
 
     it('isolates a failing provider from the others', async () => {
@@ -333,9 +355,9 @@ describe('Lens XY overlay providers', () => {
 
   describe('dispatchOverlayPointClick', () => {
     it('routes the click to the owning provider', () => {
-      const onPointClick = jest.fn();
+      const onClick = jest.fn();
       const registry = createXYOverlayProviderRegistry();
-      registry.register(createExemplarsOverlayProvider({ onPointClick }));
+      registry.register(createExemplarsOverlayProvider({ pointInteraction: { onClick } }));
       const event = {
         providerId: 'observability.exemplars',
         layerId: 'metrics',
@@ -344,7 +366,7 @@ describe('Lens XY overlay providers', () => {
 
       dispatchOverlayPointClick(registry, event);
 
-      expect(onPointClick).toHaveBeenCalledWith(event);
+      expect(onClick).toHaveBeenCalledWith(event);
     });
   });
 });
