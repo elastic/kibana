@@ -431,6 +431,70 @@ describe('step_form_schema', () => {
       expect(field('rules')?.kind).toBe('code');
     });
 
+    describe('literals', () => {
+      const literalContract = (paramsSchema: z.ZodType) =>
+        ({
+          type: 'literals',
+          hasConnectorId: false,
+          paramsSchema,
+          outputSchema: z.unknown(),
+          summary: null,
+          description: null,
+        }) as unknown as ConnectorContractUnion;
+      const fieldOf = (schema: z.ZodType) =>
+        getStepFormSchema('literals', [literalContract(z.object({ value: schema }))])?.fields[0];
+
+      it.each([
+        ['one text', z.literal('a'), ['a']],
+        ['several texts', z.literal(['a', 'b']), ['a', 'b']],
+        ['one number', z.literal(1), [1]],
+        ['several numbers', z.literal([14, 30, 90]), [14, 30, 90]],
+      ])('offers %s as choices that keep their type', (_name, schema, options) => {
+        expect(fieldOf(schema)).toMatchObject({ kind: 'select', options });
+      });
+
+      it('pre-fills a required literal with its first value, as the schema types it', () => {
+        const contract = literalContract(z.object({ value: z.literal([14, 30, 90]) }));
+        expect(buildDefaultStep('literals', 'step', [contract]).with).toEqual({ value: 14 });
+      });
+
+      it('edits a list of text literals as tags, and a list of number literals as JSON', () => {
+        expect(fieldOf(z.array(z.literal(['a', 'b'])))).toMatchObject({
+          kind: 'list',
+          options: ['a', 'b'],
+        });
+        // Tags are text, so they would write `14` as `"14"`.
+        expect(fieldOf(z.array(z.literal([14, 30])))?.kind).toBe('code');
+      });
+
+      it('offers a text literal with several values or an object as two ways to write the value', () => {
+        const field = fieldOf(z.union([z.literal(['a', 'b']), z.object({ id: z.string() })]));
+        expect(field?.variants?.map((variant) => variant.kind)).toEqual(['scalar', 'object']);
+        expect(field?.variants?.[0].fields[0]).toMatchObject({
+          kind: 'select',
+          options: ['a', 'b'],
+        });
+      });
+
+      it('takes no discriminator from a key that has several values in a variant', () => {
+        const contract = literalContract(
+          z.union([
+            z.object({ type: z.literal(['host', 'ip']), host: z.string() }),
+            z.object({ type: z.literal('site'), url: z.string() }),
+          ])
+        );
+        const field = getStepFormSchema('literals', [contract])?.fields[0];
+        expect(field?.variants?.map((variant) => variant.discriminator)).toEqual([
+          undefined,
+          undefined,
+        ]);
+        expect(field?.variants?.[0].fields[0]).toMatchObject({
+          kind: 'select',
+          options: ['host', 'ip'],
+        });
+      });
+    });
+
     it('offers max-iterations as a number or a limit with a behavior, both fixed-only', () => {
       const field = getStepFormSchema('while', [])?.fields.find((f) => f.key === 'max-iterations');
       expect(field).toMatchObject({ kind: 'variants', templatable: false, required: false });
