@@ -8,9 +8,8 @@
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { AppMenuItemType } from '@kbn/app-menu';
-import { SECURITY_FEATURE_ID } from '../../../../common';
 import { useAddIntegrationsUrl } from '../../hooks/use_add_integrations_url';
-import { useKibana } from '../../lib/kibana';
+import { useCanAddIntegrations } from '../../hooks/use_can_add_integrations';
 
 const ADD_INTEGRATIONS_LABEL = i18n.translate(
   'xpack.securitySolution.appHeader.addIntegrationsMenuItemLabel',
@@ -28,15 +27,8 @@ export const ADD_INTEGRATIONS_MENU_ITEM_TEST_ID = 'securityAppHeaderAddIntegrati
  * space is a Search AI Lake configuration (mirrors the gating `GlobalHeader` uses today).
  */
 export const useAddIntegrationsMenuItem = (): AppMenuItemType | undefined => {
-  const {
-    services: { application },
-  } = useKibana();
   const { href } = useAddIntegrationsUrl();
-
-  const hasSearchAILakeConfigurations =
-    application.capabilities[SECURITY_FEATURE_ID]?.configurations === true;
-  const canAddData =
-    application.capabilities.fleet?.read === true && !hasSearchAILakeConfigurations;
+  const canAddData = useCanAddIntegrations();
 
   return useMemo<AppMenuItemType | undefined>(() => {
     if (!canAddData) {

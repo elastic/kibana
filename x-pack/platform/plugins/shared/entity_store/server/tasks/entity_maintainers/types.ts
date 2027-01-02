@@ -67,7 +67,23 @@ export interface EntityMaintainerStatusMetadata {
   runs: number;
   lastSuccessTimestamp: string | null;
   lastErrorTimestamp: string | null;
+  lastRunFailure?: EntityMaintainerLastRunFailure;
 }
+
+/**
+ * `partial`: part of the run failed but its results are kept. `total`: the run failed without
+ * producing anything useful.
+ */
+export type EntityMaintainerRunFailureKind = 'partial' | 'total';
+export interface EntityMaintainerRunFailure {
+  kind: EntityMaintainerRunFailureKind;
+  failures?: string[];
+  message?: string;
+}
+
+export type EntityMaintainerLastRunFailure = Required<
+  Pick<EntityMaintainerRunFailure, 'kind' | 'failures'>
+>;
 
 type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | EntityMaintainerState | JsonValue[];
@@ -84,6 +100,7 @@ export interface EntityMaintainerStatus extends Record<string, unknown> {
 export interface EntityMaintainerTaskMethodContext {
   /** Attaches maintainer-owned data to the scheduled execution event. */
   setCustomTaskRunEventFields?: RunContext['setCustomTaskRunEventFields'];
+  reportRunFailure: (failure: EntityMaintainerRunFailure) => void;
   status: EntityMaintainerStatus;
   signal: AbortSignal;
   logger: Logger;

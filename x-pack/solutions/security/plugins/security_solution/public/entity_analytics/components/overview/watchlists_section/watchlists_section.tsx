@@ -19,6 +19,7 @@ import { useGetWatchlists } from '../../../api/hooks/use_get_watchlists';
 import { TabId } from '../../../pages/entity_analytics_management_header';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
 import { OverviewSection } from '../overview_section';
+import { useAllEntitiesLinks } from '../use_all_entities_links';
 import { useWatchlistRiskCounts } from './use_watchlist_risk_counts';
 import type { WatchlistRiskCounts } from './watchlist_risk_counts_query';
 import { COUNTS_UNAVAILABLE, WatchlistRow, WatchlistRowSkeleton } from './watchlist_row';
@@ -52,19 +53,9 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
   const spaceId = useSpaceId();
   const getLinkProps = useGetLinkProps();
   const { navigateTo } = useNavigation();
+  const { getAllEntitiesPath, getAllEntitiesLink } = useAllEntitiesLinks(timeRange);
   const watchlistsQuery = useGetWatchlists();
   const countsQuery = useWatchlistRiskCounts(spaceId);
-
-  const getAllEntitiesPath = (params: Record<string, string>) =>
-    `?${new URLSearchParams({
-      [ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE]: timeRange,
-      ...params,
-    }).toString()}`;
-  const getAllEntitiesLink = (params: Record<string, string>) =>
-    getLinkProps({
-      id: SecurityPageName.entityAnalyticsHomePage,
-      path: getAllEntitiesPath(params),
-    });
 
   const isListLoading = watchlistsQuery.isLoading;
   const isListError = watchlistsQuery.isError;

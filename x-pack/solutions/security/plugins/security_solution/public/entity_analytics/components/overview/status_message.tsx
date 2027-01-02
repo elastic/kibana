@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText, type EuiTextProps } from '@elastic/eui';
 
 type StatusMessageSize = 's' | 'xs';
 
@@ -19,7 +19,8 @@ const ICON_STYLE_BY_SIZE: Record<StatusMessageSize, React.CSSProperties | undefi
 export const StatusMessage: React.FC<{
   children: React.ReactNode;
   size?: StatusMessageSize;
-}> = ({ children, size = 's' }) => (
+  color?: EuiTextProps['color'];
+}> = ({ children, size = 's', color = 'subdued' }) => (
   <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
     <EuiFlexItem grow={false}>
       <EuiIcon
@@ -31,7 +32,7 @@ export const StatusMessage: React.FC<{
       />
     </EuiFlexItem>
     <EuiFlexItem grow={false}>
-      <EuiText size={size} color="subdued">
+      <EuiText size={size} color={color}>
         {children}
       </EuiText>
     </EuiFlexItem>

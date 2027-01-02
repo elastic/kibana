@@ -29,6 +29,12 @@ export const EntityMaintainerResponseItem = lazySchema(() =>
     runs: z.number(),
     lastSuccessTimestamp: z.string().nullable(),
     lastErrorTimestamp: z.string().nullable(),
+    lastRunFailure: z
+      .object({
+        kind: z.enum(['partial', 'total']),
+        failures: z.array(z.string()),
+      })
+      .nullable(),
   })
 );
 

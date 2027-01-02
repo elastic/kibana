@@ -12,6 +12,7 @@ import { PageLoader } from '../../common/components/page_loader';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
+import { OverviewFooter } from '../components/overview/footer/overview_footer';
 import { AssetCriticalitySection } from '../components/overview/asset_criticality_section/asset_criticality_section';
 import { useSpaceId } from '../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../components/home/entities_grid/common';
@@ -97,6 +98,9 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
                   <WatchlistsSection timeRange={timeRange} />
                   <AssetCriticalitySection timeRange={timeRange} />
                 </EuiFlexGrid>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <OverviewFooter />
               </EuiFlexItem>
             </EuiFlexGroup>
           </SecuritySolutionPageWrapper>

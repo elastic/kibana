@@ -897,7 +897,34 @@ describe('EntityMaintainersClient', () => {
         runs: 3,
         lastSuccessTimestamp: '2024-01-10T08:00:00.000Z',
         lastErrorTimestamp: null,
+        lastRunFailure: null,
         state: { entityCount: 42 },
+      });
+    });
+
+    it('should return the failure the latest run reported', async () => {
+      entityMaintainersRegistry.getAll.mockReturnValue([
+        { id: 'm1', interval: '5m', minLicense: DEFAULT_ENTITY_MAINTAINER_MIN_LICENSE },
+      ]);
+      const taskManagerGet = jest.fn().mockResolvedValue({
+        state: {
+          taskStatus: EntityMaintainerTaskStatus.STARTED,
+          metadata: {
+            runs: 3,
+            lastSuccessTimestamp: '2024-01-10T08:00:00.000Z',
+            lastErrorTimestamp: '2024-01-10T08:00:00.000Z',
+            lastRunFailure: { kind: 'partial', failures: ['host'] },
+          },
+          state: {},
+        },
+      });
+      const client = createClient({ taskManager: { get: taskManagerGet } });
+
+      const result = await client.getMaintainers();
+
+      expect(result[0].taskSnapshot?.lastRunFailure).toEqual({
+        kind: 'partial',
+        failures: ['host'],
       });
     });
 
@@ -933,6 +960,7 @@ describe('EntityMaintainersClient', () => {
         runs: 0,
         lastSuccessTimestamp: null,
         lastErrorTimestamp: null,
+        lastRunFailure: null,
         state: {},
       });
     });

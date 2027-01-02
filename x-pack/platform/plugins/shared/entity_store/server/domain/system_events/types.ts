@@ -19,6 +19,7 @@ export const SYSTEM_EVENT_ACTION = {
 
 export const SYSTEM_EVENT_REASON = {
   aborted: 'aborted',
+  partial: 'partial',
   enabled: 'enabled',
   disabled: 'disabled',
   initialized: 'initialized',
