@@ -860,7 +860,7 @@ describe('reconcileScheduleIdsToWire', () => {
   });
 
   test('a pre-migration policy (spaceIds unset) resolves the space from the block key', async () => {
-    // Fleet space awareness needs `useSpaceAwareness` AND a successful migration;
+    // Fleet space awareness needs a successful migration;
     // until then every Fleet read gates `spaceIds` off and it arrives undefined.
     // osquery keys blocks off the KIBANA active space regardless, so a
     // `security--`-keyed block must resolve to `security`, not `default`.

@@ -53,9 +53,7 @@ const mockedCheckOtlpOutputAllowed = checkOtlpOutputAllowed as jest.MockedFuncti
 
 jest.mock('../app_context', () => ({
   appContextService: {
-    getExperimentalFeatures: jest.fn().mockReturnValue({
-      useSpaceAwareness: false,
-    }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
     getInternalUserSOClient: jest.fn(),
     getInternalUserSOClientWithoutSpaceExtension: jest.fn(),
     getLogger: () =>

@@ -111,7 +111,6 @@ describe('allowedExperimentalValues', () => {
   // see x-pack/platform/plugins/shared/fleet/dev_docs/feature_flags.md. Entries can only be removed.
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
-    'useSpaceAwareness',
     'enablePackageRollback',
     'installIntegrationsKnowledge',
     'disableAgentlessLegacyAPI',

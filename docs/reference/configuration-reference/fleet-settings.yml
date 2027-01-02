@@ -614,7 +614,8 @@ groups:
         example: |
           ```yaml
           xpack.fleet.experimentalFeatures:
-            useSpaceAwareness: false
+            enableEsqlViewInstall: true
+            showExperimentalShipperOptions: true
           ```
 
       - setting: xpack.fleet.enableManagedLogsAndMetricsDataviews

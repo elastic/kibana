@@ -194,11 +194,8 @@ export function createDefaultSettings(): BaseSettings {
   const config = appContextService.getConfig();
   const settings: BaseSettings = {
     prerelease_integrations_enabled: !!config?.prereleaseEnabledByDefault,
+    use_space_awareness_migration_status: 'success',
   };
-
-  if (appContextService.getExperimentalFeatures().useSpaceAwareness) {
-    settings.use_space_awareness_migration_status = 'success';
-  }
 
   if (
     config?.experimentalFeatures?.integrationKnowledge ??

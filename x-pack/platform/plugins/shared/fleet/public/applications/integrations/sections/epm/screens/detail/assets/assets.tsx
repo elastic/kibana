@@ -11,8 +11,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiSpacer } from '@elastic/eui';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 
-import { ExperimentalFeaturesService } from '../../../../../../../services';
-
 import type {
   EsAssetReference,
   AssetSOObject,
@@ -61,8 +59,6 @@ export const AssetsPage = ({ packageInfo, refetchPackageInfo }: AssetsPanelProps
   const { docLinks } = useStartServices();
   const { spaceId } = useFleetStatus();
   const config = useConfig();
-
-  const { useSpaceAwareness } = ExperimentalFeaturesService.get();
 
   const customAssetsExtension = useUIExtension(packageInfo.name, 'package-detail-assets');
 
@@ -273,13 +269,11 @@ export const AssetsPage = ({ packageInfo, refetchPackageInfo }: AssetsPanelProps
               />
             }
           >
-            {useSpaceAwareness ? (
-              <InstallKibanaAssetsButton
-                installInfo={pkgInstallationInfo}
-                title={packageInfo.title}
-                onSuccess={forceRefreshAssets}
-              />
-            ) : null}
+            <InstallKibanaAssetsButton
+              installInfo={pkgInstallationInfo}
+              title={packageInfo.title}
+              onSuccess={forceRefreshAssets}
+            />
           </KbnInfoCallout>
 
           <EuiSpacer size="m" />

@@ -25,15 +25,11 @@ export { isNamespaceAllowedByPrefixes } from '../../../common/services/namespace
 
 /**
  * Returns the allowed namespace prefixes for the given Kibana space, or `null`
- * if no restriction applies (space awareness disabled or no prefixes configured).
+ * if no prefixes are configured.
  */
 export async function getAllowedNamespacePrefixesForSpace(
   spaceId?: string
 ): Promise<string[] | null> {
-  const experimentalFeature = appContextService.getExperimentalFeatures();
-  if (!experimentalFeature.useSpaceAwareness) {
-    return null;
-  }
   const settings = await getSpaceSettings(spaceId);
   if (!settings.allowed_namespace_prefixes || settings.allowed_namespace_prefixes.length === 0) {
     return null;
@@ -48,10 +44,6 @@ export async function validatePolicyNamespaceForSpace({
   namespace: string;
   spaceId?: string;
 }) {
-  const experimentalFeature = appContextService.getExperimentalFeatures();
-  if (!experimentalFeature.useSpaceAwareness) {
-    return;
-  }
   const settings = await getSpaceSettings(spaceId);
   if (!settings.allowed_namespace_prefixes || settings.allowed_namespace_prefixes.length === 0) {
     return;
@@ -81,10 +73,6 @@ export async function validateAdditionalDatastreamsPermissionsForSpace({
   additionalDatastreamsPermissions?: string[];
   spaceId?: string;
 }) {
-  const experimentalFeature = appContextService.getExperimentalFeatures();
-  if (!experimentalFeature.useSpaceAwareness) {
-    return;
-  }
   const settings = await getSpaceSettings(spaceId);
   if (
     !settings.allowed_namespace_prefixes ||

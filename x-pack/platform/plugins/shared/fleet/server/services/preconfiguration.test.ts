@@ -342,6 +342,11 @@ jest.mock('./app_context', () => ({
 
 jest.mock('./audit_logging');
 
+jest.mock('./spaces/helpers', () => ({
+  ...jest.requireActual('./spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 jest.mock('./secrets', () => ({
   isActionSecretStorageEnabled: jest.fn(),
 }));
@@ -1367,8 +1372,9 @@ describe('policy preconfiguration', () => {
         DEFAULT_SPACE_ID
       );
 
-      expect(appContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalledTimes(1);
-      expect(appContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalledWith(
+      // Also called afterwards to read the space settings for namespace validation
+      expect(appContextService.getInternalUserSOClientForSpaceId).toHaveBeenNthCalledWith(
+        1,
         TEST_NAMESPACE
       );
 
