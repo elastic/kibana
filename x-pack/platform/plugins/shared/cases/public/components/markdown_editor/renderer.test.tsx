@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-import React from 'react';
-import { screen } from '@testing-library/react';
+import React, { useState } from 'react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { EuiPagination } from '@elastic/eui';
 
 import { removeExternalLinkText } from '../../common/test_utils';
 import { MarkdownRenderer } from './renderer';
 import { renderWithTestingProviders } from '../../common/mock';
+import { createStartServicesMock } from '../../common/lib/kibana/kibana_react.mock';
 
 describe('Markdown', () => {
   beforeEach(() => {
@@ -55,6 +58,101 @@ describe('Markdown', () => {
         'rel',
         'nofollow noopener noreferrer'
       );
+    });
+  });
+
+  describe('lens visualizations', () => {
+    const PaginatedVisualization = () => {
+      const [activePage, setActivePage] = useState(0);
+      return (
+        <EuiPagination
+          aria-label="Table pages"
+          pageCount={15}
+          activePage={activePage}
+          onPageClick={setActivePage}
+        />
+      );
+    };
+
+    const lensNode = `!{lens${JSON.stringify({
+      timeRange: { from: 'now-7d', to: 'now', mode: 'relative' },
+      attributes: { title: 'Hosts table' },
+    })}}`;
+
+    const renderMarkdown = (markdown: string) => {
+      const services = createStartServicesMock();
+      services.lens.EmbeddableComponent = PaginatedVisualization;
+      renderWithTestingProviders(<MarkdownRenderer>{markdown}</MarkdownRenderer>, {
+        wrapperProps: { services },
+      });
+    };
+
+    const getPagination = () => screen.getByRole('navigation', { name: 'Table pages' });
+    const getPaginationItems = () => within(getPagination()).getAllByRole('listitem');
+    const getPageItem = (page: number) => {
+      const item = getPaginationItems().find((listItem) =>
+        within(listItem).queryByRole('button', { name: `Page ${page} of 15` })
+      );
+      if (!item) {
+        throw new Error(`no list item for page ${page}`);
+      }
+      return item;
+    };
+
+    const expectNoMarkers = () => {
+      // Single- and double-digit page numbers and the overflow ellipsis of a 15-page pagination.
+      expect(getComputedStyle(getPageItem(1)).listStyleType).toBe('none');
+      expect(getComputedStyle(getPageItem(15)).listStyleType).toBe('none');
+      expect(
+        getComputedStyle(within(getPagination()).getByRole('listitem', { name: /^Skipping pages/ }))
+          .listStyleType
+      ).toBe('none');
+      for (const item of getPaginationItems()) {
+        expect(getComputedStyle(item).listStyleType).toBe('none');
+      }
+    };
+
+    test('it removes list markers from the visualization pagination while paging', async () => {
+      renderMarkdown(lensNode);
+
+      expect(screen.getByRole('button', { name: 'Page 1 of 15' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+      expectNoMarkers();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Page 2 of 15' }));
+
+      expect(screen.getByRole('button', { name: 'Page 2 of 15' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+      expect(screen.getByRole('button', { name: 'Page 1 of 15' })).not.toHaveAttribute(
+        'aria-current'
+      );
+      expectNoMarkers();
+    });
+
+    test('it keeps the markers of markdown lists next to a visualization', () => {
+      renderMarkdown(`- Unordered item\n\n1. Ordered item\n\n${lensNode}`);
+
+      const [unorderedList, orderedList] = screen
+        .getAllByRole('list')
+        .filter((list) => !getPagination().contains(list));
+
+      // The markdown lists keep EuiText's markers, and their items set none of their own, so
+      // they inherit them.
+      expect(getComputedStyle(unorderedList).listStyle).toBe('disc');
+      expect(getComputedStyle(orderedList).listStyle).toBe('decimal');
+      expect(getComputedStyle(screen.getByText('Unordered item')).listStyleType).toBe('');
+      expect(getComputedStyle(screen.getByText('Ordered item')).listStyleType).toBe('');
+    });
+
+    test('it renders no wrapper for a lens node without a visualization', () => {
+      renderMarkdown('Last paragraph\n\n!{lens}');
+
+      expect(screen.getByText('Last paragraph')).toBeInTheDocument();
+      expect(screen.queryByTestId('markdownLensVisualization')).not.toBeInTheDocument();
     });
   });
 });
