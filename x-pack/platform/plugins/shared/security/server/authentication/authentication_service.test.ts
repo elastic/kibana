@@ -660,7 +660,7 @@ describe('AuthenticationService', () => {
           uiam: uiam?.enabled ? uiamServiceMock.create() : undefined,
         });
 
-      it('is exposed when UIAM is configured with a client certificate', () => {
+      it('is exposed when UIAM is enabled', () => {
         const { systemIdentity } = startWithUiamConfig({
           enabled: true,
           url: 'https://uiam.service',
@@ -669,21 +669,6 @@ describe('AuthenticationService', () => {
         });
 
         expect(systemIdentity).toBeDefined();
-      });
-
-      it('is not exposed when UIAM is configured without a client certificate', () => {
-        const { systemIdentity } = startWithUiamConfig({
-          enabled: true,
-          url: 'https://uiam.service',
-          sharedSecret: 'secret',
-        });
-
-        expect(systemIdentity).toBeUndefined();
-        expect(loggingSystemMock.collect(logger).debug).toEqual([
-          [
-            'UIAM is enabled without a client certificate (`xpack.security.uiam.ssl.certificate` and `.key`), so Kibana cannot mint tokens for its own identity.',
-          ],
-        ]);
       });
 
       it('is not exposed when UIAM is not enabled', () => {

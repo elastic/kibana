@@ -31,6 +31,36 @@ describe('CoreSecurityRouteHandlerContext', () => {
     expect(getPrincipal).toHaveBeenCalledWith(request);
   });
 
+  it('binds authc.uiam.getEphemeralTokenHeaders to the context request', async () => {
+    const request = httpServerMock.createKibanaRequest();
+    const headers = {
+      authorization: 'Bearer essu_ephemeral-token',
+      'x-client-authentication': 'Assertion some-assertion',
+    };
+    const getEphemeralTokenHeaders = jest.fn().mockResolvedValue(headers);
+    const securityStart = {
+      authc: { apiKeys: { uiam: null }, uiam: { getEphemeralTokenHeaders } },
+    } as unknown as InternalSecurityServiceStart;
+
+    const context = new CoreSecurityRouteHandlerContext(securityStart, request);
+
+    await expect(context.authc.uiam?.getEphemeralTokenHeaders()).resolves.toBe(headers);
+    expect(getEphemeralTokenHeaders).toHaveBeenCalledWith(request);
+  });
+
+  it('exposes no authc.uiam when UIAM authentication is not available', () => {
+    const securityStart = {
+      authc: { apiKeys: { uiam: null }, uiam: null },
+    } as unknown as InternalSecurityServiceStart;
+
+    const context = new CoreSecurityRouteHandlerContext(
+      securityStart,
+      httpServerMock.createKibanaRequest()
+    );
+
+    expect(context.authc.uiam).toBeNull();
+  });
+
   it('binds authz.uiam.canViewBillingDetails to the context request', async () => {
     const request = httpServerMock.createKibanaRequest();
     const canViewBillingDetails = jest.fn().mockResolvedValue(true);

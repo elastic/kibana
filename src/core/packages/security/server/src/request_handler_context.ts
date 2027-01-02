@@ -11,6 +11,7 @@ import type { AuthenticatedPrincipal, AuthenticatedUser } from '@kbn/core-securi
 
 import type { AuditLogger } from './audit_logging/audit_logger';
 import type { APIKeysWithContextType } from './authentication/api_keys';
+import type { UiamInternalCredentialHeaders } from './uiam';
 
 export interface SecurityRequestHandlerContext {
   authc: AuthcRequestHandlerContext;
@@ -23,6 +24,13 @@ export interface AuthcRequestHandlerContext {
   /** See `CoreAuthenticationService.getPrincipal`, bound to the context's request. */
   getPrincipal(): AuthenticatedPrincipal | null;
   apiKeys: APIKeysWithContextType;
+  /** See `CoreAuthenticationService.uiam`, bound to the context's request. */
+  uiam: UiamAuthcRequestHandlerContext | null;
+}
+
+export interface UiamAuthcRequestHandlerContext {
+  /** See `CoreUiamAuthenticationService.getEphemeralTokenHeaders`, bound to the context's request. */
+  getEphemeralTokenHeaders(): Promise<UiamInternalCredentialHeaders>;
 }
 
 export interface AuthzRequestHandlerContext {

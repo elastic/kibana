@@ -36,6 +36,7 @@ export const getDefaultSecurityImplementation = (
         invalidateAsInternalUser: REJECT_WHEN_API_KEYS_DISABLED,
         uiam: null,
       },
+      uiam: null,
     },
     authz: {
       uiam: null,

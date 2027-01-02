@@ -11,6 +11,7 @@ import {
   createRootWithCorePlugins,
   createServerlessKibana,
 } from '@kbn/core-test-helpers-kbn-server';
+import { KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
 import { set } from '@kbn/safer-lodash-set';
 import type { Root } from '@kbn/core-root-server-internal';
 import { PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal/src/constants';
@@ -72,6 +73,8 @@ export type Result = string;
     set(settings, 'xpack.security.uiam.enabled', true);
     set(settings, 'xpack.security.uiam.url', 'https://uiam.example.invalid');
     set(settings, 'xpack.security.uiam.sharedSecret', 'capture-oas-snapshot');
+    set(settings, 'xpack.security.uiam.ssl.certificate', KBN_CERT_PATH);
+    set(settings, 'xpack.security.uiam.ssl.key', KBN_KEY_PATH);
     root = createServerlessKibana(settings, cliArgs);
   } else {
     root = createRootWithCorePlugins(settings, cliArgs);

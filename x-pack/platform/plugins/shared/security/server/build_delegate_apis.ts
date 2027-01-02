@@ -50,7 +50,7 @@ export const buildSecurityApi = ({
   getSession: () => Pick<Session, 'getSID'>;
   getServiceAccounts: () => ServiceAccountsServiceStart | null;
   getOlsService: () => Pick<OlsService, 'asScoped'>;
-  getUiam: () => Pick<UiamServicePublic, 'checkAuthorization'>;
+  getUiam: () => Pick<UiamServicePublic, 'checkAuthorization' | 'getEphemeralTokenHeaders'>;
   /**
    * The Cloud organization this Kibana belongs to, which scopes UIAM's organization resources.
    * Required for the checks to run when UIAM is enabled.
@@ -156,6 +156,13 @@ export const buildSecurityApi = ({
             }
           : null,
       },
+      uiam: config.uiam?.enabled
+        ? {
+            // `async` so that a missing service surfaces as a rejected promise.
+            getEphemeralTokenHeaders: async (request) =>
+              getUiam().getEphemeralTokenHeaders(request),
+          }
+        : null,
     },
     authz: {
       ols: config.authz?.ols?.enabled

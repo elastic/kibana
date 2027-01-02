@@ -24,6 +24,7 @@ export const convertSecurityApi = (
       getPrincipal: privateApi.authc.getPrincipal,
       getRedactedSessionId: privateApi.authc.getRedactedSessionId,
       apiKeys: privateApi.authc.apiKeys,
+      uiam: privateApi.authc.uiam,
     },
     authz: {
       uiam: privateApi.authz.uiam,

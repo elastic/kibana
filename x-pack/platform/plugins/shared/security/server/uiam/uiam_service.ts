@@ -15,6 +15,7 @@ import { Agent } from 'undici';
 import { schema } from '@kbn/config-schema';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
+  createUiamAssertionSigner,
   deriveInternalCallerAttestation,
   HTTPAuthorizationHeader,
   isExternalUiamCredential,
@@ -25,6 +26,8 @@ import {
 } from '@kbn/core-security-server';
 import type {
   CreateUiamOAuthClientParams,
+  UiamAssertionSigner,
+  UiamInternalCredentialHeaders,
   UiamOAuthClientLogo,
   UiamOAuthClientResponse,
   UiamOAuthClientType,
@@ -400,6 +403,19 @@ export interface UiamServicePublic {
   exchangeOAuthToken(accessToken: string, spacePrefix: string): Promise<string>;
 
   /**
+   * Exchanges the UIAM credential on the request, a token or an API key, for an ephemeral token.
+   * Returns the headers for a call to another Elastic service on behalf of the same principal: the
+   * ephemeral token and an assertion that Kibana signed for it. Throws if the request has no UIAM
+   * credential.
+   *
+   * UIAM sets the lifetime of the ephemeral token, three days by default. That is far longer than
+   * the assertion lives, and the token is only accepted together with a valid assertion. A token
+   * minted from an ephemeral token keeps the expiration of that token.
+   * @param request The request that carries the UIAM credential.
+   */
+  getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders>;
+
+  /**
    * Revokes a UIAM API key by its ID. Authenticates the call with the request's own UIAM
    * credential and the client authentication that rode in with it, if any.
    * @param request The request on whose behalf the API key is revoked.
@@ -639,6 +655,7 @@ export class UiamService implements UiamServicePublic {
   readonly #logger: Logger;
   readonly #config: Required<UiamConfigType>;
   readonly #dispatcher: Agent | undefined;
+  readonly #assertionSigner: UiamAssertionSigner;
   readonly #kibanaServerResourceURL: string;
   readonly #elasticsearchUrl?: string;
   readonly #userAgentHeader: string;
@@ -667,7 +684,7 @@ export class UiamService implements UiamServicePublic {
     this.#userAgentHeader = `Kibana/${options.kibanaVersion}`;
 
     // Destructure existing config and re-create it again after validation to make TypeScript can infer the proper types.
-    const { enabled, url, sharedSecret, ssl, unsafe = {} } = config;
+    const { enabled, url, sharedSecret, ssl, assertionExpiration, unsafe = {} } = config;
     if (!enabled) {
       throw new Error('UIAM is not enabled.');
     }
@@ -680,14 +697,29 @@ export class UiamService implements UiamServicePublic {
       throw new Error('UIAM shared secret is not configured.');
     }
 
-    this.#config = { enabled, url, sharedSecret, ssl, unsafe };
+    if (!ssl.certificate || !ssl.key) {
+      throw new Error('UIAM client certificate and key are not configured.');
+    }
+
+    this.#config = { enabled, url, sharedSecret, ssl, assertionExpiration, unsafe };
 
     if (unsafe.grantedApiKeyDefaultExpiration) {
       this.#logger.warn(
         `\`xpack.security.uiam.unsafe.grantedApiKeyDefaultExpiration\` is set to [${unsafe.grantedApiKeyDefaultExpiration.toISOString()}]: internal API keys granted without an explicit expiration will expire. This setting is intended only for short-lived test projects and must not be used in production or long-lived projects, as rules and other background tasks relying on these API keys will fail once the keys expire.`
       );
     }
-    this.#dispatcher = this.#createFetchDispatcher();
+    // The same certificate and key authenticate the TLS connection to UIAM and sign assertions.
+    const certificate = readFileSync(ssl.certificate, 'utf8');
+    const key = readFileSync(ssl.key, 'utf8');
+    this.#dispatcher = this.#createFetchDispatcher(certificate, key);
+    this.#assertionSigner = createUiamAssertionSigner({
+      certificate,
+      key,
+      lifetimeSeconds: {
+        apiKey: assertionExpiration.apiKey.asSeconds(),
+        token: assertionExpiration.token.asSeconds(),
+      },
+    });
   }
 
   /**
@@ -906,6 +938,48 @@ export class UiamService implements UiamServicePublic {
 
       this.#logger.error(
         () => `Failed to exchange OAuth access token: ${getDetailedErrorMessage(err)}`
+      );
+
+      throw err;
+    }
+  }
+
+  /**
+   * See {@link UiamServicePublic.getEphemeralTokenHeaders}.
+   */
+  async getEphemeralTokenHeaders(request: KibanaRequest): Promise<UiamInternalCredentialHeaders> {
+    const authenticationHeaders = this.#getRequestAuthenticationHeaders(request);
+
+    this.#logger.debug('Attempting to exchange a UIAM credential for an ephemeral token.');
+
+    const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
+    url.searchParams.set('include_token', 'true');
+
+    try {
+      const { token }: { token: string } = await UiamService.#parseUiamResponse(
+        await fetch(url.toString(), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': this.#userAgentHeader,
+            ...authenticationHeaders,
+          },
+          // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
+          dispatcher: this.#dispatcher,
+        })
+      );
+
+      const authorization = new HTTPAuthorizationHeader('Bearer', token);
+      return {
+        authorization: authorization.toString(),
+        [ES_CLIENT_AUTHENTICATION_HEADER]: this.#assertionSigner.sign(authorization),
+      };
+    } catch (err) {
+      this.#logger.error(
+        () =>
+          `Failed to exchange a UIAM credential for an ephemeral token: ${getDetailedErrorMessage(
+            err
+          )}`
       );
 
       throw err;
@@ -1812,28 +1886,16 @@ export class UiamService implements UiamServicePublic {
   /**
    * Creates a custom dispatcher for the native `fetch` to use custom TLS connection settings.
    */
-  #createFetchDispatcher() {
+  #createFetchDispatcher(cert: string, key: string) {
     const { certificateAuthorities, verificationMode } = this.#config.ssl;
-
-    const readFile = (file: string) => readFileSync(file, 'utf8');
-
-    // Read client certificate and key for mTLS from PEM files.
-    const cert = this.#config.ssl.certificate ? readFile(this.#config.ssl.certificate) : undefined;
-    const key = this.#config.ssl.key ? readFile(this.#config.ssl.key) : undefined;
 
     // Read CA certificate(s) from the file paths defined in the config.
     const ca = certificateAuthorities
       ? (Array.isArray(certificateAuthorities)
           ? certificateAuthorities
           : [certificateAuthorities]
-        ).map((caPath) => readFile(caPath))
+        ).map((caPath) => readFileSync(caPath, 'utf8'))
       : undefined;
-
-    // If we don't have any custom TLS settings and the full verification is required, we don't
-    // need a custom dispatcher as it's the default `fetch` behavior.
-    if (!ca && !cert && !key && verificationMode === 'full') {
-      return;
-    }
 
     return new Agent({
       connect: {

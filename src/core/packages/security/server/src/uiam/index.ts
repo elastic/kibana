@@ -17,6 +17,12 @@ export {
 } from './attestation';
 export type { UiamProjectType } from './project_type';
 export type { CoreUiamAuthorizationService } from './authorization';
+export type {
+  CoreUiamAuthenticationService,
+  UiamInternalCredentialHeaders,
+} from './authentication';
 export { markExternalUiamCredential, isExternalUiamCredential } from './external_credential';
+export { createUiamAssertionSigner } from './assertion_signer';
+export type { UiamAssertionSigner, UiamAssertionSignerParams } from './assertion_signer';
 export { resolveUiamClientAuthentication } from './client_authentication';
 export type { UiamClientAuthenticationParams } from './client_authentication';

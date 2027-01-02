@@ -80,6 +80,7 @@ export type {
   AuthcRequestHandlerContext,
   AuthzRequestHandlerContext,
   UiamAuthzRequestHandlerContext,
+  UiamAuthcRequestHandlerContext,
   AuditRequestHandlerContext,
 } from './src/request_handler_context';
 export type {
@@ -113,6 +114,7 @@ export {
   markExternalUiamCredential,
   isExternalUiamCredential,
   resolveUiamClientAuthentication,
+  createUiamAssertionSigner,
 } from './src/uiam';
 export type { CoreFipsService } from './src/fips';
 export {
@@ -127,5 +129,9 @@ export { ApiPrivileges, ApiOperation } from './src/api_privileges';
 export type {
   UiamProjectType,
   UiamClientAuthenticationParams,
+  UiamAssertionSigner,
+  UiamAssertionSignerParams,
   CoreUiamAuthorizationService,
+  CoreUiamAuthenticationService,
+  UiamInternalCredentialHeaders,
 } from './src/uiam';
