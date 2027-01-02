@@ -5,19 +5,17 @@
  * 2.0.
  */
 
-/** Seed YAML for `/create` — empty structure for the visual builder canvas. */
-export const workflowDefaultYaml = `name: New workflow
+const visualDefaultYaml = (owner: boolean) => `name: New workflow
 enabled: false
 description: This is a new workflow
-triggers: []
+${owner ? 'settings:\n  run_as: owner\n' : ''}triggers: []
 steps: []
 `;
 
-/** Hello-world sample that seeds `/create` when the visual editor is off. */
-export const workflowYamlEditorSeedYaml = `name: New workflow
+const yamlEditorSeedYaml = (owner: boolean) => `name: New workflow
 enabled: false
 description: This is a new workflow
-triggers:
+${owner ? 'settings:\n  run_as: owner\n' : ''}triggers:
   - type: manual
     inputs:
       - name: message
@@ -30,3 +28,11 @@ steps:
     with:
       message: "{{ inputs.message }}"
 `;
+
+/** Seed YAML for `/create` — empty structure for the visual builder canvas. */
+export const workflowDefaultYaml = visualDefaultYaml(false);
+export const workflowOwnerDefaultYaml = visualDefaultYaml(true);
+
+/** Hello-world sample that seeds `/create` when the visual editor is off. */
+export const workflowYamlEditorSeedYaml = yamlEditorSeedYaml(false);
+export const workflowOwnerYaml = yamlEditorSeedYaml(true);

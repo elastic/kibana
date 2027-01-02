@@ -5,11 +5,17 @@
  * 2.0.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { useHistory } from 'react-router-dom';
 import type { MemoryRouter } from 'react-router-dom';
-import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
+import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
+import { useWorkflowsCapabilities, type WorkflowsCreateRouteState } from '@kbn/workflows-ui';
+import {
+  workflowDefaultYaml,
+  workflowOwnerYaml,
+  workflowYamlEditorSeedYaml,
+} from './workflow_default_yml';
 import { WorkflowDetailPage } from './workflow_detail_page';
 import { PLUGIN_ID } from '../../../../common';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
@@ -209,7 +215,8 @@ describe('WorkflowDetailPage', () => {
     storeSetup?: (
       store: ReturnType<typeof createMockStore>
     ) => void | ReturnType<typeof createMockStore>,
-    initialEntries?: React.ComponentProps<typeof MemoryRouter>['initialEntries']
+    initialEntries?: React.ComponentProps<typeof MemoryRouter>['initialEntries'],
+    services = createStartServicesMock()
   ) => {
     let store = createMockStore();
 
@@ -220,7 +227,6 @@ describe('WorkflowDetailPage', () => {
       }
     }
 
-    const services = createStartServicesMock();
     const navigateToApp = jest.spyOn(services.application, 'navigateToApp');
 
     // Captures the MemoryRouter history so tests can mutate the URL query the
@@ -522,6 +528,157 @@ describe('WorkflowDetailPage', () => {
 
         expect(selectRemixTemplate(store.getState())).toBeUndefined();
       });
+    });
+  });
+
+  describe('blank workflow template', () => {
+    const blank = ['/create?startBlank=true'];
+    const ownerNotice = 'Runs as: you (Owner)';
+    const createServices = () => {
+      const services = createStartServicesMock();
+      services.workflowsManagement.runAsModesEnabled = true;
+      services.security.authc.getCurrentUser.mockResolvedValue(mockAuthenticatedUser());
+      return services;
+    };
+
+    it('keeps the original template and skips creator checks with the flag off', () => {
+      const { services, store } = renderWithProviders({}, undefined, blank);
+
+      expect(services.security.authc.getCurrentUser).not.toHaveBeenCalled();
+      expect(selectYamlString(store.getState())).toBe(workflowYamlEditorSeedYaml);
+      expect(workflowYamlEditorSeedYaml).not.toContain('run_as');
+      expect(screen.queryByText(ownerNotice)).not.toBeInTheDocument();
+    });
+
+    it('shows Owner before first save and never reapplies it after edits or URL changes', async () => {
+      const { store, services, historyRef } = renderWithProviders(
+        {},
+        undefined,
+        blank,
+        createServices()
+      );
+
+      expect(screen.queryByTestId('workflow-detail-header')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflow-detail-editor')).not.toBeInTheDocument();
+      expect(await screen.findByText(ownerNotice)).toBeInTheDocument();
+      expect(selectYamlString(store.getState())).toBe(workflowOwnerYaml);
+      expect(store.getState().detail.pendingAccess).toBeUndefined();
+
+      act(() => {
+        store.dispatch(setYamlString(workflowYamlEditorSeedYaml));
+        historyRef.current?.replace('/create?view=graph');
+      });
+      await waitFor(() => expect(screen.queryByText(ownerNotice)).not.toBeInTheDocument());
+      expect(selectYamlString(store.getState())).toBe(workflowYamlEditorSeedYaml);
+      expect(services.security.authc.getCurrentUser).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for Start manually on the landing page', async () => {
+      const { services } = renderWithProviders({}, undefined, ['/create'], createServices());
+      expect(services.security.authc.getCurrentUser).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('agenticFirstStartManuallyButton'));
+      expect(await screen.findByText(ownerNotice)).toBeInTheDocument();
+    });
+
+    it.each<WorkflowsCreateRouteState>([
+      { initialYaml: workflowDefaultYaml },
+      { initialYaml: 'name: Imported\nsettings:\n  run_as: my-service-account\n' },
+      { initialAgentMessage: 'Create a workflow' },
+    ])('leaves supplied content alone (case %#)', (state) => {
+      const { services, store, historyRef } = renderWithProviders(
+        {},
+        undefined,
+        [{ pathname: '/create', state }],
+        createServices()
+      );
+      act(() => {
+        historyRef.current?.replace('/create?view=graph');
+      });
+      expect(services.security.authc.getCurrentUser).not.toHaveBeenCalled();
+      expect(selectYamlString(store.getState())).toBe(
+        state.initialYaml ?? workflowYamlEditorSeedYaml
+      );
+      expect(screen.queryByText(ownerNotice)).not.toBeInTheDocument();
+    });
+
+    it('never templates an existing workflow', () => {
+      const { services, store } = renderWithProviders(
+        { id: mockWorkflow.id },
+        (s) => {
+          s.dispatch(setWorkflow(mockWorkflow));
+          s.dispatch(setYamlString(mockWorkflow.yaml));
+        },
+        undefined,
+        createServices()
+      );
+      expect(services.security.authc.getCurrentUser).not.toHaveBeenCalled();
+      expect(selectYamlString(store.getState())).toBe(mockWorkflow.yaml);
+    });
+
+    it('ignores a pending creator lookup after navigating to an existing workflow', async () => {
+      const services = createServices();
+      const store = createMockStore();
+      const wrapper = getTestProvider({ store, services, initialEntries: blank });
+      const { rerender } = render(<WorkflowDetailPage />, { wrapper });
+      expect(services.security.authc.getCurrentUser).toHaveBeenCalledTimes(1);
+      rerender(<WorkflowDetailPage id={mockWorkflow.id} />);
+      await act(async () => {
+        store.dispatch(setYamlString(mockWorkflow.yaml));
+      });
+      expect(selectYamlString(store.getState())).toBe(mockWorkflow.yaml);
+      expect(screen.queryByText(ownerNotice)).not.toBeInTheDocument();
+    });
+
+    it.each(['canCreateWorkflow', 'canExecuteWorkflow'])(
+      'does not propose Owner without %s',
+      (capability) => {
+        mockUseWorkflowsCapabilities.mockReturnValue({
+          ...mockWorkflowsManagementCapabilities,
+          [capability]: false,
+        });
+        const { store } = renderWithProviders({}, undefined, blank, createServices());
+        expect(selectYamlString(store.getState())).toBe(workflowYamlEditorSeedYaml);
+      }
+    );
+
+    it.each([
+      mockAuthenticatedUser({ authentication_provider: { type: 'anonymous', name: 'anonymous' } }),
+      mockAuthenticatedUser({
+        authentication_provider: { type: 'http', name: 'http' },
+        authentication_realm: { type: '_service_account', name: '_service_account' },
+      }),
+    ])(
+      'explains public access for a confirmed profile-less principal: $authentication_provider.type',
+      async (user) => {
+        const services = createServices();
+        services.security.authc.getCurrentUser.mockResolvedValue(user);
+        const { store } = renderWithProviders({}, undefined, blank, services);
+        expect(await screen.findByText(/This workflow will be public/)).toBeInTheDocument();
+        expect(selectYamlString(store.getState())).toBe(workflowYamlEditorSeedYaml);
+        expect(screen.queryByText(ownerNotice)).not.toBeInTheDocument();
+      }
+    );
+
+    it('does not infer a creator from an API key or fall back to public after a lookup failure', async () => {
+      const services = createServices();
+      services.security.authc.getCurrentUser
+        .mockRejectedValueOnce(new Error('unavailable'))
+        .mockResolvedValueOnce(mockAuthenticatedUser({ profile_uid: undefined }))
+        .mockResolvedValueOnce(
+          mockAuthenticatedUser({
+            authentication_provider: { type: 'http', name: 'http' },
+            api_key: { id: 'key', name: 'key', managed_by: 'cloud' },
+          })
+        );
+      const { store } = renderWithProviders({}, undefined, blank, services);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const retry = await screen.findByRole('button', { name: 'Try again' });
+        expect(screen.queryByText(/This workflow will be public/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('workflow-detail-header')).not.toBeInTheDocument();
+        expect(selectYamlString(store.getState())).not.toContain('name: New workflow');
+        fireEvent.click(retry);
+      }
+      expect(await screen.findByText(ownerNotice)).toBeInTheDocument();
     });
   });
 
