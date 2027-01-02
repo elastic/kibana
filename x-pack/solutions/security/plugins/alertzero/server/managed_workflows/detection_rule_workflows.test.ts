@@ -240,7 +240,10 @@ describe('detection rule workflows', () => {
     it('forwards the saved lookback and max gaps per run to the sweep', () => {
       const saved = { lookbackDays: 30, maxGapsPerRun: 20 };
       const rendered = parse(renderRuleCoverageWorker(saved)) as WorkflowYaml;
-      const [dispatch] = flattenSteps(rendered.steps as unknown as NestedStep[]);
+      const dispatch = flattenSteps(rendered.steps as unknown as NestedStep[]).find(
+        ({ name }) => name === 'run_rule_coverage'
+      );
+      if (!dispatch) throw new Error('run_rule_coverage not found');
 
       expect((rendered.consts as Record<string, Record<string, unknown>>).worker_settings).toEqual({
         settingsVersion: 1,

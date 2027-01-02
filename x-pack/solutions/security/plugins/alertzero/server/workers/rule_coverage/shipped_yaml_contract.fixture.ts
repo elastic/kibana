@@ -8,6 +8,7 @@
 import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+  ALERTZERO_WORKER_DETECTION_RULE_COVERAGE_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID } from '@kbn/alertzero-common';
 import type { WorkerWorkflowContract } from '../../step_types/report_worker_outcome/shipped_yaml_contract.test_helpers';
@@ -21,6 +22,13 @@ import {
  * passes, the way the engine would have them.
  */
 export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
+  {
+    contexts: [
+      { steps: { check_worker_dependencies: { output: { missing: ['context_engine'] } } } },
+    ],
+    workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
+    workflowId: ALERTZERO_WORKER_DETECTION_RULE_COVERAGE_WORKFLOW_ID,
+  },
   {
     contexts: [
       {

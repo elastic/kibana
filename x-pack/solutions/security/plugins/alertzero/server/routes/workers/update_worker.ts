@@ -50,6 +50,17 @@ const WORKER_ENABLE_BLOCKED_MESSAGES: Record<
         '{workerName} cannot be turned on because no AI model is available to you in this space. Configure one in Feature settings, or ask an administrator for access to connectors.',
       values: { workerName: displayName },
     }),
+  contextEngineDisabled: (displayName) =>
+    i18n.translate('xpack.alertzero.workerEnableContextEngineDisabledErrorMessage', {
+      defaultMessage:
+        '{workerName} needs Context Engine. Turn on contextEngine:enabled in Advanced Settings.',
+      values: { workerName: displayName },
+    }),
+  elasticDefendMissing: (displayName) =>
+    i18n.translate('xpack.alertzero.workerEnableElasticDefendMissingErrorMessage', {
+      defaultMessage: '{workerName} needs Elastic Defend. Add its integration in Fleet.',
+      values: { workerName: displayName },
+    }),
 };
 
 const workerDisplayName = (workerId: string): string =>

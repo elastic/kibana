@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { of } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -261,6 +261,51 @@ describe('WorkerSettingsPanel models and no-model block', () => {
       expect(within(tooltip).queryByRole('link')).not.toBeInTheDocument();
     }
   );
+
+  it.each([
+    [
+      'context_engine_disabled',
+      'This Worker needs Context Engine, which is off.',
+      'Advanced Settings',
+    ],
+    ['elastic_defend_missing', 'This Worker needs Elastic Defend', 'Integrations'],
+  ] as const)(
+    'explains a %s block on the header icon and on the locked switch',
+    async (reason, dependency, location) => {
+      renderPanel(WORKFLOW_ID, false, { blockingReasons: [reason], enabled: false });
+
+      const enabledSwitch = screen.getByTestId(`alertZeroWorkerEnabledSwitch-${WORKER_ID}`);
+      expect(enabledSwitch).toBeDisabled();
+
+      fireEvent.mouseOver(screen.getByTestId(`alertZeroWorkerWarningIcon-${WORKER_ID}`));
+      const iconTooltip = await screen.findByRole('tooltip');
+      expect(iconTooltip).toHaveTextContent(dependency);
+      expect(iconTooltip).toHaveTextContent(location);
+      fireEvent.mouseOut(screen.getByTestId(`alertZeroWorkerWarningIcon-${WORKER_ID}`));
+
+      fireEvent.mouseOver(enabledSwitch);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(dependency);
+    }
+  );
+
+  it('lets keyboard users reach and dismiss the reason for a locked switch', async () => {
+    renderPanel(WORKFLOW_ID, false, {
+      blockingReasons: ['context_engine_disabled'],
+      enabled: false,
+    });
+    const anchor = screen.getByTestId(`alertZeroWorkerEnableBlockedAnchor-${WORKER_ID}`);
+
+    // The switch itself stays disabled; the wrapper is the tab stop.
+    expect(screen.getByTestId(`alertZeroWorkerEnabledSwitch-${WORKER_ID}`)).toBeDisabled();
+    act(() => anchor.focus());
+    expect(anchor).toHaveFocus();
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('needs Context Engine');
+    expect(anchor).toHaveAttribute('aria-describedby', tooltip.id);
+
+    fireEvent.keyDown(anchor, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+  });
 
   it('lets a blocked Worker that is on be switched off', () => {
     renderPanel(WORKFLOW_ID, false, { blockingReasons: ['no_model'], enabled: true });

@@ -9,9 +9,7 @@ import { useMemo } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { useQuery } from '@kbn/react-query';
 import {
-  SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
-  SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
 } from '@kbn/alertzero-common';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
@@ -21,7 +19,6 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { queryKeys } from '../../query_keys';
 
 export const ATTACK_DISCOVERY_WORKFLOWS_SETTING = 'securitySolution:enableAttackDiscoveryWorkflows';
-const FLEET_PACKAGE_POLICIES_PATH = '/api/fleet/package_policies';
 const DEFAULT_SPACE_WORKFLOWS_MGET_PATH = '{serverBasePath*}/api/workflows/mget';
 
 export const THREAT_REPORT_WORKFLOWS = [
@@ -36,6 +33,12 @@ interface WorkflowState {
   enabled?: boolean;
 }
 
+/**
+ * Client-side checks for the hints the server does not own: Context Engine for Continuous Threat
+ * Hunt and Attack Discovery, Attack Discovery workflows and the threat report workflows. The
+ * dependencies that block a Worker (Context Engine for Rule Coverage and Endpoint Analysis,
+ * Elastic Defend) come from the server's `blockingReasons` instead.
+ */
 export const useWorkerDependencyChecks = (workerId: string) => {
   const {
     services: { http, uiSettings, featureFlags },
@@ -58,24 +61,8 @@ export const useWorkerDependencyChecks = (workerId: string) => {
 
   const needsContextEngine =
     workerId === SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID ||
-    workerId === SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID ||
-    workerId === SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID ||
-    workerId === SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID;
-  const needsDefend = workerId === SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID;
+    workerId === SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID;
   const needsThreatReports = workerId === SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID;
-
-  const defendPolicies = useQuery({
-    queryKey: queryKeys.workerDependencies.defendPolicies(spaceBasePath),
-    enabled: needsDefend,
-    queryFn: () =>
-      http.get<{ total: number }>(FLEET_PACKAGE_POLICIES_PATH, {
-        version: '2023-10-31',
-        query: { kuery: 'ingest-package-policies.package.name:endpoint', perPage: 1 },
-      }),
-    retry: false,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: 'always',
-  });
 
   const threatReportWorkflows = useQuery({
     queryKey: queryKeys.workerDependencies.threatReportWorkflows(spaceBasePath),
@@ -101,16 +88,6 @@ export const useWorkerDependencyChecks = (workerId: string) => {
     refetchOnWindowFocus: 'always',
   });
 
-  const defendStatus: DependencyStatus = !needsDefend
-    ? 'satisfied'
-    : defendPolicies.isLoading
-      ? 'loading'
-      : defendPolicies.error || !defendPolicies.data
-        ? 'unknown'
-        : defendPolicies.data.total > 0
-          ? 'satisfied'
-          : 'missing';
-
   const workflowStatus = (id: string): DependencyStatus => {
     if (!needsThreatReports) return 'satisfied';
     if (threatReportWorkflows.isLoading) return 'loading';
@@ -130,11 +107,9 @@ export const useWorkerDependencyChecks = (workerId: string) => {
         ? 'missing'
         : 'satisfied',
     attackDiscoveryFeatureAvailable,
-    defend: defendStatus,
     threatIngest: workflowStatus(THREAT_REPORT_WORKFLOWS[0].id),
     threatEnrich: workflowStatus(THREAT_REPORT_WORKFLOWS[1].id),
     retry: () => {
-      if (needsDefend) void defendPolicies.refetch();
       if (needsThreatReports) void threatReportWorkflows.refetch();
     },
   } as const;

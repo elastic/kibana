@@ -65,8 +65,6 @@ export const queryKeys = {
     coverage: () => [...queryKeys.huntWorkerIndexCoverage.all, 'coverage'] as const,
   },
   workerDependencies: {
-    defendPolicies: (spaceBasePath: string) =>
-      ['alertzero', 'workerDependencies', spaceBasePath, 'defendPolicies'] as const,
     threatReportWorkflows: (spaceBasePath: string) =>
       ['alertzero', 'workerDependencies', spaceBasePath, 'threatReportWorkflows'] as const,
   },

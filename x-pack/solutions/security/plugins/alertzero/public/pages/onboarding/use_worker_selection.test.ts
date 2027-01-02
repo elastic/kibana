@@ -8,6 +8,7 @@
 import { act, renderHook } from '@testing-library/react';
 import {
   SYSTEM_SECURITY_WORKER_CATALOG,
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
   type WorkerBlockingReason,
@@ -30,6 +31,21 @@ const respondWith = (
     data: {
       workers: ids.map((id) => ({ id, enabled: true, settings: {}, blockingReasons })),
       canModifyWorkers,
+    },
+  });
+
+const COVERAGE = SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID;
+
+/** Every worker, with the given reasons on the ones named. */
+const respondWithBlocked = (blocked: Partial<Record<string, WorkerBlockingReason[]>>) =>
+  mockUseWorkers.mockReturnValue({
+    data: {
+      workers: SYSTEM_SECURITY_WORKER_CATALOG.map(({ id }) => ({
+        id,
+        enabled: true,
+        settings: {},
+        blockingReasons: blocked[id] ?? [],
+      })),
     },
   });
 
@@ -118,5 +134,66 @@ describe('useWorkerSelection', () => {
     expect(result.current.workerEnabled[SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID]).toBe(
       true
     );
+  });
+
+  describe('with a Worker blocked by a dependency', () => {
+    it.each([['context_engine_disabled'], ['elastic_defend_missing']] as const)(
+      'turns it off without a missing-model state (%s)',
+      (reason) => {
+        respondWithBlocked({ [COVERAGE]: [reason] });
+        const { result } = renderHook(() => useWorkerSelection());
+        expect(result.current.workerEnabled[COVERAGE]).toBe(false);
+        expect(result.current.enabledCount).toBe(ALL_IDS.length - 1);
+        // Only no_model locks the list, so the other Workers stay usable.
+        expect(result.current.isModelMissing).toBe(false);
+        act(() =>
+          result.current.toggleWorker(SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID, false)
+        );
+        expect(result.current.enabledCount).toBe(ALL_IDS.length - 2);
+        // The blocked Worker can't be switched on.
+        act(() => result.current.toggleWorker(COVERAGE, true));
+        expect(result.current.workerEnabled[COVERAGE]).toBe(false);
+      }
+    );
+
+    it('reports a missing model only for no_model, next to a dependency block', () => {
+      respondWithBlocked({ [COVERAGE]: ['no_model', 'context_engine_disabled'] });
+      const { result } = renderHook(() => useWorkerSelection());
+      expect(result.current.isModelMissing).toBe(true);
+    });
+
+    it('derives the value from the list that arrives after the first render', () => {
+      mockUseWorkers.mockReturnValue({ data: undefined });
+      const { result, rerender } = renderHook(() => useWorkerSelection());
+      expect(result.current.enabledCount).toBe(0);
+
+      respondWithBlocked({ [COVERAGE]: ['context_engine_disabled'] });
+      rerender();
+      expect(result.current.workerEnabled[COVERAGE]).toBe(false);
+      expect(result.current.enabledCount).toBe(ALL_IDS.length - 1);
+    });
+
+    it('follows the list as a dependency goes missing and comes back, keeping the user choice', () => {
+      respondWithBlocked({});
+      const { result, rerender } = renderHook(() => useWorkerSelection());
+      expect(result.current.workerEnabled[COVERAGE]).toBe(true);
+
+      respondWithBlocked({ [COVERAGE]: ['context_engine_disabled'] });
+      rerender();
+      expect(result.current.workerEnabled[COVERAGE]).toBe(false);
+
+      // Unblocked and untouched: back to the default On.
+      respondWithBlocked({});
+      rerender();
+      expect(result.current.workerEnabled[COVERAGE]).toBe(true);
+
+      // Unblocked after the user switched it off: stays Off.
+      act(() => result.current.toggleWorker(COVERAGE, false));
+      respondWithBlocked({ [COVERAGE]: ['context_engine_disabled'] });
+      rerender();
+      respondWithBlocked({});
+      rerender();
+      expect(result.current.workerEnabled[COVERAGE]).toBe(false);
+    });
   });
 });

@@ -75,6 +75,28 @@ consts:
   no_rows: []
 
 steps:
+  # Worker dependency guard: keep these three steps first; a missing dependency turns the Worker off and fails this run.
+  - name: check_worker_dependencies
+    type: alertzero.checkWorkerDependencies
+    with:
+      worker_id: system-security-forensics-endpoint-analysis
+
+  - name: report_worker_blocked
+    type: alertzero.reportWorkerOutcome
+    if: "${{ steps.check_worker_dependencies.output.missing.size > 0 }}"
+    on-failure:
+      continue: true
+    with:
+      event: worker_run_completed
+      run_outcome: blocked_precondition
+      degraded_reason: dependency_unavailable
+
+  - name: fail_dependency_missing
+    type: workflow.fail
+    if: "${{ steps.check_worker_dependencies.output.missing.size > 0 }}"
+    with:
+      message: "{{ steps.check_worker_dependencies.output.message }}"
+
   - name: resolve_batch_size
     type: data.set
     with:

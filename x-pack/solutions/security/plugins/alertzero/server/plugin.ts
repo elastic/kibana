@@ -20,7 +20,7 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { ActionCatalogClient } from '@kbn/proposals-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import type { AgentService } from '@kbn/fleet-plugin/server';
+import type { AgentService, FleetStartContract } from '@kbn/fleet-plugin/server';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_ENABLED_SETTING_ID,
@@ -61,6 +61,11 @@ import {
 } from './context_engine/write_gate';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
 import { installRegisteredWorkerForRequest } from './managed_workflows/worker_registry';
+import {
+  createWarnThrottle,
+  createWorkerDependencyEvaluation,
+  createWorkerDependencyEvaluators,
+} from './managed_workflows/worker_dependencies';
 import { WatchesService } from './services/watches/watches_service';
 import { WorkersService } from './services/workers/workers_service';
 import { createGetWorkerBlockingReasons } from './services/workers/worker_blocking_reasons';
@@ -114,6 +119,13 @@ export class AlertZeroPlugin implements Plugin<
   private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   /** Resolved during `start`; the report step awaits it for its owner-bound managed check. */
   private managedWorkflows?: Promise<PluginScopedManagedWorkflowsApi | undefined>;
+  /** Shared by the Workers list and the dependency guard step; both read core and Fleet lazily. */
+  private readonly workerDependencyEvaluators = createWorkerDependencyEvaluators({
+    getCoreStart: () => this.requireCoreStart(),
+    getFleet: () => this.fleet,
+  });
+  /** Keeps a dependency that is always unknown (no Fleet) from logging a warning on every run. */
+  private readonly workerDependencyWarnThrottle = createWarnThrottle();
 
   /** Created during `start`; routes resolve them lazily after managed-workflow initialization. */
   private watchesService?: WatchesService;
@@ -131,6 +143,7 @@ export class AlertZeroPlugin implements Plugin<
   private inference?: AlertZeroStartDependencies['inference'];
   private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
+  private fleet?: FleetStartContract;
   private coreStart?: CoreStart;
   private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues(
     WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
@@ -252,6 +265,18 @@ export class AlertZeroPlugin implements Plugin<
         });
       },
       logger: this.logger.get('telemetry'),
+      workerDependencies: {
+        createEvaluation: (spaceId) =>
+          createWorkerDependencyEvaluation({
+            evaluators: this.workerDependencyEvaluators,
+            spaceId,
+            logger: this.logger.get('workers'),
+            shouldWarn: this.workerDependencyWarnThrottle,
+          }),
+        getManagedWorkflows: async () => this.managedWorkflows,
+        getWorkflowsManagement: () => this.workflowsManagementApi,
+        logger: this.logger.get('workers'),
+      },
       workflowsExtensions,
     });
     if (agentBuilder && proposals && agenticInvestigations) {
@@ -382,6 +407,7 @@ export class AlertZeroPlugin implements Plugin<
       core.featureFlags
     );
     this.fleetAgentService = plugins.fleet?.agentService;
+    this.fleet = plugins.fleet;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
     this.agentBuilderAttachments = plugins.agentBuilder?.attachments;
@@ -471,7 +497,11 @@ export class AlertZeroPlugin implements Plugin<
         const client = await plugins.workflowsExtensions.getClient(request);
         await installRegisteredWorkerForRequest(client.managedWorkflows, registration, options);
       },
-      createGetWorkerBlockingReasons(plugins.searchInferenceEndpoints, this.logger.get('workers')),
+      createGetWorkerBlockingReasons(
+        plugins.searchInferenceEndpoints,
+        this.workerDependencyEvaluators,
+        this.logger.get('workers')
+      ),
       this.threatIntelSupplyService
     );
 

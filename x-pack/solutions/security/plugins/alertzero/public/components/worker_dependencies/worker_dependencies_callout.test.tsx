@@ -21,6 +21,7 @@ import {
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
   SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
+  type WorkerBlockingReason,
 } from '@kbn/alertzero-common';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
@@ -28,8 +29,13 @@ import {
 } from '@kbn/management-settings-ids';
 import { WorkerDependenciesCallout } from './worker_dependencies_callout';
 import { THREAT_REPORT_WORKFLOWS } from './use_worker_dependency_checks';
+import { useWorkers } from '../../hooks/use_workers_api';
 
-const worker = (id: string) => ({ id });
+const worker = (id: string, blockingReasons: WorkerBlockingReason[] = []) => ({
+  id,
+  blockingReasons,
+});
+const blockedByContextEngine = (id: string) => worker(id, ['context_engine_disabled']);
 
 const setup = ({
   contextEnabled = true,
@@ -69,25 +75,29 @@ const setup = ({
   );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
+  const withProviders = (children: React.ReactNode) => (
+    <I18nProvider>
+      <EuiProvider>
+        <KibanaContextProvider services={core}>
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        </KibanaContextProvider>
+      </EuiProvider>
+    </I18nProvider>
+  );
+
   const renderCallouts = (
-    workers: Array<{ id: string }>,
+    workers: Array<ReturnType<typeof worker>>,
     surface: 'onboarding' | 'settings' = 'settings'
   ) =>
     render(
-      <I18nProvider>
-        <EuiProvider>
-          <KibanaContextProvider services={core}>
-            <QueryClientProvider client={queryClient}>
-              {workers.map((entry) => (
-                <WorkerDependenciesCallout key={entry.id} worker={entry} surface={surface} />
-              ))}
-            </QueryClientProvider>
-          </KibanaContextProvider>
-        </EuiProvider>
-      </I18nProvider>
+      withProviders(
+        workers.map((entry) => (
+          <WorkerDependenciesCallout key={entry.id} worker={entry} surface={surface} />
+        ))
+      )
     );
 
-  return { core, contextSetting, discoverySetting, queryClient, renderCallouts };
+  return { core, contextSetting, discoverySetting, queryClient, renderCallouts, withProviders };
 };
 
 describe('WorkerDependenciesCallout', () => {
@@ -139,26 +149,76 @@ describe('WorkerDependenciesCallout', () => {
     ],
   ])('explains the Context Engine impact for %s', (workerId, impact) => {
     const { renderCallouts } = setup({ contextEnabled: false });
-    renderCallouts([worker(workerId)]);
+    // Coverage and Endpoint Analysis get the row from the server's reason; Attack Discovery from
+    // the browser's own setting check.
+    renderCallouts([blockedByContextEngine(workerId)]);
     expect(screen.getByTestId('alertZeroWorkerDependency-contextEngine')).toHaveTextContent(impact);
   });
 
-  it('enables Context Engine in place and clears every affected worker callout', async () => {
-    const { core, contextSetting, renderCallouts } = setup({ contextEnabled: false });
-    core.uiSettings.set.mockImplementation(async (settingId, value) => {
-      if (settingId === CONTEXT_ENGINE_ENABLED_SETTING_ID) contextSetting.next(value);
+  it('takes required dependencies from the server and does not re-check them in the browser', () => {
+    const { core, renderCallouts } = setup({ contextEnabled: false });
+    const coverage = SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID;
+    const endpoint = SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID;
+    // Context Engine is off in the browser and no Defend policy is read, but the server reports
+    // nothing missing: no row.
+    renderCallouts([worker(coverage), worker(endpoint)]);
+    expect(screen.queryByTestId('alertZeroWorkerDependency-contextEngine')).toBeNull();
+    expect(screen.queryByTestId('alertZeroWorkerDependency-defend')).toBeNull();
+    expect(core.http.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['onboarding', 'Needed before this Worker can be turned on'],
+    ['settings', "This Worker can't run until its setup is finished"],
+  ] as const)(
+    'shows each server-blocked dependency with where to set it up on %s',
+    (surface, title) => {
+      const { renderCallouts } = setup({ contextEnabled: false });
+      renderCallouts(
+        [
+          worker(SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID, [
+            'context_engine_disabled',
+            'elastic_defend_missing',
+          ]),
+        ],
+        surface
+      );
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(screen.getByTestId('alertZeroWorkerDependency-contextEngine')).toHaveTextContent(
+        'Context Engine'
+      );
+      const defend = screen.getByTestId('alertZeroWorkerDependency-defend');
+      expect(defend).toHaveTextContent('Elastic Defend is needed to investigate hosts.');
+      expect(within(defend).getByRole('link', { name: 'Set up Elastic Defend' })).toHaveAttribute(
+        'href',
+        '/s/analyst/app/integrations/detail/endpoint/overview'
+      );
+    }
+  );
+
+  it('reloads the worker list after enabling a dependency and clears the row from the server answer', async () => {
+    const { core, withProviders } = setup({ contextEnabled: false });
+    const coverage = SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID;
+    let reasons: WorkerBlockingReason[] = ['context_engine_disabled'];
+    (core.http.get as jest.Mock).mockImplementation(async () => ({
+      workers: [worker(coverage, reasons)],
+    }));
+    core.uiSettings.set.mockImplementation(async () => {
+      reasons = [];
       return true;
     });
-    renderCallouts([
-      worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID),
-      worker(SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID),
-    ]);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Enable Context Engine' })[0]);
+    const Connected = () => {
+      const [first] = useWorkers().data?.workers ?? [];
+      return first ? <WorkerDependenciesCallout worker={first} surface="settings" /> : null;
+    };
+    render(withProviders(<Connected />));
 
-    await waitFor(() => {
-      expect(core.uiSettings.set).toHaveBeenCalledWith(CONTEXT_ENGINE_ENABLED_SETTING_ID, true);
-      expect(screen.queryByTestId('alertZeroWorkerDependency-contextEngine')).toBeNull();
-    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Enable Context Engine' }));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('alertZeroWorkerDependency-contextEngine')).toBeNull()
+    );
+    expect(core.http.get).toHaveBeenCalledTimes(2);
     expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith('Context Engine enabled');
   });
 
@@ -170,7 +230,7 @@ describe('WorkerDependenciesCallout', () => {
         resolveSave = resolve;
       })
     );
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
+    renderCallouts([blockedByContextEngine(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
     const button = screen.getByRole('button', { name: 'Enable Context Engine' });
     fireEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
@@ -179,7 +239,7 @@ describe('WorkerDependenciesCallout', () => {
       contextSetting.next(true);
       resolveSave(true);
     });
-    expect(screen.queryByTestId('alertZeroWorkerDependency-contextEngine')).toBeNull();
+    await waitFor(() => expect(button).not.toBeDisabled());
   });
 
   it('keeps a setting link but hides its button without save access', () => {
@@ -187,7 +247,7 @@ describe('WorkerDependenciesCallout', () => {
     Object.assign(core.application.capabilities, {
       advancedSettings: { show: true, save: false },
     });
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
+    renderCallouts([blockedByContextEngine(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
     expect(screen.queryByRole('button', { name: 'Enable Context Engine' })).toBeNull();
     expect(screen.getByRole('link', { name: /^Enable in Advanced Settings/ })).toBeInTheDocument();
   });
@@ -195,7 +255,7 @@ describe('WorkerDependenciesCallout', () => {
   it('does not offer a one-click update for a server-overridden setting', () => {
     const { core, renderCallouts } = setup({ contextEnabled: false });
     core.uiSettings.isOverridden.mockReturnValue(true);
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
+    renderCallouts([blockedByContextEngine(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
     expect(screen.queryByRole('button', { name: 'Enable Context Engine' })).toBeNull();
   });
 
@@ -203,7 +263,7 @@ describe('WorkerDependenciesCallout', () => {
     const { core, renderCallouts } = setup({ contextEnabled: false });
     const error = new Error('Forbidden');
     core.uiSettings.set.mockRejectedValue(error);
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
+    renderCallouts([blockedByContextEngine(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
     fireEvent.click(screen.getByRole('button', { name: 'Enable Context Engine' }));
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't enable Context Engine");
     const row = screen.getByTestId('alertZeroWorkerDependency-contextEngine');
@@ -229,7 +289,11 @@ describe('WorkerDependenciesCallout', () => {
   ])('reports an unsuccessful settings save for %s', async (workerId, buttonLabel, label) => {
     const { core, renderCallouts } = setup({ contextEnabled: false, discoveryEnabled: false });
     core.uiSettings.set.mockResolvedValue(false);
-    renderCallouts([worker(workerId)]);
+    renderCallouts([
+      workerId === SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID
+        ? blockedByContextEngine(workerId)
+        : worker(workerId),
+    ]);
 
     fireEvent.click(screen.getByRole('button', { name: buttonLabel }));
 
@@ -432,80 +496,21 @@ describe('WorkerDependenciesCallout', () => {
     });
   });
 
-  it('checks configured Defend policies, then retries a failed check', async () => {
-    const { core, renderCallouts } = setup({ contextEnabled: false });
-    core.http.get.mockRejectedValueOnce(new Error('Forbidden')).mockResolvedValue({ total: 0 });
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID)]);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-        "Couldn't check"
-      );
-    });
-    expect(screen.getByTestId('alertZeroWorkerDependency-contextEngine')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry checks' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-        'Elastic Defend is needed to investigate hosts.'
-      );
-    });
-    expect(core.http.get).toHaveBeenCalledWith('/api/fleet/package_policies', {
-      version: '2023-10-31',
-      query: { kuery: 'ingest-package-policies.package.name:endpoint', perPage: 1 },
-    });
-  });
-
-  it('keeps a loading Fleet check out of the missing list', async () => {
-    const { core, renderCallouts } = setup();
-    let resolvePolicies: (value: { total: number }) => void = () => {};
-    core.http.get.mockReturnValue(
-      new Promise<{ total: number }>((resolve) => {
-        resolvePolicies = resolve;
-      })
-    );
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID)]);
-    await waitFor(() => expect(core.http.get).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('alertZeroWorkerDependency-defend')).toBeNull();
-
-    await act(async () => resolvePolicies({ total: 0 }));
-    expect(await screen.findByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-      'Elastic Defend is needed to investigate hosts'
-    );
-  });
-
   it('omits the onboarding title for a check that could not be verified', async () => {
     const { core, renderCallouts } = setup();
-    core.http.get.mockRejectedValue(new Error('Forbidden'));
-    const endpoint = worker(SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID);
-    const onboarding = renderCallouts([endpoint], 'onboarding');
+    core.http.post.mockRejectedValue(new Error('Forbidden'));
+    const hunt = worker(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID);
+    const onboarding = renderCallouts([hunt], 'onboarding');
 
-    expect(await screen.findByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
+    expect(await screen.findByTestId('alertZeroWorkerDependency-threatIngest')).toHaveTextContent(
       "Couldn't check"
     );
     expect(screen.queryByText('Could not verify worker setup')).toBeNull();
     expect(screen.queryByText('Settings to enable')).toBeNull();
     onboarding.unmount();
 
-    renderCallouts([endpoint]);
+    renderCallouts([hunt]);
     expect(await screen.findByText('Could not verify worker setup')).toBeInTheDocument();
-  });
-
-  it('isolates Fleet results between spaces and uses the default-space destination', async () => {
-    const { core, renderCallouts } = setup();
-    const first = renderCallouts([worker(SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID)]);
-    await waitFor(() => expect(core.http.get).toHaveBeenCalledTimes(1));
-    first.unmount();
-
-    jest.spyOn(core.http.basePath, 'get').mockReturnValue('/');
-    core.http.get.mockResolvedValue({ total: 0 });
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID)]);
-    const item = await screen.findByTestId('alertZeroWorkerDependency-defend');
-    expect(within(item).getByRole('link')).toHaveAttribute(
-      'href',
-      '/app/integrations/detail/endpoint/overview'
-    );
-    expect(core.http.get).toHaveBeenCalledTimes(2);
   });
 
   it('shows a verification failure for forbidden workflows and clears it after retry', async () => {

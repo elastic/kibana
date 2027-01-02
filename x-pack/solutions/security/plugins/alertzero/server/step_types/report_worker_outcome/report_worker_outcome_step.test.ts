@@ -35,6 +35,7 @@ import {
   RUNNER_EXECUTION_ID,
   SPACE_ID,
   createAttackDiscoveryChain,
+  createExecution,
 } from './worker_chain.mock';
 
 const FAKE_REQUEST = { fake: true } as never;
@@ -328,6 +329,40 @@ describe('alertzero.reportWorkerOutcome step', () => {
           ],
         ],
         result: REPORTED,
+      });
+    });
+
+    // The dependency guard reports `blocked_precondition` from the Worker's own top-level workflow.
+    it.each([
+      [SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID],
+      [SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID],
+    ])('reports a blocked run from the top-level workflow of %s', async (workerId) => {
+      const managedWorkflowState = createManagedWorkflowState();
+      managedWorkflowState.getInstalledWorkflowState.mockResolvedValue(INSTALLED_STATE);
+      const { analytics, deps } = createDeps({
+        getManagedWorkflowState: async () => managedWorkflowState,
+        ...readingFrom({
+          [REVIEW_EXECUTION_ID]: createExecution({
+            id: REVIEW_EXECUTION_ID,
+            originManagedWorkflowId: workerId,
+            triggeredBy: 'scheduled',
+            workflowId: REVIEW_WORKFLOW_ID,
+          }),
+        }),
+      });
+
+      const result = await run(
+        deps,
+        createContext({
+          event: 'worker_run_completed',
+          run_outcome: 'blocked_precondition',
+          degraded_reason: 'dependency_unavailable',
+        })
+      );
+
+      expect({ result, reported: analytics.reportEvent.mock.calls.length }).toEqual({
+        result: REPORTED,
+        reported: 1,
       });
     });
 

@@ -83,6 +83,15 @@ const NO_MODEL_WORKERS_RESPONSE = {
   })),
 };
 
+const withBlockingReasons = (
+  workerId: string,
+  blockingReasons: WorkerBlockingReason[]
+): typeof ALL_WORKERS_RESPONSE => ({
+  workers: ALL_WORKERS_RESPONSE.workers.map((worker) =>
+    worker.id === workerId ? { ...worker, blockingReasons } : worker
+  ),
+});
+
 const FEATURE_SETTINGS_URL = '/app/management/modelManagement/model_settings';
 const INFERENCE_ENDPOINTS_URL = '/app/management/modelManagement/inference_endpoints';
 
@@ -160,6 +169,7 @@ const renderPage = ({
 
   return {
     history,
+    queryClient,
     application: core.application,
     reportEvent: core.analytics.reportEvent as jest.Mock,
     toasts: core.notifications.toasts,
@@ -320,6 +330,95 @@ describe('OnboardingPage', () => {
       expect(screen.queryByTestId('alertZeroOnboardingNoModelCallout')).not.toBeInTheDocument();
       expect(screen.getByTestId('alertZeroOnboardingModifyForbidden')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Enable and run' })).toBeDisabled();
+    });
+  });
+
+  describe('when a Worker is blocked by a dependency', () => {
+    const coverageToggle = () =>
+      screen.getByTestId(
+        `alertZeroOnboardingWorkerToggle-${SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID}`
+      );
+
+    it('turns only that Worker off and keeps the no-model callout and the other Workers out of it', async () => {
+      const httpPatch = jest.fn().mockResolvedValue({ worker: { id: 'mock', enabled: true } });
+      renderPage({
+        httpPatch,
+        serverWorkers: withBlockingReasons(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID, [
+          'context_engine_disabled',
+        ]),
+      });
+
+      expect(coverageToggle()).not.toBeChecked();
+      expect(coverageToggle()).toBeDisabled();
+      expect(screen.queryByTestId('alertZeroOnboardingNoModelCallout')).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId(
+          `alertZeroOnboardingWorkerToggle-${SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID}`
+        )
+      ).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Enable and run' })).toBeEnabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Enable and run' }));
+      await waitFor(() =>
+        expect(httpPatch).toHaveBeenCalledTimes(ALL_ONBOARDING_WORKER_IDS.length)
+      );
+      // Still PATCHed, so it is installed disabled and can be reviewed.
+      expect(httpPatch).toHaveBeenCalledWith(
+        expect.stringContaining(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID),
+        expect.objectContaining({ body: JSON.stringify({ enabled: false }) })
+      );
+      expect(mockEnsureWorkerServiceAccounts.mock.calls[0][2]).not.toContain(
+        SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID
+      );
+    });
+
+    it('unlocks the Worker, on, when the refetched list no longer blocks it', async () => {
+      const blocked = withBlockingReasons(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID, [
+        'context_engine_disabled',
+      ]);
+      let serverList: typeof ALL_WORKERS_RESPONSE = blocked;
+      const { queryClient } = renderPage({
+        httpGet: jest.fn(async () => serverList),
+        serverWorkers: blocked,
+      });
+      expect(coverageToggle()).toBeDisabled();
+
+      // The dependency is set up; the callout's Enable button invalidates the list like this.
+      serverList = ALL_WORKERS_RESPONSE;
+      await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.workers.list() }));
+
+      await waitFor(() => expect(coverageToggle()).toBeEnabled());
+      expect(coverageToggle()).toBeChecked();
+    });
+
+    it('submits a Worker that went missing a dependency while the page was open as off', async () => {
+      const httpPatch = jest.fn().mockResolvedValue({ worker: { id: 'mock', enabled: true } });
+      // The list in the cache is stale: the server now blocks Rule Coverage.
+      renderPage({
+        httpPatch,
+        httpGet: jest
+          .fn()
+          .mockResolvedValue(
+            withBlockingReasons(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID, [
+              'context_engine_disabled',
+            ])
+          ),
+        serverWorkers: ALL_WORKERS_RESPONSE,
+      });
+      expect(coverageToggle()).toBeChecked();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Enable and run' }));
+
+      await waitFor(() =>
+        expect(httpPatch).toHaveBeenCalledTimes(ALL_ONBOARDING_WORKER_IDS.length)
+      );
+      expect(httpPatch).toHaveBeenCalledWith(
+        expect.stringContaining(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID),
+        expect.objectContaining({ body: JSON.stringify({ enabled: false }) })
+      );
+      expect(mockEnsureWorkerServiceAccounts.mock.calls[0][2]).not.toContain(
+        SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID
+      );
     });
   });
 

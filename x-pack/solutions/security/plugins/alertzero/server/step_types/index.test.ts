@@ -90,6 +90,12 @@ describe('registerStepDefinitions', () => {
       getWorkflowsManagement: jest.fn(),
       isTelemetryOptedIn: jest.fn(),
       logger: loggerMock.create(),
+      workerDependencies: {
+        createEvaluation: jest.fn(),
+        getManagedWorkflows: jest.fn(),
+        getWorkflowsManagement: jest.fn(),
+        logger: loggerMock.create(),
+      },
     });
     registerStepDefinitions({
       workflowsExtensions,

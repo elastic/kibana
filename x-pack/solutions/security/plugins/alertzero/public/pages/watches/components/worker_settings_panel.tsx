@@ -18,6 +18,7 @@ import {
   EuiSwitch,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import {
@@ -48,7 +49,8 @@ import { getWorkerCustomSettingsComponent } from '../custom_settings/registry';
 import * as settingsI18n from '../settings_translations';
 import { workerDescription, workerName } from '../workers/translations';
 import { workerScheduleCadenceLabel } from './worker_trigger_cadence';
-import type { WorkerWarningReason } from './worker_warning_content';
+import { getBlockingWarningReasons } from './blocking_warning_reasons';
+import { WorkerWarningContent, type WorkerWarningReason } from './worker_warning_content';
 import { WorkerWarningIcon } from './worker_warning_icon';
 
 interface WorkerSettingsPanelProps {
@@ -127,6 +129,11 @@ export const WorkerSettingsPanel = React.memo(function WorkerSettingsPanel({
   // already-on Worker can still be turned off, and toggling the draft on cannot itself
   // unlock a switch that is blocked.
   const cannotEnable = ((isHuntWorker && !hardGateOk) || isEnableBlocked) && !worker.enabled;
+  // Says why the switch is disabled: the server's reasons for this Worker, with where to fix each.
+  const enableBlockedReasons =
+    isEnableBlocked && !worker.enabled
+      ? getBlockingWarningReasons(worker, { withLink: false })
+      : [];
   const executionsHref = worker.workflowId
     ? application.getUrlForApp(WORKFLOWS_APP_ID, {
         path: `/${encodeURIComponent(worker.workflowId)}?tab=executions`,
@@ -326,7 +333,26 @@ export const WorkerSettingsPanel = React.memo(function WorkerSettingsPanel({
           />
         </EuiFlexItem>
       ) : null}
-      <EuiFlexItem grow={false}>{enabledSwitch}</EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        {enableBlockedReasons.length > 0 ? (
+          <EuiToolTip
+            content={<WorkerWarningContent reasons={enableBlockedReasons} />}
+            data-test-subj={`alertZeroWorkerEnableBlockedTooltip-${worker.id}`}
+          >
+            {/* A disabled switch can't take focus, so a focusable wrapper lets keyboard users reach the reason. */}
+            <span
+              tabIndex={0}
+              role="group"
+              aria-label={name}
+              data-test-subj={`alertZeroWorkerEnableBlockedAnchor-${worker.id}`}
+            >
+              {enabledSwitch}
+            </span>
+          </EuiToolTip>
+        ) : (
+          enabledSwitch
+        )}
+      </EuiFlexItem>
     </EuiFlexGroup>
   );
 

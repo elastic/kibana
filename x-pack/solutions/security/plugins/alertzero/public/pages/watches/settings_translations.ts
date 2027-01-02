@@ -187,6 +187,34 @@ export const NO_MODEL_REASON_PLAIN = i18n.translate(
   }
 );
 
+export const CONTEXT_ENGINE_REASON_PLAIN = i18n.translate(
+  'xpack.alertzero.watches.settings.worker.blockingReason.contextEngineDisabledPlain',
+  {
+    defaultMessage:
+      'This Worker needs Context Engine, which is off. Turn on contextEngine:enabled in Advanced Settings.',
+  }
+);
+
+export const ELASTIC_DEFEND_REASON_PLAIN = i18n.translate(
+  'xpack.alertzero.watches.settings.worker.blockingReason.elasticDefendMissingPlain',
+  {
+    defaultMessage:
+      'This Worker needs Elastic Defend, and no Elastic Defend policy exists. Add the Elastic Defend integration in Integrations.',
+  }
+);
+
+export const ADVANCED_SETTINGS_LINK = i18n.translate(
+  'xpack.alertzero.watches.settings.advancedSettingsLink',
+  { defaultMessage: 'Advanced Settings' }
+);
+
+export const INTEGRATIONS_LINK = i18n.translate(
+  'xpack.alertzero.watches.settings.integrationsLink',
+  {
+    defaultMessage: 'Integrations',
+  }
+);
+
 /* -------------------------------------------------------------------------- */
 /* Section headings                                                           */
 /* -------------------------------------------------------------------------- */

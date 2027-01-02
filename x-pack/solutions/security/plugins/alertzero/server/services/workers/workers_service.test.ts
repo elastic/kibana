@@ -7,17 +7,25 @@
 
 import { parse } from 'yaml';
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { createFleetStartContractMock } from '@kbn/fleet-plugin/server/mocks';
+import {
+  coreMock,
+  loggingSystemMock,
+  savedObjectsClientMock,
+  uiSettingsServiceMock,
+} from '@kbn/core/server/mocks';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import {
   RULE_TUNING_DEFAULT_EXTRAS,
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
   SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
   SYSTEM_SECURITY_WORKER_IDS,
+  type WorkerBlockingReason,
 } from '@kbn/alertzero-common';
 import {
   getManagedWorkflowDefinition,
@@ -39,10 +47,15 @@ import {
 } from '../threat_intel_supply';
 import type { WatchWorkflowsManagementClient } from '../watches/watch_workflows_management_client';
 import { WorkersService } from './workers_service';
-import type { GetWorkerBlockingReasons } from './worker_blocking_reasons';
+import {
+  createGetWorkerBlockingReasons,
+  type GetWorkerBlockingReasons,
+} from './worker_blocking_reasons';
+import { createWorkerDependencyEvaluators } from '../../managed_workflows/worker_dependencies';
 
 const TRIAGE = SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID;
 const ATTACK_DISCOVERY = SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID;
+const RULE_COVERAGE = SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID;
 const RULE_TUNING = SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID;
 const FORENSICS = SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID;
 const HUNT = SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID;
@@ -189,7 +202,7 @@ const createPersistentHarness = () => {
     updateWorkflow,
     createService: (
       agentBuilder?: AgentBuilderPluginStart,
-      getBlockingReasons: GetWorkerBlockingReasons = async () => []
+      getBlockingReasons: GetWorkerBlockingReasons = () => async () => []
     ) => {
       return new WorkersService(
         management,
@@ -340,7 +353,7 @@ describe('WorkersService', () => {
       loggingSystemMock.createLogger() as Logger,
       {},
       installWorkerForRequest,
-      async () => []
+      () => async () => []
     );
 
     const result = await service.update(
@@ -1124,7 +1137,7 @@ describe('WorkersService', () => {
         async (_request, registration, options) => {
           await harness.install(registration.id, options);
         },
-        async () => []
+        () => async () => []
       );
       return { service };
     };
@@ -1220,8 +1233,8 @@ describe('WorkersService', () => {
   describe('no-model block', () => {
     const createToggleableSpaceModel = (available: boolean) => {
       const model = { available };
-      const getBlockingReasons: GetWorkerBlockingReasons = jest.fn(async () =>
-        model.available ? [] : ['no_model' as const]
+      const getBlockingReasons: GetWorkerBlockingReasons = jest.fn(
+        () => async () => (model.available ? [] : ['no_model' as const])
       );
       return { model, getBlockingReasons };
     };
@@ -1368,6 +1381,224 @@ describe('WorkersService', () => {
     });
   });
 
+  describe('required dependency block', () => {
+    const stubReasons =
+      (reasons: Record<string, WorkerBlockingReason[]>): GetWorkerBlockingReasons =>
+      () =>
+      async (workerId) =>
+        reasons[workerId] ?? [];
+
+    it.each([
+      [
+        'Context Engine on Rule Coverage',
+        RULE_COVERAGE,
+        ['context_engine_disabled'],
+        'contextEngineDisabled',
+      ],
+      [
+        'Elastic Defend on Endpoint Forensics',
+        FORENSICS,
+        ['elastic_defend_missing'],
+        'elasticDefendMissing',
+      ],
+      [
+        'no_model before a dependency',
+        RULE_COVERAGE,
+        ['no_model', 'context_engine_disabled'],
+        'noModel',
+      ],
+    ] as const)(
+      'refuses enabling for %s without installing or writing anything',
+      async (_, workerId, reasons, expected) => {
+        const harness = createPersistentHarness();
+
+        const result = await harness
+          .createService(agentBuilderWithSkill(true), stubReasons({ [workerId]: [...reasons] }))
+          .update(workerId, { enabled: true }, SPACE, request);
+
+        expect(result).toEqual({ outcome: 'blocked', reason: expected });
+        expect(harness.install).not.toHaveBeenCalled();
+        expect(harness.updateWorkflow).not.toHaveBeenCalled();
+        expect(harness.documents.has(`${workerId}-${SPACE}`)).toBe(false);
+      }
+    );
+
+    it('still enables a Worker that has no missing dependency', async () => {
+      const result = await createPersistentHarness()
+        .createService(undefined, stubReasons({ [RULE_COVERAGE]: ['context_engine_disabled'] }))
+        .update(
+          TRIAGE,
+          { enabled: true, settings: { serviceAccountId: 'sa-1' }, settingsRevision: null },
+          SPACE,
+          request
+        );
+
+      expect(result.outcome).toBe('updated');
+    });
+
+    it('installs an uninstalled blocked Worker switched off when asked for enabled: false', async () => {
+      const harness = createPersistentHarness();
+
+      const result = await harness
+        .createService(undefined, stubReasons({ [RULE_COVERAGE]: ['context_engine_disabled'] }))
+        .update(RULE_COVERAGE, { enabled: false }, SPACE, request);
+
+      expect(harness.install).toHaveBeenCalledTimes(1);
+      expect(harness.documents.get(`${RULE_COVERAGE}-${SPACE}`)?.enabled).toBe(false);
+      expect(result.outcome === 'updated' && result.response.worker).toMatchObject({
+        enabled: false,
+        state: 'paused',
+        blockingReasons: ['context_engine_disabled'],
+      });
+    });
+
+    it('never reports ok for an enabled Worker whose dependency went missing', async () => {
+      const dependency = { contextEngine: true };
+      const service = createPersistentHarness().createService(
+        undefined,
+        () => async (workerId) =>
+          workerId === RULE_COVERAGE && !dependency.contextEngine ? ['context_engine_disabled'] : []
+      );
+      const enabled = await service.update(
+        RULE_COVERAGE,
+        { enabled: true, settings: { serviceAccountId: 'sa-1' }, settingsRevision: null },
+        SPACE,
+        request
+      );
+      expect(enabled.outcome === 'updated' && enabled.response.worker.state).toBe('ok');
+
+      dependency.contextEngine = false;
+
+      expect(await service.get(RULE_COVERAGE, request, SPACE)).toMatchObject({
+        enabled: true,
+        state: 'degraded',
+        stateReason: expect.stringContaining('Context Engine'),
+        blockingReasons: ['context_engine_disabled'],
+      });
+      expect((await service.get(TRIAGE, request, SPACE))?.blockingReasons).toEqual([]);
+    });
+  });
+
+  describe('required dependencies through the real reader and evaluators', () => {
+    const CONTEXT_ENGINE_READ_FAILED = new Error('settings read failed');
+
+    /** Context Engine settings per space, read through per-space clients, and a Fleet mock. */
+    const createRealService = ({
+      settingBySpace,
+      endpointPolicies,
+      logger = loggingSystemMock.createLogger(),
+    }: {
+      settingBySpace: Record<string, boolean | Error>;
+      /** A count, an error, or `undefined` when the Fleet plugin is absent. */
+      endpointPolicies: number | Error | undefined;
+      logger?: Logger;
+    }) => {
+      const coreStart = coreMock.createStart();
+      const settingBySpaceClient = new Map<unknown, boolean | Error>();
+      const baseClient = savedObjectsClientMock.create();
+      baseClient.asScopedToNamespace.mockImplementation((space) => {
+        const client = savedObjectsClientMock.create();
+        settingBySpaceClient.set(client, settingBySpace[space]);
+        return client;
+      });
+      coreStart.savedObjects.getUnsafeInternalClient.mockReturnValue(baseClient);
+      const reads = jest.fn();
+      coreStart.uiSettings.asScopedToClient.mockImplementation((client) => {
+        const uiSettings = uiSettingsServiceMock.createClient();
+        uiSettings.get.mockImplementation(async () => {
+          reads();
+          const setting = settingBySpaceClient.get(client);
+          if (setting instanceof Error) throw setting;
+          return setting as never;
+        });
+        return uiSettings;
+      });
+      const fleet = createFleetStartContractMock();
+      if (endpointPolicies instanceof Error) {
+        fleet.packagePolicyService.list.mockRejectedValue(endpointPolicies);
+      } else {
+        fleet.packagePolicyService.list.mockResolvedValue({ total: endpointPolicies } as never);
+      }
+      const getBlockingReasons = createGetWorkerBlockingReasons(
+        undefined,
+        createWorkerDependencyEvaluators({
+          getCoreStart: () => coreStart,
+          getFleet: () => (endpointPolicies === undefined ? undefined : fleet),
+        }),
+        logger
+      );
+      const service = createPersistentHarness().createService(
+        agentBuilderWithSkill(true),
+        getBlockingReasons
+      );
+      return { service, reads, logger };
+    };
+    const reasonsOf = (workers: Array<{ id: string; blockingReasons: string[] }>, id: string) =>
+      workers.find((worker) => worker.id === id)?.blockingReasons;
+
+    it('reads Context Engine once per list for every Worker, and fresh on the next list', async () => {
+      const settingBySpace = { [SPACE]: false };
+      const { service, reads } = createRealService({ settingBySpace, endpointPolicies: 1 });
+
+      const first = await service.list(request, SPACE);
+      expect(reasonsOf(first.workers, RULE_COVERAGE)).toEqual(['context_engine_disabled']);
+      expect(reasonsOf(first.workers, FORENSICS)).toEqual(['context_engine_disabled']);
+      expect(reasonsOf(first.workers, TRIAGE)).toEqual([]);
+      expect(reads).toHaveBeenCalledTimes(1);
+
+      settingBySpace[SPACE] = true;
+      const second = await service.list(request, SPACE);
+      expect(reasonsOf(second.workers, RULE_COVERAGE)).toEqual([]);
+      expect(reasonsOf(second.workers, FORENSICS)).toEqual([]);
+      expect(reads).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps two spaces with opposite settings apart', async () => {
+      const { service } = createRealService({
+        settingBySpace: { 'space-a': false, 'space-b': true },
+        endpointPolicies: 1,
+      });
+
+      const [inA, inB] = await Promise.all([
+        service.list(request, 'space-a'),
+        service.list(request, 'space-b'),
+      ]);
+
+      expect(reasonsOf(inA.workers, RULE_COVERAGE)).toEqual(['context_engine_disabled']);
+      expect(reasonsOf(inB.workers, RULE_COVERAGE)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'a settings read fails beside a definite missing policy',
+        CONTEXT_ENGINE_READ_FAILED,
+        0,
+        [],
+        ['elastic_defend_missing'],
+        'settings read failed',
+      ],
+      ['Fleet is absent', true, undefined, [], [], 'elastic_defend'],
+      ['the Fleet read fails', true, new Error('fleet read failed'), [], [], 'fleet read failed'],
+    ] as const)(
+      'blocks only on a definite missing when %s, and warns once for the unknown',
+      async (_, setting, endpointPolicies, coverage, forensics, warning) => {
+        const logger = loggingSystemMock.createLogger();
+        const { service } = createRealService({
+          settingBySpace: { [SPACE]: setting },
+          endpointPolicies,
+          logger,
+        });
+
+        const { workers } = await service.list(request, SPACE);
+
+        expect(reasonsOf(workers, RULE_COVERAGE)).toEqual(coverage);
+        expect(reasonsOf(workers, FORENSICS)).toEqual(forensics);
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(warning));
+      }
+    );
+  });
+
   describe('endpoint analysis skill gate', () => {
     it('lists endpoint analysis when the skill is registered', async () => {
       const { workers } = await createPersistentHarness()
@@ -1427,7 +1658,7 @@ describe('WorkersService', () => {
         async (_request, registration, options) => {
           await harness.install(registration.id, options);
         },
-        async () => [],
+        () => async () => [],
         threatIntelSupply
       );
 
@@ -1838,7 +2069,7 @@ describe('WorkersService', () => {
         async (_request, registration, options) => {
           await harness.install(registration.id, options);
         },
-        async () => [],
+        () => async () => [],
         supply
       );
 
@@ -1914,7 +2145,7 @@ describe('WorkersService Hunt index coverage', () => {
       async (_request, registration, options) => {
         await harness.install(registration.id, options);
       },
-      async () => [],
+      () => async () => [],
       noopSupply
     );
     await service.update(

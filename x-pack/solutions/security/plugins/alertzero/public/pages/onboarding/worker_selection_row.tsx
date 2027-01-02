@@ -29,7 +29,7 @@ import * as i18n from './translations';
 
 interface Props {
   worker: CatalogWorker;
-  serverWorker?: Pick<Worker, 'id'>;
+  serverWorker?: Pick<Worker, 'id' | 'blockingReasons'>;
   scheduleInterval?: string;
   checked: boolean;
   disabled: boolean;
@@ -127,7 +127,10 @@ export const WorkerSelectionRow: React.FC<Props> = ({
         </EuiFlexItem>
       </EuiFlexGroup>
       {/* Full width so each dependency's action lines up with the toggle column. */}
-      <WorkerDependenciesCallout worker={serverWorker ?? { id }} surface="onboarding" />
+      <WorkerDependenciesCallout
+        worker={serverWorker ?? { id, blockingReasons: [] }}
+        surface="onboarding"
+      />
     </div>
   );
 };

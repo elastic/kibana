@@ -21,6 +21,7 @@ import {
   SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
   type Worker,
+  type WorkerBlockingReason,
 } from '@kbn/alertzero-common';
 import type { CoreStart } from '@kbn/core/public';
 import { buildPath } from '@kbn/core-http-browser';
@@ -28,6 +29,7 @@ import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import { useMutation, useQueryClient } from '@kbn/react-query';
+import { invalidateWorkerList } from '../../hooks/use_workers_api';
 import { queryKeys } from '../../query_keys';
 import {
   ATTACK_DISCOVERY_WORKFLOWS_SETTING,
@@ -54,29 +56,63 @@ type EnableableDependencyId =
 /** `blocked` stops the Worker from doing its job; `limited` only degrades a hand-off. */
 type DependencySeverity = 'blocked' | 'limited';
 
+/** `server` rows come from the Worker's `blockingReasons`; `client` rows are checked in the browser. */
+type DependencySource = 'server' | 'client';
+
+/**
+ * The row each server blocking reason shows, one line per reason so that adding a reason without
+ * its row fails the build. `no_model` has no row: the no-model callout covers it.
+ */
+const DEPENDENCY_BY_BLOCKING_REASON = {
+  no_model: null,
+  context_engine_disabled: 'contextEngine',
+  elastic_defend_missing: 'defend',
+} as const satisfies Record<WorkerBlockingReason, DependencyId | null>;
+
 interface WorkerDependency {
   id: DependencyId;
   severity: DependencySeverity;
+  source: DependencySource;
   /** Sentence shown while the dependency is missing. */
   sentence: DependencySentenceId;
 }
 
 const DEPENDENCIES_BY_WORKER: Readonly<Record<string, readonly WorkerDependency[]>> = {
   [SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID]: [
-    { id: 'contextEngine', severity: 'limited', sentence: 'contextEngineAttack' },
-    { id: 'attackDiscoveryWorkflows', severity: 'blocked', sentence: 'attackDiscoveryOff' },
+    {
+      id: 'contextEngine',
+      severity: 'limited',
+      source: 'client',
+      sentence: 'contextEngineAttack',
+    },
+    {
+      id: 'attackDiscoveryWorkflows',
+      severity: 'blocked',
+      source: 'client',
+      sentence: 'attackDiscoveryOff',
+    },
   ],
   [SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID]: [
-    { id: 'contextEngine', severity: 'limited', sentence: 'contextEngineHunt' },
-    { id: 'threatIngest', severity: 'limited', sentence: 'threatWorkflowOff' },
-    { id: 'threatEnrich', severity: 'limited', sentence: 'threatEnrichOff' },
+    { id: 'contextEngine', severity: 'limited', source: 'client', sentence: 'contextEngineHunt' },
+    { id: 'threatIngest', severity: 'limited', source: 'client', sentence: 'threatWorkflowOff' },
+    { id: 'threatEnrich', severity: 'limited', source: 'client', sentence: 'threatEnrichOff' },
   ],
   [SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID]: [
-    { id: 'contextEngine', severity: 'blocked', sentence: 'contextEngineCoverage' },
+    {
+      id: 'contextEngine',
+      severity: 'blocked',
+      source: 'server',
+      sentence: 'contextEngineCoverage',
+    },
   ],
   [SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID]: [
-    { id: 'contextEngine', severity: 'blocked', sentence: 'contextEngineEndpoint' },
-    { id: 'defend', severity: 'blocked', sentence: 'defendMissing' },
+    {
+      id: 'contextEngine',
+      severity: 'blocked',
+      source: 'server',
+      sentence: 'contextEngineEndpoint',
+    },
+    { id: 'defend', severity: 'blocked', source: 'server', sentence: 'defendMissing' },
   ],
 };
 
@@ -120,7 +156,7 @@ const enableableDependencyLabel = (id: EnableableDependencyId): string => {
 };
 
 interface Props {
-  worker: Pick<Worker, 'id'>;
+  worker: Pick<Worker, 'id' | 'blockingReasons'>;
   surface: 'onboarding' | 'settings';
 }
 
@@ -249,6 +285,7 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
   } = useKibana<CoreStart>();
   const queryClient = useQueryClient();
   const checks = useWorkerDependencyChecks(worker.id);
+  const { blockingReasons } = worker;
 
   const enableDependency = useMutation<void, Error, EnableableDependencyId>({
     mutationFn: async (id) => {
@@ -280,6 +317,8 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
     },
     onSuccess: async (_, id) => {
       notifications.toasts.addSuccess(i18n.dependencyEnabledTitle(enableableDependencyLabel(id)));
+      // The server decides which Workers are blocked, so every dependency change reloads the list.
+      await invalidateWorkerList(queryClient);
       if (id === 'threatIngest' || id === 'threatEnrich') {
         await queryClient.invalidateQueries({
           queryKey: queryKeys.workerDependencies.threatReportWorkflows(http.basePath.get()),
@@ -318,14 +357,18 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
 
   const visible = React.useMemo(() => {
     const dependencies = DEPENDENCIES_BY_WORKER[worker.id] ?? [];
-    const messages = dependencies.map(({ id, severity, sentence }): DependencyMessage => {
+    const serverMissing = new Set<DependencyId | null>(
+      blockingReasons.map((reason) => DEPENDENCY_BY_BLOCKING_REASON[reason])
+    );
+    const messages = dependencies.map(({ id, severity, source, sentence }): DependencyMessage => {
+      const serverStatus: DependencyStatus = serverMissing.has(id) ? 'missing' : 'satisfied';
       switch (id) {
         case 'contextEngine':
           return {
             id,
             severity,
             sentence,
-            status: checks.contextEngine,
+            status: source === 'server' ? serverStatus : checks.contextEngine,
             label: i18n.CONTEXT_ENGINE_LABEL,
             destination: advancedSettingsDestination('Context Engine'),
             linkText: i18n.ADVANCED_SETTINGS_LINK_TEXT,
@@ -349,7 +392,7 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
             id,
             severity,
             sentence,
-            status: checks.defend,
+            status: serverStatus,
             label: i18n.DEFEND_LABEL,
             destination: { appId: 'integrations', path: '/detail/endpoint/overview' },
             linkText: i18n.SET_UP_LINK_TEXT,
@@ -395,17 +438,21 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
       );
   }, [
     worker.id,
+    blockingReasons,
     http.basePath.serverBasePath,
     checks.contextEngine,
     checks.attackDiscoveryFeatureAvailable,
     checks.attackDiscoveryWorkflows,
-    checks.defend,
     checks.threatIngest,
     checks.threatEnrich,
   ]);
   if (visible.length === 0) return null;
 
   const hasMissing = visible.some(({ status }) => status === 'missing');
+  // A server-reported dependency is showing: the Worker can't be turned on (or stay on) until set up.
+  const isBlocked = blockingReasons.some((reason) =>
+    visible.some(({ id }) => id === DEPENDENCY_BY_BLOCKING_REASON[reason])
+  );
   const showWarning = surface === 'settings' && hasMissing;
   const hasUnknown = visible.some(({ status }) => status === 'unknown');
 
@@ -481,7 +528,9 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
             `}
           >
             <p id={settingsTitleId}>
-              <strong>{i18n.ONBOARDING_SETTINGS_TITLE}</strong>
+              <strong>
+                {isBlocked ? i18n.ONBOARDING_BLOCKED_TITLE : i18n.ONBOARDING_SETTINGS_TITLE}
+              </strong>
             </p>
           </EuiText>
         ) : null}
@@ -501,7 +550,9 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
         size="s"
         color={showWarning ? 'warning' : 'primary'}
         iconType={showWarning ? 'warning' : 'info'}
-        title={hasMissing ? i18n.MISSING_TITLE : i18n.UNKNOWN_TITLE}
+        title={
+          isBlocked ? i18n.BLOCKED_TITLE : hasMissing ? i18n.MISSING_TITLE : i18n.UNKNOWN_TITLE
+        }
       >
         {rows}
       </EuiCallOut>

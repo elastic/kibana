@@ -16,7 +16,7 @@ import {
   type Worker,
 } from '@kbn/alertzero-common';
 import { queryKeys } from '../query_keys';
-import { notifyWorkerUpdateError, useUpdateWorker } from './use_workers_api';
+import { notifyWorkerUpdateError, useUpdateWorker, useWorkers } from './use_workers_api';
 
 const TRIAGE = SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID;
 
@@ -290,5 +290,51 @@ describe('useUpdateWorker', () => {
       settings: { autonomy: 'assisted' },
       settingsRevision: null,
     });
+  });
+});
+
+describe('useWorkers', () => {
+  // A fresh cache (staleTime: Infinity) is what hides a dependency set up outside the app, so
+  // only the explicit refetch options can make these reads happen.
+  const renderWorkers = (get: jest.Mock, observers = 1) => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    queryClient.setQueryData(queryKeys.workers.list(), { workers: [createWorker()] });
+    const services = { ...coreMock.createStart(), http: { get } };
+    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <KibanaContextProvider services={services}>
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      </KibanaContextProvider>
+    );
+    return renderHook(() => Array.from({ length: observers }, () => useWorkers()), { wrapper });
+  };
+
+  it('reads the list again on mount and on window focus even when the cache is fresh', async () => {
+    const get = jest.fn().mockResolvedValue({ workers: [createWorker({ enabled: true })] });
+    const { result, unmount } = renderWorkers(get);
+
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current[0].data?.workers[0].enabled).toBe(true));
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+
+    // An unmounted observer no longer reads on focus.
+    unmount();
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one in-flight read between observers mounted together', async () => {
+    const get = jest.fn().mockResolvedValue({ workers: [createWorker()] });
+    const { result } = renderWorkers(get, 2);
+
+    await waitFor(() => expect(result.current.every(({ isFetching }) => !isFetching)).toBe(true));
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

@@ -86,8 +86,36 @@ const templateValuesEqual = (
   left != null &&
   Object.keys(right).every((key) => Object.hasOwn(left, key) && isEqual(left[key], right[key]));
 
-/** Why enabling any Worker in the space was refused before anything was written. */
-export type SpaceEnableBlockedReason = 'noModel';
+/**
+ * Why enabling a Worker was refused before anything was written: the space has no model, or a
+ * dependency the Worker requires is missing.
+ */
+export type SpaceEnableBlockedReason = 'noModel' | 'contextEngineDisabled' | 'elasticDefendMissing';
+
+const ENABLE_BLOCKED_REASON_BY_BLOCKING_REASON: Record<
+  WorkerBlockingReason,
+  SpaceEnableBlockedReason
+> = {
+  no_model: 'noModel',
+  context_engine_disabled: 'contextEngineDisabled',
+  elastic_defend_missing: 'elasticDefendMissing',
+};
+
+const DEPENDENCY_STATE_REASONS: Partial<Record<WorkerBlockingReason, string>> = {
+  context_engine_disabled:
+    'Context Engine is off in this space (the contextEngine:enabled advanced setting)',
+  elastic_defend_missing: 'This space has no Elastic Defend integration policy',
+};
+
+/** The reason a worker that is on is not healthy, when a required dependency is missing. */
+const dependencyStateReason = (
+  blockingReasons: readonly WorkerBlockingReason[]
+): string | undefined => {
+  const reasons = blockingReasons.flatMap((reason) => DEPENDENCY_STATE_REASONS[reason] ?? []);
+  return reasons.length > 0
+    ? `${reasons.join('; ')}. Its next run will attempt to turn it off.`
+    : undefined;
+};
 
 /** Why Continuous Threat Hunt enable was refused before anything was written. */
 export type HuntSupplyEnableBlockedReason =
@@ -224,21 +252,21 @@ export class WorkersService {
   ): Promise<ListWorkersResponse> {
     await this.ensureAgent(spaceId);
 
-    const [agentLookup, hiddenWorkerIds, blockingReasons] = await Promise.all([
+    const readBlockingReasons = this.getBlockingReasons(request, spaceId);
+    const [agentLookup, hiddenWorkerIds] = await Promise.all([
       this.buildAgentLookup(request),
       this.hiddenWorkerIds(request),
-      this.getBlockingReasons(request),
     ]);
     const workers = await Promise.all(
       workerRegistry
         .list()
         .filter((registration) => !hiddenWorkerIds.has(registration.id))
-        .map((registration) =>
+        .map(async (registration) =>
           this.projectWorker(
             registration,
             spaceId,
             request,
-            blockingReasons,
+            await readBlockingReasons(registration.id),
             agentLookup,
             getHuntUniverse
           )
@@ -264,7 +292,7 @@ export class WorkersService {
 
     const [agentLookup, blockingReasons] = await Promise.all([
       this.buildAgentLookup(request),
-      this.getBlockingReasons(request),
+      this.getBlockingReasons(request, spaceId)(registration.id),
     ]);
     return this.projectWorker(
       registration,
@@ -338,9 +366,12 @@ export class WorkersService {
     if ((await this.hiddenWorkerIds(request)).has(registration.id)) {
       return { outcome: 'not-found' };
     }
-    const blockingReasons = await this.getBlockingReasons(request);
+    const blockingReasons = await this.getBlockingReasons(request, spaceId)(registration.id);
     if (patch.enabled === true && isWorkerEnableBlocked(blockingReasons)) {
-      return { outcome: 'blocked', reason: 'noModel' };
+      return {
+        outcome: 'blocked',
+        reason: ENABLE_BLOCKED_REASON_BY_BLOCKING_REASON[blockingReasons[0]],
+      };
     }
 
     const touchesSettings = touchesWorkerSettings(patch);
@@ -615,6 +646,9 @@ export class WorkersService {
     let settingsUnavailable = false;
     let definition: WorkflowYaml | null = null;
     let degradedReason: string | undefined;
+    // A Worker that is on with a required dependency missing is never healthy; its next run
+    // turns it off.
+    const dependencyReason = dependencyStateReason(blockingReasons);
 
     if (status.installed) {
       enabled = Boolean(status.enabled);
@@ -671,6 +705,10 @@ export class WorkersService {
       }
     } else {
       definition = getDefinitionFromTemplate(registration);
+    }
+
+    if (enabled && dependencyReason) {
+      degradedReason = dependencyReason;
     }
 
     return {
