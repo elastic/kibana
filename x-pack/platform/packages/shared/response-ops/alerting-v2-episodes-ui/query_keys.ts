@@ -40,6 +40,8 @@ export const queryKeys = {
       queryV2Source,
       ...(extraSourceFields?.length ? [extraSourceFields] : []),
     ] as const,
+  ruleDashboards: (dashboardIds: string[]) =>
+    [...queryKeys.all, 'rule-dashboards', ...dashboardIds] as const,
   episodeAll: () => [...queryKeys.all, 'episode'] as const,
   episode: (spaceId: string, episodeId: string) =>
     [...queryKeys.episodeAll(), spaceId, episodeId] as const,
