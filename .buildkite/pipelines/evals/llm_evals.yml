@@ -341,6 +341,35 @@ steps:
             - exit_status: '-1'
               limit: 3
 
+      - label: 'Evals: Detection Watch Rule Tuning'
+        key: kbn-evals-weekly-detection-watch-rule-tuning
+        command: bash .buildkite/scripts/steps/evals/run_suite.sh
+        env:
+          KBN_EVALS: '1'
+          FTR_EIS_CCM: '1'
+          EVAL_SUITE_ID: 'detection-watch-rule-tuning'
+          EVAL_FANOUT: '1'
+          EVAL_INCLUDE_EIS_MODELS: '1'
+          # One model, to limit weekly spend.
+          # Keep in sync with `weeklyEisModelGroups` for detection-watch-rule-tuning in evals.suites.json.
+          EVAL_MODEL_GROUPS: 'eis/openai-gpt-6.2-sol'
+          EVAL_SERVER_CONFIG_SET: 'evals_detection_watch_rule_tuning'
+          # An hours-long run with no checkpoint: a preempted agent would restart it from zero.
+          EVAL_PREEMPTIBLE: '0'
+          # The per-model steps read this; they do not inherit this step's agent block.
+          EVAL_AGENT_DISK_SIZE_GB: '130'
+        timeout_in_minutes: 60
+        agents:
+          image: family/kibana-ubuntu-2404
+          imageProject: elastic-images-prod
+          provider: gcp
+          machineType: n2-standard-8
+          preemptible: true
+        retry:
+          automatic:
+            - exit_status: '-1'
+              limit: 3
+
       - label: 'Evals: Endpoint'
         key: kbn-evals-weekly-endpoint
         command: bash .buildkite/scripts/steps/evals/run_suite.sh

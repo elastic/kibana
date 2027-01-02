@@ -722,6 +722,23 @@
       "serverConfigSet": "evals_hunt_watch"
     },
     {
+      "id": "detection-watch-rule-tuning",
+      "name": "Detection Watch Rule Tuning",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-tuning/playwright.config.ts",
+      "tags": [
+        "security",
+        "detection-engineering"
+      ],
+      "ciLabels": [
+        "evals:detection-watch-rule-tuning"
+      ],
+      "stepTimeoutInMinutes": 540,
+      "serverConfigSet": "evals_detection_watch_rule_tuning",
+      "excludeFromEvalsAll": true,
+      "weeklyEisModelGroups": ["eis/openai-gpt-6.2-sol"]
+    },
+    {
       "id": "hunt-watch-match-validation",
       "name": "Hunt Watch Match Validation",
       "slackChannel": "#security-generative-ai-evals",

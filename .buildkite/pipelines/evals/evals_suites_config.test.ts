@@ -510,3 +510,31 @@ describe('Nightshift CI coverage', () => {
     expect(Fs.existsSync(Path.join(repoRoot, responseStyle))).toBe(true);
   });
 });
+
+describe('weekly rule tuning step', () => {
+  it('hands its disk size to the per-model steps, which do not inherit the agent block', () => {
+    const pipeline = parseYaml(Fs.readFileSync(Path.join(__dirname, 'llm_evals.yml'), 'utf-8')) as {
+      steps: Array<{ key?: string; steps?: unknown[] }>;
+    };
+    const steps = pipeline.steps.flatMap((step) => step.steps ?? [step]) as Array<{
+      key?: string;
+      env?: Record<string, string>;
+      agents?: Record<string, unknown>;
+    }>;
+    const step = steps.find(({ key }) => key === 'kbn-evals-weekly-detection-watch-rule-tuning');
+
+    expect(step?.env?.EVAL_AGENT_DISK_SIZE_GB).toBe('130');
+    expect(step?.agents).not.toHaveProperty('diskSizeGb');
+    // An hours-long run has no checkpoint, so its per-model steps are not preemptible.
+    expect(step?.env?.EVAL_PREEMPTIBLE).toBe('0');
+  });
+
+  it('leaves the hours-long suite out of `evals:all`', () => {
+    const config = JSON.parse(
+      Fs.readFileSync(Path.join(__dirname, 'evals.suites.json'), 'utf-8')
+    ) as { suites: Array<{ id: string; excludeFromEvalsAll?: boolean }> };
+    const suite = config.suites.find(({ id }) => id === 'detection-watch-rule-tuning');
+
+    expect(suite?.excludeFromEvalsAll).toBe(true);
+  });
+});
