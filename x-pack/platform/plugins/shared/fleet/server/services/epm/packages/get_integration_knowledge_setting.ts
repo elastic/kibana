@@ -18,7 +18,7 @@ export async function getIntegrationKnowledgeSetting(
   const integrationKnowledgeConfig: boolean =
     config?.installIntegrationsKnowledge ??
     config?.experimentalFeatures?.integrationKnowledge ??
-    appContextService.getExperimentalFeatures().installIntegrationsKnowledge;
+    true;
 
   if (!integrationKnowledgeConfig) {
     return false;

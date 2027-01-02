@@ -41,9 +41,8 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
         `--elasticsearch.ssl.certificateAuthorities=${CA_CERT_PATH}`,
 
         // add feature flags here
-        `--xpack.fleet.experimentalFeatures=${JSON.stringify({
-          installIntegrationsKnowledge: false,
-        })}`,
+        `--xpack.fleet.installIntegrationsKnowledge=false`,
+        `--xpack.fleet.experimentalFeatures=${JSON.stringify({})}`,
         `--feature_flags.overrides.fleet.enableSentinelPolicyVersion=true`,
 
         `--logging.loggers=${JSON.stringify([

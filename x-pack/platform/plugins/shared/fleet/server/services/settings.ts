@@ -90,7 +90,7 @@ export async function settingsSetup(soClient: SavedObjectsClientContract) {
     if (
       (config?.installIntegrationsKnowledge ??
         config?.experimentalFeatures?.integrationKnowledge ??
-        appContextService.getExperimentalFeatures().installIntegrationsKnowledge) &&
+        true) &&
       settings.integration_knowledge_enabled === undefined
     ) {
       updatedSettings.integration_knowledge_enabled = true;
@@ -201,8 +201,9 @@ export function createDefaultSettings(): BaseSettings {
   }
 
   if (
+    config?.installIntegrationsKnowledge ??
     config?.experimentalFeatures?.integrationKnowledge ??
-    appContextService.getExperimentalFeatures().installIntegrationsKnowledge
+    true
   ) {
     settings.integration_knowledge_enabled = true;
   }

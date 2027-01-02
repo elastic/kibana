@@ -68,6 +68,9 @@ describe('settingsSetup', () => {
 
   it('should do nothing if there is settings', async () => {
     const soClientMock = savedObjectsClientMock.create();
+    mockedAppContextService.getConfig.mockReturnValue({
+      installIntegrationsKnowledge: false,
+    } as any);
 
     soClientMock.find.mockResolvedValue({
       total: 1,
@@ -159,6 +162,7 @@ describe('settingsSetup', () => {
     const soClientMock = savedObjectsClientMock.create();
     mockedAppContextService.getConfig.mockReturnValue({
       prereleaseEnabledByDefault: false,
+      installIntegrationsKnowledge: false,
       enabled: false,
       agents: {
         enabled: false,
@@ -191,11 +195,8 @@ describe('settingsSetup', () => {
     expect(soClientMock.update).not.toHaveBeenCalled();
   });
 
-  it('should update integration_knowledge_enabled if feature flag is enabled', async () => {
+  it('should update integration_knowledge_enabled by default', async () => {
     const soClientMock = savedObjectsClientMock.create();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({
-      installIntegrationsKnowledge: true,
-    } as any);
 
     mockedAppContextService.getConfig.mockReturnValue({
       enabled: false,
@@ -600,6 +601,7 @@ describe('createDefaultSettings', () => {
   it('should return default settings with prerelease_integrations_enabled set to true if config.prereleaseEnabledByDefault is true', () => {
     mockedAppContextService.getConfig.mockReturnValue({
       prereleaseEnabledByDefault: true,
+      installIntegrationsKnowledge: false,
       enabled: true,
       agents: {
         enabled: false,
@@ -619,6 +621,7 @@ describe('createDefaultSettings', () => {
   it('should return default settings with prerelease_integrations_enabled set to false if config.prereleaseEnabledByDefault is false', () => {
     mockedAppContextService.getConfig.mockReturnValue({
       prereleaseEnabledByDefault: false,
+      installIntegrationsKnowledge: false,
       enabled: true,
       agents: {
         enabled: false,
@@ -640,12 +643,16 @@ describe('createDefaultSettings', () => {
 
     const result = createDefaultSettings();
 
-    expect(result).toEqual({ prerelease_integrations_enabled: false });
+    expect(result).toEqual({
+      prerelease_integrations_enabled: false,
+      integration_knowledge_enabled: true,
+    });
   });
 
   it('should return default settings with use_space_awareness_migration_status:success if feature flag is enabled', () => {
     mockedAppContextService.getConfig.mockReturnValue({
       prereleaseEnabledByDefault: true,
+      installIntegrationsKnowledge: false,
       enabled: true,
       agents: {
         enabled: false,
@@ -669,7 +676,7 @@ describe('createDefaultSettings', () => {
     });
   });
 
-  it('should return default settings with integration_knowledge_enabled:true if feature flag is enabled', () => {
+  it('should return default settings with integration_knowledge_enabled:true by default', () => {
     mockedAppContextService.getConfig.mockReturnValue({
       prereleaseEnabledByDefault: true,
       enabled: true,
@@ -682,10 +689,6 @@ describe('createDefaultSettings', () => {
         },
       },
     });
-
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({
-      installIntegrationsKnowledge: true,
-    } as any);
 
     const result = createDefaultSettings();
 
