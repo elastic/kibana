@@ -79,6 +79,7 @@ describe('getSourceFieldsAgg', () => {
                 "service.environment",
                 "service.language.name",
                 "labels",
+                "resource.attributes",
               ],
             },
             "size": 1,
@@ -103,6 +104,7 @@ describe('getSourceFieldsAgg', () => {
                 "service.environment",
                 "service.language.name",
                 "labels",
+                "resource.attributes",
               ],
             },
             "size": 1,
@@ -140,5 +142,15 @@ describe('flattenSourceDoc', () => {
         "service.name": "testbeans",
       }
     `);
+  });
+
+  it('should flatten OpenTelemetry resource attributes into dot delimited keys and keep arrays intact', () => {
+    const result = flattenSourceDoc({
+      resource: { attributes: { service: { namespace: 'shop' }, tags: ['a', 'b'] } },
+    });
+    expect(result).toEqual({
+      'resource.attributes.service.namespace': 'shop',
+      'resource.attributes.tags': ['a', 'b'],
+    });
   });
 });

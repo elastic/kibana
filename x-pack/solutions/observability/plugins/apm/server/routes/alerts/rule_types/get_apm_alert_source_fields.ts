@@ -47,7 +47,7 @@ export function flattenSourceDoc(
   val: SourceDoc | string,
   path: string[] = []
 ): Record<string, string | object> {
-  if (typeof val !== 'object' || (path.length > 0 && path[0] === LABELS)) {
+  if (typeof val !== 'object' || Array.isArray(val) || (path.length > 0 && path[0] === LABELS)) {
     return { [path.join('.')]: val };
   }
   return Object.keys(val).reduce((acc, key) => {
