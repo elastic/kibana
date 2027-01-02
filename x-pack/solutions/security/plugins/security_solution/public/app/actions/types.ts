@@ -74,6 +74,7 @@ export interface SecurityCellActions {
   filterOut: CellActionFactory;
   addToTimeline: CellActionFactory;
   investigateInNewTimeline: CellActionFactory;
+  addToDiscover: CellActionFactory;
   showTopN: CellActionFactory;
   copyToClipboard: CellActionFactory;
   toggleColumn: CellActionFactory;
