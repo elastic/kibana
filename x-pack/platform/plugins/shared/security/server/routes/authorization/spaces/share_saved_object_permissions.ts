@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { savedObjectType, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { jsonFromString } from '../../schemas';
 
 export function defineShareSavedObjectPermissionRoutes({
   router,
@@ -25,7 +26,7 @@ export function defineShareSavedObjectPermissionRoutes({
           reason: `This route delegates authorization to the internal authorization service's checkPrivilegesWithRequest function`,
         },
       },
-      validate: { query: schema.object({ type: schema.string() }) },
+      validate: { query: jsonFromString(z.strictObject({ type: savedObjectType.warn() })) },
     },
     createLicensedRouteHandler(async (context, request, response) => {
       let shareToAllSpaces = true;

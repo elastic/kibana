@@ -18,7 +18,7 @@ export interface ElasticsearchPrivilegesType {
   }>;
   indices?: Array<{
     names: string[];
-    field_security?: Record<'grant' | 'except', string[]>;
+    field_security?: Partial<Record<'grant' | 'except', string[]>>;
     privileges: string[];
     query?: string;
     allow_restricted_indices?: boolean;
@@ -26,7 +26,7 @@ export interface ElasticsearchPrivilegesType {
   remote_indices?: Array<{
     clusters: string[];
     names: string[];
-    field_security?: Record<'grant' | 'except', string[]>;
+    field_security?: Partial<Record<'grant' | 'except', string[]>>;
     privileges: string[];
     query?: string;
     allow_restricted_indices?: boolean;

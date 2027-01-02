@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { jsonFromString } from '../../schemas';
 
 export function defineGetPrivilegesRoutes({ router, authz }: RouteDefinitionParams) {
   router.get(
@@ -22,16 +23,12 @@ export function defineGetPrivilegesRoutes({ router, authz }: RouteDefinitionPara
         },
       },
       validate: {
-        query: schema.object({
-          // We don't use `schema.boolean` here, because all query string parameters are treated as
-          // strings and @kbn/config-schema doesn't coerce strings to booleans.
-          includeActions: schema.maybe(
-            schema.oneOf([schema.literal('true'), schema.literal('false')])
-          ),
-          respectLicenseLevel: schema.maybe(
-            schema.oneOf([schema.literal('true'), schema.literal('false')])
-          ),
-        }),
+        query: jsonFromString(
+          z.strictObject({
+            includeActions: z.enum(['true', 'false']).optional(),
+            respectLicenseLevel: z.enum(['true', 'false']).optional(),
+          })
+        ).prefault({}),
       },
       options: { access: 'public' },
     },

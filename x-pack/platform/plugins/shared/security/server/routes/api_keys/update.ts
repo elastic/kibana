@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { UpdateAPIKeyResult } from '@kbn/security-plugin-types-server';
 import {
   getUpdateRestApiKeyWithKibanaPrivilegesSchema,
   updateCrossClusterApiKeySchema,
   updateRestApiKeySchema,
 } from '@kbn/security-plugin-types-server';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { UpdateApiKeyValidationError } from '../../authentication/api_keys/api_keys';
@@ -41,7 +41,7 @@ export function defineUpdateApiKeyRoutes({
         },
       },
       validate: {
-        body: schema.oneOf([
+        body: z.union([
           updateRestApiKeySchema,
           updateCrossClusterApiKeySchema,
           bodySchemaWithKibanaPrivileges,

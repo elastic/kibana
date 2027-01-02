@@ -138,7 +138,7 @@ describe('validateKibanaPrivileges', () => {
 
     const { validationErrors: emptyErrors } = validateKibanaPrivileges(
       existingKibanaFeatures,
-      getKibanaRoleSchema(() => ({ global: [], space: [] })).validate([
+      getKibanaRoleSchema(() => ({ global: [], space: [] })).parse([
         {
           feature: {
             feature2: ['all', 'subFeaturePrivilege1', 'subFeaturePrivilege5'],
@@ -150,7 +150,7 @@ describe('validateKibanaPrivileges', () => {
 
     const { validationErrors: nonEmptyErrors1 } = validateKibanaPrivileges(
       existingKibanaFeatures,
-      getKibanaRoleSchema(() => ({ global: [], space: [] })).validate([
+      getKibanaRoleSchema(() => ({ global: [], space: [] })).parse([
         {
           feature: {
             feature2: [
@@ -169,7 +169,7 @@ describe('validateKibanaPrivileges', () => {
 
     const { validationErrors: nonEmptyErrors2 } = validateKibanaPrivileges(
       existingKibanaFeatures,
-      getKibanaRoleSchema(() => ({ global: [], space: [] })).validate([
+      getKibanaRoleSchema(() => ({ global: [], space: [] })).parse([
         {
           feature: {
             feature2: [

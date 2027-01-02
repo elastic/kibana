@@ -1372,6 +1372,70 @@
       "approvedBy": "@elastic/workflows-eng",
       "oasdiffId": "response-success-status-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/311874"
+    },
+    {
+      "path": "/api/security/role/{name}",
+      "method": "put",
+      "reason": "The old schema.conditional spec listed kibana[].base as nullable and accepting any type. Runtime validation is unchanged and the spec now matches the accepted arrays of base privileges.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/role/{name}",
+      "method": "put",
+      "reason": "The old schema.conditional spec listed separate branches for global and space base privileges. Runtime validation is unchanged and the spec now matches the accepted array shape. Privileges are still checked for the applicable scope.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-one-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/role/{name}",
+      "method": "put",
+      "reason": "The old schema.conditional spec marked kibana[].base as nullable. Runtime validation is unchanged and the spec now reflects that base may be omitted and rejects null.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-became-not-nullable",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/role/{name}",
+      "method": "put",
+      "reason": "The previous validate functions already enforced the same patterns for space IDs and feature privileges. Runtime validation is unchanged and the spec now matches it.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-pattern-added",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/roles",
+      "method": "post",
+      "reason": "The old schema.conditional spec listed kibana[].base as nullable and accepting any type. Runtime validation is unchanged and the spec now matches the accepted arrays of base privileges.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/roles",
+      "method": "post",
+      "reason": "The old schema.conditional spec listed separate branches for global and space base privileges. Runtime validation is unchanged and the spec now matches the accepted array shape. Privileges are still checked for the applicable scope.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-one-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/roles",
+      "method": "post",
+      "reason": "The old schema.conditional spec marked kibana[].base as nullable. Runtime validation is unchanged and the spec now reflects that base may be omitted and rejects null.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-became-not-nullable",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
+    },
+    {
+      "path": "/api/security/roles",
+      "method": "post",
+      "reason": "The previous validate functions already enforced the same patterns for space IDs and feature privileges. Runtime validation is unchanged and the spec now matches it.",
+      "approvedBy": "@kc13greiner",
+      "oasdiffId": "request-property-pattern-added",
+      "prUrl": "https://github.com/elastic/kibana/pull/309225"
     }
   ]
 }

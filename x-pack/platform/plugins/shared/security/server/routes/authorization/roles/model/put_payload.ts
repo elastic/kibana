@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type { TypeOf } from '@kbn/config-schema';
-import { schema } from '@kbn/config-schema';
 import { elasticsearchRoleSchema, getKibanaRoleSchema } from '@kbn/security-plugin-types-server';
+import { boundedString, description, z } from '@kbn/zod';
 
 import type { ElasticsearchRole } from '../../../../authorization';
 import { transformPrivilegesToElasticsearchPrivileges } from '../../../../lib';
+import { jsonFromString } from '../../../schemas';
 
 export const transformPutPayloadToElasticsearchRole = (
   rolePayload: RolePayloadSchemaType,
@@ -51,51 +51,46 @@ export const transformPutPayloadToElasticsearchRole = (
 export function getPutPayloadSchema(
   getBasePrivilegeNames: () => { global: string[]; space: string[] }
 ) {
-  return schema.object(
-    {
-      /**
-       * Optional text to describe the Role
-       */
-      description: schema.maybe(
-        schema.string({
-          maxLength: 2048,
-          meta: { description: 'A description for the role.' },
-        })
-      ),
+  return jsonFromString(
+    z
+      .strictObject({
+        /**
+         * Optional text to describe the Role
+         */
+        description: description({ maxLength: 2048 })
+          .describe('A description for the role.')
+          .optional(),
 
-      /**
-       * An optional meta-data dictionary. Within the metadata, keys that begin with _ are reserved
-       * for system usage.
-       */
-      metadata: schema.maybe(
-        schema.recordOf(
-          schema.string({
-            meta: {
-              description:
-                'A metadata dictionary. Keys that begin with `_` are reserved for system usage.',
-            },
-          }),
-          schema.any()
-        )
-      ),
+        /**
+         * An optional meta-data dictionary. Within the metadata, keys that begin with _ are reserved
+         * for system usage.
+         */
+        metadata: jsonFromString(
+          z.record(
+            boundedString
+              .warn({ maxLength: 1024, label: 'security.role.metadata_key' })
+              .describe(
+                'A metadata dictionary. Keys that begin with `_` are reserved for system usage.'
+              ),
+            z.any().nullable()
+          )
+        ).optional(),
 
-      /**
-       * Elasticsearch specific portion of the role definition.
-       */
-      elasticsearch: elasticsearchRoleSchema,
+        /**
+         * Elasticsearch specific portion of the role definition.
+         */
+        elasticsearch: jsonFromString(elasticsearchRoleSchema.unwrap()).prefault({}),
 
-      /**
-       * Kibana specific portion of the role definition.
-       */
-      kibana: schema.maybe(getKibanaRoleSchema(getBasePrivilegeNames)),
-    },
-    {
-      meta: {
+        /**
+         * Kibana specific portion of the role definition.
+         */
+        kibana: getKibanaRoleSchema(getBasePrivilegeNames).optional(),
+      })
+      .meta({
         id: 'security_role_put_payload',
         description: 'The role definition to create or update.',
-      },
-    }
-  );
+      })
+  ).prefault({});
 }
 
-export type RolePayloadSchemaType = TypeOf<ReturnType<typeof getPutPayloadSchema>>;
+export type RolePayloadSchemaType = z.output<ReturnType<typeof getPutPayloadSchema>>;

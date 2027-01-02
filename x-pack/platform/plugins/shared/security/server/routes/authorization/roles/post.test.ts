@@ -169,7 +169,7 @@ const postRolesTest = (
       method: 'post',
       path: '/api/security/roles',
       body:
-        payload !== undefined ? (config.validate as any).request.body.validate(payload) : undefined,
+        payload !== undefined ? (config.validate as any).request.body.parse(payload) : undefined,
       headers,
     });
 

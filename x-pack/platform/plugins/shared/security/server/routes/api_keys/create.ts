@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import {
   crossClusterApiKeySchema,
   getRestApiKeyWithKibanaPrivilegesSchema,
   restApiKeySchema,
 } from '@kbn/security-plugin-types-server';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { CreateApiKeyValidationError } from '../../authentication/api_keys';
@@ -40,11 +40,7 @@ export function defineCreateApiKeyRoutes({
         },
       },
       validate: {
-        body: schema.oneOf([
-          restApiKeySchema,
-          bodySchemaWithKibanaPrivileges,
-          crossClusterApiKeySchema,
-        ]),
+        body: z.union([restApiKeySchema, bodySchemaWithKibanaPrivileges, crossClusterApiKeySchema]),
       },
       options: {
         access: 'internal',
