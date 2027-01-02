@@ -16,3 +16,4 @@ export * from './get_transformed_query';
 export * from './validate_esql_query';
 export * from './check_missing_id_field_warning';
 export * from './reserved_metadata_columns';
+export * from './find_events_without_source_document';
