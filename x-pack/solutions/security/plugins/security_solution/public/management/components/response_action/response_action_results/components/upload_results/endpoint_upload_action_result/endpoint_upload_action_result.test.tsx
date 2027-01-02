@@ -34,6 +34,7 @@ describe('Endpoint Upload Action Result component', () => {
       },
     };
     action.agentState['agent-b'] = {
+      isExpired: false,
       wasSuccessful: true,
       isCompleted: true,
       wasCanceled: false,

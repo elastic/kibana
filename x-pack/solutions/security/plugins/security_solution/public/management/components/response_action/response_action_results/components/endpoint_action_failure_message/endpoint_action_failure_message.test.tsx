@@ -55,6 +55,7 @@ describe('EndpointActionFailureMessage', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: true,
           completedAt: new Date().toISOString(),
@@ -86,6 +87,7 @@ describe('EndpointActionFailureMessage', () => {
       agentState: {
         'agent-fails-a-lot': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -121,6 +123,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-fails-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -162,6 +165,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-fails-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -203,6 +207,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-fails-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -249,6 +254,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-fails-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -256,6 +262,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-errs-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -313,6 +320,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-fails-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -320,6 +328,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-errs-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -370,6 +379,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-runs-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: true,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -377,6 +387,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-errs-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -427,6 +438,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-runs-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: true,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -434,6 +446,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-errs-a-lot': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -480,6 +493,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: true,
             completedAt: new Date().toISOString(),
@@ -518,6 +532,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: true,
             completedAt: new Date().toISOString(),
@@ -559,6 +574,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: true,
             completedAt: new Date().toISOString(),
@@ -566,6 +582,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-b': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: true,
             completedAt: new Date().toISOString(),
@@ -617,6 +634,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -657,6 +675,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -664,6 +683,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-b': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -717,6 +737,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -724,6 +745,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-b': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: true,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -779,6 +801,7 @@ describe('EndpointActionFailureMessage', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -786,6 +809,7 @@ describe('EndpointActionFailureMessage', () => {
           },
           'agent-b': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: true,
             wasCanceled: false,
             completedAt: new Date().toISOString(),

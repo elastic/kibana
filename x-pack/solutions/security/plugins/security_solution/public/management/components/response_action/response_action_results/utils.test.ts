@@ -20,6 +20,7 @@ describe('getAgentActionState()', () => {
 
   it('should return the agent state defined for the given agent id', () => {
     action.agentState['agent-a'] = {
+      isExpired: false,
       isCompleted: true,
       wasSuccessful: true,
       wasCanceled: false,
@@ -37,11 +38,13 @@ describe('getAgentActionState()', () => {
     action.wasCanceled = true;
     action.completedAt = '2022-05-01T00:00:00.000Z';
     action.errors = ['some error'];
+    action.isExpired = false;
 
     expect(getAgentActionState(action, 'agent-a')).toEqual({
       isCompleted: action.isCompleted,
       wasSuccessful: action.wasSuccessful,
       wasCanceled: action.wasCanceled,
+      isExpired: action.isExpired,
       completedAt: action.completedAt,
       errors: action.errors,
     });

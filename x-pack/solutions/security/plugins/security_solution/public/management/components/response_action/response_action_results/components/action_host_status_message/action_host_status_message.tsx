@@ -23,22 +23,24 @@ export const ActionHostStatusMessage = memo<ActionHostStatusMessageProps>(
     return useMemo(() => {
       const consoleCommandName = RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP[action.command];
       const agentActionState = getAgentActionState(action, agentId);
-      let hostStatusMessage: string = !agentActionState.isCompleted
-        ? OUTPUT_MESSAGES.isPending(consoleCommandName)
-        : agentActionState.wasCanceled
-          ? OUTPUT_MESSAGES.wasCanceled(consoleCommandName)
-          : agentActionState.wasSuccessful
-            ? OUTPUT_MESSAGES.wasSuccessful(consoleCommandName)
-            : action.isExpired
-              ? OUTPUT_MESSAGES.hasExpired(consoleCommandName)
+      let hostStatusMessage: string = agentActionState.isExpired
+        ? OUTPUT_MESSAGES.hasExpired(consoleCommandName)
+        : !agentActionState.isCompleted
+          ? OUTPUT_MESSAGES.isPending(consoleCommandName)
+          : agentActionState.wasCanceled
+            ? OUTPUT_MESSAGES.wasCanceled(consoleCommandName)
+            : agentActionState.wasSuccessful
+              ? OUTPUT_MESSAGES.wasSuccessful(consoleCommandName)
               : OUTPUT_MESSAGES.hasFailed(consoleCommandName);
-      const hostStatusMessageColor: EuiTextColorProps['color'] = !agentActionState.isCompleted
-        ? 'warning'
-        : agentActionState.wasCanceled
-          ? 'default'
-          : agentActionState.wasSuccessful
-            ? 'success'
-            : 'danger';
+      const hostStatusMessageColor: EuiTextColorProps['color'] = agentActionState.isExpired
+        ? 'danger'
+        : !agentActionState.isCompleted
+          ? 'warning'
+          : agentActionState.wasCanceled
+            ? 'default'
+            : agentActionState.wasSuccessful
+              ? 'success'
+              : 'danger';
 
       // CrowdStrike specific status override: Isolate/Release actions shows "submitted" only to the user
       if (

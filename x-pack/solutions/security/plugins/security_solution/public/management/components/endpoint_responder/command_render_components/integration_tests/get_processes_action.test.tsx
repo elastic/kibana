@@ -215,6 +215,7 @@ describe('When using processes action from response actions console', () => {
     pendingDetailResponse.data.wasSuccessful = false;
     pendingDetailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,

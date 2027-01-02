@@ -28,6 +28,8 @@ export const ResponseActionStatusBadge = memo(
           return 'danger';
         case 'canceled':
           return 'default';
+        case 'partial':
+          return 'accent';
         default:
           return 'warning';
       }

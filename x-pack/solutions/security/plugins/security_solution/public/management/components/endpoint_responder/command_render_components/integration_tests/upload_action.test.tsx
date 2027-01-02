@@ -280,6 +280,7 @@ describe('When using `upload` response action', () => {
     pendingDetailResponse.data.errors = ['not found'];
     pendingDetailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,

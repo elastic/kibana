@@ -220204,6 +220204,9 @@ components:
               isCompleted:
                 description: Whether the response action is completed for the agent ID
                 type: boolean
+              isExpired:
+                description: Whether the response action expired for the agent ID (not completed and past its expiration)
+                type: boolean
               wasCanceled:
                 description: Whether the response action was canceled for the agent ID
                 type: boolean
@@ -220241,7 +220244,7 @@ components:
           description: Whether the response action is complete
           type: boolean
         isExpired:
-          description: Whether the response action is expired
+          description: Whether the response action is expired. Only `true` if the action expired for all of the agents it was sent to
           type: boolean
         outputs:
           additionalProperties:
@@ -220275,7 +220278,7 @@ components:
           format: date-time
           type: string
         status:
-          description: The response action status
+          description: The response action status. `partial` means all agents are done (completed or expired) but the outcome was not the same for all of them
           type: string
         wasCanceled:
           description: Whether the response action was canceled

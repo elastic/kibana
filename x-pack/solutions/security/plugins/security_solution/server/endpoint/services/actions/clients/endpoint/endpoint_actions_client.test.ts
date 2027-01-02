@@ -2288,6 +2288,7 @@ describe('EndpointActionsClient', () => {
       actionToBeCanceledDetails.isCompleted = false;
       actionToBeCanceledDetails.agentState = {
         '1-2-3': {
+          isExpired: false,
           isCompleted: true,
           wasSuccessful: false,
           wasCanceled: false,

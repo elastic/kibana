@@ -37,6 +37,7 @@ export const getAgentActionState = (
       isCompleted: action.isCompleted,
       completedAt: action.completedAt,
       wasCanceled: action.wasCanceled,
+      isExpired: action.isExpired,
       errors: action.errors,
     }
   );

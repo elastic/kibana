@@ -22,6 +22,7 @@ import {
   createActionDetailsRecord,
 } from './utils';
 import type {
+  ActionDetails,
   ActivityLogAction,
   ActivityLogActionResponse,
   EndpointAction,
@@ -127,6 +128,7 @@ describe('When using Actions service utilities', () => {
           isCompleted: false,
           wasSuccessful: false,
           wasCanceled: false,
+          isExpired: false,
         },
       },
     });
@@ -221,6 +223,7 @@ describe('When using Actions service utilities', () => {
             isCompleted: true,
             wasSuccessful: true,
             wasCanceled: false,
+            isExpired: false,
           },
         },
       });
@@ -275,6 +278,7 @@ describe('When using Actions service utilities', () => {
             isCompleted: true,
             wasSuccessful: true,
             wasCanceled: false,
+            isExpired: false,
           },
         },
       });
@@ -486,6 +490,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -515,6 +520,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -550,6 +556,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -638,6 +645,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: false,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
             '789': {
               completedAt: undefined,
@@ -645,6 +653,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: false,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -681,6 +690,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
             '456': {
               completedAt: undefined,
@@ -688,6 +698,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: false,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
             '789': {
               completedAt: '2022-03-05T19:27:23.816Z',
@@ -695,6 +706,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -735,6 +747,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
             '456': {
               completedAt: '2022-05-05T18:53:18.836Z',
@@ -742,6 +755,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
             '789': {
               completedAt: '2022-03-05T19:27:23.816Z',
@@ -749,6 +763,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -792,6 +807,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
             '456': {
               completedAt: action456Responses.fleetResponses[0]['@timestamp'],
@@ -799,6 +815,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
             '789': {
               completedAt: '2022-03-05T19:27:23.816Z',
@@ -806,6 +823,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
           },
         });
@@ -856,6 +874,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
             '456': {
               completedAt: undefined,
@@ -863,6 +882,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: false,
               wasSuccessful: false,
               wasCanceled: false,
+              isExpired: false,
             },
             '789': {
               completedAt: '2022-03-05T19:27:23.816Z',
@@ -870,6 +890,7 @@ describe('When using Actions service utilities', () => {
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
+              isExpired: false,
             },
           },
           outputs: {
@@ -1128,48 +1149,103 @@ describe('When using Actions service utilities', () => {
   });
 
   describe('#getActionStatus', () => {
-    it('should show isExpired as TRUE and status as `failed` correctly', () => {
-      expect(
-        getActionStatus({
-          expirationDate: new Date(new Date().setDate(new Date().getDate() - 1)).toISOString(),
-          isCompleted: false,
-          wasSuccessful: false,
-          wasCanceled: false,
-        })
-      ).toEqual({ isExpired: true, status: 'failed' });
+    type AgentState = ActionDetails['agentState'][string];
+
+    const buildAgentState = (overrides: Partial<AgentState> = {}): AgentState => ({
+      isCompleted: false,
+      wasSuccessful: false,
+      wasCanceled: false,
+      isExpired: false,
+      errors: undefined,
+      completedAt: undefined,
+      ...overrides,
     });
 
-    it('should show isExpired as FALSE and status as `pending` correctly', () => {
-      expect(
-        getActionStatus({
-          expirationDate: new Date(new Date().setDate(new Date().getDate() + 2)).toISOString(),
-          isCompleted: false,
-          wasSuccessful: false,
-          wasCanceled: false,
-        })
-      ).toEqual({ isExpired: false, status: 'pending' });
+    const successful = buildAgentState({ isCompleted: true, wasSuccessful: true });
+    const failed = buildAgentState({ isCompleted: true, wasSuccessful: false });
+    const canceled = buildAgentState({
+      isCompleted: true,
+      wasSuccessful: false,
+      wasCanceled: true,
+    });
+    const pending = buildAgentState();
+    const expired = buildAgentState({ isExpired: true });
+
+    it.each`
+      scenario                           | agentState                                 | wasCanceled | isExpired | status
+      ${'single agent expired'}          | ${{ a: expired }}                          | ${false}    | ${true}   | ${'failed'}
+      ${'single agent pending'}          | ${{ a: pending }}                          | ${false}    | ${false}  | ${'pending'}
+      ${'single agent successful'}       | ${{ a: successful }}                       | ${false}    | ${false}  | ${'successful'}
+      ${'single agent failed'}           | ${{ a: failed }}                           | ${false}    | ${false}  | ${'failed'}
+      ${'single agent canceled'}         | ${{ a: canceled }}                         | ${true}     | ${false}  | ${'canceled'}
+      ${'no agents'}                     | ${{}}                                      | ${false}    | ${false}  | ${'pending'}
+      ${'all agents successful'}         | ${{ a: successful, b: successful }}        | ${false}    | ${false}  | ${'successful'}
+      ${'all agents failed'}             | ${{ a: failed, b: failed }}                | ${false}    | ${false}  | ${'failed'}
+      ${'all agents expired'}            | ${{ a: expired, b: expired }}              | ${false}    | ${true}   | ${'failed'}
+      ${'one failed, rest successful'}   | ${{ a: successful, b: failed }}            | ${false}    | ${false}  | ${'partial'}
+      ${'one successful, rest failed'}   | ${{ a: failed, b: successful, c: failed }} | ${false}    | ${false}  | ${'partial'}
+      ${'some expired, some successful'} | ${{ a: successful, b: expired }}           | ${false}    | ${false}  | ${'partial'}
+      ${'some expired, some failed'}     | ${{ a: failed, b: expired }}               | ${false}    | ${false}  | ${'failed'}
+      ${'some pending, some successful'} | ${{ a: successful, b: pending }}           | ${false}    | ${false}  | ${'pending'}
+      ${'some pending, some expired'}    | ${{ a: pending, b: expired }}              | ${false}    | ${false}  | ${'pending'}
+      ${'some pending, some failed'}     | ${{ a: pending, b: failed }}               | ${false}    | ${false}  | ${'pending'}
+    `(
+      'should return status `$status` and isExpired=$isExpired when $scenario',
+      ({ agentState, wasCanceled, isExpired, status }) => {
+        expect(getActionStatus({ agentState, wasCanceled })).toEqual({ isExpired, status });
+      }
+    );
+  });
+
+  describe('#getActionCompletionInfo() agent isExpired', () => {
+    let actionId: string;
+    let responses: FetchActionResponsesResult;
+
+    beforeEach(() => {
+      actionId = uuidv4();
+      // Only agent `a` has responded
+      responses = {
+        fleetResponses: [
+          fleetActionGenerator.generateResponse({ agent_id: 'a', error: '', action_id: actionId }),
+        ],
+        endpointResponses: [
+          endpointActionGenerator.generateResponse({
+            '@timestamp': '2022-01-05T19:27:23.816Z',
+            agent: { id: 'a' },
+            EndpointActions: { action_id: actionId, completed_at: '2022-01-05T19:27:23.816Z' },
+          }),
+        ],
+      };
     });
 
-    it('should show isExpired as FALSE and status as `successful` correctly', () => {
-      expect(
-        getActionStatus({
-          expirationDate: new Date(new Date().setDate(new Date().getDate() + 2)).toISOString(),
-          isCompleted: true,
-          wasSuccessful: true,
-          wasCanceled: false,
+    it('should set `isExpired` only for agents without a response when action has expired', () => {
+      const request = mapToNormalizedActionRequest(
+        fleetActionGenerator.generate({
+          action_id: actionId,
+          agents: ['a', 'b'],
+          expiration: new Date(Date.now() - 1000).toISOString(),
         })
-      ).toEqual({ isExpired: false, status: 'successful' });
+      );
+
+      const { agentState } = getActionCompletionInfo(request, responses);
+
+      expect(agentState.a.isExpired).toBe(false);
+      expect(agentState.b.isExpired).toBe(true);
     });
 
-    it('should show isExpired as FALSE and status as `failed` correctly', () => {
-      expect(
-        getActionStatus({
-          expirationDate: new Date(new Date().setDate(new Date().getDate() + 2)).toISOString(),
-          isCompleted: true,
-          wasSuccessful: false,
-          wasCanceled: false,
+    it('should not set `isExpired` for agents when action has not yet expired', () => {
+      const request = mapToNormalizedActionRequest(
+        fleetActionGenerator.generate({
+          action_id: actionId,
+          agents: ['a', 'b'],
+          expiration: new Date(Date.now() + 100000).toISOString(),
         })
-      ).toEqual({ isExpired: false, status: 'failed' });
+      );
+
+      const { agentState } = getActionCompletionInfo(request, responses);
+
+      expect(agentState.a.isExpired).toBe(false);
+      expect(agentState.b.isExpired).toBe(false);
     });
   });
 
@@ -1243,6 +1319,7 @@ describe('When using Actions service utilities', () => {
             isCompleted: true,
             wasSuccessful: true,
             wasCanceled: false,
+            isExpired: false,
           },
         },
         hosts: {

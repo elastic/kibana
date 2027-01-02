@@ -81,6 +81,7 @@ describe('ResponseActionResults component', () => {
         agentState: {
           'agent-a': {
             isCompleted: false,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: undefined,
@@ -102,6 +103,7 @@ describe('ResponseActionResults component', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: true,
             completedAt: new Date().toISOString(),
@@ -123,6 +125,7 @@ describe('ResponseActionResults component', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: true,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -144,11 +147,12 @@ describe('ResponseActionResults component', () => {
         isExpired: true,
         agentState: {
           'agent-a': {
-            isCompleted: true,
+            isCompleted: false,
             wasSuccessful: false,
             wasCanceled: false,
-            completedAt: new Date().toISOString(),
-            errors: ['some error'],
+            isExpired: true,
+            completedAt: undefined,
+            errors: undefined,
           },
         },
       };
@@ -169,6 +173,7 @@ describe('ResponseActionResults component', () => {
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: false,
+            isExpired: false,
             completedAt: new Date().toISOString(),
             errors: ['some error'],
           },
@@ -217,6 +222,7 @@ describe('ResponseActionResults component', () => {
         agentState: {
           'agent-a': {
             isCompleted: false,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: undefined,
@@ -240,7 +246,10 @@ describe('ResponseActionResults component', () => {
     beforeEach(() => {
       apiMocks = responseActionsHttpMocks(appTestContext.coreStart.http);
       setUserPrivileges = appTestContext.getUserPrivilegesMockSetter(useUserPrivilegesMock);
-      setUserPrivileges.set({ canWriteFileOperations: true, canWriteExecuteOperations: true });
+      setUserPrivileges.set({
+        canWriteFileOperations: true,
+        canWriteExecuteOperations: true,
+      });
     });
 
     afterEach(() => {
@@ -395,7 +404,10 @@ describe('ResponseActionResults component', () => {
 
   describe('multi-agent display', () => {
     beforeEach(() => {
-      action = generateAction({ command: 'isolate', agents: ['agent-a', 'agent-b'] });
+      action = generateAction({
+        command: 'isolate',
+        agents: ['agent-a', 'agent-b'],
+      });
     });
 
     it('should render a host status/result section for every agent', () => {
@@ -431,6 +443,7 @@ describe('ResponseActionResults component', () => {
         agentState: {
           'agent-a': {
             isCompleted: true,
+            isExpired: false,
             wasSuccessful: true,
             wasCanceled: false,
             completedAt: new Date().toISOString(),
@@ -438,6 +451,7 @@ describe('ResponseActionResults component', () => {
           },
           'agent-b': {
             isCompleted: false,
+            isExpired: false,
             wasSuccessful: false,
             wasCanceled: false,
             completedAt: undefined,

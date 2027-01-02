@@ -213,6 +213,7 @@ export const getActionCompletionInfo = <
       isCompleted: false,
       wasSuccessful: false,
       wasCanceled: false,
+      isExpired: false,
       errors: undefined,
       completedAt: undefined,
     };
@@ -260,6 +261,12 @@ export const getActionCompletionInfo = <
     }
   }
 
+  // An agent's action is expired if it has not completed and the request's expiration has elapsed
+  const nowIso = new Date().toISOString();
+  for (const agentState of Object.values(completedInfo.agentState)) {
+    agentState.isExpired = !agentState.isCompleted && action.expiration < nowIso;
+  }
+
   // If completed, then get the completed at date and determine if action as a whole was successful or not
   if (completedInfo.isCompleted) {
     const responseErrors: ActionCompletionInfo['errors'] = [];
@@ -304,6 +311,7 @@ export const getActionCompletionInfo = <
     Object.values(completedInfo.agentState).forEach((agentState) => {
       agentState.completedAt = action.createdAt;
       agentState.isCompleted = true;
+      agentState.isExpired = false;
       agentState.wasSuccessful = false;
       agentState.errors = [errorMessage];
     });
@@ -313,32 +321,46 @@ export const getActionCompletionInfo = <
 };
 
 export const getActionStatus = ({
-  expirationDate,
-  isCompleted,
-  wasSuccessful,
+  agentState,
   wasCanceled,
 }: {
-  expirationDate: string;
-  isCompleted: boolean;
-  wasSuccessful: boolean;
+  agentState: ActionDetails['agentState'];
   wasCanceled: boolean;
 }): { status: ActionDetails['status']; isExpired: boolean } => {
-  const isExpired = !isCompleted && expirationDate < new Date().toISOString();
-  let status: ActionDetails['status'] = 'pending';
+  const agentStates = Object.values(agentState);
 
-  if (isExpired) {
-    status = 'failed';
-  } else if (isCompleted) {
-    if (wasCanceled) {
-      status = 'canceled';
-    } else if (wasSuccessful) {
-      status = 'successful';
-    } else {
-      status = 'failed';
-    }
+  // Action is expired only if it has expired for ALL agents
+  const isExpired =
+    agentStates.length > 0 && agentStates.every(({ isExpired: expired }) => expired);
+
+  // Still waiting on at least one agent that has neither completed nor expired
+  const hasPendingAgent = agentStates.some(({ isCompleted, isExpired: expired }) => {
+    return !isCompleted && !expired;
+  });
+
+  if (hasPendingAgent || agentStates.length === 0) {
+    return { isExpired, status: 'pending' };
   }
 
-  return { isExpired, status };
+  // If all were canceled, then show overall canceled status
+  const canceledCount = agentStates.filter(
+    ({ isCompleted, wasCanceled: hostWasCanceled }) => isCompleted && hostWasCanceled
+  ).length;
+
+  if (wasCanceled && canceledCount === agentStates.length) {
+    return { isExpired, status: 'canceled' };
+  }
+
+  // All agents are in a terminal state (completed or expired)
+  const successCount = agentStates.filter(
+    ({ isCompleted, wasSuccessful }) => isCompleted && wasSuccessful
+  ).length;
+
+  if (successCount === agentStates.length) {
+    return { isExpired, status: 'successful' };
+  }
+
+  return { isExpired, status: successCount === 0 && canceledCount === 0 ? 'failed' : 'partial' };
 };
 
 interface NormalizedAgentActionResponse<
@@ -720,12 +742,7 @@ export const createActionDetailsRecord = <T extends ActionDetails = ActionDetail
   const { isCompleted, completedAt, wasSuccessful, wasCanceled, errors, outputs, agentState } =
     getActionCompletionInfo(actionRequest, actionResponses);
 
-  const { isExpired, status } = getActionStatus({
-    expirationDate: actionRequest.expiration,
-    isCompleted,
-    wasSuccessful,
-    wasCanceled,
-  });
+  const { isExpired, status } = getActionStatus({ agentState, wasCanceled });
 
   const actionDetails: WithAllKeys<ActionDetails> = {
     action: actionRequest.id,

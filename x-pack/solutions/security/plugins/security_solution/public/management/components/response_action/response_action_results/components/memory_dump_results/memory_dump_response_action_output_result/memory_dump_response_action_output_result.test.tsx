@@ -47,6 +47,7 @@ describe('MemoryDumpResponseActionOutputResult component', () => {
     // Add a second agent id to the action
     action.agents.unshift('agent-2');
     action.agentState['agent-2'] = {
+      isExpired: false,
       isCompleted: true,
       wasSuccessful: true,
       wasCanceled: false,
@@ -91,6 +92,7 @@ describe('MemoryDumpResponseActionOutputResult component', () => {
   it('should display pending if action not complete yet for agent id', () => {
     action.isCompleted = false;
     action.agentState[agentId!] = {
+      isExpired: false,
       isCompleted: false,
       wasSuccessful: false,
       wasCanceled: false,
@@ -108,6 +110,7 @@ describe('MemoryDumpResponseActionOutputResult component', () => {
     action.status = 'failed';
     action.errors = ['Error info A'];
     action.agentState[agentId!] = {
+      isExpired: false,
       isCompleted: true,
       wasSuccessful: false,
       wasCanceled: false,

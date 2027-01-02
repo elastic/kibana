@@ -72,6 +72,7 @@ describe('KillSuspendProcessActionResult', () => {
       isCompleted: false,
       agentState: {
         'agent-a': {
+          isExpired: false,
           isCompleted: false,
           wasSuccessful: false,
           wasCanceled: false,
@@ -171,6 +172,7 @@ describe('KillSuspendProcessActionResult', () => {
       errors: ['Some failure'],
       agentState: {
         'agent-a': {
+          isExpired: false,
           isCompleted: true,
           wasSuccessful: false,
           wasCanceled: false,
@@ -197,6 +199,7 @@ describe('KillSuspendProcessActionResult', () => {
       errors: ['Some failure'],
       agentState: {
         'agent-a': {
+          isExpired: false,
           isCompleted: true,
           wasSuccessful: false,
           wasCanceled: false,
@@ -422,6 +425,7 @@ describe('KillSuspendProcessActionResult', () => {
         errors: ['Failed to kill the parent process'],
         agentState: {
           'agent-a': {
+            isExpired: false,
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: false,
