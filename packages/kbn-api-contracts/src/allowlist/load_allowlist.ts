@@ -17,7 +17,7 @@ export interface AllowlistEntry {
   method: string;
   reason: string;
   approvedBy: string;
-  prUrl?: string;
+  prUrl: string;
   expiresAt?: string;
   oasdiffId?: string;
   source?: string;
@@ -27,6 +27,18 @@ export interface Allowlist {
   description?: string;
   entries: AllowlistEntry[];
 }
+
+const PR_URL_PREFIX = 'https://github.com/elastic/kibana/pull/';
+
+export const PR_URL_FORM = `${PR_URL_PREFIX}<number>`;
+
+const isKibanaPrUrl = (value: unknown): boolean => {
+  if (typeof value !== 'string' || !value.startsWith(PR_URL_PREFIX)) {
+    return false;
+  }
+  const number = value.slice(PR_URL_PREFIX.length);
+  return number.length > 0 && [...number].every((char) => '0123456789'.includes(char));
+};
 
 const getDefaultAllowlistPath = (): string => resolve(dirname(__dirname), '..', 'allowlist.json');
 
@@ -50,6 +62,20 @@ export const loadAllowlist = (allowlistPath?: string): Allowlist => {
     throw createFailError(
       `Allowlist entries can't scope oasdiff rules by "source", because oasdiff reports the spec file path there. ` +
         `Remove "source" from: ${list}. "source" only applies to kbn: rules.`
+    );
+  }
+
+  const withoutPrUrl = parsed.entries.filter(({ prUrl }) => !isKibanaPrUrl(prUrl));
+  if (withoutPrUrl.length > 0) {
+    const list = withoutPrUrl
+      .map(
+        ({ method, path, oasdiffId }) =>
+          `${method.toUpperCase()} ${path}${oasdiffId ? ` (${oasdiffId})` : ''}`
+      )
+      .join(', ');
+    throw createFailError(
+      `Allowlist entries need a "prUrl" like ${PR_URL_FORM}, ` +
+        `set to the PR that adds the entry. Fix it on: ${list}.`
     );
   }
 

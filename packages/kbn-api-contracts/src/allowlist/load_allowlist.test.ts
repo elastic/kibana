@@ -12,6 +12,8 @@ import { writeFileSync, unlinkSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
+const prUrl = 'https://github.com/elastic/kibana/pull/1';
+
 describe('loadAllowlist', () => {
   const testDir = join(tmpdir(), 'kbn-api-contracts-test');
   const testAllowlistPath = join(testDir, 'test-allowlist.json');
@@ -50,6 +52,7 @@ describe('loadAllowlist', () => {
           method: 'delete',
           reason: 'Intentional removal',
           approvedBy: 'test-user',
+          prUrl,
         },
       ],
     };
@@ -76,6 +79,7 @@ describe('loadAllowlist', () => {
           method: 'get',
           reason: 'Expired entry',
           approvedBy: 'test-user',
+          prUrl,
           expiresAt: yesterday.toISOString().split('T')[0],
         },
         {
@@ -83,6 +87,7 @@ describe('loadAllowlist', () => {
           method: 'get',
           reason: 'Active entry',
           approvedBy: 'test-user',
+          prUrl,
           expiresAt: tomorrow.toISOString().split('T')[0],
         },
         {
@@ -90,6 +95,7 @@ describe('loadAllowlist', () => {
           method: 'get',
           reason: 'No expiration',
           approvedBy: 'test-user',
+          prUrl,
         },
       ],
     };
@@ -109,6 +115,7 @@ describe('loadAllowlist', () => {
           method: 'post',
           reason: 'Approved removal',
           approvedBy: 'test-user',
+          prUrl,
           oasdiffId: 'request-property-removed',
           source: '/components/schemas/Output/properties/name',
         },
@@ -130,6 +137,7 @@ describe('loadAllowlist', () => {
           method: 'post',
           reason: 'Intentional tightening',
           approvedBy: 'test-user',
+          prUrl,
           oasdiffId: 'kbn:request-additional-properties-tightened',
           source: '/components/schemas/Data_views_create_data_view_request_object',
         },
@@ -139,6 +147,38 @@ describe('loadAllowlist', () => {
     writeFileSync(testAllowlistPath, JSON.stringify(allowlist));
 
     expect(loadAllowlist(testAllowlistPath).entries).toHaveLength(1);
+  });
+
+  it.each([
+    ['is missing', undefined],
+    ['has the wrong protocol', 'http://github.com/elastic/kibana/pull/1'],
+    ['has the wrong host', 'https://example.com/elastic/kibana/pull/1'],
+    ['has the wrong path', 'https://github.com/elastic/kibana/issues/1'],
+    ['has a query', 'https://github.com/elastic/kibana/pull/1?tab=files'],
+    ['has a fragment', 'https://github.com/elastic/kibana/pull/1#discussion'],
+    ['has credentials', 'https://user:pass@github.com/elastic/kibana/pull/1'],
+    ['has a non-numeric PR number', 'https://github.com/elastic/kibana/pull/1a'],
+    ['has no PR number', 'https://github.com/elastic/kibana/pull/'],
+    ['points at a PR tab', 'https://github.com/elastic/kibana/pull/1/files'],
+  ])('rejects an entry whose prUrl %s', (_case, invalidPrUrl) => {
+    const allowlist = {
+      entries: [
+        {
+          path: '/api/fleet/outputs',
+          method: 'post',
+          reason: 'Approved removal',
+          approvedBy: 'test-user',
+          prUrl: invalidPrUrl,
+          oasdiffId: 'request-property-removed',
+        },
+      ],
+    };
+
+    writeFileSync(testAllowlistPath, JSON.stringify(allowlist));
+
+    expect(() => loadAllowlist(testAllowlistPath)).toThrow(
+      'Fix it on: POST /api/fleet/outputs (request-property-removed)'
+    );
   });
 
   it('loads the repository allowlist', () => {
@@ -155,6 +195,7 @@ describe('isAllowlisted', () => {
           method: 'delete',
           reason: 'Test',
           approvedBy: 'test-user',
+          prUrl,
         },
       ],
     };
@@ -171,6 +212,7 @@ describe('isAllowlisted', () => {
           method: 'delete',
           reason: 'Test',
           approvedBy: 'test-user',
+          prUrl,
         },
       ],
     };
@@ -186,6 +228,7 @@ describe('isAllowlisted', () => {
           method: 'delete',
           reason: 'Test',
           approvedBy: 'test-user',
+          prUrl,
         },
       ],
     };
@@ -207,6 +250,7 @@ describe('isAllowlisted', () => {
           method: 'post',
           reason: 'Legacy entry',
           approvedBy: 'test-user',
+          prUrl,
         },
       ],
     };
@@ -239,6 +283,7 @@ describe('isAllowlisted', () => {
           method: 'post',
           reason: 'Only suppress property removal',
           approvedBy: 'test-user',
+          prUrl,
           oasdiffId: 'request-property-removed',
         },
       ],
@@ -272,6 +317,7 @@ describe('isAllowlisted', () => {
           method: 'post',
           reason: 'Only suppress this specific location',
           approvedBy: 'test-user',
+          prUrl,
           source: '/components/schemas/Output/properties/name',
         },
       ],
@@ -305,6 +351,7 @@ describe('isAllowlisted', () => {
           method: 'post',
           reason: 'Fully scoped',
           approvedBy: 'test-user',
+          prUrl,
           oasdiffId: 'request-property-removed',
           source: '/components/schemas/Output/properties/name',
         },

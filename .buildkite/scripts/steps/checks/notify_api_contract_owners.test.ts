@@ -209,6 +209,10 @@ describe('buildCommentBody', () => {
       expect(step2).toContain(
         '   - add an approved entry to [`packages/kbn-api-contracts/allowlist.json`]'
       );
+      expect(step2).toContain(
+        "   - set the entry's `prUrl` to this PR's URL (`https://github.com/elastic/kibana/pull/<number>`).\n"
+      );
+      expect(step2).toContain('   - use the `oasdiffId` value from the table above');
       expect(step2).toContain(LABEL_BULLET);
       expect(step2).toContain(RELEASE_NOTE_BULLET);
       expect(step2.indexOf('allowlist.json')).toBeLessThan(step2.indexOf(LABEL_BULLET));
