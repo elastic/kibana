@@ -21,6 +21,13 @@ import {
 import { createLargeSchema } from './lib.test.util';
 
 describe('convert', () => {
+  test('documents integer numbers only when requested', () => {
+    const count = schema.number({ min: 1, meta: { integer: true, description: 'Count' } });
+    expect(convert(count).schema).toEqual({ type: 'integer', minimum: 1, description: 'Count' });
+    expect(convert(schema.number()).schema).toEqual({ type: 'number' });
+    expect(convert(schema.number({ meta: { integer: false } })).schema).toEqual({ type: 'number' });
+  });
+
   test('base case', () => {
     expect(convert(createLargeSchema())).toEqual({
       schema: {
@@ -425,8 +432,9 @@ describe('convert', () => {
   });
 
   test('strips internal "x-oas-" markers from converted schemas', () => {
+    const integer = schema.number({ meta: { integer: true } });
     const referencedSchema = schema.object(
-      { value: schema.string() },
+      { value: schema.string(), counts: schema.arrayOf(integer) },
       { meta: { id: 'optionalMarkerReferenceSchema' } }
     );
 
@@ -436,14 +444,14 @@ describe('convert', () => {
           inline: schema.maybe(
             schema.object({
               value: schema.arrayOf(schema.maybe(schema.string())),
-              value2: schema.number({ defaultValue: () => 42 }),
+              value2: schema.number({ defaultValue: () => 42, meta: { integer: true } }),
               value3: schema.maybe(
                 schema.object({ foo: schema.string({ maxLength: 33 }) }, { meta: { id: 'Value3' } })
               ),
-              value4: schema.oneOf([schema.string(), schema.maybe(schema.number())]),
+              value4: schema.oneOf([schema.string(), schema.maybe(integer)]),
               value5: schema.discriminatedUnion('type', [
                 schema.object(
-                  { type: schema.literal('1'), value: schema.maybe(schema.number()) },
+                  { type: schema.literal('1'), value: schema.maybe(integer) },
                   { meta: { id: 'one' } }
                 ),
                 schema.object(
@@ -465,6 +473,11 @@ describe('convert', () => {
     });
 
     expect(xOasKeys).toEqual([]);
+    expect(converted.schema).toHaveProperty('properties.inline.properties.value2.type', 'integer');
+    expect(converted.shared.optionalMarkerReferenceSchema).toHaveProperty(
+      'properties.counts.items.type',
+      'integer'
+    );
   });
 
   test('does not leak maybe metadata into later uses of the same shared schema', () => {

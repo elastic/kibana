@@ -22,6 +22,7 @@ import type { IContext } from '../context';
 
 const {
   META_FIELD_X_OAS_MAX_LENGTH,
+  META_FIELD_X_OAS_INTEGER,
   META_FIELD_X_OAS_MIN_LENGTH,
   META_FIELD_X_OAS_PLANNED_MAX_LENGTH,
   META_FIELD_X_OAS_PLANNED_MIN_LENGTH,
@@ -42,6 +43,13 @@ const renameField = (
   if (metaField in schema) {
     (schema as Record<string, unknown>)[extension] = (schema as Record<string, unknown>)[metaField];
     deleteField(schema, metaField);
+  }
+};
+
+export const processNumber = (schema: OpenAPIV3.SchemaObject): void => {
+  if (META_FIELD_X_OAS_INTEGER in schema) {
+    schema.type = 'integer';
+    deleteField(schema, META_FIELD_X_OAS_INTEGER);
   }
 };
 

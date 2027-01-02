@@ -12,6 +12,7 @@
  * by OpenAPI spec generator.
  */
 export const META_FIELD_X_OAS_OPTIONAL = 'x-oas-optional' as const;
+export const META_FIELD_X_OAS_INTEGER = 'x-oas-integer' as const;
 export const META_FIELD_X_OAS_MIN_LENGTH = 'x-oas-min-length' as const;
 export const META_FIELD_X_OAS_MAX_LENGTH = 'x-oas-max-length' as const;
 /** Advisory bounds of a reporting-mode string, rewritten to vendor extensions by the OAS generator. */
