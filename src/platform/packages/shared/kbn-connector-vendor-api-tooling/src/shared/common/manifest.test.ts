@@ -190,6 +190,10 @@ describe('HTML reference sources', () => {
       'servicenow-markdown',
       'https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md',
     ],
+    [
+      'checkpoint-docgen',
+      'https://sc1.checkpoint.com/documents/latest/APIs/data/v2.2.1/dynamic/apis.json',
+    ],
   ])('accepts a %s page as a source', (format, url) => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });

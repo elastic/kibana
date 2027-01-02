@@ -1,0 +1,19 @@
+overlay: 1.0.0
+info:
+  title: Check Point Management API corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas['com.checkpoint.management.web_api.core.handler.commands.session.login.v1_9.WebApiLoginRequest'].required
+    description: >-
+      apis.json marks user as required for login, with api-key as an alternative to password
+      only, but an API key logs in on its own: examples.json's "login with API key" example is
+      "Login with API key without user and password" and sends only api-key, as the connector does.
+      A login takes user with password, or api-key.
+    remove: true
+  - target: $.components.schemas['com.checkpoint.management.web_api.core.handler.commands.session.login.v1_9.WebApiLoginRequest'].anyOf
+    remove: true
+  - target: $.components.schemas['com.checkpoint.management.web_api.core.handler.commands.session.login.v1_9.WebApiLoginRequest']
+    update:
+      anyOf:
+        - required: [user, password]
+        - required: [api-key]

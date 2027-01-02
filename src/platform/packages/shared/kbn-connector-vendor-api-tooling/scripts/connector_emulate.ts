@@ -40,6 +40,7 @@ import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_source
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
 import type { VendorSpecs } from '../src/shared/spec/load_vendor_specs';
 import { loadVendorSpecs } from '../src/shared/spec/load_vendor_specs';
+import { decodeFetchedText } from '../src/shared/spec/decode_fetched_text';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');
@@ -51,7 +52,7 @@ const fetchText = async (url: string): Promise<string> => {
   if (!response.ok) {
     throw new HttpStatusError(response.status, response.statusText);
   }
-  return response.text();
+  return decodeFetchedText(new Uint8Array(await response.arrayBuffer()));
 };
 
 /** Loads the CA from `directory`, creating it on first use, so Kibana's trust survives restarts. */

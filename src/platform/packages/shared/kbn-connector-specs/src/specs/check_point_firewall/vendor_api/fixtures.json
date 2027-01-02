@@ -1,0 +1,176 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      }
+    ]
+  },
+  "addAccessRule": {
+    "looseInputs": {
+      "reason": "position is an anyOf of a rule number (integer), top or bottom (string enum) and a relative-position object. The input is a string that its pattern limits to top, bottom or a rule number, and the handler sends a rule number as a JSON number (toPosition in rule_actions.ts), so every value it accepts is one of the vendor's; the check compares the string with the string branch only.",
+      "inputs": [
+        "position"
+      ]
+    }
+  },
+  "addNetwork": {
+    "input": [
+      {
+        "subnet": "192.0.2.0",
+        "maskLength": 24
+      },
+      {
+        "subnet": "192.0.2.0",
+        "subnetMask": "255.255.255.0"
+      }
+    ]
+  },
+  "deleteHost": {
+    "input": [
+      {
+        "name": "block_192.0.2.1"
+      },
+      {
+        "uid": "9423d36f-2d66-4754-b9e2-e7f4493756d4"
+      }
+    ]
+  },
+  "listGateways": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-gateways-and-servers"
+      }
+    ]
+  },
+  "listThreatIndicators": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-threat-indicators"
+      }
+    ]
+  },
+  "showAccessRulebase": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-access-rulebase"
+      }
+    ]
+  },
+  "showGroup": {
+    "input": [
+      {
+        "name": "Blocked_IPs"
+      },
+      {
+        "uid": "9423d36f-2d66-4754-b9e2-e7f4493756d4"
+      }
+    ],
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-group"
+      }
+    ]
+  },
+  "showHost": {
+    "input": [
+      {
+        "name": "block_192.0.2.1"
+      },
+      {
+        "uid": "9423d36f-2d66-4754-b9e2-e7f4493756d4"
+      }
+    ],
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-host"
+      }
+    ]
+  },
+  "showNetwork": {
+    "input": [
+      {
+        "name": "block_192.0.2.0_24"
+      },
+      {
+        "uid": "9423d36f-2d66-4754-b9e2-e7f4493756d4"
+      }
+    ],
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-network"
+      }
+    ]
+  },
+  "showTask": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/show-task"
+      }
+    ]
+  },
+  "updateGroupMembers": {
+    "input": [
+      {
+        "name": "Blocked_IPs",
+        "addMembers": [
+          "block_192.0.2.1"
+        ]
+      },
+      {
+        "uid": "9423d36f-2d66-4754-b9e2-e7f4493756d4",
+        "removeMembers": [
+          "block_192.0.2.1"
+        ]
+      }
+    ]
+  },
+  "verifyPolicy": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/web_api/login"
+      },
+      {
+        "method": "POST",
+        "path": "/web_api/verify-policy"
+      }
+    ]
+  }
+}

@@ -14,6 +14,7 @@ import { convertSmithy } from '../convert/smithy/convert_smithy';
 import { isSmithyModel } from '../convert/smithy/smithy_model';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
+import { loadCheckPointDocgen } from './load_checkpoint_docgen';
 import { loadMarkdownReference } from './load_markdown_reference';
 import { loadQualysReference } from './load_qualys_reference';
 import { loadTenableScReference } from './load_tenable_sc_reference';
@@ -72,6 +73,10 @@ export const loadVendorSpec = async (
           ? await loadQualysReference({ url, pages, fetchText })
           : await loadTenableScReference({ url, pages, fetchText }),
     };
+  }
+  if (declaredFormat === 'checkpoint-docgen') {
+    const document = await loadCheckPointDocgen({ url, fetchText });
+    return { format: declaredFormat, ...apiVersionOf(document), document };
   }
   if (isHtmlFormat(declaredFormat)) {
     // Vendors that version their page put the version in the file's name (`…_v6.16.0.html`).

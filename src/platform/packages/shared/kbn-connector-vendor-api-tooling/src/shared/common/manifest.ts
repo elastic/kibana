@@ -23,6 +23,8 @@ export const isMarkdownFormat = (
  * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
  * (`duo-html`, `servicenow-markdown`); Tenable Security Center's (`tenable-sc-html`) and Qualys's
  * (`qualys-reference-html`) are a page per operation, fetched from the `pages` the source lists.
+ * Check Point's (`checkpoint-docgen`) is the JSON its reference app reads, `apis.json` and the
+ * `examples.json` next to it.
  */
 export const htmlSourceFormatSchema = lazySchema(() =>
   z.enum([
@@ -33,6 +35,7 @@ export const htmlSourceFormatSchema = lazySchema(() =>
     'servicenow-markdown',
     'tenable-sc-html',
     'qualys-reference-html',
+    'checkpoint-docgen',
   ])
 );
 

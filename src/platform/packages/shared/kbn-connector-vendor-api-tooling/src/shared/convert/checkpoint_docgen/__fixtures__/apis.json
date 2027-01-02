@@ -1,0 +1,539 @@
+{
+  "path": "web_api",
+  "version": "v2.2.1",
+  "commands": [
+    {
+      "name": {
+        "web": "login",
+        "cli": "login"
+      },
+      "type": "other",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json",
+          "description": "Send JSON object to use the API Web Services"
+        }
+      ],
+      "request": "com.checkpoint.management.web_api.core.handler.commands.session.login.v1_9.WebApiLoginRequest",
+      "response": {
+        "on-success": {
+          "web": {
+            "status-code": "200",
+            "object": {
+              "name": "object",
+              "object-name": "com.checkpoint.management.web_api.core.handler.commands.session.login.WebApiLoginReply"
+            }
+          }
+        },
+        "on-failure": {
+          "web": {
+            "status-code": "400,401,403,404,409,429,500,501",
+            "object": {
+              "name": "object",
+              "object-name": "com.checkpoint.management.web_api_is.core.handler.base.reply.validation.ApiValidationErrorReply"
+            }
+          }
+        }
+      },
+      "description": "Log in to the server with username and password. The server shows your session unique identifier. Enter this session unique identifier in the 'X-chkp-sid' header of each request.",
+      "documented": true,
+      "deprecated": false
+    },
+    {
+      "name": {
+        "web": "add-host",
+        "cli": "add host"
+      },
+      "type": "add",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json",
+          "description": "Send JSON object to use the API Web Services"
+        },
+        {
+          "name": "X-chkp-sid",
+          "value": "string token",
+          "description": "Session unique identifier as it returned by the login request"
+        }
+      ],
+      "request": "com.checkpoint.management.web_api.core.handler.objects.network_objects.host.HostRequestNew",
+      "response": {
+        "on-success": {
+          "web": {
+            "status-code": "200",
+            "object": {
+              "name": "object",
+              "object-name": "com.checkpoint.management.web_api.core.handler.objects.network_objects.host.HostReply"
+            }
+          }
+        },
+        "on-failure": {
+          "web": {
+            "status-code": "400,401,403,404,409,429,500,501",
+            "object": {
+              "name": "object",
+              "object-name": "com.checkpoint.management.web_api_is.core.handler.base.reply.validation.ApiValidationErrorReply"
+            }
+          }
+        }
+      },
+      "description": "Create new object. The object’s name must be unique — see show-objects.",
+      "documented": true,
+      "deprecated": false
+    }
+  ],
+  "objects": [
+    {
+      "name": "com.checkpoint.management.web_api.core.handler.commands.session.login.v1_9.WebApiLoginRequest",
+      "description": "",
+      "required-fields": [
+        {
+          "name": "user",
+          "description": "Administrator user name.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": true,
+          "field-in-request": true,
+          "field-alternatives": [],
+          "requiredForRequestTypes": [
+            "all"
+          ]
+        },
+        {
+          "name": "password",
+          "description": "Administrator password.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": true,
+          "field-in-request": true,
+          "field-alternatives": [
+            {
+              "name": "api-key",
+              "description": "Administrator API key. When using api-key, there is no need to send user/password parameters.",
+              "types": [
+                {
+                  "name": "string"
+                }
+              ],
+              "deprecated": false,
+              "default-value": "",
+              "aliases": [],
+              "required": true,
+              "field-in-request": true
+            }
+          ],
+          "requiredForRequestTypes": [
+            "all"
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "name": "continue-last-session",
+          "description": "When 'continue-last-session' is set to 'True', the new session would continue where the last session was stopped. This option is available when the administrator has only one session that can be continued. If there is more than one session, see 'switch-session' API.",
+          "types": [
+            {
+              "name": "boolean"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "false",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        },
+        {
+          "name": "domain",
+          "description": "Use domain to login to specific domain. Domain can be identified by name or UID.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        },
+        {
+          "name": "session-timeout",
+          "description": "Session expiration timeout in seconds. Default 600 seconds.",
+          "types": [
+            {
+              "name": "integer"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        }
+      ],
+      "under-more-fields": []
+    },
+    {
+      "name": "com.checkpoint.management.web_api.core.handler.commands.session.login.WebApiLoginReply",
+      "description": "",
+      "fields": [
+        {
+          "name": "sid",
+          "description": "Session unique identifier. Enter this session unique identifier in the 'X-chkp-sid' header of each request.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "api-server-version",
+          "description": "API Server version.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "last-login-was-at",
+          "description": "Timestamp when administrator last accessed the management server.",
+          "types": [
+            {
+              "name": "object",
+              "object-name": "com.checkpoint.management.web_api_is.common.objects.ApiDateReply"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "session-timeout",
+          "description": "Session expiration timeout in seconds.",
+          "types": [
+            {
+              "name": "integer"
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "under-more-fields": []
+    },
+    {
+      "name": "com.checkpoint.management.web_api_is.common.objects.ApiDateReply",
+      "description": "",
+      "fields": [
+        {
+          "name": "iso-8601",
+          "description": "Date and time represented in international ISO 8601 format.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "posix",
+          "description": "Number of milliseconds that have elapsed since 00:00:00, 1 January 1970.",
+          "types": [
+            {
+              "name": "integer"
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "under-more-fields": []
+    },
+    {
+      "name": "com.checkpoint.management.web_api.core.handler.objects.network_objects.host.HostRequestNew",
+      "description": "",
+      "required-fields": [
+        {
+          "name": "name",
+          "description": "Object name. Must be unique in the domain.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": true,
+          "field-in-request": true,
+          "field-alternatives": [],
+          "requiredForRequestTypes": [
+            "all"
+          ]
+        },
+        {
+          "name": "ip-address",
+          "description": "IPv4 or IPv6 address. If both addresses are required use ipv4-address and ipv6-address fields explicitly.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": true,
+          "field-in-request": true,
+          "field-alternatives": [
+            {
+              "name": "ipv4-address",
+              "description": "IPv4 address.",
+              "types": [
+                {
+                  "name": "string"
+                }
+              ],
+              "deprecated": false,
+              "default-value": "",
+              "aliases": [],
+              "required": true,
+              "field-in-request": true
+            },
+            {
+              "name": "ipv6-address",
+              "description": "IPv6 address.",
+              "types": [
+                {
+                  "name": "string"
+                }
+              ],
+              "deprecated": false,
+              "default-value": "",
+              "aliases": [],
+              "required": true,
+              "field-in-request": true
+            }
+          ],
+          "requiredForRequestTypes": [
+            "all"
+          ]
+        }
+      ],
+      "fields": [
+        {
+          "name": "interfaces",
+          "description": "Host interfaces.",
+          "types": [
+            {
+              "name": "object",
+              "object-name": "com.checkpoint.management.web_api.core.handler.objects.network_objects.host.interfaces.HostInterfaceRequestNew"
+            },
+            {
+              "name": "list",
+              "element-type": {
+                "name": "object",
+                "object-name": "com.checkpoint.management.web_api.core.handler.objects.network_objects.host.interfaces.HostInterfaceRequestNew"
+              }
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        }
+      ],
+      "under-more-fields": [
+        {
+          "name": "set-if-exists",
+          "description": "If another object with the same identifier already exists, it will be updated. The command behaviour will be the same as if originally a set command was called. Pay attention that original object's fields will be overwritten by the fields provided in the request payload!",
+          "types": [
+            {
+              "name": "boolean"
+            }
+          ],
+          "deprecated": false,
+          "default-value": "false",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        },
+        {
+          "name": "color",
+          "description": "Color of the object. Should be one of existing colors.",
+          "types": [
+            {
+              "name": "string",
+              "valid-values": [
+                "black",
+                "blue",
+                "red"
+              ]
+            }
+          ],
+          "deprecated": false,
+          "default-value": "black",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        },
+        {
+          "name": "groups",
+          "description": "Collection of group identifiers.",
+          "types": [
+            {
+              "name": "string"
+            },
+            {
+              "name": "list",
+              "element-type": {
+                "name": "string"
+              }
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        },
+        {
+          "name": "tags",
+          "description": "Collection of tag identifiers.",
+          "types": [
+            {
+              "name": "string"
+            },
+            {
+              "name": "list",
+              "element-type": {
+                "name": "string"
+              }
+            }
+          ],
+          "deprecated": false,
+          "default-value": "",
+          "aliases": [],
+          "required": false,
+          "field-in-request": true,
+          "field-alternatives": []
+        }
+      ]
+    },
+    {
+      "name": "com.checkpoint.management.web_api.core.handler.objects.network_objects.host.HostReply",
+      "description": "",
+      "fields": [
+        {
+          "name": "name",
+          "description": "Object name. Must be unique in the domain.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "uid",
+          "description": "Object unique identifier.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "groups",
+          "description": "Level of details in the output corresponds to the number of details for search. This table shows the level of details in the Standard level.",
+          "types": [
+            {
+              "name": "list",
+              "element-type": {
+                "name": "object",
+                "object-name": "com.checkpoint.management.web_api_is.common.objects.ApiObjectStandardIdentifier"
+              }
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "ipv4-address",
+          "description": "IPv4 host address.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "under-more-fields": []
+    },
+    {
+      "name": "com.checkpoint.management.web_api_is.core.handler.base.reply.validation.ApiValidationErrorReply",
+      "description": "",
+      "fields": [
+        {
+          "name": "message",
+          "description": "Operation status.",
+          "types": [
+            {
+              "name": "string"
+            }
+          ],
+          "deprecated": false
+        },
+        {
+          "name": "code",
+          "description": "Error code.",
+          "types": [
+            {
+              "name": "string",
+              "valid-values": [
+                "generic_error",
+                "generic_err_invalid_syntax",
+                "generic_err_invalid_parameter_name",
+                "not_implemented",
+                "generic_internal_error"
+              ]
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "under-more-fields": []
+    },
+    {
+      "requestType": "any",
+      "name": "java.lang.Object",
+      "show": true,
+      "common": false,
+      "description": "",
+      "fields": [],
+      "under-more-fields": [],
+      "required-fields": []
+    }
+  ]
+}

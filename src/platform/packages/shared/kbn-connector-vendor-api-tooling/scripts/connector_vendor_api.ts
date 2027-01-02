@@ -42,6 +42,7 @@ import { updateVendorApi } from '../src/record_connectors/record/update_vendor_a
 import { errorMessage } from '../src/emulator/schema/error_message';
 import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
+import { decodeFetchedText } from '../src/shared/spec/decode_fetched_text';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -97,7 +98,7 @@ const readBounded = async (response: Response, url: string): Promise<string> => 
     }
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return decodeFetchedText(Buffer.concat(chunks));
 };
 
 const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
@@ -509,7 +510,8 @@ run(
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
                      page, whose url is that page: threatq-html (Aglio), otx-html (raml2html),
-                     abuseipdb-html (Slate), duo-html (Duo's) or servicenow-markdown (a topic of ServiceNow's). Or graphql, whose url serves SDL
+                     abuseipdb-html (Slate), duo-html (Duo's) or servicenow-markdown (a topic of ServiceNow's). Or
+                     checkpoint-docgen, whose url is the apis.json of Check Point's reference. Or graphql, whose url serves SDL
                      or an introspection result, mcp, whose url serves a tools/list result, or
                      openrpc, whose url serves an OpenRPC document. Or a JSON-RPC reference with a
                      page per method, whose url the --pages are relative to: zabbix-html or
