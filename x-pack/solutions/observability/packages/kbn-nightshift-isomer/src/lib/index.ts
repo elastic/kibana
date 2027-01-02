@@ -5,5 +5,5 @@
  * 2.0.
  */
 
-export { capitalize, LIST_ITEM, oneLine, splitLead, truncateAtSentence } from './text';
+export { LIST_ITEM, oneLine, plainMarkdown, splitLead, truncateAtSentence } from './text';
 export { timeTagsToText } from './time_tags_to_text';

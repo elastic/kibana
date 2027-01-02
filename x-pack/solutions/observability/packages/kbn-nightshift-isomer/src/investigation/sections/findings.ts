@@ -6,55 +6,83 @@
  */
 
 import { md, serializeMarkdown } from '@elastic/isomer-sdk/markdown';
-import { oneLine, splitLead } from '../../lib';
+import { i18n } from '@kbn/i18n';
+import { LIST_ITEM, oneLine, splitLead } from '../../lib';
+import { affectedLabel, moreLabel } from '../labels';
 import type { NotifiableInvestigation } from '../types';
-
-const MAX_AFFECTED = 5;
+import { MAX_AFFECTED } from './affected';
 
 export const FINDING_LABELS = {
-  happened: 'What happened',
-  impact: 'Impact',
-  conclusion: 'Conclusion',
+  happened: i18n.translate('xpack.nightshiftIsomer.investigation.finding.happened', {
+    defaultMessage: 'What happened',
+  }),
+  impact: i18n.translate('xpack.nightshiftIsomer.investigation.finding.impact', {
+    defaultMessage: 'Impact',
+  }),
+  conclusion: i18n.translate('xpack.nightshiftIsomer.investigation.finding.conclusion', {
+    defaultMessage: 'Conclusion',
+  }),
 } as const;
 
+export type FindingKind = keyof typeof FINDING_LABELS;
+
 export interface Finding {
-  kind: keyof typeof FINDING_LABELS;
+  kind: FindingKind;
   lead: string;
   detail: string;
-  /** Kept whole after the detail is cut, so a long detail cannot drop it. */
-  tail?: string;
+  /** What the impact chart shows, cut on its own so a long detail cannot drop it. */
+  evidence?: string;
 }
 
-const affectedLine = (impact: NotifiableInvestigation['impact']): string => {
-  const names = (impact?.entities ?? []).map(({ name }) => oneLine(name)).filter(Boolean);
+/** Returns a finding's text as Markdown, quoting a conclusion that is not a list. */
+export const findingBody = (kind: FindingKind, text: string): string =>
+  serializeMarkdown(
+    kind === 'conclusion' && !LIST_ITEM.test(text)
+      ? md.blockquote(md.authored(text))
+      : md.authored(text)
+  );
+
+const affectedLine = (entities: ReadonlyArray<{ name: string }> = []): string => {
+  const names = entities.map(({ name }) => oneLine(name)).filter(Boolean);
   if (names.length === 0) {
     return '';
   }
   const hidden = names.length - MAX_AFFECTED;
   return serializeMarkdown(
     md.paragraph(
-      'Affected: ',
+      affectedLabel(),
+      ' ',
       ...names
         .slice(0, MAX_AFFECTED)
         .flatMap((name, index) => (index > 0 ? [', ', md.code(name)] : [md.code(name)])),
-      ...(hidden > 0 ? [` +${hidden} more`] : [])
+      ...(hidden > 0 ? [` ${moreLabel(hidden)}`] : [])
     )
   );
 };
 
-/** Reads the findings an investigation has, in display order. */
+/** The impact leads with its summary, else with what its chart shows, else with who is affected. */
+const impactOf = (impact: NotifiableInvestigation['impact']): Finding | undefined => {
+  const summary = impact?.summary?.trim();
+  const evidence = impact?.description?.trim() ?? '';
+  if (summary) {
+    const { lead, rest } = splitLead(summary);
+    return { kind: 'impact', lead, detail: rest, evidence };
+  }
+  if (evidence && !evidence.startsWith('|')) {
+    const { lead, rest } = splitLead(evidence);
+    return { kind: 'impact', lead, detail: rest };
+  }
+  const lead = affectedLine(impact?.entities);
+  return lead || evidence ? { kind: 'impact', lead, detail: '', evidence } : undefined;
+};
+
+/** Reads the findings an investigation has, in display order: each one's first sentence, and the rest. */
 export const findingsOf = ({ summary, verdict, impact }: NotifiableInvestigation): Finding[] => {
   const happened = summary?.trim() ? splitLead(summary) : undefined;
-  const impacted = impact?.summary?.trim() ? splitLead(impact.summary) : undefined;
-  const affected = affectedLine(impact);
   const concluded = verdict?.trim() ? splitLead(verdict) : undefined;
   const found: Array<Finding | undefined> = [
     happened && { kind: 'happened', lead: happened.lead, detail: happened.rest },
-    impacted
-      ? { kind: 'impact', lead: impacted.lead, detail: impacted.rest, tail: affected }
-      : affected
-        ? { kind: 'impact', lead: affected, detail: '' }
-        : undefined,
+    impactOf(impact),
     concluded && { kind: 'conclusion', lead: concluded.lead, detail: concluded.rest },
   ];
   // A lead another finding already states moves into its details, so no sentence is lost.

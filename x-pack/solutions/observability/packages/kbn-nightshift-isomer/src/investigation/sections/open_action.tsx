@@ -8,13 +8,14 @@
 import React from 'react';
 import type { ReactElement } from 'react';
 import { primitives } from '../../primitives';
+import { openInvestigationLabel } from '../labels';
 
 const { Actions } = primitives;
 
 export const renderOpenAction = (url: string): ReactElement => (
   <Actions>
     <Actions.Button url={url} primary>
-      View Full Investigation
+      {openInvestigationLabel()}
     </Actions.Button>
   </Actions>
 );

@@ -84,7 +84,7 @@ const chartIndex = (blocks: SlackBlock[]): number =>
   blocks.findIndex(({ type }) => type === 'data_visualization');
 
 describe('renderInvestigationSlackMessage', () => {
-  it('draws the impact chart natively after the leads, outside the details', async () => {
+  it('draws the impact chart natively between the leads and the conclusion, outside the details', async () => {
     const { blocks, withoutNativeBlocks } = await render({ investigation: withChart() });
     const chart = chartIndex(blocks);
     const container = blocks.findIndex(({ type }) => type === 'container');
@@ -92,6 +92,7 @@ describe('renderInvestigationSlackMessage', () => {
     expect(chart).toBeGreaterThan(-1);
     expect(chart).toBeLessThan(container);
     expect(JSON.stringify(blocks.slice(0, chart))).toContain('Checkout errors for 12% of users.');
+    expect(JSON.stringify(blocks.slice(chart + 1, container))).toContain('Conclusion');
     expect(blocks[chart]).toEqual({
       type: 'data_visualization',
       title: 'Checkout error rate',
@@ -266,14 +267,13 @@ describe('renderInvestigationSlackMessage', () => {
     });
   });
 
-  it('shows a lead sentence per finding, and the rest in one closed full-width card', async () => {
+  it('heads each lead sentence, and folds the rest into one closed full-width card', async () => {
     const message = await render({ automationName: 'Prod critical alerts' });
     const { blocks } = message;
     const container = blocks.findIndex(({ type }) => type === 'container');
 
-    expect(blocks.slice(0, 2).map(({ type }) => type)).toEqual(['header', 'context']);
+    expect(blocks.slice(0, 3).map(({ type }) => type)).toEqual(['header', 'rich_text', 'context']);
     expect(blocks.slice(container).map(({ type }) => type)).toEqual(['container', 'actions']);
-    expect(blocks.slice(2, container)).toHaveLength(3);
     expect(sectionTitles(message)).toEqual(['Investigation details']);
     expect(blocks[container]).toMatchObject({
       is_collapsible: true,
@@ -281,14 +281,24 @@ describe('renderInvestigationSlackMessage', () => {
       width: 'full',
     });
     expect(blocks[1]).toMatchObject({
-      elements: [{ text: 'Severity: High  ·  Automation: Prod critical alerts' }],
+      elements: [{ elements: [{ type: 'tag', text: 'High', color: 'orange' }] }],
     });
+    expect(blocks[2]).toMatchObject({ elements: [{ text: 'Automation: Prod critical alerts' }] });
     expect(blocks.at(-1)).toMatchObject({
-      elements: [{ type: 'button', text: { text: 'View Full Investigation' }, url: URL }],
+      elements: [{ type: 'button', text: { text: 'Open investigation' }, url: URL }],
     });
+    expect(JSON.stringify(blocks)).not.toContain('payments-api leaks connections');
+    expect(
+      blocks
+        .slice(3, container)
+        .filter(({ type }) => type === 'header')
+        .map((block) => ({ text: (block.text as { text: string }).text, level: block.level }))
+    ).toEqual([
+      { text: 'What happened', level: 2 },
+      { text: 'Impact', level: 2 },
+      { text: 'Conclusion', level: 2 },
+    ]);
     const leads = leadsOf(message);
-    expect(leads.indexOf('What happened')).toBeLessThan(leads.indexOf('Impact'));
-    expect(leads.indexOf('Impact')).toBeLessThan(leads.indexOf('Conclusion'));
     expect(leads).toContain('Connection pool exhausted.');
     expect(leads).not.toContain('It started after the deploy');
     expect(detailsOf(message)).toContain('It started after the deploy');
@@ -332,133 +342,50 @@ describe('renderInvestigationSlackMessage', () => {
     expect(json).toContain('"text":"Tested:","style":{"bold":true}');
     expect(json).not.toContain('- **Tested');
     expect(json).not.toContain('**');
-    expect(text).toContain('View Full Investigation: ' + URL);
+    expect(text).toContain('Open investigation: ' + URL);
   });
 
-  it('shows each hypothesis with its result under it, without how it was tested', async () => {
-    const message = await render({
-      investigation: completed({
-        hypotheses: [
-          {
-            candidate: 'payments-api leaks connections',
-            confidence: 0.86,
-            status: 'confirmed',
-            reason: '**Tested:** pool stats. **Result:** pool hit its max at 14:03.',
-          },
-          {
-            candidate: 'Inline bold colon',
-            confidence: 0.6,
-            status: 'confirmed',
-            reason: '**Result:** **payments-api**: the pool reached 100 connections.',
-          },
-          {
-            candidate: 'Plain',
-            confidence: 0.5,
-            status: 'confirmed',
-            reason: '**Tested:** pool stats.\nNo marker here.',
-          },
-        ],
-      }),
-    });
-    const details = detailsOf(message);
-
-    expect(details).toContain('payments-api leaks connections');
-    expect(details).toContain('Confirmed · 86%');
-    expect(details).toContain('pool hit its max at 14:03.');
-    expect(details).not.toContain('pool stats');
-    expect(details).toContain('the pool reached 100 connections.');
-    expect(details).toContain('No marker here.');
-    expect(details.match(/"text":"Result:"/g)).toHaveLength(2);
-    expect(details).not.toContain('"type":"table"');
-  });
-
-  it('shows at most three confirmed hypotheses, most confident first', async () => {
-    const hypothesis = (candidate: string, confidence: number, status: string) => ({
-      candidate,
-      confidence,
-      status,
-    });
-    const { blocks } = await render({
-      investigation: completed({
-        hypotheses: [
-          hypothesis('A', 0.6, 'confirmed'),
-          hypothesis('B', 0.9, 'confirmed'),
-          hypothesis('C', 0.7, 'confirmed'),
-          hypothesis('E', 0.5, 'confirmed'),
-          hypothesis('D', 0.95, 'investigating'),
-        ],
-      }),
-    });
-    const text = JSON.stringify(blocks);
-
-    expect(text.indexOf('"B"')).toBeLessThan(text.indexOf('"C"'));
-    expect(text.indexOf('"C"')).toBeLessThan(text.indexOf('"A"'));
-    expect(text).not.toContain('"E"');
-    expect(text).not.toContain('"D"');
-  });
-
-  it('falls back to the leading open hypothesis and never shows dismissed ones', async () => {
-    const { blocks } = await render({
-      investigation: completed({
-        hypotheses: [
-          { candidate: 'Gone', confidence: 0.99, status: 'dismissed' },
-          { candidate: 'Maybe', confidence: 0.4, status: 'investigating' },
-          { candidate: 'Less likely', confidence: 0.2, status: 'investigating' },
-        ],
-      }),
-    });
-
-    const json = JSON.stringify(blocks);
-
-    expect(json).toContain('Maybe');
-    expect(json).toContain('Investigating · 40%');
-    expect(json).not.toContain('Gone');
-    expect(json).not.toContain('Less likely');
-  });
-
-  it('shows the result of an open hypothesis, not how it would be settled', async () => {
-    const message = await render({
-      investigation: completed({
-        hypotheses: [
-          {
-            candidate: 'Retry storm',
-            confidence: 0.4,
-            status: 'investigating',
-            reason:
-              '**Tested:** retry rate.\n**Result:** retries doubled at 14:05. Unresolved.\n**Settled by:** Refuted if retries stay flat after the rollback; confirmed if they fall.',
-          },
-        ],
-      }),
-    });
-    const details = detailsOf(message);
-
-    expect(details).toContain('retries doubled at 14:05. Unresolved.');
-    expect(details).not.toContain('Settled by');
-    expect(details).not.toContain('retries stay flat');
-  });
-
-  it('lists every pending proposal in the details, not in the leads', async () => {
-    const message = await render({
-      investigation: completed({
-        recommendations: [
-          {
-            title: 'Roll back payments-api to v1.41',
-            impact: 'low',
-            confidence: 'high',
-          },
-          { title: 'Raise the pool limit' },
-        ],
-      }),
-    });
-    const details = detailsOf(message);
-
-    expect(details).toContain('Proposed actions');
-    expect(details).toContain('Roll back payments-api to v1.41');
-    expect(details.indexOf('Roll back payments-api to v1.41')).toBeLessThan(
-      details.indexOf('Raise the pool limit')
+  it('counts the proposed actions in the summary without listing them', async () => {
+    const recommendations = [
+      { title: 'Raise the pool limit' },
+      { title: 'Page the payments team', confidence: 'low' as const },
+      { title: 'Roll back payments-api to v1.41', confidence: 'high' as const },
+      { title: 'Add a pool alert', confidence: 'medium' as const },
+    ];
+    const blocks = JSON.stringify(
+      (await render({ investigation: completed({ recommendations }) })).blocks
     );
-    expect(details).toContain('(Low impact · High confidence)');
-    expect(leadsOf(message)).not.toContain('Roll back');
+
+    expect(blocks).toContain('4 actions need review');
+    expect(blocks).not.toContain('Proposed actions');
+    expect(blocks).not.toContain('Roll back payments-api to v1.41');
+  });
+
+  it('says when the summary was last updated, and only calls it finished once it is', async () => {
+    const updatedAt = '2026-11-03T14:30:00Z';
+    const contextOf = async (inProgress: boolean) =>
+      JSON.stringify(
+        (
+          await render({
+            investigation: completed({ updated_at: updatedAt, in_progress: inProgress }),
+          })
+        ).blocks.find(({ type }) => type === 'context')
+      );
+
+    expect(await contextOf(false)).toContain('Finished');
+    expect(await contextOf(true)).toContain('Updated');
+    expect(await contextOf(true)).not.toContain('Finished');
+  });
+
+  it('calls a completed message finished while the run that sends it is still in progress', async () => {
+    const { blocks } = await render({
+      investigation: completed({ updated_at: '2026-11-03T14:30:00Z', in_progress: true }),
+      phase: 'completed',
+    });
+    const context = JSON.stringify(blocks.find(({ type }) => type === 'context'));
+
+    expect(context).toContain('Finished');
+    expect(context).not.toContain('Updated');
   });
 
   it('keeps the affected entities when the impact text is long', async () => {
@@ -469,6 +396,120 @@ describe('renderInvestigationSlackMessage', () => {
 
     expect(detailsOf(message)).toContain('checkout');
     expect(detailsOf(message)).toContain('Affected');
+  });
+
+  it('names the trigger beside the time in the summary, with the emoji for its icon beside its type', async () => {
+    const message = await render({
+      investigation: completed({
+        trigger: { type: 'alert', title: 'Checkout latency', automated: true },
+      }),
+    });
+
+    expect(JSON.stringify(message.blocks[2])).toContain(
+      'Trigger (automated)  ·  ⚠️ Alert: Checkout latency'
+    );
+  });
+
+  it('puts what the impact chart shows in the details', async () => {
+    const description = 'Errors began with the 14:02 deploy.';
+    const investigation = completed({
+      impact: { summary: 'Checkout errors for 12% of users.', description },
+    });
+
+    expect(detailsOf(await render({ investigation }))).toContain(description);
+  });
+
+  it('lists the affected entities with their descriptions when any has one', async () => {
+    const message = await render({
+      investigation: completed({
+        impact: {
+          summary: 'Checkout failed. Orders were rejected.',
+          entities: [
+            { name: 'checkout', description: 'p99 rose to **2s**.' },
+            { name: 'payments' },
+          ],
+        },
+      }),
+    });
+    const details = detailsOf(message);
+
+    expect(details).toContain('"type":"rich_text_list","style":"bullet"');
+    expect(details).toContain('p99 rose to ');
+    expect(details).toContain('payments');
+  });
+
+  it("leaves a Markdown table out of an affected entity's one-line description", async () => {
+    const details = detailsOf(
+      await render({
+        investigation: completed({
+          impact: {
+            summary: 'Checkout failed.',
+            entities: [
+              {
+                name: 'payments',
+                description:
+                  'Calls fail while each pod restarts:\n\n| Restart | Failed |\n| --- | --- |\n| 1 | 212 |',
+              },
+            ],
+          },
+        }),
+      })
+    );
+
+    expect(details).toContain('Calls fail while each pod restarts.');
+    expect(details).not.toContain('| Restart');
+  });
+
+  it('renders an entity whose description is only a table', async () => {
+    const details = detailsOf(
+      await render({
+        investigation: completed({
+          impact: {
+            summary: 'Checkout failed.',
+            entities: [{ name: 'payments', description: '| Restart |\n| --- |\n| 1 |' }],
+          },
+        }),
+      })
+    );
+
+    expect(details).toContain('payments');
+    expect(details).not.toContain('Restart');
+  });
+
+  it('cuts a long table between rows', async () => {
+    const rows = Array.from({ length: 60 }, (_, index) => `| 14:${index} | ${'x'.repeat(30)} |`);
+    const details = detailsOf(
+      await render({
+        investigation: completed({
+          impact: {
+            summary: 'Checkout failed.',
+            description: ['| Time | Error |', '| --- | --- |', ...rows].join('\n'),
+          },
+        }),
+      })
+    );
+
+    expect(details).toContain('14:5');
+    expect(details).not.toContain('14:59');
+    expect(details).not.toContain('x…');
+  });
+
+  it('leads the impact with what its chart shows, or who is affected, when it has no summary', async () => {
+    const entities = [{ name: 'checkout' }, { name: 'payments' }];
+    const described = await render({
+      investigation: completed({
+        impact: { description: 'Errors hit 14%. They fell after the rollback.', entities },
+      }),
+    });
+    const named = await render({
+      investigation: completed({ impact: { entities }, summary: 'It broke.', verdict: undefined }),
+    });
+
+    expect(leadsOf(described)).toContain('Errors hit 14%.');
+    expect(detailsOf(described)).toContain('They fell after the rollback.');
+    expect(leadsOf(named)).toContain('Affected:');
+    expect(leadsOf(named)).toContain('payments');
+    expect(sectionTitles(named)).toEqual([]);
   });
 
   it('caps the impact entities', async () => {
@@ -515,26 +556,22 @@ describe('renderInvestigationSlackMessage', () => {
     });
 
     expect((blocks[0].text as { text: string }).text.length).toBeLessThanOrEqual(200);
-    expect((blocks[1].elements as Array<{ text: string }>)[0].text.length).toBeLessThan(600);
+    const context = blocks.find(({ type }) => type === 'context');
+    expect((context?.elements as Array<{ text: string }>)[0].text.length).toBeLessThan(600);
     expect(blocks.length).toBeLessThanOrEqual(50);
     expect(text.length).toBeLessThanOrEqual(4000);
   });
 
-  it('shows time tags in the findings and hypotheses as readable UTC times', async () => {
+  it('shows time tags in the findings as readable UTC times', async () => {
     const tag = '<time datetime="2026-08-09T14:02:00Z"></time>';
     const message = await render({
       investigation: completed({
         summary: `p99 latency on checkout rose after the deploy at ${tag}.`,
         verdict: `Connection pool exhausted. It filled up at ${tag}.`,
-        impact: { summary: `Checkout errors for 12% of users from ${tag}.`, entities: [] },
-        hypotheses: [
-          {
-            candidate: 'payments-api leaks connections',
-            confidence: 0.86,
-            status: 'confirmed',
-            reason: `**Result:** pool hit its max at ${tag}.`,
-          },
-        ],
+        impact: {
+          summary: `Checkout errors for 12% of users from ${tag}.`,
+          entities: [{ name: 'checkout', description: `Failed at ${tag}.` }],
+        },
       }),
     });
     const output = JSON.stringify(message);
@@ -542,6 +579,7 @@ describe('renderInvestigationSlackMessage', () => {
     expect(output).not.toContain('<time');
     expect(output).not.toContain('&lt;time');
     expect(leadsOf(message)).toContain('after the deploy at Aug 9');
+    expect(detailsOf(message)).toContain('Failed at Aug 9');
     expect(output.match(/Aug 9(, 2026)?, 14:02 UTC/g)?.length).toBeGreaterThanOrEqual(4);
   });
 

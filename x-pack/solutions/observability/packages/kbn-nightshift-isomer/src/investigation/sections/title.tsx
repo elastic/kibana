@@ -8,14 +8,22 @@
 import React from 'react';
 import type { ReactElement } from 'react';
 import { clampSlackText } from '@elastic/isomer-sdk/slack';
+import { i18n } from '@kbn/i18n';
 import { oneLine } from '../../lib';
-import type { NotifiableInvestigation } from '../types';
 import { primitives } from '../../primitives';
+import type { NotifiableInvestigation } from '../types';
 
 const { Header } = primitives;
 
 const MAX_HEADER_LENGTH = 200;
 
-export const renderTitle = ({ title }: NotifiableInvestigation): ReactElement => (
-  <Header>{clampSlackText(oneLine(title) || 'Investigation', MAX_HEADER_LENGTH)}</Header>
+const untitledLabel = (): string =>
+  i18n.translate('xpack.nightshiftIsomer.investigation.untitledLabel', {
+    defaultMessage: 'Investigation',
+  });
+
+export const renderTitle = ({ title }: NotifiableInvestigation, url: string): ReactElement => (
+  <Header level={1} {...{ url }}>
+    {clampSlackText(oneLine(title) || untitledLabel(), MAX_HEADER_LENGTH)}
+  </Header>
 );
