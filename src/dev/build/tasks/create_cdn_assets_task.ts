@@ -16,7 +16,7 @@ import { Jsonc } from '@kbn/repo-packages';
 import {
   discoverAllTranslationPaths,
   getKibanaTranslationFiles,
-} from '@kbn/core-i18n-server-internal';
+} from '@kbn/core-i18n-server/internal';
 import { i18n, i18nLoader } from '@kbn/i18n';
 
 import del from 'del';

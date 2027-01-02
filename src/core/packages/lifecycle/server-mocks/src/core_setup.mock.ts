@@ -17,7 +17,7 @@ import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
-import { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
+import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { statusServiceMock } from '@kbn/core-status-server-mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server-mocks';

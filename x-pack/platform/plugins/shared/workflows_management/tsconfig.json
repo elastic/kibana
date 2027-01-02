@@ -77,7 +77,7 @@
     "@kbn/occ",
     "@kbn/change-history",
     "@kbn/change-history-ui",
-    "@kbn/core-i18n-browser-mocks",
+    "@kbn/core-i18n-browser",
     "@kbn/core-lifecycle-browser-mocks",
     "@kbn/serverless",
     "@kbn/data-views-plugin",

@@ -7,7 +7,7 @@
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
-import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
+import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';

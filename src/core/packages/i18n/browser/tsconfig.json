@@ -8,11 +8,16 @@
     ]
   },
   "include": [
-    "**/*.ts"
+    "**/*.ts",
+    "**/*.tsx"
   ],
   "kbn_references": [
+    "@kbn/i18n",
+    "@kbn/i18n-react",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

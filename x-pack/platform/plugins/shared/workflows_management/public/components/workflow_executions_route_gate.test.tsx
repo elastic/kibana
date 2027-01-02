@@ -9,7 +9,7 @@ import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { of } from 'rxjs';
-import { I18nProviderMock } from '@kbn/core-i18n-browser-mocks/src/i18n_context_mock';
+import { I18nProviderMock } from '@kbn/core-i18n-browser/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { MemoryRouter, Route, Routes } from '@kbn/shared-ux-router';
 import { WorkflowExecutionsRouteGate } from './workflow_executions_route_gate';

@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OverlayBannersStart } from './banners';
-import type { OverlayFlyoutStart } from './flyout';
-import type { OverlayModalStart } from './modal';
+import type { OverlayBannersStart } from './banners/types';
+import type { OverlayFlyoutStart } from './flyout/types';
+import type { OverlayModalStart } from './modal/types';
 import type { OverlayFlyoutTemplateStart, OverlaySystemFlyoutStart } from './system_flyout';
 
 /** @public */
