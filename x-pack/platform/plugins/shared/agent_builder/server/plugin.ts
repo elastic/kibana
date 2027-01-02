@@ -69,6 +69,7 @@ import { apiPrivileges } from '../common/features';
 import { runToolIdBackfill } from './backfills/tool_id_backfill';
 import { RecommendedEndpointsPoller } from './recommended_endpoints_poller';
 import { registerDeductiveAgent } from './services/execution/run_agent/deductive/register_deductive_agent';
+import { registerAutoAgent } from './services/agents/auto';
 import { getDeploymentInfo } from './utils/deployment_info';
 
 export class AgentBuilderPlugin implements Plugin<
@@ -228,6 +229,7 @@ export class AgentBuilderPlugin implements Plugin<
       agents: serviceSetups.agents,
       register: this.config.deductive?.register ?? false,
     });
+    registerAutoAgent({ agents: serviceSetups.agents });
 
     setupDeps.workflowsExtensions.registerStepDefinition(
       getRunAgentStepDefinition(this.serviceManager)
