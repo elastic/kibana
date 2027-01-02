@@ -5,8 +5,18 @@
  * 2.0.
  */
 import { createCompleteTierTestConfig } from '../../../configs/serverless/rules_management.complete.config';
+import { LOGGING_CONFIG } from '../../../configs/constants';
 
 export default createCompleteTierTestConfig({
+  kbnTestServerArgs: [
+    `--logging.loggers=${JSON.stringify(LOGGING_CONFIG)}`,
+    // The last occurrence of a repeated CLI arg wins, so this repeats the flags of the base config.
+    `--xpack.securitySolution.enableExperimental=${JSON.stringify([
+      'endpointExceptionsMovedUnderManagement',
+      'ruleChangesHistoryEnabled',
+      'rulesAiSearchEnabled',
+    ])}`,
+  ],
   testFiles: [require.resolve('..')],
   junit: {
     reportName:

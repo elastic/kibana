@@ -67,6 +67,11 @@ import type {
   UpsertGapAutoFillSchedulerResponse,
 } from './detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
 import type {
+  DisableRuleAiSearchResponse,
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+} from './detection_engine/rule_management/ai_search/ai_search_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -1441,6 +1446,40 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Removes the sync task of the space, and deletes the rule documents of the space from the index.
+
+    */
+  async disableRuleAiSearch() {
+    this.log.info(`${new Date().toISOString()} Calling API DisableRuleAiSearch`);
+    return this.kbnClient
+      .request<DisableRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_disable',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Schedules the sync task of the space, which starts the first sync. The runs use an API key of
+the user who turns AI search on. When AI search is already on, it replaces the API key with one
+of this user, and starts a full sync. It returns 409 while a run of the task is in progress.
+
+    */
+  async enableRuleAiSearch() {
+    this.log.info(`${new Date().toISOString()} Calling API EnableRuleAiSearch`);
+    return this.kbnClient
+      .request<EnableRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_enable',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Run a shell command on an endpoint.
    */
   async endpointExecuteAction(props: EndpointExecuteActionProps) {
@@ -2188,6 +2227,18 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
         method: 'GET',
 
         query: props.query,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  async getRuleAiSearchStatus() {
+    this.log.info(`${new Date().toISOString()} Calling API GetRuleAiSearchStatus`);
+    return this.kbnClient
+      .request<GetRuleAiSearchStatusResponse>({
+        path: '/internal/detection_engine/rules/ai_search',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }

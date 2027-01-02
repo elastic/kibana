@@ -14,6 +14,7 @@ import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { EXCLUDED_GAP_REASONS_KEY } from '../../../../../common/constants';
 import type { GapAutoFillSchedulerResponse } from '../../types';
+import { fetchRuleAiSearchStatus, setRuleAiSearchEnabled } from '../../../rule_management/api/api';
 import { RuleSettingsModal } from '.';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
@@ -27,6 +28,10 @@ jest.mock('../../../../common/hooks/use_app_toasts');
 jest.mock('../../../../common/hooks/use_experimental_features');
 jest.mock('../../context/gap_auto_fill_scheduler_context');
 jest.mock('../../api/hooks/use_gap_auto_fill_scheduler');
+jest.mock('../../../rule_management/api/api', () => ({
+  setRuleAiSearchEnabled: jest.fn(),
+  fetchRuleAiSearchStatus: jest.fn(),
+}));
 jest.mock('../gap_auto_fill_logs', () => ({
   GapAutoFillLogsFlyout: jest.fn(() => null),
 }));
@@ -131,9 +136,87 @@ describe('RuleSettingsModal', () => {
     });
   });
 
+  describe('AI search', () => {
+    const off = {
+      enabled: false,
+      first_sync_complete: false,
+      first_sync_failed: false,
+      sync_in_progress: false,
+      failed_rules: [],
+    };
+    const ready = { ...off, enabled: true, first_sync_complete: true, state: 'ready' as const };
+    const renderModal = () =>
+      render(<RuleSettingsModal isOpen onClose={onClose} canConfigureAiSearch />, {
+        wrapper: TestProviders,
+      });
+
+    beforeEach(() => {
+      mockUseIsExperimentalFeatureEnabled.mockImplementation(
+        (key) => key === 'rulesAiSearchEnabled'
+      );
+      mockSchedulerContext({ canAccessGapAutoFill: false, canEditGapAutoFill: false });
+    });
+
+    it('saves the switch only on Save and leaves hidden gap settings alone', async () => {
+      jest.mocked(fetchRuleAiSearchStatus).mockResolvedValue(off);
+      renderModal();
+
+      const toggle = screen.getByTestId('ruleAiSearchSwitch');
+      await waitFor(() => expect(toggle).toBeEnabled());
+      fireEvent.click(toggle);
+      expect(setRuleAiSearchEnabled).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('rule-settings-save'));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(setRuleAiSearchEnabled).toHaveBeenCalledTimes(1);
+      expect(setRuleAiSearchEnabled).toHaveBeenCalledWith(true);
+      expect(uiSettingsSet).not.toHaveBeenCalled();
+    });
+
+    it('lets an admin undo a pending disable after a license change', async () => {
+      jest
+        .mocked(fetchRuleAiSearchStatus)
+        .mockResolvedValue({ ...ready, unavailable_reason: 'license' });
+      renderModal();
+
+      expect(await screen.findByTestId('ruleAiSearchSyncNow')).toBeDisabled();
+      const toggle = screen.getByTestId('ruleAiSearchSwitch');
+      fireEvent.click(toggle);
+      expect(toggle).not.toBeChecked();
+      fireEvent.click(toggle);
+      expect(toggle).toBeChecked();
+      expect(setRuleAiSearchEnabled).not.toHaveBeenCalled();
+    });
+
+    it('starts a full sync immediately and reads the new status', async () => {
+      jest
+        .mocked(fetchRuleAiSearchStatus)
+        .mockResolvedValueOnce(ready)
+        .mockResolvedValue({ ...ready, sync_in_progress: true });
+      renderModal();
+
+      fireEvent.click(await screen.findByTestId('ruleAiSearchSyncNow'));
+      expect(await screen.findByTestId('ruleAiSearchSyncing')).toBeInTheDocument();
+      expect(screen.getByTestId('ruleAiSearchSyncNow')).toBeDisabled();
+      expect(setRuleAiSearchEnabled).toHaveBeenCalledTimes(1);
+      expect(setRuleAiSearchEnabled).toHaveBeenCalledWith(true);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('reports a status error and disables Save when AI search is the only setting', async () => {
+      jest.mocked(fetchRuleAiSearchStatus).mockRejectedValue(new Error('unavailable'));
+      renderModal();
+
+      expect(await screen.findByText('Could not load the AI search status.')).toBeInTheDocument();
+      expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
+    });
+  });
+
   it('updates existing scheduler and advanced setting on save', async () => {
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
+    expect(fetchRuleAiSearchStatus).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ruleAiSearchSettings')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
     await waitFor(() => {

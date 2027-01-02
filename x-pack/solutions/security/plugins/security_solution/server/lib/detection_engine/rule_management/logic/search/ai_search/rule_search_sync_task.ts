@@ -6,10 +6,16 @@
  */
 
 import { schema, type TypeOf } from '@kbn/config-schema';
-import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
+import type { CoreSetup, CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
+import type {
+  ConcreteTaskInstance,
+  RunContext,
+  TaskManagerSetupContract,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
+import { TaskAlreadyRunningError, TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { Writable } from '@kbn/utility-types';
 import type { StartPlugins } from '../../../../../../plugin_contract';
 import { enrichFilterWithRuleTypeMapping } from '../enrich_filter_with_rule_type_mappings';
@@ -94,7 +100,7 @@ type GetStartServices = CoreSetup<StartPlugins>['getStartServices'];
 const iso = (time: number): string => new Date(time).toISOString();
 
 const fullWalkOfRun = (state: RuleSearchSyncState, startedAt: number, indexCreated: boolean) => {
-  const { full, lastFullWalkStartedAt, formatVersion } = state;
+  const { full, lastFullWalkStartedAt, fullWalkRequestedAt, formatVersion } = state;
   if (full && !indexCreated) {
     return full;
   }
@@ -102,7 +108,8 @@ const fullWalkOfRun = (state: RuleSearchSyncState, startedAt: number, indexCreat
     indexCreated ||
     !lastFullWalkStartedAt ||
     formatVersion !== RULE_SEARCH_FORMAT_VERSION ||
-    startedAt - Date.parse(lastFullWalkStartedAt) >= FULL_WALK_EVERY_MS;
+    startedAt - Date.parse(lastFullWalkStartedAt) >= FULL_WALK_EVERY_MS ||
+    (fullWalkRequestedAt !== undefined && fullWalkRequestedAt > lastFullWalkStartedAt);
   return due ? { startedAt: iso(startedAt), rulesRead: 0 } : undefined;
 };
 
@@ -299,4 +306,53 @@ export const registerRuleSearchSyncTask = ({
       }),
     },
   });
+};
+
+export const ruleSearchSyncTaskId = (spaceId: string): string =>
+  `${RULE_SEARCH_SYNC_TASK_TYPE}:${spaceId}`;
+
+export const scheduleRuleSearchSyncTask = async (
+  taskManager: TaskManagerStartContract,
+  request: KibanaRequest
+): Promise<void> => {
+  await taskManager.ensureScheduled(
+    {
+      id: ruleSearchSyncTaskId(request.spaceId),
+      taskType: RULE_SEARCH_SYNC_TASK_TYPE,
+      schedule: { interval: '5m' },
+      params: {},
+      state: stateSchemaByVersion[1].up({}),
+      scope: ['securitySolution'],
+    },
+    { request }
+  );
+};
+
+/** A write of the task document during a run makes the final update of that run fail. */
+export const isRuleSearchSyncTaskRunning = ({ status }: ConcreteTaskInstance): boolean =>
+  status === TaskStatus.Running || status === TaskStatus.Claiming;
+
+/** Call it only when the task does not run. */
+export const requestRuleSearchFullSync = async (
+  taskManager: TaskManagerStartContract,
+  request: KibanaRequest
+): Promise<void> => {
+  const id = ruleSearchSyncTaskId(request.spaceId);
+  const fullWalkRequestedAt = new Date().toISOString();
+  const { errors } = await taskManager.bulkUpdateState(
+    [id],
+    (state) => ({ ...state, fullWalkRequestedAt }),
+    { request, regenerateApiKey: true }
+  );
+  if (errors.length > 0) {
+    throw new Error(`Could not update the AI search sync task: ${errors[0].error.message}`);
+  }
+  try {
+    await taskManager.runSoon(id, { requestImmediateClaim: true });
+  } catch (error) {
+    // A run claimed after the state write reads the new state.
+    if (!(error instanceof TaskAlreadyRunningError)) {
+      throw error;
+    }
+  }
 };

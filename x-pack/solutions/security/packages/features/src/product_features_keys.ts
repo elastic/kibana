@@ -20,6 +20,8 @@ export enum ProductFeatureSecurityKey {
    */
   ruleGapsAutoFill = 'rule_gaps_auto_fill',
 
+  rulesAiSearch = 'rules_ai_search',
+
   /** Elastic endpoint detections, includes CSP rules which remain provisionally within siem */
   detections = 'detections',
   /**
