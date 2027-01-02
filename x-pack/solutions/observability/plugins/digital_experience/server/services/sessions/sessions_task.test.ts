@@ -69,6 +69,13 @@ const WEEK_INDEX = `${SESSIONS_INDEX_BASE}-2026.11.09`;
 const WEEK_START = '2026-11-09T00:00:00.000Z';
 const MINUTE_MS = 60 * 1000;
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * MINUTE_MS).toISOString();
+const pendingWindow = {
+  to: NOW - MINUTE_MS,
+  changed: 20_000,
+  nextIdHash: 'a'.repeat(64),
+  bucketDigits: 3,
+  batchSize: 5000,
+};
 
 /** A task that caught up on its last run, a minute ago. */
 const caughtUpState: SessionsTaskState = {
@@ -246,6 +253,23 @@ describe('runSessionsTask', () => {
   });
 
   describe('a run of the current version', () => {
+    it('keeps a pending window across a failed retry and clears it on completion', async () => {
+      jest
+        .mocked(summarizeSessions)
+        .mockResolvedValueOnce({ ...summarized, caughtUp: false, pendingWindow })
+        .mockRejectedValueOnce(new Error('bulk failed'));
+      const paused = await run(caughtUpState);
+      expect(paused.state.pendingWindow).toEqual(pendingWindow);
+      expect(paused.runAt).toEqual(expect.any(Date));
+      const retry = await run(paused.state);
+      expect(retry.state.pendingWindow).toEqual(pendingWindow);
+      const completed = await run(retry.state);
+      expect(summarizeSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pendingWindow })
+      );
+      expect(completed.state.pendingWindow).toBeUndefined();
+    });
+
     it('carries on from the checkpoint with the last window size', async () => {
       const result = await run(caughtUpState);
 
@@ -287,7 +311,8 @@ describe('runSessionsTask', () => {
       jest.mocked(oldestSessionsWeek).mockReturnValue(null);
       jest.mocked(summarizeSessions).mockResolvedValue({ ...summarized, caughtUp: false });
 
-      const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
+      const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START, pendingWindow });
+      expect(jest.mocked(summarizeSessions).mock.calls[0][0].pendingWindow).toBeUndefined();
 
       expect(summarizeSessions).toHaveBeenCalledWith(
         expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
@@ -730,6 +755,7 @@ describe('runSessionsTask', () => {
         ...mobileState,
         reconcileFrom: minutesAgo(600),
         reconcileUntil: minutesAgo(10),
+        reconcilePendingWindow: { ...pendingWindow, to: Date.parse(minutesAgo(500)) },
         reconcileWindowMs: 3 * INITIAL_WINDOW_MS,
         lastReconcileStartedAt: minutesAgo(5),
       };
@@ -739,6 +765,7 @@ describe('runSessionsTask', () => {
         .mockResolvedValueOnce({
           from: minutesAgo(600),
           checkpoint: minutesAgo(300),
+          pendingWindow: { ...pendingWindow, to: Date.parse(minutesAgo(200)) },
           windowMs: 6 * INITIAL_WINDOW_MS,
           caughtUp: false,
           sessions: 40,
@@ -749,6 +776,7 @@ describe('runSessionsTask', () => {
       expect(reconcileCall()).toEqual(
         expect.objectContaining({
           checkpoint: minutesAgo(600),
+          pendingWindow: passState.reconcilePendingWindow,
           until: Date.parse(minutesAgo(10)),
           rebuildUntil: Date.parse(summarized.checkpoint),
           windowMs: 3 * INITIAL_WINDOW_MS,
@@ -757,6 +785,7 @@ describe('runSessionsTask', () => {
       expect(state).toEqual(
         expect.objectContaining({
           reconcileFrom: minutesAgo(300),
+          reconcilePendingWindow: { ...pendingWindow, to: Date.parse(minutesAgo(200)) },
           reconcileUntil: minutesAgo(10),
           reconcileWindowMs: 6 * INITIAL_WINDOW_MS,
           lastReconcileStartedAt: minutesAgo(5),
@@ -1287,13 +1316,33 @@ describe('registerSessionsTask', () => {
 
     // kibana.yml runs 2 queries at once, about 50 MB of ids and queries, so it claims an ordinary share.
     expect(definition).toEqual(expect.objectContaining({ timeout: '5m', cost: TaskCost.Normal }));
-    expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
+    expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1', '2']);
   });
 
-  it('keeps a single state version for a task with companions', () => {
+  it('accepts existing checkpoints and validates pending windows in version 2', () => {
+    const { definition } = setup();
+    const version = definition.stateSchemaByVersion?.[2];
+    const state = {
+      ...caughtUpState,
+      pendingWindow: { ...pendingWindow, bucketCounts: { '123': 42 } },
+    };
+    expect(version?.up(caughtUpState)).toEqual(caughtUpState);
+    expect(version?.schema.validate(caughtUpState)).toEqual(caughtUpState);
+    expect(version?.schema.validate(state)).toEqual(state);
+    expect(() => version?.schema.validate({ reconcilePendingWindow: pendingWindow })).toThrow();
+    expect(() =>
+      version?.schema.validate({ pendingWindow: { ...pendingWindow, batchSize: 0 } })
+    ).toThrow();
+  });
+
+  it('keeps separate regular and reconcile windows for a task with companions', () => {
     const { definition } = setup(MOBILE_SESSIONS_PLATFORM);
 
-    expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
+    const state = {
+      pendingWindow,
+      reconcilePendingWindow: { ...pendingWindow, to: NOW - 2 * MINUTE_MS },
+    };
+    expect(definition.stateSchemaByVersion?.[2]?.schema.validate(state)).toEqual(state);
   });
 
   // The crash groups are a few rows a batch, written page by page: measured, they add no memory.
