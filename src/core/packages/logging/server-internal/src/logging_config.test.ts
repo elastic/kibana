@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { LoggingConfig, config } from './logging_config';
+import moment from 'moment-timezone';
+import { LoggingConfig, config, loggerContextPluginConfigSchema } from './logging_config';
 
 test('`schema` creates correct schema with defaults.', () => {
   expect(config.schema.validate({})).toMatchInlineSnapshot(`
@@ -588,5 +589,124 @@ describe('meta filters', () => {
         ],
       })
     ).toThrow();
+  });
+});
+
+describe('rateLimit config', () => {
+  it('validates rateLimit on root and loggers with defaults', () => {
+    const validated = config.schema.validate({
+      root: {
+        rateLimit: { maxRecords: 120 },
+      },
+      loggers: [
+        {
+          name: 'plugins.security.audit',
+          rateLimit: { enabled: false },
+        },
+        {
+          name: 'plugins.alerting',
+          rateLimit: { maxRecords: 60, window: '30s' },
+        },
+      ],
+    });
+
+    expect(validated.root.rateLimit?.enabled).toBe(true);
+    expect(validated.root.rateLimit?.maxRecords).toBe(120);
+    expect(validated.root.rateLimit?.window.asMilliseconds()).toBe(60_000);
+    expect(validated.loggers[0].rateLimit?.enabled).toBe(false);
+    expect(validated.loggers[1].rateLimit?.window.asMilliseconds()).toBe(30_000);
+  });
+
+  it('allows enabled: false alongside maxRecords and window for override kill-switches', () => {
+    const validated = config.schema.validate({
+      root: {
+        rateLimit: { enabled: false, maxRecords: 120, window: '1m' },
+      },
+    });
+    expect(validated.root.rateLimit?.enabled).toBe(false);
+    expect(validated.root.rateLimit?.maxRecords).toBe(120);
+  });
+
+  it('rejects enabled: true without maxRecords, non-integer/invalid maxRecords, or invalid/short window', () => {
+    expect(() => config.schema.validate({ root: { rateLimit: {} } })).toThrow(
+      /maxRecords is required when rateLimit\.enabled is true/
+    );
+    expect(() => config.schema.validate({ root: { rateLimit: { maxRecords: 0 } } })).toThrow();
+    expect(() => config.schema.validate({ root: { rateLimit: { maxRecords: 1.5 } } })).toThrow(
+      /must be an integer/
+    );
+    expect(() =>
+      config.schema.validate({ root: { rateLimit: { maxRecords: 10, window: '500ms' } } })
+    ).toThrow();
+    expect(() =>
+      config.schema.validate({
+        root: { rateLimit: { maxRecords: 10, window: moment.duration(NaN) } },
+      })
+    ).toThrow(/must be a valid duration/);
+  });
+
+  it('inherits rateLimit down the hierarchy, respects enabled: false opt-out, and allows re-enabling below it', () => {
+    const loggingConfig = new LoggingConfig(
+      config.schema.validate({
+        root: {
+          rateLimit: { maxRecords: 120, window: '1m' },
+        },
+        loggers: [
+          { name: 'plugins' },
+          { name: 'plugins.security.audit', rateLimit: { enabled: false } },
+          { name: 'plugins.security.audit.ecs' },
+          {
+            name: 'plugins.security.audit.noisy',
+            rateLimit: { maxRecords: 10, window: '1m' },
+          },
+          { name: 'plugins.alerting', rateLimit: { maxRecords: 30, window: '1m' } },
+          { name: 'plugins.alerting.esql' },
+        ],
+      })
+    );
+
+    expect(loggingConfig.loggers.get('plugins')?.rateLimit?.maxRecords).toBe(120);
+    expect(loggingConfig.loggers.get('plugins.security.audit')?.rateLimit?.enabled).toBe(false);
+    expect(loggingConfig.loggers.get('plugins.security.audit.ecs')?.rateLimit?.enabled).toBe(false);
+    expect(loggingConfig.loggers.get('plugins.security.audit.noisy')?.rateLimit?.enabled).toBe(
+      true
+    );
+    expect(loggingConfig.loggers.get('plugins.security.audit.noisy')?.rateLimit?.maxRecords).toBe(
+      10
+    );
+    expect(loggingConfig.loggers.get('plugins.alerting')?.rateLimit?.maxRecords).toBe(30);
+    expect(loggingConfig.loggers.get('plugins.alerting.esql')?.rateLimit?.maxRecords).toBe(30);
+  });
+
+  it('extend() preserves existing rateLimit when contextConfig omits it, and overrides when explicit', () => {
+    const base = new LoggingConfig(
+      config.schema.validate({
+        root: { rateLimit: { maxRecords: 120, window: '1m' } },
+        loggers: [
+          { name: 'plugins.security.audit.ecs', rateLimit: { enabled: false } },
+          { name: 'plugins.alerting', rateLimit: { maxRecords: 60, window: '1m' } },
+        ],
+      })
+    );
+
+    const extended = base.extend(
+      loggerContextPluginConfigSchema.validate({
+        loggers: [
+          { name: 'plugins.security.audit.ecs', level: 'info', appenders: ['default'] },
+          {
+            name: 'plugins.alerting',
+            level: 'warn',
+            appenders: ['default'],
+            rateLimit: { maxRecords: 15, window: '30s' },
+          },
+        ],
+      })
+    );
+
+    expect(extended.loggers.get('plugins.security.audit.ecs')?.rateLimit?.enabled).toBe(false);
+    expect(extended.loggers.get('plugins.alerting')?.rateLimit?.maxRecords).toBe(15);
+    expect(extended.loggers.get('plugins.alerting')?.rateLimit?.window?.asMilliseconds()).toBe(
+      30_000
+    );
   });
 });

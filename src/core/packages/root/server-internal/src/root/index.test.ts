@@ -101,6 +101,45 @@ test('upgrades logging configuration after setup', async () => {
   expect(logger.upgrade).toHaveBeenLastCalledWith({ someValue: 'bar' });
 });
 
+test('does not upgrade logging configuration when root config re-emits with unchanged logging config', async () => {
+  const mockRootConfig$ = new BehaviorSubject({ logging: { someValue: 'foo' } } as any);
+  configService.getConfig$.mockReturnValueOnce(mockRootConfig$);
+  configService.atPath.mockReturnValue(new BehaviorSubject({ someValue: 'foo' }));
+
+  const root = new Root(rawConfigService, env);
+  await root.preboot();
+  await root.setup();
+
+  expect(logger.upgrade).toHaveBeenCalledTimes(1);
+  logger.upgrade.mockClear();
+
+  // Simulate an unrelated dynamic config override (e.g. feature_flags.overrides)
+  mockRootConfig$.next({
+    logging: { someValue: 'foo' },
+    feature_flags: { overrides: { a: true } },
+  });
+
+  expect(logger.upgrade).not.toHaveBeenCalled();
+});
+
+test('upgrades logging configuration when raw config reloads with unchanged logging config (e.g. SIGHUP)', async () => {
+  const mockRawConfig$ = new BehaviorSubject({ someValue: 'foo' });
+  rawConfigService.getConfig$.mockReturnValue(mockRawConfig$);
+  configService.atPath.mockImplementation(() => new BehaviorSubject({ someValue: 'foo' }));
+
+  const root = new Root(rawConfigService, env);
+  await root.preboot();
+  await root.setup();
+
+  expect(logger.upgrade).toHaveBeenCalledTimes(1);
+  logger.upgrade.mockClear();
+
+  mockRawConfig$.next({ someValue: 'foo' });
+
+  expect(logger.upgrade).toHaveBeenCalledTimes(1);
+  expect(logger.upgrade).toHaveBeenLastCalledWith({ someValue: 'foo' });
+});
+
 test('stops services on "shutdown"', async () => {
   const mockOnShutdown = jest.fn();
   const root = new Root(rawConfigService, env, mockOnShutdown);

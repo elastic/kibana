@@ -490,4 +490,205 @@ describe('AbstractLogger', () => {
       }
     });
   });
+
+  describe('rate limiting', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('allows up to maxRecords per window and drops excess records without evaluating closures', () => {
+      logger = new TestLogger(context, LogLevel.All, appenderMocks, factory, [], {
+        maxRecords: 2,
+        windowMs: 60_000,
+      });
+
+      const closure = jest.fn(() => 'expensive');
+      logger.error('e1');
+      logger.error('e2');
+      logger.error(closure);
+      logger.error('e4');
+
+      expect(closure).not.toHaveBeenCalled();
+      expect(createLogRecordSpy).toHaveBeenCalledTimes(2);
+      for (const appenderMock of appenderMocks) {
+        expect(appenderMock.append).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it('emits a warn suppression summary on the same logger when the window rolls over after drops', () => {
+      logger = new TestLogger(context, LogLevel.Error, appenderMocks, factory, [], {
+        maxRecords: 2,
+        windowMs: 60_000,
+      });
+
+      logger.error('e1');
+      logger.error('e2');
+      logger.error('e3');
+      logger.error('e4');
+
+      jest.advanceTimersByTime(60_000);
+      logger.error('e5');
+
+      expect(createLogRecordSpy).toHaveBeenCalledTimes(4);
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(
+        3,
+        LogLevel.Warn,
+        'Rate limit exceeded: dropped 2 error log record(s) in the last 60000ms',
+        {
+          tags: ['rate-limited'],
+          labels: {
+            rate_limit_dropped_level: 'error',
+          },
+        }
+      );
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(4, LogLevel.Error, 'e5', undefined);
+    });
+
+    it('does not emit a summary when no records were dropped in the previous window', () => {
+      logger = new TestLogger(context, LogLevel.All, appenderMocks, factory, [], {
+        maxRecords: 2,
+        windowMs: 60_000,
+      });
+
+      logger.error('e1');
+      logger.error('e2');
+      jest.advanceTimersByTime(60_000);
+      logger.error('e3');
+
+      expect(createLogRecordSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('buckets independently per log level and always exempts fatal', () => {
+      logger = new TestLogger(context, LogLevel.All, appenderMocks, factory, [], {
+        maxRecords: 1,
+        windowMs: 60_000,
+      });
+
+      logger.error('e1');
+      logger.error('e2'); // dropped
+      logger.warn('w1'); // allowed (separate bucket)
+      logger.warn('w2'); // dropped
+      logger.fatal('f1'); // exempt
+      logger.fatal('f2'); // exempt
+
+      expect(createLogRecordSpy).toHaveBeenCalledTimes(4);
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(1, LogLevel.Error, 'e1', undefined);
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(2, LogLevel.Warn, 'w1', undefined);
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(3, LogLevel.Fatal, 'f1', undefined);
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(4, LogLevel.Fatal, 'f2', undefined);
+    });
+
+    it('applies rate limiting to log() and does not consume budget for filtered-out records', () => {
+      const filter: MetaFilterConfig = {
+        type: 'meta',
+        match: { 'labels.keep': true },
+        level: 'debug',
+      };
+      logger = new TestLogger(context, LogLevel.Warn, appenderMocks, factory, [filter], {
+        maxRecords: 1,
+        windowMs: 60_000,
+      });
+
+      // Filtered out by meta filter — should not consume debug bucket
+      logger.debug('filtered out', { labels: { keep: false } });
+      logger.debug('allowed', { labels: { keep: true } });
+      logger.debug('dropped by rate limit', { labels: { keep: true } });
+
+      const baseRecord = { context, timestamp: new Date(), pid: 1, message: 'direct' };
+      logger.log({ ...baseRecord, level: LogLevel.Error });
+      logger.log({ ...baseRecord, level: LogLevel.Error }); // dropped
+
+      for (const appenderMock of appenderMocks) {
+        expect(appenderMock.append).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it('refills tokens continuously so records trickle through mid-window', () => {
+      logger = new TestLogger(context, LogLevel.All, appenderMocks, factory, [], {
+        maxRecords: 2,
+        windowMs: 60_000, // 1 token every 30s
+      });
+
+      logger.error('e1'); // tokens: 1
+      logger.error('e2'); // tokens: 0
+      logger.error('e3'); // dropped
+
+      jest.advanceTimersByTime(30_000); // refills 1 token
+      logger.error('e4'); // allowed mid-window
+      logger.error('e5'); // dropped
+
+      expect(createLogRecordSpy).toHaveBeenCalledTimes(3);
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(3, LogLevel.Error, 'e4', undefined);
+    });
+
+    it('reports actual elapsed time in delayed suppression summaries', () => {
+      logger = new TestLogger(context, LogLevel.Error, appenderMocks, factory, [], {
+        maxRecords: 1,
+        windowMs: 60_000,
+      });
+
+      logger.error('e1');
+      logger.error('e2'); // dropped at t=0
+
+      jest.advanceTimersByTime(600_000); // 10 minutes later
+      logger.error('e3');
+
+      expect(createLogRecordSpy).toHaveBeenNthCalledWith(
+        2,
+        LogLevel.Warn,
+        'Rate limit exceeded: dropped 1 error log record(s) in the last 600000ms',
+        {
+          tags: ['rate-limited'],
+          labels: {
+            rate_limit_dropped_level: 'error',
+          },
+        }
+      );
+    });
+
+    it('exempts cloned fatal LogLevel objects passed via log()', () => {
+      logger = new TestLogger(context, LogLevel.All, appenderMocks, factory, [], {
+        maxRecords: 1,
+        windowMs: 60_000,
+      });
+
+      const clonedFatal = { id: 'fatal', value: LogLevel.Fatal.value } as LogLevel;
+      const baseRecord = { context, timestamp: new Date(), pid: 1, message: 'crash' };
+      logger.log({ ...baseRecord, level: clonedFatal });
+      logger.log({ ...baseRecord, level: clonedFatal });
+
+      for (const appenderMock of appenderMocks) {
+        expect(appenderMock.append).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    it('refills accurately at exact window boundaries without floating-point drift', () => {
+      logger = new TestLogger(context, LogLevel.All, appenderMocks, factory, [], {
+        maxRecords: 1,
+        windowMs: 1_000,
+      });
+
+      const acceptedAt: number[] = [];
+      for (let t = 0; t <= 2_200; t += 100) {
+        const before = createLogRecordSpy.mock.calls.length;
+        logger.error(`msg-${t}`);
+        if (createLogRecordSpy.mock.calls.length > before) {
+          acceptedAt.push(t);
+        }
+        jest.advanceTimersByTime(100);
+      }
+
+      // Summary warn also calls createLogRecordSpy at t=1100 and t=2100; check error calls specifically
+      const errorMessages = createLogRecordSpy.mock.calls
+        .filter(([lvl]) => lvl === LogLevel.Error)
+        .map(([, msg]) => msg);
+      expect(errorMessages).toEqual(['msg-0', 'msg-1000', 'msg-2000']);
+      expect(acceptedAt.length).toBeGreaterThanOrEqual(3);
+    });
+  });
 });

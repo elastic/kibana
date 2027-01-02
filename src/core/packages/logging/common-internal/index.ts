@@ -18,6 +18,7 @@ export {
   type Conversion,
   AbstractLogger,
   type CreateLogRecordFn,
+  type LogRateLimitOptions,
   getLoggerContext,
   getParentLoggerContext,
   CONTEXT_SEPARATOR,

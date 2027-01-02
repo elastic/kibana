@@ -9,8 +9,18 @@
 
 import apmAgent from 'elastic-apm-node';
 import { trace } from '@opentelemetry/api';
-import type { LogLevel, LogRecord, LogMeta } from '@kbn/logging';
+import type {
+  Appender,
+  LoggerFactory,
+  LogLevel,
+  LogMeta,
+  LogRecord,
+  MetaFilterConfig,
+} from '@kbn/logging';
+import type { LogRateLimitOptions } from '@kbn/core-logging-common-internal';
 import { AbstractLogger } from '@kbn/core-logging-common-internal';
+import type { GlobalContext } from './global_context';
+import { mergeGlobalContext } from './global_context';
 
 function isError(x: any): x is Error {
   return x instanceof Error;
@@ -18,6 +28,23 @@ function isError(x: any): x is Error {
 
 /** @internal */
 export class BaseLogger extends AbstractLogger {
+  constructor(
+    context: string,
+    level: LogLevel,
+    appenders: Appender[],
+    factory: LoggerFactory,
+    filters: ReadonlyArray<MetaFilterConfig> = [],
+    rateLimit?: LogRateLimitOptions,
+    private readonly getGlobalContext?: () => GlobalContext
+  ) {
+    super(context, level, appenders, factory, filters, rateLimit);
+  }
+
+  protected override createSummaryMeta(summaryMeta: LogMeta): LogMeta {
+    return this.getGlobalContext
+      ? (mergeGlobalContext(this.getGlobalContext(), summaryMeta) ?? summaryMeta)
+      : summaryMeta;
+  }
   protected createLogRecord<Meta extends LogMeta>(
     level: LogLevel,
     errorOrMessage: string | Error,

@@ -18,6 +18,7 @@ import {
 import type {
   AppenderConfigType,
   LoggerConfigType,
+  LoggerRateLimitConfig,
   PluginAppenderConfigType,
 } from '@kbn/core-logging-server';
 import type { MetaFilterConfig } from '@kbn/logging';
@@ -92,6 +93,32 @@ const metaFilterSchema = schema.object({
   level: requiredLevelSchema,
 });
 
+const rateLimitSchema = schema.object(
+  {
+    enabled: schema.boolean({ defaultValue: true }),
+    maxRecords: schema.maybe(
+      schema.number({
+        min: 1,
+        validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
+      })
+    ),
+    window: schema.duration({
+      defaultValue: '1m',
+      min: '1s',
+      validate: (value) =>
+        Number.isFinite(value.asMilliseconds()) ? undefined : 'must be a valid duration',
+    }),
+  },
+  {
+    validate: (value) => {
+      if (value.enabled && value.maxRecords === undefined) {
+        return 'maxRecords is required when rateLimit.enabled is true';
+      }
+      return undefined;
+    },
+  }
+);
+
 /**
  * Config schema for validating the `loggers` key in {@link LoggerContextConfigType} or {@link LoggingConfigType}.
  *
@@ -104,6 +131,7 @@ export const loggerSchema = schema.object({
   filters: schema.oneOf([schema.literal(null), schema.arrayOf(metaFilterSchema, { maxSize: 10 })], {
     defaultValue: [],
   }),
+  rateLimit: schema.maybe(rateLimitSchema),
 });
 
 export const config = {
@@ -123,6 +151,7 @@ export const config = {
         maxSize: 25,
       }),
       level: levelSchema,
+      rateLimit: schema.maybe(rateLimitSchema),
     }),
     browser: browserConfig,
   }),
@@ -135,7 +164,9 @@ export type LoggingConfigType = Pick<TypeOf<typeof config.schema>, 'loggers' | '
 
 type LoggingConfigLoggerType = LoggingConfigType['loggers'][number];
 
-const withDefaultFilters = (logger: LoggerConfigType): LoggingConfigLoggerType => ({
+const withDefaultFilters = (
+  logger: LoggerConfigType
+): LoggerConfigType & { filters: MetaFilterConfig[] | null } => ({
   ...logger,
   filters: logger.filters === undefined ? [] : logger.filters,
 });
@@ -246,15 +277,24 @@ export class LoggingConfig {
    * @param contextConfig
    */
   public extend(contextConfig: LoggerContextPluginConfigType) {
-    // Use a Map to de-dupe any loggers for the same context. contextConfig overrides existing config.
-    const mergedLoggers = new Map<string, LoggerConfigType>([
-      ...this.configType.loggers.map((l) => [l.name, l] as [string, LoggerConfigType]),
-      ...contextConfig.loggers.map((l) => [l.name, l] as [string, LoggerConfigType]),
-    ]);
+    // Use a Map to de-dupe any loggers for the same context. contextConfig overrides existing config,
+    // but preserves an existing `rateLimit` (e.g. a YAML opt-out) when contextConfig omits it.
+    const mergedLoggers = new Map<string, LoggingConfigLoggerType>(
+      this.configType.loggers.map((l) => [l.name, l])
+    );
+    for (const logger of contextConfig.loggers) {
+      const existing = mergedLoggers.get(logger.name);
+      mergedLoggers.set(
+        logger.name,
+        logger.rateLimit === undefined && existing?.rateLimit !== undefined
+          ? { ...logger, rateLimit: existing.rateLimit }
+          : logger
+      );
+    }
 
     const mergedConfig: LoggingConfigType = {
       appenders: new Map([...this.configType.appenders, ...contextConfig.appenders]),
-      loggers: [...mergedLoggers.values()].map(withDefaultFilters),
+      loggers: [...mergedLoggers.values()],
       root: this.configType.root,
     };
 
@@ -297,6 +337,7 @@ export class LoggingConfig {
 
       const appenders = getAppenders(loggerConfig, loggerConfigByContext);
       const filters = getFilters(withDefaultFilters(loggerConfig), loggerConfigByContext);
+      const rateLimit = getRateLimit(loggerConfig, loggerConfigByContext);
 
       // We expect `appenders` to never be empty at this point, since the `root` context config should always
       // have at least one appender that is enforced by the config schema validation.
@@ -304,6 +345,7 @@ export class LoggingConfig {
         ...withDefaultFilters(loggerConfig),
         appenders,
         filters,
+        ...(rateLimit !== undefined ? { rateLimit } : {}),
       });
     }
   }
@@ -344,7 +386,7 @@ function getAppenders(
  * of inherited filters without defining any of your own.
  */
 function getFilters(
-  loggerConfig: LoggingConfigLoggerType,
+  loggerConfig: LoggerConfigType,
   loggerConfigByContext: Map<string, LoggerConfigType>
 ): MetaFilterConfig[] {
   if (loggerConfig.filters === null) {
@@ -372,4 +414,34 @@ function getFilters(
   }
 
   return filters;
+}
+
+/**
+ * Get rate limit config for logger config.
+ *
+ * If config for current context doesn't define `rateLimit`, inherit from the
+ * nearest ancestor with `rateLimit` configured (including `{ enabled: false }`).
+ */
+function getRateLimit(
+  loggerConfig: LoggerConfigType,
+  loggerConfigByContext: Map<string, LoggerConfigType>
+): LoggerRateLimitConfig | undefined {
+  let currentContext = loggerConfig.name;
+  let rateLimit = loggerConfig.rateLimit;
+
+  while (rateLimit === undefined) {
+    const parentContext = LoggingConfig.getParentLoggerContext(currentContext);
+    if (parentContext === currentContext) {
+      break;
+    }
+
+    const parentLogger = loggerConfigByContext.get(parentContext);
+    if (parentLogger) {
+      rateLimit = parentLogger.rateLimit;
+    }
+
+    currentContext = parentContext;
+  }
+
+  return rateLimit;
 }
