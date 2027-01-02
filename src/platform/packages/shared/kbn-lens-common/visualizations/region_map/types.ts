@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 
 export interface ChoroplethChartState {
@@ -15,6 +16,7 @@ export interface ChoroplethChartState {
   emsField?: string;
   regionAccessor?: string;
   valueAccessor?: string;
+  palette?: PaletteOutput<CustomPaletteParams>;
 }
 
 export interface ChoroplethChartConfig extends ChoroplethChartState {

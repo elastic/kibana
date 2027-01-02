@@ -485,3 +485,38 @@ export const regionmapESQLAttributesWithEms = {
   version: LENS_ITEM_LATEST_VERSION,
   references: [],
 } satisfies LensAttributes;
+
+/**
+ * ESQL region map with absolute color-by-value palette stops
+ */
+export const regionMapESQLAttributesWithPalette = {
+  ...regionmapESQLAttributesWithEms,
+  state: {
+    ...regionmapESQLAttributesWithEms.state,
+    visualization: {
+      ...regionmapESQLAttributesWithEms.state.visualization,
+      palette: {
+        type: 'palette' as const,
+        name: 'custom',
+        params: {
+          name: 'custom',
+          reverse: false,
+          rangeMin: 0,
+          rangeMax: null as unknown as number,
+          rangeType: 'number' as const,
+          continuity: 'above' as const,
+          stops: [
+            { stop: 2500, color: '#00BF6F' },
+            { stop: 4000, color: '#FEC514' },
+            { stop: null as unknown as number, color: '#BD271E' },
+          ],
+          colorStops: [
+            { stop: 0, color: '#00BF6F' },
+            { stop: 2500, color: '#FEC514' },
+            { stop: 4000, color: '#BD271E' },
+          ],
+        },
+      },
+    },
+  },
+} satisfies LensAttributes;

@@ -8,6 +8,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
+import { colorByValueAbsoluteSchema } from '../color';
 import {
   fieldMetricOrFormulaOperationDefinitionSchema,
   esqlColumnSchema,
@@ -16,6 +17,12 @@ import {
 import { dataSourceSchema, dataSourceEsqlTableSchema } from '../data_source';
 import { dslOnlyPanelInfoSchema, layerSettingsSchema, sharedPanelInfoSchema } from '../shared';
 import { getBucketsWithChartDimensionSchema } from './shared';
+
+const regionMapConfigMetricOptionsShape = {
+  color: colorByValueAbsoluteSchema.optional().meta({
+    description: 'Absolute color-by-value thresholds for shading regions.',
+  }),
+};
 
 const regionMapConfigRegionOptionsShape = {
   ems: z
@@ -38,7 +45,9 @@ export const regionMapConfigSchemaNoESQL = lazySchema(() =>
       /**
        * Metric configuration
        */
-      metric: fieldMetricOrFormulaOperationDefinitionSchema,
+      metric: fieldMetricOrFormulaOperationDefinitionSchema.and(
+        z.object(regionMapConfigMetricOptionsShape)
+      ),
       /**
        * Configure how to break down to regions
        */
@@ -64,7 +73,7 @@ export const regionMapConfigSchemaESQL = lazySchema(() =>
       /**
        * Metric configuration
        */
-      metric: esqlColumnWithFormatSchema,
+      metric: esqlColumnWithFormatSchema.extend(regionMapConfigMetricOptionsShape),
       /**
        * Configure how to break down to regions
        */

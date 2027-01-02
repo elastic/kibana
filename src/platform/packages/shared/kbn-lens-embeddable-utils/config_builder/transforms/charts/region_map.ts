@@ -43,6 +43,7 @@ import {
 import { getValueApiColumn, getValueColumn } from '../columns/esql_column';
 import { fromMetricAPItoLensState } from '../columns/metric';
 import { fromBucketLensApiToLensState } from '../columns/buckets';
+import { fromColorByValueAPIToLensState, fromColorByValueLensStateToAPI } from '../coloring';
 import {
   getDatasourceLayers,
   getLensStateLayer,
@@ -57,6 +58,9 @@ function getAccessorName(type: 'metric' | 'region') {
 
 function buildVisualizationState(config: RegionMapConfig): ChoroplethChartState {
   const layer = config;
+  const palette = layer.metric.color
+    ? fromColorByValueAPIToLensState(layer.metric.color)
+    : undefined;
 
   return {
     layerId: DEFAULT_LAYER_ID,
@@ -65,6 +69,7 @@ function buildVisualizationState(config: RegionMapConfig): ChoroplethChartState 
     ...(layer.region.ems
       ? { emsLayerId: layer.region.ems.boundaries, emsField: layer.region.ems.join }
       : {}),
+    ...(palette ? { palette } : {}),
   };
 }
 
@@ -98,12 +103,21 @@ function getRegionMapMetric(
     throw new Error('Metric accessor is missing in the visualization state');
   }
 
-  return isTextBasedLayer(layer)
-    ? getValueApiColumn(visualization.valueAccessor, layer)
-    : (operationFromColumn(
-        visualization.valueAccessor,
-        layer
-      ) as LensApiFieldMetricOrFormulaOperation);
+  const parsedColor = visualization.palette
+    ? fromColorByValueLensStateToAPI(visualization.palette)
+    : undefined;
+  const color =
+    parsedColor?.type === 'dynamic' && parsedColor.range === 'absolute' ? parsedColor : undefined;
+
+  return {
+    ...(isTextBasedLayer(layer)
+      ? getValueApiColumn(visualization.valueAccessor, layer)
+      : (operationFromColumn(
+          visualization.valueAccessor,
+          layer
+        ) as LensApiFieldMetricOrFormulaOperation)),
+    ...(color ? { color } : {}),
+  };
 }
 
 function getRegionMapRegion(
