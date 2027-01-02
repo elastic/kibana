@@ -162,6 +162,7 @@ dependsOn:
   - '@kbn/kql'
   - '@kbn/shared-ux-utility'
   - '@kbn/lens-common'
+  - '@kbn/tinymath'
   - '@kbn/apm-types'
   - '@kbn/apm-types-shared'
   - '@kbn/cps'

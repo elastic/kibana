@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { LensApiConfigInput } from '@kbn/lens-embeddable-utils';
 import Boom from '@hapi/boom';
 import { RelatedDashboardsClient } from './related_dashboards_client';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
@@ -278,6 +279,292 @@ describe('RelatedDashboardsClient', () => {
           title: 'Dashboard 1',
         },
       ]);
+    });
+
+    it.each([
+      {
+        format: 'API metric',
+        config: {
+          type: 'metric',
+          data_source: { type: 'data_view_reference', ref_id: 'index1' },
+          metrics: [{ type: 'primary', operation: 'sum', field: 'field1' }],
+        } satisfies LensApiConfigInput,
+      },
+      {
+        format: 'API layered chart',
+        config: {
+          type: 'xy',
+          layers: [
+            {
+              type: 'bar',
+              data_source: { type: 'data_view_spec', index_pattern: 'index1' },
+              x: { operation: 'terms', fields: ['field1'] },
+              y: [{ operation: 'count' }],
+            },
+          ],
+        } satisfies LensApiConfigInput,
+      },
+      {
+        format: 'legacy',
+        config: {
+          attributes: {
+            references: [{ name: 'indexpattern', id: 'index1' }],
+            state: {
+              datasourceStates: {
+                formBased: {
+                  layers: { layer: { columns: { metric: { sourceField: 'field1' } } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    ])('matches a by-value $format Lens panel without a library lookup', async ({ config }) => {
+      alertsClient.getAlertById.mockResolvedValue(baseMockAlert);
+      mockScanDashboards.mockResolvedValue({
+        dashboards: [
+          {
+            id: 'dashboard1',
+            title: 'Dashboard 1',
+            panels: [{ id: 'panel1', type: LENS_EMBEDDABLE_TYPE, config }],
+            references: [],
+          },
+        ],
+        total: 1,
+      });
+
+      const { suggestedDashboards } = await client.fetchRelatedDashboards();
+
+      expect(suggestedDashboards).toMatchObject([
+        { id: 'dashboard1', matchedBy: { index: ['index1'], fields: ['field1'] } },
+      ]);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(soClientMock.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('matches a valid Lens panel alongside malformed API layers and dimensions', async () => {
+      alertsClient.getAlertById.mockResolvedValue(baseMockAlert);
+      const otherSource = { type: 'data_view_reference', ref_id: 'other' };
+      mockScanDashboards.mockResolvedValue({
+        dashboards: [
+          {
+            id: 'dashboard1',
+            title: 'Dashboard 1',
+            panels: [
+              {
+                id: 'broken-chart',
+                type: LENS_EMBEDDABLE_TYPE,
+                config: {
+                  type: 'xy',
+                  layers: [null, { type: 'bar', data_source: otherSource, y: [null, 'bad'] }],
+                },
+              },
+              {
+                id: 'broken-metric',
+                type: LENS_EMBEDDABLE_TYPE,
+                config: { type: 'metric', data_source: otherSource, metrics: [null, 42] },
+              },
+              {
+                id: 'valid-metric',
+                type: LENS_EMBEDDABLE_TYPE,
+                config: {
+                  type: 'metric',
+                  data_source: { type: 'data_view_reference', ref_id: 'index1' },
+                  metrics: [{ type: 'primary', operation: 'sum', field: 'field1' }],
+                } satisfies LensApiConfigInput,
+              },
+            ],
+            references: [],
+          },
+        ],
+        total: 1,
+      });
+
+      const { suggestedDashboards } = await client.fetchRelatedDashboards();
+
+      expect(suggestedDashboards).toMatchObject([
+        { id: 'dashboard1', matchedBy: { index: ['index1'], fields: ['field1'] } },
+      ]);
+      expect(soClientMock.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('ignores fields used only for Lens annotation labels', async () => {
+      alertsClient.getAlertById.mockResolvedValue(baseMockAlert);
+      const config = {
+        type: 'xy',
+        layers: [
+          {
+            type: 'bar',
+            data_source: { type: 'data_view_reference', ref_id: 'other' },
+            y: [{ operation: 'count' }],
+          },
+          {
+            type: 'annotations',
+            events: [
+              {
+                type: 'query',
+                query: { language: 'kql', expression: 'error: true' },
+                time_field: '@timestamp',
+                text: { visible: true, field: 'field1' },
+              },
+            ],
+          },
+        ],
+      } satisfies LensApiConfigInput;
+      mockScanDashboards.mockResolvedValue({
+        dashboards: [
+          {
+            id: 'dashboard1',
+            title: 'Dashboard 1',
+            panels: [{ id: 'panel1', type: LENS_EMBEDDABLE_TYPE, config }],
+            references: [],
+          },
+        ],
+        total: 1,
+      });
+
+      const { suggestedDashboards } = await client.fetchRelatedDashboards();
+
+      expect(suggestedDashboards).toEqual([]);
+      expect(soClientMock.bulkGet).not.toHaveBeenCalled();
+    });
+
+    const esqlSource = { type: 'esql', query: 'FROM logs-* | KEEP value, field1' } as const;
+
+    it.each([
+      {
+        dimension: 'formula metric',
+        config: {
+          type: 'metric',
+          data_source: { type: 'data_view_reference', ref_id: 'other' },
+          metrics: [{ type: 'primary', operation: 'formula', formula: 'sum(field1)' }],
+        } satisfies LensApiConfigInput,
+      },
+      {
+        dimension: 'custom ranking metric',
+        config: {
+          type: 'data_table',
+          data_source: { type: 'data_view_reference', ref_id: 'other' },
+          rows: [
+            {
+              operation: 'terms',
+              fields: ['host.name'],
+              rank_by: { type: 'custom', operation: 'average', field: 'field1', direction: 'desc' },
+            },
+          ],
+        } satisfies LensApiConfigInput,
+      },
+      {
+        dimension: 'ES|QL table row',
+        config: {
+          type: 'data_table',
+          data_source: esqlSource,
+          rows: [{ column: 'field1' }],
+        } satisfies LensApiConfigInput,
+      },
+      ...(['min', 'max', 'goal'] as const).map((limit) => ({
+        dimension: `ES|QL gauge ${limit}`,
+        config: {
+          type: 'gauge',
+          data_source: esqlSource,
+          metric: { column: 'value', [limit]: { column: 'field1' } },
+        } satisfies LensApiConfigInput,
+      })),
+      {
+        dimension: 'ES|QL metric bar maximum',
+        config: {
+          type: 'metric',
+          data_source: esqlSource,
+          metrics: [
+            {
+              type: 'primary',
+              column: 'value',
+              background_chart: { type: 'bar', max_value: { column: 'field1' } },
+            },
+          ],
+        } satisfies LensApiConfigInput,
+      },
+      {
+        dimension: 'nested metric bar maximum operation',
+        config: {
+          type: 'metric',
+          data_source: { type: 'data_view_reference', ref_id: 'other' },
+          metrics: [
+            {
+              type: 'primary',
+              operation: 'count',
+              background_chart: {
+                type: 'bar',
+                max_value: { operation: 'differences', of: { operation: 'sum', field: 'field1' } },
+              },
+            },
+          ],
+        } satisfies LensApiConfigInput,
+      },
+    ])('matches a by-value panel by its $dimension alone', async ({ config }) => {
+      alertsClient.getAlertById.mockResolvedValue(baseMockAlert);
+      mockScanDashboards.mockResolvedValue({
+        dashboards: [
+          {
+            id: 'dashboard1',
+            title: 'Dashboard 1',
+            panels: [{ id: 'panel1', type: LENS_EMBEDDABLE_TYPE, config }],
+            references: [],
+          },
+        ],
+        total: 1,
+      });
+
+      const { suggestedDashboards } = await client.fetchRelatedDashboards();
+
+      expect(suggestedDashboards).toHaveLength(1);
+      expect(suggestedDashboards[0].matchedBy).toEqual({ fields: ['field1'] });
+      expect(soClientMock.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('matches API table columns alongside a referenced Lens panel', async () => {
+      alertsClient.getAlertById.mockResolvedValue(baseMockAlert);
+      mockScanDashboards.mockResolvedValue({
+        dashboards: [
+          {
+            id: 'dashboard1',
+            title: 'Dashboard 1',
+            panels: [
+              {
+                id: 'table',
+                type: LENS_EMBEDDABLE_TYPE,
+                config: {
+                  type: 'data_table',
+                  data_source: { type: 'data_view_reference', ref_id: 'other' },
+                  metrics: [{ operation: 'count' }],
+                  rows: [{ operation: 'terms', fields: ['field2'] }],
+                } satisfies LensApiConfigInput,
+              },
+              { id: 'library', type: LENS_EMBEDDABLE_TYPE, config: {} },
+            ],
+            references: [{ name: 'library', type: 'lens', id: 'saved' }],
+          },
+        ],
+        total: 1,
+      });
+      soClientMock.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: 'saved',
+            type: 'lens',
+            attributes: { title: 'Library panel' },
+            references: [{ name: 'indexpattern', type: 'index-pattern', id: 'index1' }],
+          },
+        ],
+      });
+
+      const { suggestedDashboards } = await client.fetchRelatedDashboards();
+
+      expect(suggestedDashboards).toMatchObject([
+        { id: 'dashboard1', matchedBy: { index: ['index1'], fields: ['field2'] } },
+      ]);
+      expect(soClientMock.bulkGet).toHaveBeenCalledWith([{ id: 'saved', type: 'lens' }]);
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('should not fetch suggested dashboards when the rule type id is not supported', async () => {

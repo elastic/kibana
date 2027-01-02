@@ -4,7 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { isEmpty, omit } from 'lodash';
+import { parse, type TinymathAST } from '@kbn/tinymath';
+import { isObjectLike, omit } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import { isDashboardPanel } from '@kbn/dashboard-plugin/common';
 import type { ScanDashboardsResult, DashboardReadResponseBody } from '@kbn/dashboard-plugin/server';
@@ -14,7 +15,11 @@ import type {
   FieldBasedIndexPatternColumn,
   GenericIndexPatternColumn,
 } from '@kbn/lens-plugin/public';
-import type { LensAttributes } from '@kbn/lens-embeddable-utils';
+import {
+  isLensAPIFormat,
+  type LensApiConfig,
+  type LensAttributes,
+} from '@kbn/lens-embeddable-utils';
 import type {
   RelatedDashboard,
   SuggestedDashboard,
@@ -28,6 +33,123 @@ import {
   isSuggestedDashboardsValidRuleTypeId,
 } from './helpers';
 import type { ReferencedPanelManager } from './referenced_panel_manager';
+
+const isLensApiPanel = (
+  panel: DashboardPanel
+): panel is DashboardPanel & { config: LensApiConfig } =>
+  panel.type === LENS_EMBEDDABLE_TYPE &&
+  isLensAPIFormat(panel.config) &&
+  !('attributes' in panel.config) &&
+  (panel.config.type === 'xy' ? Array.isArray(panel.config.layers) : 'data_source' in panel.config);
+
+const getLensApiLayers = (config: LensApiConfig) =>
+  config.type === 'xy' ? config.layers.filter(isObjectLike) : [config];
+
+const getLensApiIndices = (config: LensApiConfig): Set<string> => {
+  const indices = new Set<string>();
+  for (const layer of getLensApiLayers(config)) {
+    if (!('data_source' in layer)) continue;
+    const { data_source: source } = layer;
+    if (source?.type === 'data_view_reference') {
+      indices.add(source.ref_id);
+    } else if (source?.type === 'data_view_spec') {
+      indices.add(source.index_pattern);
+    }
+  }
+  return indices;
+};
+
+const getLensApiFields = (config: LensApiConfig): Set<string> => {
+  const fields = new Set<string>();
+  const addFormulaFields = (node: TinymathAST): void => {
+    if (typeof node === 'number') return;
+    if (node.type === 'variable') {
+      fields.add(node.value);
+    } else if (node.type === 'function') {
+      node.args.forEach(addFormulaFields);
+    }
+  };
+  const addOperation = (dimension?: object) => {
+    if (typeof dimension !== 'object' || dimension === null || !('operation' in dimension)) return;
+    if (
+      dimension.operation === 'formula' &&
+      'formula' in dimension &&
+      typeof dimension.formula === 'string'
+    ) {
+      try {
+        addFormulaFields(parse(dimension.formula));
+      } catch {
+        // A malformed formula should not prevent matching other dimensions.
+      }
+      return;
+    }
+    if ('field' in dimension && typeof dimension.field === 'string') {
+      fields.add(dimension.field);
+    }
+    if (
+      dimension.operation === 'terms' &&
+      'fields' in dimension &&
+      Array.isArray(dimension.fields)
+    ) {
+      const ranking = 'rank_by' in dimension ? dimension.rank_by : undefined;
+      if (
+        ranking &&
+        typeof ranking === 'object' &&
+        'type' in ranking &&
+        ranking.type === 'custom'
+      ) {
+        addOperation(ranking);
+      }
+      for (const field of dimension.fields) {
+        if (typeof field === 'string') fields.add(field);
+      }
+    }
+  };
+
+  const addDimensions = (dimensions?: object | object[]) => {
+    if (!dimensions) return;
+    for (const dimension of Array.isArray(dimensions) ? dimensions : [dimensions]) {
+      if (typeof dimension !== 'object' || dimension === null) continue;
+      if ('column' in dimension && typeof dimension.column === 'string') {
+        fields.add(dimension.column);
+        continue;
+      }
+      addOperation(dimension);
+      if ('of' in dimension && dimension.of && typeof dimension.of === 'object') {
+        addOperation(dimension.of);
+      }
+    }
+  };
+
+  for (const layer of getLensApiLayers(config)) {
+    if ('metric' in layer) addDimensions(layer.metric);
+    if ('metrics' in layer) addDimensions(layer.metrics);
+    if ('x' in layer) addDimensions(layer.x);
+    if ('y' in layer) addDimensions(layer.y);
+    if ('breakdown_by' in layer) addDimensions(layer.breakdown_by);
+    if ('thresholds' in layer) addDimensions(layer.thresholds);
+    if ('rows' in layer) addDimensions(layer.rows);
+    if ('split_metrics_by' in layer) addDimensions(layer.split_metrics_by);
+    if ('group_by' in layer) addDimensions(layer.group_by);
+    if ('group_breakdown_by' in layer) addDimensions(layer.group_breakdown_by);
+    if ('region' in layer) addDimensions(layer.region);
+    if ('tag_by' in layer) addDimensions(layer.tag_by);
+    if (layer.type === 'gauge') {
+      addDimensions(layer.metric?.min);
+      addDimensions(layer.metric?.max);
+      addDimensions(layer.metric?.goal);
+    }
+    if (layer.type === 'metric' && Array.isArray(layer.metrics)) {
+      for (const metric of layer.metrics) {
+        if (!isObjectLike(metric)) continue;
+        if ('background_chart' in metric && metric.background_chart?.type === 'bar') {
+          addDimensions(metric.background_chart.max_value);
+        }
+      }
+    }
+  }
+  return fields;
+};
 
 export class RelatedDashboardsClient {
   public dashboardsById = new Map<
@@ -72,6 +194,9 @@ export class RelatedDashboardsClient {
     (panel: DashboardPanel) => Set<string> | undefined
   > = {
     [LENS_EMBEDDABLE_TYPE]: (panel: DashboardPanel) => {
+      if (isLensApiPanel(panel)) {
+        return getLensApiIndices(panel.config);
+      }
       let references = this.isLensVizAttributes(panel.type, panel.config)
         ? panel.config.attributes.references
         : undefined;
@@ -91,6 +216,9 @@ export class RelatedDashboardsClient {
     (panel: DashboardPanel) => Set<string> | undefined
   > = {
     [LENS_EMBEDDABLE_TYPE]: (panel: DashboardPanel) => {
+      if (isLensApiPanel(panel)) {
+        return getLensApiFields(panel.config);
+      }
       let state: unknown = this.isLensVizAttributes(panel.type, panel.config)
         ? panel.config.attributes.state
         : undefined;
@@ -181,7 +309,8 @@ export class RelatedDashboardsClient {
         if (
           isDashboardPanel(panel) &&
           isSuggestedDashboardsValidPanelType(panel.type) &&
-          (isEmpty(panel.config) || !(panel.config as Record<string, unknown>).attributes)
+          !this.isLensVizAttributes(panel.type, panel.config) &&
+          !isLensApiPanel(panel)
         ) {
           this.referencedPanelManager.addReferencedPanel({
             dashboardId: dashboard.id,
@@ -275,7 +404,8 @@ export class RelatedDashboardsClient {
   ): Array<{ matchingFields: Set<string>; panel: DashboardPanel }> {
     const panelsByField = panels.reduce(
       (acc, p) => {
-        const matchingFields = fields.filter((f) => this.getPanelFields(p).has(f));
+        const panelFields = this.getPanelFields(p);
+        const matchingFields = fields.filter((f) => panelFields.has(f));
         if (matchingFields.length) {
           acc.push({ matchingFields: new Set(matchingFields), panel: p });
         }
