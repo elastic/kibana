@@ -116,6 +116,7 @@ export interface OAuthPasswordGetTokenOpts {
   username: string;
   password: string;
   clientId?: string;
+  clientSecret?: string;
   scope?: string;
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';

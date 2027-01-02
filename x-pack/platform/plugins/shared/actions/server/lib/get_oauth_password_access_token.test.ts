@@ -205,4 +205,24 @@ describe('getOAuthPasswordAccessToken', () => {
       configurationUtilities
     );
   });
+
+  test('passes the client secret to the token request', async () => {
+    connectorTokenClient.get.mockResolvedValueOnce({ hasErrors: false, connectorToken: null });
+    (requestOAuthPasswordToken as jest.Mock).mockResolvedValueOnce({
+      tokenType: 'Bearer',
+      accessToken: 'token',
+      expiresIn: 1000,
+    });
+    await getOAuthPasswordAccessToken({
+      ...opts,
+      clientId: 'client',
+      clientSecret: 'client-secret',
+    });
+    expect(requestOAuthPasswordToken as jest.Mock).toHaveBeenCalledWith(
+      'https://example.com/oauth/token',
+      logger,
+      expect.objectContaining({ clientId: 'client', clientSecret: 'client-secret' }),
+      configurationUtilities
+    );
+  });
 });

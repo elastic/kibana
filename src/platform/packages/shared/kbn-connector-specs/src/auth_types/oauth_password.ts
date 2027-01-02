@@ -35,6 +35,13 @@ const authSchema = lazySchema(() =>
         .max(4096)
         .meta({ label: i18n.BASIC_AUTH_PASSWORD_LABEL, sensitive: true }),
       clientId: z.string().min(1).max(4096).optional().meta({ label: i18n.OAUTH_CLIENT_ID_LABEL }),
+      // Sent as `client_secret` when set. A connector that needs it shows it with `overrides.meta`.
+      clientSecret: z
+        .string()
+        .min(1)
+        .max(4096)
+        .optional()
+        .meta({ label: i18n.OAUTH_CLIENT_SECRET_LABEL, sensitive: true, hidden: true }),
       scope: z.string().max(4096).optional().meta({ label: i18n.OAUTH_SCOPE_LABEL }),
       usernameField: z
         .enum(['username', 'email'])
