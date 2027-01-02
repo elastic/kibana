@@ -213,7 +213,6 @@ describe('ScopedHistory', () => {
       expect(() => h.goBack()).toThrow();
       expect(() => h.goForward()).toThrow();
       expect(() => h.block()).toThrow();
-      expect(() => h.listen(() => {})).toThrow();
       expect(() => h.createHref({ pathname: '/test', search: '' })).toThrow();
     });
   });
@@ -267,6 +266,20 @@ describe('ScopedHistory', () => {
       gh.go(-2);
       gh.goForward();
       expect(listenPaths).toEqual(['/first-page']);
+    });
+
+    it('does not register listeners after browser leaves scope', () => {
+      const gh = createMemoryHistory();
+      gh.push('/app/wow');
+      const h = new ScopedHistory(gh, '/app/wow');
+      gh.push('/app/other');
+
+      const listener = jest.fn();
+      const unlisten = h.listen(listener);
+
+      gh.push('/app/another');
+      expect(listener).not.toHaveBeenCalled();
+      unlisten();
     });
   });
 

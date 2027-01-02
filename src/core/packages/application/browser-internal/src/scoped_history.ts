@@ -198,7 +198,10 @@ export class CoreScopedHistory<
   public listen = (
     listener: (location: Location<HistoryLocationState>, action: Action) => void
   ): UnregisterCallback => {
-    this.verifyActive();
+    if (!this.isActive) {
+      return () => {};
+    }
+
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
