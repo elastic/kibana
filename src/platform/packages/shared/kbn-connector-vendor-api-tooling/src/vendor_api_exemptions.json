@@ -125,6 +125,12 @@
     "apiType": "not_an_api_client",
     "reason": "Signs Security Event Tokens (OpenID Shared Signals Framework) locally with a key Kibana manages, through ctx.signJwt. It sends no requests to a vendor API, so there is no spec to pin; the caller delivers the token to the receiver it configures."
   },
+  ".stormshield_smc": {
+    "category": "temporary",
+    "blockedBy": 312891,
+    "apiType": "no_public_spec",
+    "reason": "No copy of Stormshield's spec is committed until Stormshield agrees to its redistribution. The OpenAPI document of the SMC Public API is only published inside an HTML page (https://documentation.stormshield.eu/SMC/v3/en/Content/API_doc/index.htm), which the tooling can't read, so recording it means committing a captured extract. Once Stormshield agrees, record the extract with --capture and remove this entry."
+  },
   ".palo_alto_ngfw": {
     "category": "permanent",
     "apiType": "no_public_spec",

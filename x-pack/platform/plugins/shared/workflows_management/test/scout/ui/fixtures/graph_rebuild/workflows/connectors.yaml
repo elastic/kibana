@@ -91,3 +91,11 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: add_group_members
+    type: stormshield_smc.addGroupMembers
+    connector-id: __STORMSHIELD_SMC_CONNECTOR_ID__
+    with:
+      group: soc-blocklist
+      members:
+        - blocked-203.0.113.10
