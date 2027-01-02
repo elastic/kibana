@@ -26,7 +26,8 @@ import {
   TIMESTAMP_COLUMN,
   TRACE_OVERVIEW_TAB_ID,
 } from '../constants';
-import { getExemplarRecord, getSpanReference } from './exemplar_utils';
+import { getSpanReference } from '../exemplar_accessors';
+import { getExemplarRecord } from './exemplar_utils';
 import type { Exemplar, SpanReference } from '../types';
 
 const FLYOUT_TITLE = i18n.translate('xpack.metricsExemplars.flyout.title', {
@@ -121,6 +122,7 @@ export const openExemplarFlyout = (
       historyKey: EXEMPLAR_FLYOUT_HISTORY_KEY,
       size: 'm',
       'aria-label': FLYOUT_TITLE,
+      'data-test-subj': 'metricsExemplarsFlyout',
     },
     ({ onClose }) => (
       <FlyoutTemplate onClose={onClose}>

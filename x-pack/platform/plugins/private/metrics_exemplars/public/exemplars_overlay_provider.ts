@@ -9,9 +9,10 @@ import type { KibanaExecutionContext } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import type { LensXYOverlayProvider } from '@kbn/lens-common';
 import { EXEMPLARS_OVERLAY_PROVIDER_ID, TIMESTAMP_COLUMN, VALUE_COLUMN } from './constants';
-import { getTimestamp, getValue, isDrawable } from './exemplar_accessors';
+import { getSpanReference, getTimestamp, getValue, isDrawable } from './exemplar_accessors';
 import { getExemplarsQuery, isExemplarsQuery } from './exemplars_query';
 import { limitExemplarDensity } from './limit_exemplar_density';
+import type { MetricsExemplarsTelemetry } from './telemetry';
 import type { Exemplar } from './types';
 
 const OVERLAY_TITLE = i18n.translate('xpack.metricsExemplars.overlayTitle', {
@@ -29,11 +30,13 @@ const isSupportedSurface = (executionContext?: KibanaExecutionContext): boolean 
 interface CreateExemplarsOverlayProviderParams {
   readonly isEnabled: () => boolean;
   readonly onExemplarClick: (exemplar: Exemplar) => void;
+  readonly telemetry: MetricsExemplarsTelemetry;
 }
 
 export const createExemplarsOverlayProvider = ({
   isEnabled,
   onExemplarClick,
+  telemetry,
 }: CreateExemplarsOverlayProviderParams): LensXYOverlayProvider => ({
   id: EXEMPLARS_OVERLAY_PROVIDER_ID,
 
@@ -56,10 +59,12 @@ export const createExemplarsOverlayProvider = ({
   },
 
   onPointClick: ({ datum }) => {
-    onExemplarClick({
+    const exemplar: Exemplar = {
       timestamp: String(datum[TIMESTAMP_COLUMN]),
       value: getValue(datum),
       fields: datum,
-    });
+    };
+    telemetry.trackExemplarInspected({ has_trace: getSpanReference(exemplar) !== undefined });
+    onExemplarClick(exemplar);
   },
 });

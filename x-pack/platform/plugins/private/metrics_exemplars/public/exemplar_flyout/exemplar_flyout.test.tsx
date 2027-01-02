@@ -78,6 +78,7 @@ describe('openExemplarFlyout', () => {
       historyKey: EXEMPLAR_FLYOUT_HISTORY_KEY,
       size: 'm',
       'aria-label': 'Exemplar details',
+      'data-test-subj': 'metricsExemplarsFlyout',
     });
 
     await screen.findByTestId('docViewer');

@@ -14,6 +14,7 @@ import type { LensPublicSetup } from '@kbn/lens-plugin/public';
 import type { LogsDataAccessPluginStart } from '@kbn/logs-data-access-plugin/public';
 import { openExemplarFlyout } from './exemplar_flyout';
 import { MetricsExemplarsPlugin, type MetricsExemplarsStartDependencies } from './plugin';
+import { METRICS_EXEMPLARS_INSPECTED_EVENT_TYPE } from './telemetry';
 
 jest.mock('./exemplar_flyout', () => ({ openExemplarFlyout: jest.fn() }));
 
@@ -44,7 +45,8 @@ const startPlugin = ({
 } = {}) => {
   const registerXYOverlayProvider = jest.fn();
   const plugin = new MetricsExemplarsPlugin();
-  plugin.setup(coreMock.createSetup(), {
+  const coreSetup = coreMock.createSetup();
+  plugin.setup(coreSetup, {
     lens: { registerXYOverlayProvider } as unknown as LensPublicSetup,
   });
 
@@ -54,7 +56,7 @@ const startPlugin = ({
   plugin.start(core, { dataViews: dataViewsMock, ...deps });
 
   const provider: LensXYOverlayProvider = registerXYOverlayProvider.mock.calls[0][0];
-  return { core, provider };
+  return { coreSetup, core, provider };
 };
 
 describe('MetricsExemplarsPlugin', () => {
@@ -93,6 +95,20 @@ describe('MetricsExemplarsPlugin', () => {
         { apm: { traces: undefined, errors: undefined }, logs: undefined },
         dataViewsMock
       )
+    );
+  });
+
+  it('reports the clicked exemplar to telemetry', () => {
+    const { coreSetup, provider } = startPlugin();
+
+    provider.onPointClick?.({ providerId: provider.id, layerId: 'layer1', datum });
+
+    expect(coreSetup.analytics.registerEventType).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: METRICS_EXEMPLARS_INSPECTED_EVENT_TYPE })
+    );
+    expect(coreSetup.analytics.reportEvent).toHaveBeenCalledWith(
+      METRICS_EXEMPLARS_INSPECTED_EVENT_TYPE,
+      { has_trace: false }
     );
   });
 

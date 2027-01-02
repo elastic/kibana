@@ -34,3 +34,7 @@ export interface MetricAggregationConfigChangedEvent {
   previous_visualization?: HistogramVisualization;
   new_visualization?: HistogramVisualization;
 }
+
+export interface MetricsGridExemplarsVisibilityChangedEvent {
+  show_exemplars: boolean;
+}

@@ -8,7 +8,10 @@
  */
 
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
-import { METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE } from './constants';
+import {
+  METRICS_ESQL_QUERY_FAILURE_EVENT_TYPE,
+  METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
+} from './constants';
 import { registerMetricsEbtEvents } from './metrics_ebt_events';
 
 describe('registerMetricsEbtEvents', () => {
@@ -104,6 +107,23 @@ describe('registerMetricsEbtEvents', () => {
           type: 'keyword',
           _meta: {
             description: 'Discover profile that owns the failing chart section, to allow filtering',
+          },
+        },
+      },
+    });
+  });
+
+  it('registers the Metrics grid exemplars visibility change event', () => {
+    const analytics = registerEvents();
+
+    expect(analytics.registerEventType).toHaveBeenCalledWith({
+      eventType: METRICS_GRID_EXEMPLARS_VISIBILITY_CHANGED_EVENT_TYPE,
+      schema: {
+        show_exemplars: {
+          type: 'boolean',
+          _meta: {
+            description:
+              'Whether exemplars are shown on the Metrics grid charts after the grid settings change',
           },
         },
       },

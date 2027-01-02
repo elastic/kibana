@@ -18,6 +18,7 @@ import type { LensPublicSetup } from '@kbn/lens-plugin/public';
 import type { LogsDataAccessPluginStart } from '@kbn/logs-data-access-plugin/public';
 import { EXEMPLARS_FEATURE_FLAG, EXEMPLARS_SOLUTION_IDS } from './constants';
 import { createExemplarsOverlayProvider } from './exemplars_overlay_provider';
+import { createMetricsExemplarsTelemetry, registerMetricsExemplarsEbtEvents } from './telemetry';
 import type { Exemplar } from './types';
 
 export interface MetricsExemplarsSetupDependencies {
@@ -59,13 +60,15 @@ export class MetricsExemplarsPlugin implements Plugin<
   private isFeatureFlagEnabled = false;
   private featureFlagSubscription?: Subscription;
 
-  public setup(_core: CoreSetup, { lens }: MetricsExemplarsSetupDependencies) {
+  public setup(core: CoreSetup, { lens }: MetricsExemplarsSetupDependencies) {
+    registerMetricsExemplarsEbtEvents(core.analytics);
     lens.registerXYOverlayProvider(
       createExemplarsOverlayProvider({
         isEnabled: () => this.isExemplarsEnabled(),
         onExemplarClick: (exemplar) => {
           void this.openExemplarFlyout(exemplar);
         },
+        telemetry: createMetricsExemplarsTelemetry(core.analytics),
       })
     );
   }
