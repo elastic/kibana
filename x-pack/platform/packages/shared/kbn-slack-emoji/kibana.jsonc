@@ -1,0 +1,7 @@
+{
+  "type": "shared-common",
+  "id": "@kbn/slack-emoji",
+  "owner": "@elastic/nightshift",
+  "group": "platform",
+  "visibility": "shared"
+}

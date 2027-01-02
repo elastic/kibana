@@ -12,6 +12,7 @@
     "../../../../../typings/**/*"
   ],
   "kbn_references": [
+    "@kbn/slack-emoji",
     "@kbn/dev-cli-runner",
     "@kbn/tooling-log",
     "@kbn/core",

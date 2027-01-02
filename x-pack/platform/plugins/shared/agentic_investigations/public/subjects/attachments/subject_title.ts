@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { size, truncate } from 'lodash';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import type {
   AlertSubjectSnapshot,
@@ -52,3 +53,12 @@ export const getSubjectTitle = ({ type, id, summary, snapshot, slack }: SubjectR
   }
   return summary ?? SUBJECT_TYPE_LABELS[type];
 };
+
+/**
+ * Moves the end of a title `EuiTextTruncate` cut short back to the last whole word that fits, so a
+ * title never ends on half a word. A title with no word break in what fits stays as cut.
+ */
+export const cutTitleAtWord = (truncated: string, title: string): string =>
+  truncated === title || truncated === ''
+    ? truncated
+    : truncate(title, { length: size(truncated), separator: /\s+/, omission: '…' });

@@ -728,6 +728,33 @@ describe('triggerInvestigationStepDefinition', () => {
     );
   });
 
+  it('keeps emoji shortcodes in a Slack thread summary, for the UI to convert', async () => {
+    const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
+    const { definition } = createDefinition(start);
+
+    await definition.handler(
+      createContext(
+        {
+          subject_type: 'slack_thread',
+          message: 'Slack message from Cloud Analytics in channel C1: ...',
+          slack_thread: { workspace: 'T1', channel: 'C1', thread_ts: '1.1' },
+        },
+        'slack2.message',
+        {},
+        { text: ':cloud-analytics-alert-prod: :large_orange_circle: Kibana ECH migration failed' }
+      )
+    );
+
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: expect.objectContaining({
+          summary: ':cloud-analytics-alert-prod: :large_orange_circle: Kibana ECH migration failed',
+        }),
+      }),
+      expect.anything()
+    );
+  });
+
   it('rejects a Slack thread without a workspace', async () => {
     const start = jest.fn();
     const { definition } = createDefinition(start);

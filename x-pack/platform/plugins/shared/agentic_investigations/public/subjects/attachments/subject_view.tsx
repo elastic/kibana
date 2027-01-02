@@ -20,6 +20,7 @@ import {
   EuiPanel,
   EuiPopover,
   EuiText,
+  EuiTextTruncate,
   EuiToolTip,
   euiTextTruncate,
   useEuiTheme,
@@ -31,9 +32,10 @@ import type {
   SubjectVia,
 } from '../../../common/subjects/subject';
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
-import { getSubjectDisplayType, getSubjectTitle, type SubjectRowData } from './subject_title';
+import { cutTitleAtWord, getSubjectDisplayType, type SubjectRowData } from './subject_title';
 import { isModifiedClick, useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
 import type { SubjectServices } from './subject_services';
+import { useSubjectTitle } from './use_subject_title';
 import { useSubjectFlyout } from './use_subject_flyout';
 import {
   AUTOMATION_LABEL,
@@ -404,7 +406,8 @@ const CompactRow = ({
     inline-size: 100%;
     min-inline-size: 0;
     font-weight: ${euiTheme.font.weight.medium};
-    ${isTitleExpanded ? 'white-space: normal; overflow-wrap: anywhere;' : euiTextTruncate()}
+    ${isTitleExpanded ? 'white-space: normal; overflow-wrap: anywhere;' : ''}
+    ${canExpandTitle && !isTitleExpanded ? euiTextTruncate() : ''}
   `;
 
   const content = (
@@ -423,11 +426,18 @@ const CompactRow = ({
         >
           <span
             ref={setTitleElement}
-            title={isTitleExpanded ? undefined : title}
+            title={canExpandTitle && !isTitleExpanded ? title : undefined}
             css={titleStyles}
             data-test-subj="investigationSubjectTitle"
           >
-            {title}
+            {canExpandTitle ? (
+              title
+            ) : (
+              // Cuts at a whole word, and shows the full title in a tooltip when it is cut.
+              <EuiTextTruncate text={title}>
+                {(truncated) => cutTitleAtWord(truncated, title)}
+              </EuiTextTruncate>
+            )}
           </span>
         </EuiText>
         <EuiText
@@ -596,6 +606,7 @@ export const SubjectRow: React.FC<{
     flyout,
     canOpenFlyout,
   } = useSubjectFlyout(subject, href, { onLinkClick });
+  const title = useSubjectTitle(subject);
   const displayType = getSubjectDisplayType(subject);
   const { via } = subject;
   const [isTitleExpanded, setIsTitleExpanded] = useState(false);
@@ -632,7 +643,7 @@ export const SubjectRow: React.FC<{
       <CompactRow
         iconType={SUBJECT_ICONS[displayType]}
         tone={SUBJECT_ICON_TONES[displayType]}
-        title={getSubjectTitle(subject)}
+        title={title}
         description={getSubjectDescription(subject, isNested, automated)}
         href={automated ? undefined : href}
         isExternal={isExternal}
