@@ -7,21 +7,28 @@
 
 import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { createCachedTokensEvaluator } from './tokens';
+import { createLatencyEvaluator, createSpanLatencyEvaluator } from './latency';
+import {
+  createCachedTokensEvaluator,
+  createInputTokensEvaluator,
+  createOutputTokensEvaluator,
+} from './tokens';
 
 const VALID_TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
 
+const ROOT = { name: 'root_count', type: 'long' };
 const COLUMNS = [
   { name: 'cached_tokens', type: 'long' },
   { name: 'input_tokens', type: 'long' },
+  ROOT,
 ];
 
-describe('createCachedTokensEvaluator', () => {
+describe('trace token and latency evaluators', () => {
   let mockEsClient: jest.Mocked<EsClient>;
   let mockLog: jest.Mocked<ToolingLog>;
 
-  const evaluate = () =>
-    createCachedTokensEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
+  const evaluate = (create = createCachedTokensEvaluator) =>
+    create({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
       input: {},
       output: { traceId: VALID_TRACE_ID },
       expected: {},
@@ -46,8 +53,76 @@ describe('createCachedTokensEvaluator', () => {
     jest.useRealTimers();
   });
 
+  it.each([
+    { name: 'input_tokens', create: createInputTokensEvaluator },
+    { name: 'output_tokens', create: createOutputTokensEvaluator },
+  ])('sums $name once per span and retries positive partial totals', async ({ name, create }) => {
+    const columns = [{ name, type: 'long' }, ROOT];
+    const query = mockEsClient.esql.query as jest.Mock;
+    query
+      .mockResolvedValueOnce({ columns, values: [[42, 0]] })
+      .mockResolvedValueOnce({ columns, values: [[55, 2]] });
+
+    const result = evaluate(create);
+    await jest.advanceTimersByTimeAsync(3000);
+    await expect(result).resolves.toEqual({ score: 55 });
+    const { query: esql } = query.mock.calls[0][0];
+    expect(esql).toContain(`MAX(TO_LONG(attributes.gen_ai.usage.${name}))`);
+    expect(esql).toContain('parent_span_id IS NULL BY span_id');
+    expect(esql).toContain(`${name} = SUM(tokens)`);
+  });
+
+  it('retries missing input usage but accepts an explicit zero', async () => {
+    const query = mockEsClient.esql.query as jest.Mock;
+    query
+      .mockResolvedValueOnce({ columns: COLUMNS, values: [[null, null, 1]] })
+      .mockResolvedValueOnce({ columns: COLUMNS, values: [[null, 0, 1]] });
+
+    const result = evaluate(createInputTokensEvaluator);
+    await jest.advanceTimersByTimeAsync(3000);
+    await expect(result).resolves.toEqual({ score: 0 });
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('labels a child-only latency after exhausting retries', async () => {
+    const query = mockEsClient.esql.query as jest.Mock;
+    query.mockResolvedValue({
+      columns: [{ name: 'latency_seconds', type: 'double' }, ROOT],
+      values: [[0.04, 0]],
+    });
+
+    const result = evaluate(createLatencyEvaluator);
+    await jest.advanceTimersByTimeAsync(100_000);
+    await expect(result).resolves.toMatchObject({ score: 0.04, label: 'potentially_incomplete' });
+    expect(query).toHaveBeenCalledTimes(6);
+  });
+
+  it('filters span durations without filtering out the trace root', async () => {
+    const query = mockEsClient.esql.query as jest.Mock;
+    query.mockResolvedValue({
+      columns: [{ name: 'latency_seconds', type: 'double' }, ROOT],
+      values: [[2, 1]],
+    });
+
+    await evaluate((options) => createSpanLatencyEvaluator({ ...options, spanName: 'chat' }));
+    const { query: esql } = query.mock.calls[0][0];
+    expect(esql).toContain('MAX(duration) WHERE name == "chat", root_count = COUNT(*)');
+    expect(esql).toContain('BY span_id');
+    expect(esql).toContain('SUM(span_duration)');
+  });
+
+  it('waits for a root before declaring cache usage unreported', async () => {
+    const query = mockEsClient.esql.query as jest.Mock;
+    query
+      .mockResolvedValueOnce({ columns: COLUMNS, values: [[null, 4000, 0]] })
+      .mockResolvedValueOnce({ columns: COLUMNS, values: [[50, 4000, 1]] });
+    const result = evaluate();
+    await jest.advanceTimersByTimeAsync(3000);
+    await expect(result).resolves.toEqual({ score: 50 });
+  });
+
   it('returns the summed cached tokens when the provider reports them', async () => {
-    mockResponse([[120, 4000]]);
+    mockResponse([[120, 4000, 1]]);
 
     const result = await evaluate();
 
@@ -56,7 +131,7 @@ describe('createCachedTokensEvaluator', () => {
   });
 
   it('scores a reported cache miss as 0', async () => {
-    mockResponse([[0, 4000]]);
+    mockResponse([[0, 4000, 1]]);
 
     const result = await evaluate();
 
@@ -66,7 +141,7 @@ describe('createCachedTokensEvaluator', () => {
   });
 
   it('reports no score without retrying when the provider never reports cached tokens', async () => {
-    mockResponse([[null, 4000]]);
+    mockResponse([[null, 4000, 1]]);
 
     const result = await evaluate();
 
@@ -80,8 +155,8 @@ describe('createCachedTokensEvaluator', () => {
   it('retries when the trace has no token data at all', async () => {
     const query = mockEsClient.esql.query as jest.Mock;
     query
-      .mockResolvedValueOnce({ columns: COLUMNS, values: [[null, null]] })
-      .mockResolvedValueOnce({ columns: COLUMNS, values: [[50, 4000]] });
+      .mockResolvedValueOnce({ columns: COLUMNS, values: [[null, null, 0]] })
+      .mockResolvedValueOnce({ columns: COLUMNS, values: [[50, 4000, 1]] });
 
     const promise = evaluate();
     await jest.advanceTimersByTimeAsync(60_000);
@@ -99,13 +174,13 @@ describe('createCachedTokensEvaluator', () => {
           'did you mean [attributes.gen_ai.usage.input_tokens]?'
       );
 
-    const INPUT_ONLY_COLUMNS = [{ name: 'input_tokens', type: 'long' }];
+    const INPUT_ONLY_COLUMNS = [{ name: 'input_tokens', type: 'long' }, ROOT];
 
     it('reports no score once the probe shows the trace is otherwise complete', async () => {
       const query = mockEsClient.esql.query as jest.Mock;
       query
         .mockRejectedValueOnce(unknownColumnError())
-        .mockResolvedValueOnce({ columns: INPUT_ONLY_COLUMNS, values: [[4000]] });
+        .mockResolvedValueOnce({ columns: INPUT_ONLY_COLUMNS, values: [[4000, 1]] });
 
       const result = await evaluate();
 
@@ -120,8 +195,8 @@ describe('createCachedTokensEvaluator', () => {
       const query = mockEsClient.esql.query as jest.Mock;
       query
         .mockRejectedValueOnce(unknownColumnError())
-        .mockResolvedValueOnce({ columns: INPUT_ONLY_COLUMNS, values: [[null]] })
-        .mockResolvedValueOnce({ columns: COLUMNS, values: [[75, 4000]] });
+        .mockResolvedValueOnce({ columns: INPUT_ONLY_COLUMNS, values: [[null, 0]] })
+        .mockResolvedValueOnce({ columns: COLUMNS, values: [[75, 4000, 1]] });
 
       const promise = evaluate();
       await jest.advanceTimersByTimeAsync(60_000);
@@ -130,6 +205,26 @@ describe('createCachedTokensEvaluator', () => {
       expect(result.score).toBe(75);
       expect(query).toHaveBeenCalledTimes(3);
     });
+
+    it.each([4000, null])(
+      'labels rootless probes with %s input tokens incomplete',
+      async (input) => {
+        const query = mockEsClient.esql.query as jest.Mock;
+        query.mockImplementation(({ query: esql }) =>
+          esql.includes('cache_read')
+            ? Promise.reject(unknownColumnError())
+            : Promise.resolve({ columns: INPUT_ONLY_COLUMNS, values: [[input, 0]] })
+        );
+
+        const result = evaluate();
+        await jest.advanceTimersByTimeAsync(100_000);
+        await expect(result).resolves.toMatchObject({
+          score: null,
+          label: 'potentially_incomplete',
+        });
+        expect(query).toHaveBeenCalledTimes(12);
+      }
+    );
 
     it('keeps an unknown column that is not cache_read a hard failure', async () => {
       const query = mockEsClient.esql.query as jest.Mock;
