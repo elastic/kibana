@@ -30,7 +30,12 @@ import {
   QuerySource,
   ESQL_CLASSIC_SOLUTION_ID,
 } from '@kbn/esql-types';
-import { getRecommendedQueriesTemplates } from '@kbn/esql-language/src/commands/registry/options/recommended_queries';
+import {
+  getRecommendedQueriesTemplates,
+  getExplicitApproximation,
+  getPatternQueryMode,
+  type PatternQueryMode,
+} from '@kbn/esql-language/src/commands/registry/options/recommended_queries';
 import { getCategorizationField } from '@kbn/aiops-utils';
 import { prettifyQueryTemplate } from '@kbn/esql-language/src/commands/registry/options/recommended_queries/utils';
 import {
@@ -66,7 +71,10 @@ export const useHelpMenuPanels = ({
   onOpenDocs: () => void;
   closeMenu: () => void;
 }): EuiContextMenuPanelDescriptor[] => {
-  const { http, chrome, analytics } = useKibana<ESQLEditorDeps>().services.core;
+  const {
+    core: { http, chrome, analytics, pricing },
+    esql,
+  } = useKibana<ESQLEditorDeps>().services;
   const actions = useEsqlEditorActions();
   const currentQueryRef = useRef<string>('');
   currentQueryRef.current = actions?.currentQuery ?? '';
@@ -80,12 +88,8 @@ export const useHelpMenuPanels = ({
     timeFieldName: string | undefined;
     categorizationField: string | undefined;
     dataviewName: string | undefined;
-  }>({
-    queryForRecommendedQueries: '',
-    timeFieldName: undefined,
-    categorizationField: undefined,
-    dataviewName: undefined,
-  });
+    patternMode: PatternQueryMode;
+  }>();
 
   const [solutionsRecommendedQueries, setSolutionsRecommendedQueries] = useState<
     RecommendedQuery[]
@@ -101,42 +105,39 @@ export const useHelpMenuPanels = ({
       };
     }
 
-    const resetDataviewDerived = () => {
-      setDataviewDerived({
-        queryForRecommendedQueries: '',
-        timeFieldName: undefined,
-        categorizationField: undefined,
-        dataviewName: undefined,
-      });
-    };
-
     const getDataViewForQuery = async () => {
       const sourceQuery = getSourceCommandQueryFromESQLQuery(currentQueryRef.current);
       if (!sourceQuery) {
-        resetDataviewDerived();
+        setDataviewDerived(undefined);
         return;
       }
       try {
-        const source = await EsqlSource.create({
-          query: sourceQuery,
-          http,
-          projectRouting: getEffectiveProjectRouting(currentQueryRef.current, pickerProjectRouting),
-        });
+        const [source, license] = await Promise.all([
+          EsqlSource.create({
+            query: sourceQuery,
+            http,
+            projectRouting: getEffectiveProjectRouting(
+              currentQueryRef.current,
+              pickerProjectRouting
+            ),
+          }),
+          esql?.getLicense().catch(() => undefined),
+        ]);
         if (!isMounted) return;
         const columns = source.getColumns();
-        const textFields = columns.filter(({ type }) => type === 'string');
-        const tempCategorizationField = textFields.length
-          ? getCategorizationField(textFields.map(({ name }) => name))
-          : undefined;
+        const textFields = columns.filter(
+          ({ esType }) => esType === 'text' || esType === 'match_only_text'
+        );
         setDataviewDerived({
           queryForRecommendedQueries: `FROM ${source.title}`,
           timeFieldName: source.timeFieldName ?? columns.find(({ type }) => type === 'date')?.name,
-          categorizationField: tempCategorizationField,
+          categorizationField: getCategorizationField(textFields.map(({ name }) => name)),
+          patternMode: getPatternQueryMode(license, pricing?.getActiveProduct()),
           dataviewName: source.title,
         });
       } catch (error) {
         if (isMounted) {
-          resetDataviewDerived();
+          setDataviewDerived(undefined);
         }
       }
     };
@@ -145,10 +146,15 @@ export const useHelpMenuPanels = ({
     return () => {
       isMounted = false;
     };
-  }, [http, pickerProjectRouting, isOpen, hideRecommendedQueries]);
+  }, [http, esql, pricing, pickerProjectRouting, isOpen, hideRecommendedQueries]);
 
-  const { queryForRecommendedQueries, timeFieldName, categorizationField, dataviewName } =
-    dataviewDerived;
+  const {
+    queryForRecommendedQueries = '',
+    timeFieldName,
+    categorizationField,
+    dataviewName,
+    patternMode,
+  } = dataviewDerived ?? {};
 
   const lastFetchedQueries = useRef<RecommendedQuery[]>([]);
 
@@ -213,11 +219,14 @@ export const useHelpMenuPanels = ({
       );
     }
     // Handle the static recommended queries, no solutions specific
-    if (queryForRecommendedQueries && timeFieldName) {
+    if (queryForRecommendedQueries) {
       const recommendedQueriesFromStaticTemplates = getRecommendedQueriesTemplates({
         fromCommand: queryForRecommendedQueries,
         timeField: timeFieldName,
         categorizationField,
+        patternMode,
+        patternsOnly: !timeFieldName,
+        explicitApproximation: getExplicitApproximation(currentQueryRef.current),
       });
 
       recommendedQueries.push(...recommendedQueriesFromStaticTemplates);
@@ -283,6 +292,7 @@ export const useHelpMenuPanels = ({
   }, [
     actions,
     categorizationField,
+    patternMode,
     dataviewName,
     hideRecommendedQueries,
     queryForRecommendedQueries,

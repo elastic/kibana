@@ -23,6 +23,7 @@ import type {
   FetchCascadedDocumentsParams,
 } from './cascaded_documents_fetcher';
 import { CascadedDocumentsFetcher } from './cascaded_documents_fetcher';
+import { findPatterns } from '../components/find_patterns/find_patterns_query';
 import { fetchEsql } from './fetch_esql';
 
 jest.mock('./fetch_esql', () => ({
@@ -112,6 +113,43 @@ const createFetchParams = (
 describe('CascadedDocumentsFetcher', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('expands a Find patterns row with ordered matching on the original pipeline', async () => {
+    const { fetcher } = createFetcher();
+    const source = 'FROM logs | WHERE service == "api" | LIMIT 20';
+    mockFetchEsql.mockResolvedValue({ records: [], dataSource: undefined });
+    await fetcher.fetchCascadedDocuments(
+      createFetchParams({
+        query: { esql: findPatterns(source, 'message', '@timestamp', true) },
+        nodePath: ['pattern'],
+        nodePathMap: { pattern: '.*?connection.+?failed.*?' },
+      })
+    );
+
+    const { query } = mockFetchEsql.mock.calls[0][0];
+    if (!('esql' in query)) throw new Error('Expected an ES|QL row query');
+    const { esql } = query;
+    expect(esql).toContain(
+      source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)), "connection failed"'
+    );
+    expect(esql).toContain('LIKE TO_LOWER(TOP_SNIPPETS("*connection*failed*"');
+    expect(esql).not.toContain('SET approximation');
+  });
+
+  it('uses the regular cascade query for a custom CATEGORIZE group named pattern', async () => {
+    const { fetcher } = createFetcher();
+    mockFetchEsql.mockResolvedValue({ records: [], dataSource: undefined });
+    const query = { esql: 'FROM logs | STATS BY pattern = CATEGORIZE(message)' };
+    await fetcher.fetchCascadedDocuments(
+      createFetchParams({
+        query,
+        nodePath: ['pattern'],
+        nodePathMap: { pattern: '.*?connection.+?failed.*?' },
+      })
+    );
+
+    expect(mockConstructCascadeQuery).toHaveBeenCalledWith(expect.objectContaining({ query }));
   });
 
   it('returns cached records without fetching', async () => {

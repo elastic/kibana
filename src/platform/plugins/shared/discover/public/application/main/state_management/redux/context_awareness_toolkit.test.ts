@@ -20,7 +20,7 @@ import { internalStateActions, selectAllTabs, selectTab, type TabState } from '.
 import { TEST_PROFILE_STATE_DEF } from '../../../../context_awareness/__mocks__/profile_state';
 
 describe('createContextAwarenessToolkit', () => {
-  const setup = async () => {
+  const setup = async (esqlApproximation = false) => {
     const services = createDiscoverServicesMock();
     const toolkit = getDiscoverInternalStateMock({
       services,
@@ -33,6 +33,7 @@ describe('createContextAwarenessToolkit', () => {
       appStateOverrides: {
         query: { esql: 'FROM test-index' },
         dataSource: { type: DataSourceType.Esql },
+        esqlApproximation,
       },
     });
 
@@ -138,6 +139,15 @@ describe('createContextAwarenessToolkit', () => {
     }).actions.openInNewTab?.(params);
 
     expect(openInNewTabSpy).toHaveBeenCalledWith(params);
+  });
+
+  it('opens the drilldown with the source tab approximation setting', async () => {
+    const context = await setup(true);
+    const openInNewTab = jest.spyOn(internalStateActions, 'openInNewTabExtPointAction');
+    await createContextAwarenessToolkit(context).actions.openInNewTab?.({
+      inheritEsqlSettings: true,
+    });
+    expect(openInNewTab).toHaveBeenCalledWith(expect.objectContaining({ esqlApproximation: true }));
   });
 
   it('dispatches refreshData through fetchData with tab id', async () => {

@@ -8,7 +8,7 @@
  */
 
 import { monaco } from '@kbn/code-editor';
-import { ESQL_APPLY_TEXT_REPLACEMENT_COMMAND } from '@kbn/esql-language';
+import { ESQL_APPLY_TEXT_REPLACEMENT_COMMAND, suggest } from '@kbn/esql-language';
 import { coreMock } from '@kbn/core/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import { ESQLVariableType, ControlTriggerSource } from '@kbn/esql-types';
@@ -22,6 +22,9 @@ import type { ESQLEditorTelemetryService } from './telemetry/telemetry_service';
 import { ESQL_CONTROL_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 
 const mockModel = {
+  getFullModelRange: jest.fn(),
+  getLineCount: jest.fn(),
+  getLineMaxColumn: jest.fn(),
   getValue: jest.fn(),
   getPositionAt: jest.fn(),
 };
@@ -63,6 +66,39 @@ describe('Custom Editor Commands', () => {
   });
 
   describe('registerCustomCommands', () => {
+    it('accepts Identify patterns after FROM with the existing header and source', async () => {
+      const source = 'SET unmapped_fields = "LOAD";\nFROM kibana_sample_data_logs';
+      const items = await suggest(source, source.length, {
+        getSources: async () => [{ name: 'kibana_sample_data_logs', hidden: false }],
+        getColumnsFor: async () => [{ name: 'message', type: 'text', userDefined: false }],
+        getLicense: async () => ({ isActive: true, hasAtLeast: () => true }),
+      });
+      const command = items.find(({ label }) => label === 'Identify patterns')?.command;
+      const range = { startLineNumber: 1, startColumn: 1, endLineNumber: 2, endColumn: 29 };
+      mockModel.getFullModelRange.mockReturnValue(range);
+      registerCustomCommands({
+        uiActions: mockUiActions,
+        telemetryService: mockTelemetryService,
+        editorRef: { current: mockEditor },
+        getCurrentQuery: () => source,
+        esqlVariables: { current: [] },
+        controlsContext: { current: undefined },
+        openTimePickerPopover: jest.fn(),
+      });
+      const registration = jest
+        .mocked(monaco.editor.registerCommand)
+        .mock.calls.find(([id]) => id === command?.id);
+      if (!registration || !command?.arguments)
+        throw new Error('Missing Identify patterns command');
+      await registration[1](null, ...command.arguments);
+      expect(mockEditor.executeEdits).toHaveBeenCalledWith('standaloneQuery', [
+        {
+          range,
+          text: `SET approximation = true;\n${source}\n| STATS count = COUNT(*) BY pattern = CATEGORIZE(message)\n  | SORT count DESC`,
+        },
+      ]);
+    });
+
     it('should use current ref values for esqlVariables and controlsContext when command is executed', async () => {
       const initialVariables = [{ key: 'var1', type: ESQLVariableType.VALUES, value: 'initial' }];
       const updatedVariables = [{ key: 'var2', type: ESQLVariableType.VALUES, value: 'updated' }];

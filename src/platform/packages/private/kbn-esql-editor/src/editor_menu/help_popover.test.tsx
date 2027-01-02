@@ -47,6 +47,7 @@ startMock.http.get = jest.fn().mockResolvedValue({ recommendedQueries: [] });
 startMock.notifications = notificationsMock;
 
 const services = {
+  esql: { getLicense: async () => ({ isActive: true, hasAtLeast: () => true }) },
   core: startMock,
   data: {
     dataViews: {},
@@ -193,11 +194,21 @@ describe('HelpPopover', () => {
 
     expect(mockEditorActions.submitEsqlQuery).toHaveBeenCalledTimes(1);
     expect(mockEditorActions.submitEsqlQuery).toHaveBeenCalledWith(
-      expect.stringContaining('FROM logstash-*')
+      expect.stringContaining('SET approximation = TRUE;\nFROM logstash-*')
     );
     await waitFor(() => {
       expect(screen.queryByText('Identify patterns')).not.toBeInTheDocument();
     });
+  });
+
+  it('offers only Identify patterns from the static templates for an undated source', async () => {
+    await renderHelpPopover(
+      makeSource([{ name: 'message', type: 'string', esType: 'text', source: 'index' }] as Column[])
+    );
+    await userEvent.click(screen.getByTestId('esql-help-popover-button'));
+    await waitFor(() => userEvent.click(screen.getByTestId('esql-recommended-queries')));
+    expect(await screen.findByText('Identify patterns')).toBeInTheDocument();
+    expect(screen.queryByText('Search all fields')).not.toBeInTheDocument();
   });
 
   it('should show identify patterns recommended query', async () => {

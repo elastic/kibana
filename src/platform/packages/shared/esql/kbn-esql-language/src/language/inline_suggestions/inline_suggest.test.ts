@@ -11,6 +11,7 @@ import { inlineSuggest } from './inline_suggest';
 import type { InlineSuggestionItem } from './types';
 
 jest.mock('../../commands/registry/options/recommended_queries', () => ({
+  ...jest.requireActual('../../commands/registry/options/recommended_queries'),
   getRecommendedQueriesTemplates: jest.fn(),
   getTimeAndCategorizationFields: jest.fn(),
 }));
@@ -88,6 +89,28 @@ describe('inlineSuggest', () => {
       // break the query suggestion at same command
       `FROM test_logs | WHERE response: "error"\nAND status_code >= 500`,
     ]);
+  });
+
+  it.each([
+    ['platinum', 'FROM logs*', true],
+    ['enterprise', 'FROM logs*', false],
+    ['enterprise', 'SET unmapped_fields = "LOAD"; FROM logs*', false],
+    ['enterprise', 'SET approximation=false; FROM logs*', true],
+    ['enterprise', 'SET approximation = {"rows":1000}; FROM logs*', true],
+  ] as const)('offers a pattern continuation on %s for %s: %s', async (tier, query, available) => {
+    mockGetRecommendedQueriesTemplates.mockImplementationOnce(
+      jest.requireActual('../../commands/registry/options/recommended_queries')
+        .getRecommendedQueriesTemplates
+    );
+    const result = await inlineSuggest(query, query, mockRange, {
+      ...mockCallbacks,
+      getLicense: async () => ({
+        hasAtLeast: (minimum) => tier === 'enterprise' || tier === minimum,
+      }),
+    });
+    const suffix = result.items.find(({ insertText }) => insertText.includes('CATEGORIZE'));
+    expect(Boolean(suffix)).toBe(available);
+    if (available) expect(suffix?.insertText.trimStart()).toMatch(/^\| STATS/);
   });
 
   it('should return empty items when cursor is not at the end of the query', async () => {

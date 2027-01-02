@@ -23,7 +23,7 @@ import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
 import type { ESQLAstQueryExpression, ESQLLocation, ESQLProperNode } from '@elastic/esql/types';
 import type { SupportedDataType } from '../definitions/types';
 import type { NamedSubquery } from '../definitions/utils/named_subqueries';
-import type { EditorExtensions } from './options/recommended_queries';
+import type { EditorExtensions, PatternQueryMode } from './options/recommended_queries';
 import type { SuggestionCategory } from '../../language/autocomplete/utils/sorting/types';
 import type { ReplacementRangeStrategy } from '../../language/autocomplete/utils/prefix_range';
 
@@ -223,6 +223,7 @@ export interface ICommandCallbacks {
 }
 
 export interface ICommandContext {
+  patternQueryMode?: PatternQueryMode;
   columns: Map<string, ESQLColumnData>;
   sources?: ESQLSourceResult[];
   joinSources?: IndexAutocompleteItem[];

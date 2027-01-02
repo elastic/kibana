@@ -14,7 +14,12 @@ import { esqlCommandRegistry } from '../../commands';
 import { getCommandAutocompleteDefinitions } from '../../commands/registry/complete_items';
 import { SuggestionOrderingEngine, SuggestionCategory } from './utils';
 import { ESQL_VARIABLES_PREFIX } from '../../commands/registry/constants';
-import { getRecommendedQueriesSuggestionsFromStaticTemplates } from '../../commands/registry/options/recommended_queries';
+import {
+  getPatternQueryMode,
+  getExplicitApproximation,
+  type PatternQueryMode,
+  getRecommendedQueriesSuggestionsFromStaticTemplates,
+} from '../../commands/registry/options/recommended_queries';
 import type { GetColumnsByTypeFn, ISuggestionItem } from '../../commands/registry/types';
 import { getControlSuggestionIfSupported } from '../../commands/definitions/utils';
 import { getAutocompleteCursorContext } from '../shared/parse_for_autocomplete_query';
@@ -74,6 +79,12 @@ export async function suggest(
   const hasMinimumLicenseRequired = licenseInstance
     ? (license: LicenseType) => licenseInstance.hasAtLeast(license)
     : undefined;
+
+  const patternModeForCompletion = (): PatternQueryMode => {
+    const mode = getPatternQueryMode(licenseInstance, activeProduct);
+    // Completing a pipeline preserves the SET already in its header.
+    return mode === 'approximate' && getExplicitApproximation(root) !== undefined ? 'exact' : mode;
+  };
 
   if (astContext.type === 'newCommand') {
     // propose main commands here
@@ -146,7 +157,8 @@ export async function suggest(
           resourceRetriever?.getEditorExtensions?.(fromCommand + ' '),
           getRecommendedQueriesSuggestionsFromStaticTemplates(
             getColumnsByTypeEmptyState,
-            fromCommand
+            fromCommand,
+            patternModeForCompletion()
           ),
         ]);
       const recommendedQueriesSuggestionsFromExtensions = mapRecommendedQueriesFromExtensions(
@@ -214,7 +226,8 @@ export async function suggest(
       offset,
       hasMinimumLicenseRequired,
       // Only the LET bindings completed before the cursor can be referenced.
-      getNamedSubqueries(completedHeader)
+      getNamedSubqueries(completedHeader),
+      astContext.command.name === 'from' ? patternModeForCompletion() : undefined
     );
 
     const lineStart = fullText.lastIndexOf('\n', offset - 1) + 1;
@@ -253,7 +266,8 @@ async function getSuggestionsWithinCommandExpression(
   callbacks?: ESQLCallbacks,
   offset?: number,
   hasMinimumLicenseRequired?: (minimumLicenseRequired: LicenseType) => boolean,
-  namedSubqueries: readonly NamedSubquery[] = []
+  namedSubqueries: readonly NamedSubquery[] = [],
+  patternQueryMode?: PatternQueryMode
 ) {
   const innerText = fullText.substring(0, offset);
   const commandDefinition = esqlCommandRegistry.getCommandByName(astContext.command.name);
@@ -289,6 +303,7 @@ async function getSuggestionsWithinCommandExpression(
   const context = {
     ...references,
     ...additionalCommandContext,
+    patternQueryMode,
     activeProduct: callbacks?.getActiveProduct?.(),
     isCursorInSubquery: astContext.isCursorInSubquery,
     isFieldsBrowserEnabled: canSuggestResourceBrowser && !isInsideSubquery,

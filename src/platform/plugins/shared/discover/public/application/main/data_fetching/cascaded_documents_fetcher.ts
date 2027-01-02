@@ -18,6 +18,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import { RequestAdapter } from '@kbn/inspector-plugin/public';
 import type { DataSource } from '@kbn/data-source';
 import type { DiscoverServices } from '../../../build_services';
+import { getFindPatternsRowQuery } from '../components/find_patterns/find_patterns_query';
 import { fetchEsql } from './fetch_esql';
 import type { ScopedProfilesManager } from '../../../context_awareness';
 
@@ -83,21 +84,23 @@ export class CascadedDocumentsFetcher {
     try {
       const skippedAggregateFilters: SkippedAggregateFilter[] = [];
 
-      const cascadeQuery = constructCascadeQuery({
-        query,
-        esqlVariables,
-        dataView,
-        nodeType,
-        nodePath,
-        nodePathMap,
-        nodeAggregatedValues,
-        operationConfiguration: {
-          onAggregateFilterSkipped: (skipped) => {
-            skippedAggregateFilters.push(skipped);
+      const cascadeQuery =
+        getFindPatternsRowQuery({ query, nodeType, nodePath, nodePathMap }) ??
+        constructCascadeQuery({
+          query,
+          esqlVariables,
+          dataView,
+          nodeType,
+          nodePath,
+          nodePathMap,
+          nodeAggregatedValues,
+          operationConfiguration: {
+            onAggregateFilterSkipped: (skipped) => {
+              skippedAggregateFilters.push(skipped);
+            },
+            maxAggregateFilterValues: operationConfiguration?.maxAggregateFilterValues,
           },
-          maxAggregateFilterValues: operationConfiguration?.maxAggregateFilterValues,
-        },
-      });
+        });
 
       if (!cascadeQuery) {
         // maybe track the inputted query, to learn about the kind of queries that bug

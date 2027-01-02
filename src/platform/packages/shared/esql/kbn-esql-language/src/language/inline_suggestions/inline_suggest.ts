@@ -10,6 +10,9 @@ import type { ESQLCallbacks } from '@kbn/esql-types';
 import { EsqlQuery } from '@elastic/esql';
 import type { ESQLSource } from '@elastic/esql/types';
 import {
+  getPatternQueryMode,
+  getExplicitApproximation,
+  type PatternQueryMode,
   getRecommendedQueriesTemplates,
   getTimeAndCategorizationFields,
 } from '../../commands/registry/options/recommended_queries';
@@ -17,14 +20,6 @@ import { getColumnsByTypeRetriever } from '../shared/columns_retrieval_helpers';
 import { getFromCommandHelper } from '../shared/resources_helpers';
 import type { InlineSuggestionItem } from './types';
 import { fromCache, setToCache } from './inline_suggestions_cache';
-
-function getSourceFromQuery(esql?: string) {
-  const queryExpression = EsqlQuery.fromSrc(esql || '').ast;
-  const sourceCommand = queryExpression.commands.find(({ name }) => ['from', 'ts'].includes(name));
-  const args = (sourceCommand?.args ?? []) as ESQLSource[];
-  const indices = args.filter((arg) => arg.sourceType === 'index');
-  return indices?.map((index) => index.name).join(',');
-}
 
 /**
  * Normalizes query text by removing comments and newlines
@@ -90,18 +85,22 @@ function trimSuggestionPrefix(
 /**
  * Fetches data sources and determines the FROM command
  */
-async function getFromCommand(
-  textBeforeCursor: string,
-  callbacks?: ESQLCallbacks
-): Promise<string | undefined> {
-  // First, try to extract data source from the existing query
-  const dataSource = getSourceFromQuery(textBeforeCursor);
-  if (dataSource) {
-    return `FROM ${dataSource}`;
-  }
-
-  const suggestedFromCommand = await getFromCommandHelper(callbacks);
-  return suggestedFromCommand || undefined;
+async function getQuerySource(query: string, callbacks?: ESQLCallbacks) {
+  const root = EsqlQuery.fromSrc(query).ast;
+  const source = root.commands.find(({ name }) => name === 'from' || name === 'ts');
+  const indices = (source?.args as ESQLSource[] | undefined)
+    ?.filter((arg) => arg.sourceType === 'index')
+    .map((index) => index.name)
+    .join(',');
+  const fromCommand = indices ? `FROM ${indices}` : await getFromCommandHelper(callbacks);
+  // Match inline suggestions against the user's existing header, including its original formatting.
+  const header =
+    root.header?.length && source ? Array.from(query).slice(0, source.location.min).join('') : '';
+  return {
+    fromCommand,
+    header,
+    hasApproximation: Boolean(header && getExplicitApproximation(root)),
+  };
 }
 
 /**
@@ -148,9 +147,11 @@ function getCachedRecommendedTemplateSuggestions(
   fromCommand: string,
   timeField: string,
   categorizationField: string | undefined,
-  range: InlineSuggestionItem['range']
+  range: InlineSuggestionItem['range'],
+  patternMode: PatternQueryMode,
+  existingHeader: string
 ): InlineSuggestionItem[] {
-  const cacheKey = `templates:${fromCommand}:${timeField}:${categorizationField}`;
+  const cacheKey = `templates:${fromCommand}:${timeField}:${categorizationField}:${patternMode}:${existingHeader}`;
   const cached = fromCache<InlineSuggestionItem[]>(cacheKey);
   if (cached) {
     // Update range for cached results since range can change
@@ -161,8 +162,10 @@ function getCachedRecommendedTemplateSuggestions(
     fromCommand,
     timeField,
     categorizationField,
+    patternMode,
+    patternsOnly: Boolean(existingHeader),
   }).map((query) => ({
-    insertText: query.queryString,
+    insertText: existingHeader + query.queryString,
     range,
   }));
 
@@ -175,20 +178,29 @@ function getCachedRecommendedTemplateSuggestions(
  * Fetches all suggestion sources
  */
 async function fetchAllSuggestions(
-  fromCommand: string | undefined,
+  source: Awaited<ReturnType<typeof getQuerySource>>,
   timeField: string,
   categorizationField: string | undefined,
   range: InlineSuggestionItem['range'],
-  callbacks: ESQLCallbacks | undefined,
-  queryText: string
+  queryText: string,
+  callbacks?: ESQLCallbacks
 ): Promise<InlineSuggestionItem[]> {
-  const [extensionSuggestions, historySuggestions] = await Promise.all([
+  const [extensionSuggestions, historySuggestions, license] = await Promise.all([
     getExtensionSuggestions(queryText, range, callbacks),
     getHistorySuggestions(range, callbacks),
+    callbacks?.getLicense?.(),
   ]);
 
-  const templateSuggestions = fromCommand
-    ? getCachedRecommendedTemplateSuggestions(fromCommand, timeField, categorizationField, range)
+  const patternMode = getPatternQueryMode(license, callbacks?.getActiveProduct?.());
+  const templateSuggestions = source.fromCommand
+    ? getCachedRecommendedTemplateSuggestions(
+        source.fromCommand,
+        timeField,
+        categorizationField,
+        range,
+        source.hasApproximation && patternMode === 'approximate' ? 'exact' : patternMode,
+        source.header
+      )
     : [];
 
   return [...extensionSuggestions, ...templateSuggestions, ...historySuggestions];
@@ -253,19 +265,19 @@ export async function inlineSuggest(
     }
 
     // Important for recommended queries
-    const fromCommand = await getFromCommand(trimmedText, callbacks);
-    const { timeField, categorizationField } = fromCommand
-      ? await getCachedTimeAndCategorizationFields(fromCommand, callbacks)
+    const source = await getQuerySource(textBeforeCursor, callbacks);
+    const { timeField, categorizationField } = source.fromCommand
+      ? await getCachedTimeAndCategorizationFields(source.fromCommand, callbacks)
       : { timeField: '', categorizationField: undefined };
 
     // Fetch all suggestions
     const allSuggestions = await fetchAllSuggestions(
-      fromCommand,
+      source,
       timeField,
       categorizationField,
       range,
-      callbacks,
-      textBeforeCursor
+      textBeforeCursor,
+      callbacks
     );
 
     // Process suggestions: remove duplicates, filter by prefix, and trim prefix

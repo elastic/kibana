@@ -391,6 +391,7 @@ function DiscoverDocumentsComponent({
       }),
     [rowHeight, dataGridUiState, services.storage, configRowHeight]
   );
+  const esqlControls = useCurrentTabSelector((tab) => tab.attributes.controlGroupState);
   const esqlVariables = useCurrentTabSelector((tab) => tab.esqlVariables);
   const esqlApproximation = useAppStateSelector((state) => state.esqlApproximation ?? false);
   // Same ES|QL table the histogram uses, so Summary cells can fetch without waiting for the chart.
@@ -571,12 +572,28 @@ function DiscoverDocumentsComponent({
         dispatch(setSelectedCascadeGroups({ selectedCascadeGroups: newSelectedCascadeGroups }));
       },
       onUpdateESQLQuery,
-      openInNewTab: (params) => dispatch(internalStateActions.openInNewTab(params)),
+      openInNewTab: ({ inheritEsqlSettings, ...params }) =>
+        dispatch(
+          internalStateActions.openInNewTab(
+            inheritEsqlSettings
+              ? {
+                  ...params,
+                  appState: { ...params.appState, esqlApproximation },
+                  globalState: {
+                    ...params.globalState,
+                    timeRange: requestParams.timeRangeAbsolute,
+                  },
+                  esqlControls,
+                }
+              : params
+          )
+        ),
     };
   }, [
     availableCascadeGroups,
     cascadedDocumentsFetcher,
     cascadedLeafDataSource,
+    esqlControls,
     dispatch,
     esqlVariables,
     expandedDoc$,
