@@ -4,9 +4,11 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { renderHook } from '@testing-library/react';
 import type { AggregateQuery, Query } from '@kbn/es-query';
 import {
   createInitializeChartFunction,
+  useInitializeChart,
   type InitializeChartLogicArgs,
 } from './use_initialize_chart';
 import type { TypedLensSerializedState } from '@kbn/lens-common';
@@ -133,5 +135,56 @@ describe('createInitializeChartFunction', () => {
     expect(mockRunQuery).not.toHaveBeenCalled();
     expect(mockSetIsInitialized).toHaveBeenCalledTimes(1);
     expect(mockSetIsInitialized).toHaveBeenCalledWith(true);
+  });
+
+  it('should not send the same initial query twice while it is being started', async () => {
+    const startedQueryRef = { current: undefined as string | undefined };
+    const args = { ...defaultArgs, startedQueryRef };
+
+    await createInitializeChartFunction(args)(new AbortController());
+    await createInitializeChartFunction(args)(new AbortController());
+
+    expect(mockRunQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('should send the initial request again when the query changed', async () => {
+    const startedQueryRef = { current: undefined as string | undefined };
+
+    await createInitializeChartFunction({ ...defaultArgs, startedQueryRef })(new AbortController());
+    await createInitializeChartFunction({
+      ...defaultArgs,
+      query: { esql: 'FROM other_data' },
+      startedQueryRef,
+    })(new AbortController());
+
+    expect(mockRunQuery).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useInitializeChart', () => {
+  it('sends a single initial request when its inputs change before the request finishes', async () => {
+    const runQuery = jest.fn().mockReturnValue(new Promise(() => {}));
+    const args: InitializeChartLogicArgs = {
+      isTextBasedLanguage: true,
+      query: { esql: 'FROM my_data' },
+      dataGridAttrs: undefined,
+      isInitialized: false,
+      currentAttributes: undefined,
+      prevQueryRef: { current: { esql: '' } },
+      setErrors: jest.fn(),
+      setIsInitialized: jest.fn(),
+      runQuery,
+    };
+    const { rerender } = renderHook(
+      (props: InitializeChartLogicArgs) => useInitializeChart(props),
+      {
+        initialProps: args,
+      }
+    );
+
+    rerender({ ...args, runQuery: jest.fn().mockReturnValue(new Promise(() => {})) });
+    rerender({ ...args, setErrors: jest.fn() });
+
+    expect(runQuery).toHaveBeenCalledTimes(1);
   });
 });
