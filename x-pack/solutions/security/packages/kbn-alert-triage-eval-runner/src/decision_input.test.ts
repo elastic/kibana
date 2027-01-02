@@ -399,13 +399,13 @@ describe('the extended field set with one group left out', () => {
     'user.name': 'u1',
     'user_agent.original': 'python-requests/2.31',
     'source.geo.country_iso_code': 'RO',
-    'okta.client.geographical_context.country': 'RO',
+    'client.geo.country_name': 'Romania',
     'okta.security_context.is_proxy': true,
     'aws.cloudtrail.user_identity.type': 'IAMUser',
     'aws.cloudtrail.user_identity.session_context.mfa_authenticated': 'false',
     'github.programmatic_access_type': 'personal access token (classic)',
     'github.actor': 'dev-42',
-    'github.actor_location.country_code': 'RO',
+    'github.actor_location.country_name': 'Romania',
     'user.email': 'u1@corp.example',
     'okta.actor.alternate_id': 'u1@corp.example',
     'aws.cloudtrail.request_parameters': '{name=trail}',
@@ -418,9 +418,9 @@ describe('the extended field set with one group left out', () => {
     analysis_extended_no_user_agent: ['user_agent.original'],
     analysis_extended_no_place: [
       'source.geo.country_iso_code',
-      'okta.client.geographical_context.country',
+      'client.geo.country_name',
       'okta.security_context.is_proxy',
-      'github.actor_location.country_code',
+      'github.actor_location.country_name',
     ],
     analysis_extended_no_auth: [
       'aws.cloudtrail.user_identity.type',
@@ -447,7 +447,6 @@ describe('the novelty field set', () => {
   const alert = {
     'user.name': 'u1',
     'user.email': 'u1@corp.example',
-    'client.geo.region_name': 'Bucharest',
     'kibana.alert.context.source_ip.managed': false,
     'user.group.name': ['Engineering'],
     'container.image.name': 'corp/api',
@@ -458,7 +457,6 @@ describe('the novelty field set', () => {
       ...buildDecisionRequest([record(alert)], { ...base, fields }).input.matchAll(/^- (\S+):/gm),
     ].map((match) => match[1]);
   const NOVEL = [
-    'client.geo.region_name',
     'kibana.alert.context.source_ip.managed',
     'user.group.name',
     'container.image.name',

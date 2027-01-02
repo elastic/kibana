@@ -135,13 +135,13 @@ export const EXTENDED_FIELD_PREFIXES: readonly string[] = [
   'user_agent.',
   'source.geo.',
   'source.as.',
+  'client.geo.',
   'user.email',
   'user.full_name',
   'event.provider',
 ];
 
 export const NOVELTY_FIELD_PREFIXES: readonly string[] = [
-  'client.geo.',
   'kibana.alert.context.',
   'user.group.',
   'container.',
@@ -153,7 +153,7 @@ export const ABLATIONS = {
   analysis_extended_no_place: [
     'source.geo.',
     'source.as.',
-    'okta.client.geographical_context.',
+    'client.geo.',
     'github.actor_location.',
     'okta.security_context.',
   ],

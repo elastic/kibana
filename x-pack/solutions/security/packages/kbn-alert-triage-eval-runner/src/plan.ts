@@ -50,6 +50,7 @@ export interface PlanOptions {
   histories?: HistorySetting[];
   enrichments?: EnrichmentSetting[];
   knownToOrg?: KnownToOrgSetting;
+  inventoryNote?: boolean;
   priors?: PriorSetting[];
   corpusHistory?: boolean;
   historyDetail?: number;
@@ -157,6 +158,7 @@ const designSuffixOf = (
     options.historyDetail ? `history_detail=${options.historyDetail}` : '',
     enrichment ? `enrichment=${enrichment}` : '',
     options.knownToOrg ? `known=${options.knownToOrg}` : '',
+    options.inventoryNote ? 'note=inventory' : '',
     prior ? `priors=${prior}` : '',
   ]
     .filter(Boolean)
@@ -233,6 +235,7 @@ const variantsOf = (
                   history,
                   enrichment,
                   knownToOrg: options.knownToOrg,
+                  inventoryNote: options.inventoryNote,
                   priorLines,
                   corpusHistoryLines,
                 });

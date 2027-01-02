@@ -6,10 +6,11 @@
  */
 
 import type { CorpusRecord } from '@kbn/alert-triage-testbed';
-import { buildDecisionRequest } from './decision_input';
+import { INVENTORY_NOTE, buildDecisionRequest } from './decision_input';
 import { enrichmentLinesOf, enrichmentOf, knownToOrgLinesOf } from './enrichment';
 import type { EnrichmentSetting, KnownToOrgSetting } from './enrichment';
 import { buildPlan } from './plan';
+import type { PlanOptions } from './plan';
 import { attackRecord } from './test_helpers';
 
 const records = (truth: CorpusRecord['truth'], count: number): CorpusRecord[] =>
@@ -154,6 +155,48 @@ describe('synthetic known-to-the-organisation lines', () => {
     });
     expect(plan.variants.map((v) => v.variantKey)).toEqual([
       'decision|fields=analysis|context=name|redact=off|known=partial|batch=1',
+    ]);
+  });
+});
+
+describe('inventory note', () => {
+  const row = attackRecord({ alert: { 'user.name': 'u1', 'source.ip': '192.0.2.5' } });
+  const base = {
+    fields: 'analysis',
+    redact: false,
+    context: 'name',
+    knownToOrg: 'informative',
+  } as const;
+  const options: PlanOptions = {
+    target: 'decision',
+    split: 'test',
+    includeMiddle: false,
+    seed: 's',
+    batchSize: 1,
+    repeats: 1,
+    fields: ['analysis'],
+    contexts: ['name'],
+    redact: [false],
+    arms: ['alert_only'],
+    esql: [false],
+    knownToOrg: 'informative',
+  };
+
+  it('adds the sentence to the verdict instruction only when asked', () => {
+    expect(JSON.stringify(buildDecisionRequest([row], base).questions)).not.toContain(
+      INVENTORY_NOTE
+    );
+    expect(
+      JSON.stringify(buildDecisionRequest([row], { ...base, inventoryNote: true }).questions)
+    ).toContain(INVENTORY_NOTE);
+  });
+
+  it('gives the note its own variant key', () => {
+    const keys = buildPlan([row], { ...options, inventoryNote: true }).variants.map(
+      (v) => v.variantKey
+    );
+    expect(keys).toEqual([
+      'decision|fields=analysis|context=name|redact=off|known=informative|note=inventory|batch=1',
     ]);
   });
 });

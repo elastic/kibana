@@ -87,6 +87,7 @@ export interface DecisionOptions {
   history?: HistorySetting;
   enrichment?: EnrichmentSetting;
   knownToOrg?: KnownToOrgSetting;
+  inventoryNote?: boolean;
   priorLines?: ReadonlyMap<string, readonly FieldLine[]>;
   corpusHistoryLines?: ReadonlyMap<string, readonly FieldLine[]>;
 }
@@ -196,10 +197,22 @@ const choicesOf = (options: DecisionOptions): Record<string, string> => {
   return Object.fromEntries(pairs);
 };
 
-const verdictInstruction = (number: number, definition: DecisionDefinition): string =>
-  definition === 'input'
-    ? `Judge Alert ${number} only, using the instructions and context above.`
-    : `Judge Alert ${number} only. ${DECISION_RULES}`;
+export const INVENTORY_NOTE =
+  'Lines that start with inventory. say whether an address or an account is known to the organisation. Being known does not make the activity harmless, because known accounts and addresses can be compromised. Judge the activity itself.';
+
+const verdictInstruction = (
+  number: number,
+  definition: DecisionDefinition,
+  inventoryNote?: boolean
+): string =>
+  [
+    definition === 'input'
+      ? `Judge Alert ${number} only, using the instructions and context above.`
+      : `Judge Alert ${number} only. ${DECISION_RULES}`,
+    inventoryNote ? INVENTORY_NOTE : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 const extraPrefixesOf = (fields: DecisionFieldSet): readonly string[] =>
   fields === 'analysis_integration'
@@ -230,7 +243,7 @@ const verdictQuestionOf = (number: number, options: DecisionOptions): Record<str
   }
   return {
     type,
-    instructions: verdictInstruction(number, options.definition ?? 'input'),
+    instructions: verdictInstruction(number, options.definition ?? 'input', options.inventoryNote),
     choices: { ...choicesOf(options) },
   };
 };
