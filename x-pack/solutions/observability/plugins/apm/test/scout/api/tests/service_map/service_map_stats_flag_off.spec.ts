@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ServiceMapResponse } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
@@ -47,8 +46,8 @@ const getServicesWithStats = (body: ServiceMapResponse) =>
 // https://github.com/elastic/kibana/issues/300607
 apiTest.describe(
   'Service map stats with service map grouping disabled',
-  // Runtime flag overrides work locally and on Elastic Cloud QA deployments.
-  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
+  // Local servers only: Cloud nodes apply the override with a delay (see `disableServiceMapGrouping`)
+  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
   () => {
     let headers: Record<string, string>;
 
