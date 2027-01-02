@@ -1,0 +1,234 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/resources",
+        "source": "v2"
+      }
+    ],
+    "acknowledge": [
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/acknowledgements",
+        "source": "v2"
+      },
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/acknowledgements",
+        "source": "v2"
+      }
+    ],
+    "addComment": [
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/resources/comments",
+        "source": "v2"
+      }
+    ],
+    "cancelDowntime": [
+      {
+        "method": "delete",
+        "path": "/api/latest/monitoring/downtimes/{downtime_id}",
+        "source": "v2"
+      }
+    ],
+    "getResource": [
+      {
+        "method": "get",
+        "path": "/api/latest/monitoring/resources/hosts/{host_id}",
+        "source": "v2"
+      },
+      {
+        "method": "get",
+        "path": "/api/latest/monitoring/resources/hosts/{host_id}/services/{service_id}",
+        "source": "v2"
+      }
+    ],
+    "getTimeline": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/timeline",
+        "source": "v2"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/hosts/{host_id}/timeline",
+        "source": "v2"
+      }
+    ],
+    "listDowntimes": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/downtimes",
+        "source": "v2"
+      }
+    ],
+    "listHostGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/hostgroups",
+        "source": "v2"
+      }
+    ],
+    "listMonitoringServers": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/servers",
+        "source": "v2"
+      }
+    ],
+    "listResources": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "totalPath": "meta.total"
+          },
+          "style": "page"
+        },
+        "path": "/api/latest/monitoring/resources",
+        "source": "v2"
+      }
+    ],
+    "removeAcknowledgement": [
+      {
+        "method": "delete",
+        "path": "/api/latest/monitoring/hosts/{host_id}/acknowledgements",
+        "source": "v2"
+      },
+      {
+        "method": "delete",
+        "path": "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/acknowledgements",
+        "source": "v2"
+      }
+    ],
+    "runCheck": [
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/check",
+        "source": "v2"
+      },
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/check",
+        "source": "v2"
+      }
+    ],
+    "scheduleDowntime": [
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/downtimes",
+        "source": "v2"
+      },
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/downtimes",
+        "source": "v2"
+      }
+    ],
+    "submitResult": [
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/submit",
+        "source": "v2"
+      },
+      {
+        "method": "post",
+        "path": "/api/latest/monitoring/hosts/{host_id}/submit",
+        "source": "v2"
+      }
+    ]
+  },
+  "sources": {
+    "v2": {
+      "apiVersion": "26.10",
+      "fetchedAt": "2026-12-29T04:21:40.142Z",
+      "format": "openapi",
+      "latest": {
+        "pattern": "refs/tags/(\\d{2}\\.\\d{2})-latest/",
+        "url": "https://docs.centreon.com/docs/api/rest-api-v2.md"
+      },
+      "note": "Centreon publishes this spec under the Apache License 2.0, at a tag that follows the fixes of one major version. Its REST API page gives the address for the current major version.",
+      "url": "https://raw.githubusercontent.com/centreon/centreon/refs/tags/26.10-latest/centreon/doc/API/centreon-api.yaml"
+    }
+  }
+}

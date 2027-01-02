@@ -731,4 +731,13 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.centreon_infra_monitoring',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCentreonInfraMonitoring" */ './specs/centreon_infra_monitoring/icon'
+        )
+    ),
+  ],
 ]);

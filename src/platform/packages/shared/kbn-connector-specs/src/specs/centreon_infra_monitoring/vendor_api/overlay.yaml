@@ -1,0 +1,82 @@
+overlay: 1.0.0
+info:
+  title: Centreon Web API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url == '{protocol}://{server}:{port}/centreon']
+    description: >-
+      Centreon is self-hosted or runs in a folder named after its instance, such as
+      https://{organization}.{region}.centreon.cloud/{instance}/api/latest
+      (https://docs.centreon.com/cloud/administration/api-tokens.md). The connector takes the host
+      and the folder from its config. The spec names one folder.
+    update:
+      url: https://{server}
+
+  - target: $.components.schemas['Acknowledgement.Service.Add']
+    description: >-
+      Centreon validates every key of an acknowledgement and refuses a request that lacks one, even
+      though the spec marks none as required:
+      https://github.com/centreon/centreon/blob/centreon-web-26.10.3/centreon/src/Centreon/Application/Controller/AcknowledgementController.php
+      (addHostAcknowledgement and addServiceAcknowledgement).
+    update:
+      required: [comment, is_notify_contacts, is_persistent_comment, is_sticky]
+
+  - target: $.components.schemas['Acknowledgement.Host.Add'].allOf[1]
+    description: The same validation needs with_services for a host.
+    update:
+      required: [with_services]
+
+  - target: $.paths['/api/latest/monitoring/hosts/{host_id}/services/{service_id}/acknowledgements'].post.requestBody.content['application/json'].schema
+    description: The same validation refuses with_services for a service, as a field that it doesn't expect.
+    update:
+      not:
+        required: [with_services]
+
+  - target: $.components.schemas['Downtime.Service.Add']
+    description: >-
+      The JSON schema that Centreon validates the downtime of a host or a service with requires five
+      keys, with a duration even when is_fixed is true:
+      https://github.com/centreon/centreon/blob/centreon-web-26.10.3/centreon/config/json_validator/latest/Centreon/Downtime/Downtime.json.
+      The spec marks none as required.
+    update:
+      required: [start_time, end_time, is_fixed, duration, comment]
+
+  - target: $.components.schemas['Comment.Resources'].properties.resources.items
+    description: >-
+      The JSON schema that Centreon validates comments with also requires type, parent and date, the
+      last two with null as a value:
+      https://github.com/centreon/centreon/blob/centreon-web-26.10.3/centreon/config/json_validator/latest/Centreon/Comment/CommentResources.json.
+      The spec requires only comment and id.
+    update:
+      required: [type, parent, date]
+      properties:
+        parent:
+          required: [id]
+
+  - target: $.components.schemas['SubmitResult.Service'].properties.status.enum
+    description: >-
+      The status of a service is an integer from 0 to 3, as for a host:
+      https://github.com/centreon/centreon/blob/centreon-web-26.10.3/centreon/config/json_validator/latest/Centreon/SubmitResult/SubmitResult.json.
+      The spec gives texts. Removed here and added back below, since an update would append to the
+      list.
+    remove: true
+
+  - target: $.components.schemas['SubmitResult.Service'].properties.status
+    description: The integers that the JSON schema of Centreon accepts.
+    update:
+      type: integer
+      enum: [0, 1, 2, 3]
+
+  - target: $.components.schemas['Monitoring.Servers'].properties['isRunning', 'lastAlive']
+    description: >-
+      Centreon 26.10 names these two fields is_running and last_alive, in snake case like the fields
+      of its other responses. Removed here and added back below under these names.
+    remove: true
+
+  - target: $.components.schemas['Monitoring.Servers'].properties
+    description: The names that Centreon 26.10 returns.
+    update:
+      is_running:
+        type: boolean
+      last_alive:
+        type: [integer, 'null']

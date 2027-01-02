@@ -244,6 +244,7 @@ network:
     - docs.abuseipdb.com
     - docs.ansible.com
     - docs.apivoid.com
+    - docs.centreon.com
     - docs.databricks.com
     - docs.googleapis.com
     - docs.qualys.com

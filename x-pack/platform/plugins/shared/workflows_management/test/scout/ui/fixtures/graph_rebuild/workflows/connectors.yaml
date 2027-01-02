@@ -91,3 +91,11 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: list_centreon_resources
+    type: centreon_infra_monitoring.listResources
+    connector-id: __CENTREON_INFRA_MONITORING_CONNECTOR_ID__
+    with:
+      hostName: web01
+      limit: 10
+      page: 1

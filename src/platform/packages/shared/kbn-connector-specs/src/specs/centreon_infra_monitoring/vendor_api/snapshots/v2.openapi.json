@@ -1,0 +1,2812 @@
+{
+  "components": {
+    "parameters": {
+      "DowntimeId": {
+        "in": "path",
+        "name": "downtime_id",
+        "required": true,
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "HostId": {
+        "in": "path",
+        "name": "host_id",
+        "required": true,
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "Limit": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 10,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "Page": {
+        "in": "query",
+        "name": "page",
+        "required": false,
+        "schema": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "ResourceFilterHostCategoryName": {
+        "in": "query",
+        "name": "host_category_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterHostSeverityLevel": {
+        "in": "query",
+        "name": "host_severity_levels",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\\d+(,\\d+)*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterHostSeverityName": {
+        "in": "query",
+        "name": "host_severity_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterHostgroupName": {
+        "in": "query",
+        "name": "hostgroup_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterMonitoringServerName": {
+        "in": "query",
+        "name": "monitoring_server_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterServiceCategoryName": {
+        "in": "query",
+        "name": "service_category_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterServiceSeverityLevel": {
+        "in": "query",
+        "name": "service_severity_levels",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\\d+(,\\d+)*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterServiceSeverityName": {
+        "in": "query",
+        "name": "service_severity_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterServicegroupName": {
+        "in": "query",
+        "name": "servicegroup_names",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterState": {
+        "in": "query",
+        "name": "states",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterStatus": {
+        "in": "query",
+        "name": "statuses",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterStatusTypes": {
+        "in": "query",
+        "name": "status_types",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "ResourceFilterType": {
+        "in": "query",
+        "name": "types",
+        "required": false,
+        "schema": {
+          "pattern": "^\\[\"[^\"]+\"(,\"[^\"]+\")*\\]$",
+          "type": "string"
+        }
+      },
+      "Search": {
+        "in": "query",
+        "name": "search",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ServiceId": {
+        "in": "path",
+        "name": "service_id",
+        "required": true,
+        "schema": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "ShowHost": {
+        "in": "query",
+        "name": "show_host",
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "ShowService": {
+        "in": "query",
+        "name": "show_service",
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "SortBy": {
+        "in": "query",
+        "name": "sort_by",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "HostNotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "InternalServerError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "NotFound": {},
+      "NotFoundHostOrService": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "code": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Acknowledgement.Host.Add": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Acknowledgement.Service.Add"
+          },
+          {
+            "properties": {
+              "with_services": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "Acknowledgement.Service.Add": {
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "is_notify_contacts": {
+            "type": "boolean"
+          },
+          "is_persistent_comment": {
+            "type": "boolean"
+          },
+          "is_sticky": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Check.Host": {
+        "properties": {
+          "is_forced": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Check.Service": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Check.Host"
+          }
+        ]
+      },
+      "Comment.Resources": {
+        "properties": {
+          "resources": {
+            "items": {
+              "properties": {
+                "comment": {
+                  "type": "string"
+                },
+                "date": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "parent": {
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "enum": [
+                    "host",
+                    "service"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "comment",
+                "id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "resources"
+        ],
+        "type": "object"
+      },
+      "Downtime.Host": {
+        "properties": {
+          "actual_end_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "actual_start_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "author_id": {
+            "type": "integer"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "deletion_time": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "entry_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host_id": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "is_cancelled": {
+            "type": "boolean"
+          },
+          "is_fixed": {
+            "type": "boolean"
+          },
+          "is_started": {
+            "type": "boolean"
+          },
+          "start_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Downtime.Host.Add": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Downtime.Service.Add"
+          },
+          {
+            "properties": {
+              "with_services": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "Downtime.Service": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Downtime.Host"
+          },
+          {
+            "properties": {
+              "service_id": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "Downtime.Service.Add": {
+        "properties": {
+          "comment": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "integer"
+          },
+          "end_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "is_fixed": {
+            "type": "boolean"
+          },
+          "start_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Meta": {
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "search": {
+            "type": "object"
+          },
+          "sort_by": {
+            "type": "object"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.HostGroup": {
+        "properties": {
+          "host": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Monitoring.HostMin"
+              },
+              {
+                "$ref": "#/components/schemas/Monitoring.HostWithService"
+              }
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.HostMin": {
+        "properties": {
+          "alias": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.HostWithService": {
+        "properties": {
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/Monitoring.ServiceMin"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.Notes": {
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "Monitoring.ResourceLinks": {
+        "properties": {
+          "endpoints": {
+            "properties": {
+              "acknowledgement": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "check": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "details": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "downtime": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "forced_check": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "metrics": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notification_policy": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "performance_graph": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status_graph": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timeline": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "externals": {
+            "properties": {
+              "action_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notes": {
+                "$ref": "#/components/schemas/Monitoring.Notes"
+              }
+            },
+            "type": "object"
+          },
+          "uris": {
+            "properties": {
+              "configuration": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "logs": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reporting": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.ResourceMain": {
+        "properties": {
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extra": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "fqdn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_active_checks_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "has_passive_checks_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "host_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "icon": {
+            "properties": {
+              "id": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "information": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_acknowledged": {
+            "type": "boolean"
+          },
+          "is_in_downtime": {
+            "type": "boolean"
+          },
+          "is_notification_enabled": {
+            "type": "boolean"
+          },
+          "last_check": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_status_change": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_time_with_no_issue": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "$ref": "#/components/schemas/Monitoring.ResourceLinks"
+          },
+          "monitoring_server_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "properties": {
+              "alias": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fqdn": {
+                "type": "string"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "links": {
+                "$ref": "#/components/schemas/Monitoring.ResourceLinks"
+              },
+              "name": {
+                "type": "string"
+              },
+              "short_type": {
+                "type": "string"
+              },
+              "status": {
+                "$ref": "#/components/schemas/Monitoring.ResourceStatus"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "performance_data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "severity": {
+            "properties": {
+              "icon": {
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "short_type": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Monitoring.ResourceStatus"
+          },
+          "tries": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.ResourceStatus": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "severity_code": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.Servers": {
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "isRunning": {
+            "type": "boolean"
+          },
+          "lastAlive": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.ServiceMin": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Monitoring.TimelineEvent": {
+        "properties": {
+          "contact": {
+            "properties": {
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "end_date": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "start_date": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/Monitoring.ResourceStatus"
+          },
+          "tries": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": {
+            "enum": [
+              "event",
+              "notification",
+              "downtime",
+              "acknowledgement",
+              "comment"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResourceHostDetail": {
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "acknowledgement": {
+            "properties": {
+              "author_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "comment": {
+                "type": "string"
+              },
+              "deletion_time": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "entry_time": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "host_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "is_notify_contacts": {
+                "type": "boolean"
+              },
+              "is_persistent_comment": {
+                "type": "boolean"
+              },
+              "is_sticky": {
+                "type": "boolean"
+              },
+              "poller_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "service_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "integer"
+              },
+              "with_services": {
+                "type": "boolean"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "active_checks": {
+            "type": "boolean"
+          },
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categories": {
+            "properties": {
+              "configuration_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "command_line": {
+            "type": "string"
+          },
+          "downtimes": {
+            "items": {
+              "properties": {
+                "actual_start_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "author_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deletion_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "duration": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "end_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entry_time": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "host_id": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "internal_id": {
+                  "type": "integer"
+                },
+                "is_cancelled": {
+                  "type": "boolean"
+                },
+                "is_fixed": {
+                  "type": "boolean"
+                },
+                "is_started": {
+                  "type": "boolean"
+                },
+                "service_id": {
+                  "type": "integer"
+                },
+                "start_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "duration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "execution_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "flapping": {
+            "type": "boolean"
+          },
+          "fqdn": {
+            "type": "string"
+          },
+          "groups": {
+            "properties": {
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "icon": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "in_downtime": {
+            "type": "boolean"
+          },
+          "information": {
+            "type": "string"
+          },
+          "last_check": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_notification": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_status_change": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_time_with_no_issue": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latency": {
+            "format": "float",
+            "type": "number"
+          },
+          "links": {
+            "properties": {
+              "endpoints": {
+                "properties": {
+                  "notification_policy": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "timeline": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "uris": {
+                "properties": {
+                  "configuration": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "logs": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reporting": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "monitoring_server_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_check": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notification_number": {
+            "type": "integer"
+          },
+          "parent": {
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "passive_checks": {
+            "type": "boolean"
+          },
+          "percent_state_change": {
+            "format": "float",
+            "type": "number"
+          },
+          "performance_data": {
+            "type": "string"
+          },
+          "severity": {
+            "properties": {
+              "icon": {
+                "properties": {
+                  "id": {
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "level": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "host",
+                  "service"
+                ],
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "short_type": {
+            "type": "string"
+          },
+          "status": {
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "severity_code": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tries": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResourceServiceDetail": {
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "acknowledgement": {
+            "properties": {
+              "author_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "comment": {
+                "type": "string"
+              },
+              "deletion_time": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "entry_time": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "host_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "is_notify_contacts": {
+                "type": "boolean"
+              },
+              "is_persistent_comment": {
+                "type": "boolean"
+              },
+              "is_sticky": {
+                "type": "boolean"
+              },
+              "poller_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "service_id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "state": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "integer"
+              },
+              "with_services": {
+                "type": "boolean"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "active_checks": {
+            "type": "boolean"
+          },
+          "categories": {
+            "properties": {
+              "configuration_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "command_line": {
+            "type": "string"
+          },
+          "downtimes": {
+            "items": {
+              "properties": {
+                "actual_start_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "author_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deletion_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "duration": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "end_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entry_time": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "host_id": {
+                  "type": "integer"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "internal_id": {
+                  "type": "integer"
+                },
+                "is_cancelled": {
+                  "type": "boolean"
+                },
+                "is_fixed": {
+                  "type": "boolean"
+                },
+                "is_started": {
+                  "type": "boolean"
+                },
+                "service_id": {
+                  "type": "integer"
+                },
+                "start_time": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "host_id",
+                "service_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "duration": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "execution_time": {
+            "format": "float",
+            "type": "number"
+          },
+          "flapping": {
+            "type": "boolean"
+          },
+          "groups": {
+            "properties": {
+              "configuration_uri": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "icon": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "in_downtime": {
+            "type": "boolean"
+          },
+          "information": {
+            "type": "string"
+          },
+          "last_check": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_notification": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_status_change": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_time_with_no_issue": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latency": {
+            "format": "float",
+            "type": "number"
+          },
+          "links": {
+            "properties": {
+              "endpoints": {
+                "properties": {
+                  "notification_policy": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "performance_graph": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status_graph": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "timeline": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "uris": {
+                "properties": {
+                  "configuration": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "logs": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reporting": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "monitoring_server_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_check": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notification_number": {
+            "type": "integer"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/ResourceHostDetail"
+          },
+          "passive_checks": {
+            "type": "boolean"
+          },
+          "percent_state_change": {
+            "format": "float",
+            "type": "number"
+          },
+          "performance_data": {
+            "type": "string"
+          },
+          "severity": {
+            "properties": {
+              "icon": {
+                "properties": {
+                  "id": {
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "level": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "host",
+                  "service"
+                ],
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "short_type": {
+            "type": "string"
+          },
+          "status": {
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "name": {
+                "enum": [
+                  "OK",
+                  "WARNING",
+                  "CRITICAL",
+                  "UNKNOWN",
+                  "PENDING"
+                ],
+                "type": "string"
+              },
+              "severity_code": {
+                "type": "integer"
+              },
+              "type": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "tries": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SubmitResult.Host": {
+        "properties": {
+          "output": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "performance_data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "SubmitResult.Service": {
+        "properties": {
+          "output": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "performance_data": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "Cookie": {
+        "in": "cookie",
+        "name": "PHPSESSID",
+        "type": "apiKey"
+      },
+      "Token": {
+        "in": "header",
+        "name": "X-AUTH-TOKEN",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Centreon Web RestAPI"
+  },
+  "openapi": "3.2.0",
+  "paths": {
+    "/api/latest/monitoring/downtimes": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/SortBy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    },
+                    "result": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/Downtime.Service"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/downtimes/{downtime_id}": {
+      "delete": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DowntimeId"
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hostgroups": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ShowHost"
+          },
+          {
+            "$ref": "#/components/parameters/ShowService"
+          },
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/SortBy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    },
+                    "result": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/Monitoring.HostGroup"
+                          }
+                        ]
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/acknowledgements": {
+      "delete": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acknowledgement.Host.Add"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/check": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Check.Host"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {},
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/downtimes": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Downtime.Host.Add"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/acknowledgements": {
+      "delete": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      },
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acknowledgement.Service.Add"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/check": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Check.Service"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {},
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/downtimes": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Downtime.Service.Add"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/submit": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitResult.Service"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {},
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/services/{service_id}/timeline": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          },
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/SortBy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    },
+                    "result": {
+                      "items": {
+                        "$ref": "#/components/schemas/Monitoring.TimelineEvent"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/submit": {
+      "post": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitResult.Host"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {},
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/hosts/{host_id}/timeline": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/SortBy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    },
+                    "result": {
+                      "items": {
+                        "$ref": "#/components/schemas/Monitoring.TimelineEvent"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/resources": {
+      "get": {
+        "operationId": "FindResources",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/SortBy"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterType"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterState"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterStatus"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterHostgroupName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterServicegroupName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterServiceCategoryName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterHostCategoryName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterHostSeverityName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterServiceSeverityName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterHostSeverityLevel"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterServiceSeverityLevel"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterMonitoringServerName"
+          },
+          {
+            "$ref": "#/components/parameters/ResourceFilterStatusTypes"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "meta": {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/Meta"
+                        },
+                        {
+                          "properties": {
+                            "is_approximate": {
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "result": {
+                      "items": {
+                        "$ref": "#/components/schemas/Monitoring.ResourceMain"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/resources/comments": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Comment.Resources"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {},
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/resources/hosts/{host_id}": {
+      "get": {
+        "operationId": "centreon_application_monitoring_resource_details_host",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceHostDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/HostNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/resources/hosts/{host_id}/services/{service_id}": {
+      "get": {
+        "operationId": "centreon_application_monitoring_resource_details_service",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HostId"
+          },
+          {
+            "$ref": "#/components/parameters/ServiceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceServiceDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundHostOrService"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/latest/monitoring/servers": {
+      "get": {
+        "operationId": "centreon_application_find_real_time_monitoring_servers",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Search"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/SortBy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    },
+                    "result": {
+                      "items": {
+                        "$ref": "#/components/schemas/Monitoring.Servers"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "Token": []
+    },
+    {
+      "Cookie": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "{protocol}://{server}:{port}/centreon",
+      "variables": {
+        "port": {
+          "default": "80"
+        },
+        "protocol": {
+          "default": "http",
+          "enum": [
+            "http",
+            "https"
+          ]
+        },
+        "server": {
+          "default": "localhost"
+        }
+      }
+    }
+  ]
+}
