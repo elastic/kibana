@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import { isValidElement } from 'react';
 import type { ReactElement } from 'react';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
@@ -55,7 +56,7 @@ describe('formatFieldValueReact', () => {
       value: 'foo',
       hit,
       fieldFormats: services.fieldFormats,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       field,
     });
 
@@ -74,7 +75,7 @@ describe('formatFieldValueReact', () => {
       value: 'foo',
       hit,
       fieldFormats: services.fieldFormats,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
     });
 
     expect(services.fieldFormats.getDefaultInstance).toHaveBeenCalledWith('string');
@@ -113,7 +114,7 @@ describe('formatFieldValueReact', () => {
       value: 'a'.repeat(20),
       hit,
       fieldFormats: services.fieldFormats,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       field,
       maxDisplayLength: 10,
     });
@@ -140,7 +141,7 @@ describe('formatFieldValueReact', () => {
       value: 'foo',
       hit,
       fieldFormats: services.fieldFormats,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       field,
       maxDisplayLength: 10,
     });
@@ -174,7 +175,7 @@ describe('formatFieldValueReact', () => {
         value,
         hit,
         fieldFormats: services.fieldFormats,
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         field: dataViewMock.fields.getByName('message'),
         maxDisplayLength: 10,
       });
@@ -227,7 +228,7 @@ describe('formatFieldValueText', () => {
     const result = formatFieldValueText({
       value: 'foo',
       fieldFormats: services.fieldFormats,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       field,
     });
 
@@ -245,7 +246,7 @@ describe('formatFieldValueText', () => {
     const result = formatFieldValueText({
       value: 'foo',
       fieldFormats: services.fieldFormats,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
     });
 
     expect(services.fieldFormats.getDefaultInstance).toHaveBeenCalledWith('string');

@@ -32,15 +32,15 @@ export class DataViewSource implements DataSourceBase {
   public readonly kind = 'index-pattern' as const;
   public readonly references: SavedObjectReference[];
 
+  // A data view may have no id yet, e.g. a placeholder rendered while the real one loads.
   constructor(private readonly dataView: DataView) {
-    if (!dataView.id) {
-      throw new Error('DataViewSource requires a DataView with an id');
-    }
-    this.references = [{ type: 'index-pattern', id: dataView.id, name: 'data-source' }];
+    this.references = dataView.id
+      ? [{ type: 'index-pattern', id: dataView.id, name: 'data-source' }]
+      : [];
   }
 
   public get id(): string {
-    return this.dataView.id!;
+    return this.dataView.id ?? '';
   }
 
   public get name(): string {

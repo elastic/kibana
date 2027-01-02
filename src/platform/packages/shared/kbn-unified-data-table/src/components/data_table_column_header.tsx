@@ -11,7 +11,7 @@ import React, { useMemo } from 'react';
 import type { CSSObject } from '@emotion/react';
 import { css } from '@emotion/react';
 import { EuiIconTip, useEuiTheme } from '@elastic/eui';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
+import type { DataViewField } from '@kbn/data-views-plugin/common';
 import { FieldIcon, getFieldIconProps, getFieldIconType } from '@kbn/field-utils';
 import { columnToFieldBase } from '@kbn/data-source';
 import { isNestedFieldParent } from '@kbn/discover-utils';
@@ -20,10 +20,9 @@ import type { DataSource } from '@kbn/data-source';
 import ColumnHeaderTruncateContainer from './column_header_truncate_container';
 
 interface DataTableColumnHeaderProps {
-  dataView: DataView;
   columnName: string | null;
   columnDisplayName: string;
-  dataSource?: DataSource;
+  dataSource: DataSource;
   headerRowHeight?: number;
   showColumnTokens?: boolean;
 }
@@ -33,27 +32,24 @@ export const DataTableColumnHeader: React.FC<DataTableColumnHeaderProps> = ({
   showColumnTokens,
   columnName,
   dataSource,
-  dataView,
   headerRowHeight,
 }) => {
   return (
     <ColumnHeaderTruncateContainer headerRowHeight={headerRowHeight}>
-      {showColumnTokens && (
-        <DataTableColumnToken columnName={columnName} dataSource={dataSource} dataView={dataView} />
-      )}
+      {showColumnTokens && <DataTableColumnToken columnName={columnName} dataSource={dataSource} />}
       <DataTableColumnTitle columnDisplayName={columnDisplayName} />
     </ColumnHeaderTruncateContainer>
   );
 };
 
 const DataTableColumnToken: React.FC<
-  Pick<DataTableColumnHeaderProps, 'columnName' | 'dataSource' | 'dataView'>
+  Pick<DataTableColumnHeaderProps, 'columnName' | 'dataSource'>
 > = (props) => {
   const { euiTheme } = useEuiTheme();
-  const { columnName, dataSource, dataView } = props;
+  const { columnName, dataSource } = props;
   const columnToken = useMemo(
-    () => getRenderedToken({ columnName, dataSource, dataView }),
-    [columnName, dataSource, dataView]
+    () => getRenderedToken({ columnName, dataSource }),
+    [columnName, dataSource]
   );
 
   return columnToken ? <span css={{ paddingRight: euiTheme.size.xs }}>{columnToken}</span> : null;
@@ -68,16 +64,15 @@ const DataTableColumnTitle: React.FC<Pick<DataTableColumnHeaderProps, 'columnDis
 const fieldIconCss: CSSObject = { verticalAlign: 'bottom' };
 
 function getRenderedToken({
-  dataView,
   columnName,
   dataSource,
-}: Pick<DataTableColumnHeaderProps, 'dataView' | 'columnName' | 'dataSource'>) {
+}: Pick<DataTableColumnHeaderProps, 'columnName' | 'dataSource'>) {
   if (!columnName || columnName === '_source') {
     return null;
   }
 
   // for text-based searches
-  if (dataSource?.kind === 'esql') {
+  if (dataSource.kind === 'esql') {
     const column = dataSource.getColumn(columnName);
     const columnIconType = column && getFieldIconType(columnToFieldBase(column));
     return columnIconType && columnIconType !== 'unknown' ? ( // renders an icon or nothing
@@ -85,6 +80,7 @@ function getRenderedToken({
     ) : null;
   }
 
+  const dataView = dataSource.getDataView();
   const dataViewField = dataView.getFieldByName(columnName);
 
   if (dataViewField) {
@@ -99,17 +95,17 @@ function getRenderedToken({
 }
 
 export const DataTableTimeColumnHeader = ({
-  dataView,
+  dataSource,
   dataViewField,
   headerRowHeight = 1,
   columnLabel,
 }: {
-  dataView: DataView;
+  dataSource: DataSource;
   dataViewField?: DataViewField;
   headerRowHeight?: number;
   columnLabel?: string;
 }) => {
-  const timeFieldName = columnLabel || (dataViewField?.customLabel ?? dataView.timeFieldName);
+  const timeFieldName = columnLabel || (dataViewField?.customLabel ?? dataSource.timeFieldName);
   const primaryTimeAriaLabel = i18n.translate(
     'unifiedDataTable.tableHeader.timeFieldIconTooltipAriaLabel',
     {
@@ -140,7 +136,6 @@ export const DataTableScoreColumnHeader = ({
   showColumnTokens,
   columnName,
   dataSource,
-  dataView,
   headerRowHeight,
   columnDisplayName,
 }: DataTableColumnHeaderProps & { isSorted?: boolean }) => {
@@ -152,7 +147,7 @@ export const DataTableScoreColumnHeader = ({
   return (
     <ColumnHeaderTruncateContainer headerRowHeight={headerRowHeight}>
       {showColumnTokens && isSorted && (
-        <DataTableColumnToken columnName={columnName} dataSource={dataSource} dataView={dataView} />
+        <DataTableColumnToken columnName={columnName} dataSource={dataSource} />
       )}
       {!isSorted && (
         <span css={{ paddingRight: euiTheme.size.xs }}>

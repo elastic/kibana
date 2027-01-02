@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import { dynamic } from '@kbn/shared-ux-utility';
 import React from 'react';
 import { css } from '@emotion/react';
@@ -167,6 +168,7 @@ export const createResourceFields = ({
 }: ResourceFieldsProps): ResourceFieldDescriptor[] => {
   const resourceDoc = getUnformattedFields(row, fields);
   const availableResourceFields = getAvailableFields(resourceDoc);
+  const dataSource = new DataViewSource(dataView);
 
   return availableResourceFields.map((name) => {
     const property = dataView.getFieldByName(name);
@@ -175,7 +177,7 @@ export const createResourceFields = ({
       value: rawValue,
       hit: row.raw,
       fieldFormats,
-      dataView,
+      dataSource,
       field: property,
     });
     const textValue = extractTextFromReactNode(formattedValue);
@@ -206,6 +208,7 @@ export const createResourceFieldsWithOtelFallback = ({
 }: Omit<ResourceFieldsProps, 'fields' | 'getAvailableFields'>): ResourceFieldDescriptor[] => {
   const resourceDoc = getUnformattedFields(row, RESOURCE_FIELDS);
   const availableFields = getAvailableResourceFields(row.flattened);
+  const dataSource = new DataViewSource(dataView);
 
   return availableFields.map((name) => {
     const property = dataView.getFieldByName(name);
@@ -214,7 +217,7 @@ export const createResourceFieldsWithOtelFallback = ({
       value: rawValue,
       hit: row.raw,
       fieldFormats,
-      dataView,
+      dataSource,
       field: property,
     });
     const textValue = extractTextFromReactNode(formattedValue);

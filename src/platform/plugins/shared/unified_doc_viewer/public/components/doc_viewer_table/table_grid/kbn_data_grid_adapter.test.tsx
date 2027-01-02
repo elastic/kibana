@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import React from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -40,10 +41,11 @@ const buildFieldRow = (name: string, value: string): FieldRow =>
     displayNameOverride: name,
     flattenedValue: value,
     hit: mockHit,
-    dataView: buildDataViewMock({ name: 'apm-span-data-view', fields: undefined }),
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     isPinned: false,
-    dataSource: undefined,
+    dataSource: new DataViewSource(
+      buildDataViewMock({ name: 'apm-span-data-view', fields: undefined })
+    ),
   });
 
 // A field of the data view, which can be filtered on.
@@ -52,10 +54,9 @@ const buildIndexedFieldRow = (name: string, value: string): FieldRow =>
     name,
     flattenedValue: value,
     hit: mockHit,
-    dataView: mockDataView,
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     isPinned: false,
-    dataSource: undefined,
+    dataSource: new DataViewSource(mockDataView),
   });
 
 const buildRows = (count: number): FieldRow[] =>

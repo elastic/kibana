@@ -8,15 +8,19 @@
  */
 
 import type { ReactNode } from 'react';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
+import type { DataViewField } from '@kbn/data-views-plugin/common';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { columnToFieldBase, type Column, type DataSource } from '@kbn/data-source';
 import type { IgnoredReason } from '@kbn/discover-utils';
-import { convertValueToString, getIgnoredReason, isNestedFieldParent } from '@kbn/discover-utils';
+import {
+  convertValueToString,
+  getDataViewFieldFromDataSource,
+  getIgnoredReason,
+  isNestedFieldParent,
+} from '@kbn/discover-utils';
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import { getFieldIconType } from '@kbn/field-utils';
-import { getDataViewFieldOrCreateFromColumn } from '@kbn/data-view-utils';
 
 export class FieldRow {
   readonly name: string;
@@ -27,7 +31,7 @@ export class FieldRow {
   readonly esqlColumn: Column | undefined;
 
   readonly #hit: DataTableRecord;
-  readonly #dataView: DataView;
+  readonly #dataSource: DataSource;
   readonly #fieldFormats: FieldFormatsStart;
 
   #isFormattedAsText: boolean;
@@ -43,7 +47,6 @@ export class FieldRow {
     displayNameOverride,
     flattenedValue,
     hit,
-    dataView,
     fieldFormats,
     isPinned,
     dataSource,
@@ -52,13 +55,12 @@ export class FieldRow {
     displayNameOverride?: string;
     flattenedValue: unknown;
     hit: DataTableRecord;
-    dataView: DataView;
     fieldFormats: FieldFormatsStart;
     isPinned: boolean;
-    dataSource: DataSource | undefined;
+    dataSource: DataSource;
   }) {
     this.#hit = hit;
-    this.#dataView = dataView;
+    this.#dataSource = dataSource;
     this.#fieldFormats = fieldFormats;
     this.#isFormattedAsText = false;
     this.#isFormattedAsReact = false;
@@ -66,12 +68,8 @@ export class FieldRow {
     this.name = name;
     this.displayNameOverride = displayNameOverride;
     this.flattenedValue = flattenedValue;
-    this.esqlColumn = dataSource?.kind === 'esql' ? dataSource.getColumn(name) : undefined;
-    this.dataViewField = getDataViewFieldOrCreateFromColumn({
-      dataView,
-      fieldName: name,
-      column: this.esqlColumn,
-    });
+    this.esqlColumn = dataSource.kind === 'esql' ? dataSource.getColumn(name) : undefined;
+    this.dataViewField = getDataViewFieldFromDataSource(dataSource, name);
     this.isPinned = isPinned;
   }
 
@@ -82,7 +80,7 @@ export class FieldRow {
         value: this.flattenedValue,
         hit: this.#hit.raw,
         fieldFormats: this.#fieldFormats,
-        dataView: this.#dataView,
+        dataSource: this.#dataSource,
         field: this.dataViewField,
       });
       this.#isFormattedAsReact = true;
@@ -95,7 +93,7 @@ export class FieldRow {
   public get formattedAsText(): string | undefined {
     if (!this.#isFormattedAsText) {
       this.#formattedAsText = convertValueToString({
-        dataView: this.#dataView,
+        dataSource: this.#dataSource,
         dataViewField: this.dataViewField,
         flattenedValue: this.flattenedValue,
         dataTableRecord: this.#hit,
@@ -113,7 +111,8 @@ export class FieldRow {
         this.esqlColumn && getFieldIconType(columnToFieldBase(this.esqlColumn));
       const fieldType = columnIconType
         ? columnIconType // for text-based results types come separately
-        : isNestedFieldParent(this.name, this.#dataView)
+        : this.#dataSource.kind !== 'esql' &&
+            isNestedFieldParent(this.name, this.#dataSource.getDataView())
           ? 'nested'
           : this.dataViewField
             ? getFieldIconType(this.dataViewField)

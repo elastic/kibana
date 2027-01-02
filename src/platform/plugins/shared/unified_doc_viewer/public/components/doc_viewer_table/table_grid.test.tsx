@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { TableGridProps } from './table_grid';
@@ -53,13 +54,14 @@ const buildFieldRow = (name: string, value: string) => {
     displayNameOverride: name,
     flattenedValue: value,
     hit: mockHit,
-    dataView: buildDataViewMock({
-      name: 'apm-span-data-view',
-      fields: undefined,
-    }),
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     isPinned: false,
-    dataSource: undefined,
+    dataSource: new DataViewSource(
+      buildDataViewMock({
+        name: 'apm-span-data-view',
+        fields: undefined,
+      })
+    ),
   });
 };
 

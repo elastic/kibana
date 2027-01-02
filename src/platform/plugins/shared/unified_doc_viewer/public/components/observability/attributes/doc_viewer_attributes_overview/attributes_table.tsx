@@ -25,9 +25,9 @@ import type { AttributeField } from './attributes_overview';
 
 interface AttributesTableProps extends Pick<
   DocViewRenderProps,
-  'hit' | 'dataView' | 'filter' | 'onAddColumn' | 'onRemoveColumn' | 'columns'
+  'hit' | 'filter' | 'onAddColumn' | 'onRemoveColumn' | 'columns'
 > {
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   fields: AttributeField[];
   searchTerm: string;
   isEsqlMode: boolean;
@@ -35,7 +35,6 @@ interface AttributesTableProps extends Pick<
 
 export const AttributesTable = ({
   hit,
-  dataView,
   dataSource,
   fields,
   searchTerm,
@@ -70,13 +69,12 @@ export const AttributesTable = ({
             displayNameOverride: field.displayName,
             flattenedValue: flattened[field.name],
             hit,
-            dataView,
             fieldFormats,
             isPinned: false,
             dataSource,
           })
       ),
-    [fields, flattened, hit, dataView, fieldFormats, dataSource]
+    [fields, flattened, hit, fieldFormats, dataSource]
   );
 
   const fieldCellActionDefinitions = useMemo(

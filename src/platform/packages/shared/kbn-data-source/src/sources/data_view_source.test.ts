@@ -48,9 +48,12 @@ function makeDataViewMock(
 }
 
 describe('DataViewSource', () => {
-  it('throws when constructed with a DataView that has no id', () => {
-    const dv = makeDataViewMock({ id: undefined });
-    expect(() => new DataViewSource(dv)).toThrow(/requires a DataView with an id/);
+  it('accepts a DataView that has no id', () => {
+    const source = new DataViewSource(makeDataViewMock({ id: undefined }));
+
+    expect(source.id).toBe('');
+    expect(source.references).toEqual([]);
+    expect(source.serialize()).toEqual({ kind: 'index-pattern', id: '', references: [] });
   });
 
   it('exposes kind = "index-pattern"', () => {

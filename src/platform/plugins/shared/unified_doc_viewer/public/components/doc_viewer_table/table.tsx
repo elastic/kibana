@@ -31,6 +31,7 @@ import {
 } from '@kbn/discover-utils';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import { DataViewSource } from '@kbn/data-source';
 import { createRestorableStateProvider } from '@kbn/restorable-state';
 
 import { getUnifiedDocViewerServices } from '../../plugin';
@@ -198,19 +199,23 @@ const InternalDocViewerTable = ({
     [setFieldTypeFilters]
   );
 
+  const resolvedDataSource = useMemo(
+    () => dataSource ?? new DataViewSource(dataView),
+    [dataSource, dataView]
+  );
+
   const fieldToItem = useCallback(
     (field: string, isPinned: boolean): FieldRow => {
       return new FieldRow({
         name: field,
         flattenedValue: getOwnValue(flattened, field),
         hit,
-        dataView,
         fieldFormats,
         isPinned,
-        dataSource,
+        dataSource: resolvedDataSource,
       });
     },
-    [dataView, hit, dataSource, flattened, fieldFormats]
+    [hit, resolvedDataSource, flattened, fieldFormats]
   );
 
   const fieldsFromColumns = useMemo(
@@ -244,8 +249,7 @@ const InternalDocViewerTable = ({
         dataView,
         canPrependTimeFieldColumn(
           columns,
-          dataView,
-          dataSource,
+          resolvedDataSource,
           !uiSettings.get(DOC_HIDE_TIME_COLUMN_SETTING, false)
         )
       );
@@ -264,7 +268,7 @@ const InternalDocViewerTable = ({
     mapping,
     dataView,
     columns,
-    dataSource,
+    resolvedDataSource,
     uiSettings,
   ]);
 

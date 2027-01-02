@@ -24,7 +24,7 @@ import { dataTableContextMock } from '../../__mocks__/table_context';
 import { getNodeId } from './json_tree_viewer/tree_model';
 import type { JsonModeSettings } from '../types';
 import { MAX_TREE_VALUES } from '../utils/build_document_tree';
-import type { DataSource } from '@kbn/data-source';
+import { DataViewSource, type DataSource } from '@kbn/data-source';
 
 const rowTestId = (path: string) => `jsonTreeViewerRow-${getNodeId(path.split('.'))}`;
 const filterForTestId = (path: string) => `jsonTreeViewerFilterFor-${path}`;
@@ -61,8 +61,7 @@ const renderCell = (
   let cell = (
     <SourceDocumentJsonMode
       row={buildDataTableRecord(hit, dataViewMock)}
-      dataView={dataViewMock}
-      dataSource={dataSource}
+      dataSource={dataSource ?? new DataViewSource(dataViewMock)}
       shouldShowFieldHandler={shouldShowFieldHandler}
       fieldFormats={fieldFormats}
       jsonModeSettings={jsonModeSettings}
@@ -88,7 +87,7 @@ const renderCell = (
           dataView: dataViewMock,
           onFilter,
           hideFilteringOnComputedColumns,
-          dataSource,
+          dataSource: dataSource ?? new DataViewSource(dataViewMock),
         }}
       >
         {cell}
@@ -210,7 +209,9 @@ describe('SourceDocumentJsonMode', () => {
         { _id: '1', _index: 'test', _source: { bytes: [100, 200] } },
         {
           onFilter,
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource([
+            { name: 'bytes', type: 'number', esType: 'long', source: 'index' },
+          ]),
           jsonModeSettings: { defaultRenderedNodes: 0 },
         }
       );
@@ -219,7 +220,7 @@ describe('SourceDocumentJsonMode', () => {
 
       await userEvent.hover(screen.getByTestId(rowTestId('bytes.1')));
       await userEvent.click(screen.getByTestId(filterForTestId('bytes.1')));
-      expect(onFilter).toHaveBeenCalledWith(dataViewMock.fields.getByName('bytes'), [200], '+');
+      expect(onFilter).toHaveBeenCalledWith(expect.objectContaining({ name: 'bytes' }), [200], '+');
     });
 
     it('renders filter buttons for an ES|QL computed column resolved from the ES|QL columns', async () => {

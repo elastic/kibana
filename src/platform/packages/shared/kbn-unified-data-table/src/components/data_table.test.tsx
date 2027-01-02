@@ -654,7 +654,7 @@ describe('UnifiedDataTable', () => {
       async () => {
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           isInMemorySortEnabled: false,
           rows: generateEsHits(dataViewMock, 10).map((hit) =>
             buildDataTableRecord(hit, dataViewMock)

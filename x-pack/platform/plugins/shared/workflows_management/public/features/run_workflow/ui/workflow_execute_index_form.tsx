@@ -166,10 +166,9 @@ export const WorkflowExecuteIndexForm = ({
   const documentSummaryRenderer = useMemo(
     () =>
       createDocumentSummaryCellRenderer({
-        dataView: selectedDataView,
         fieldFormats: services.fieldFormats,
       }),
-    [selectedDataView, services.fieldFormats]
+    [services.fieldFormats]
   );
 
   const documentColumnLabel = i18n.translate('workflows.workflowExecuteIndexForm.documentColumn', {

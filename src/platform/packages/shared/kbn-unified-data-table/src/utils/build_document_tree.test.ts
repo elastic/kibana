@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource, type DataSource } from '@kbn/data-source';
+import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { buildDataTableRecord, getShouldShowFieldHandler } from '@kbn/discover-utils';
 import { buildDataViewMock, dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { DataViewField, type DataView } from '@kbn/data-views-plugin/public';
@@ -17,7 +19,7 @@ import { flattenedToNestedDocument, MAX_TREE_VALUES } from './build_document_tre
 const buildTree = (hit: EsHitRecord): Record<string, unknown> => {
   const { tree } = flattenedToNestedDocument({
     row: buildDataTableRecord(hit, dataViewMock),
-    dataView: dataViewMock,
+    dataSource: new DataViewSource(dataViewMock),
     shouldShowFieldHandler: () => true,
   });
   if (typeof tree !== 'object' || tree === null || Array.isArray(tree)) {
@@ -46,11 +48,31 @@ describe('flattenedToNestedDocument', () => {
     });
   });
 
+  it('keeps the metadata columns of an ES|QL result and drops the meta fields of a data view', () => {
+    // a row per source: the tree is cached by row
+    const getTree = (dataSource: DataSource) =>
+      flattenedToNestedDocument({
+        row: buildDataTableRecord(
+          { _id: '1', _index: 'test', _source: undefined, fields: { message: ['hello'] } },
+          dataViewMock
+        ),
+        dataSource,
+        shouldShowFieldHandler: () => true,
+      }).tree;
+
+    expect(getTree(new DataViewSource(dataViewMock))).toEqual({ message: 'hello' });
+    expect(getTree(createMockEsqlSource())).toEqual({
+      _index: 'test',
+      _score: null,
+      message: 'hello',
+    });
+  });
+
   describe('selectedColumns filter', () => {
     const treeFrom = (flattened: Record<string, unknown>, selectedColumns?: string[]): JsonValue =>
       flattenedToNestedDocument({
         row: { id: '1', raw: { _id: '1', _index: 'test' }, flattened },
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         shouldShowFieldHandler: () => true,
         selectedColumns,
       }).tree;
@@ -80,7 +102,7 @@ describe('flattenedToNestedDocument', () => {
           raw: { _id: '1', _index: 'test' },
           flattened: { name: 'Alice', 'name.keyword': 'Alice' },
         },
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         // `name.keyword` is a multi-field, hidden by the shared handler.
         shouldShowFieldHandler: (fieldName) => fieldName !== 'name.keyword',
         selectedColumns: ['name.keyword'],
@@ -96,7 +118,7 @@ describe('flattenedToNestedDocument', () => {
           raw: { _id: '1', _index: 'test' },
           flattened: { name: 'Alice', 'name.keyword': 'Alice' },
         },
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         shouldShowFieldHandler: (fieldName) => fieldName !== 'name.keyword',
         selectedColumns: ['name'],
       }).tree;
@@ -114,7 +136,7 @@ describe('flattenedToNestedDocument', () => {
             'aws.s3.bucket.name': 'bucket3',
           },
         },
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         shouldShowFieldHandler: (fieldName) => fieldName !== 'aws.s3.bucket.name.keyword',
         selectedColumns: ['aws.s3.bucket.name', 'aws.s3.bucket.name.keyword'],
       }).tree;
@@ -141,7 +163,7 @@ describe('flattenedToNestedDocument', () => {
       const build = (selectedColumns?: string[]): JsonValue =>
         flattenedToNestedDocument({
           row,
-          dataView: dataViewMock,
+          dataSource: new DataViewSource(dataViewMock),
           shouldShowFieldHandler: () => true,
           selectedColumns,
         }).tree;
@@ -178,7 +200,7 @@ describe('flattenedToNestedDocument', () => {
         raw: { _id: '1', _index: 'test' },
         flattened: { '__proto__.polluted': true },
       },
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       shouldShowFieldHandler: () => true,
     });
     if (typeof tree !== 'object' || tree === null || Array.isArray(tree)) {
@@ -208,7 +230,7 @@ describe('flattenedToNestedDocument', () => {
         raw: { _id: '1', _index: 'test' },
         flattened,
       },
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       shouldShowFieldHandler: () => true,
     });
     if (typeof tree !== 'object' || tree === null || Array.isArray(tree)) {
@@ -290,7 +312,7 @@ describe('flattenedToNestedDocument', () => {
 
     const { tree } = flattenedToNestedDocument({
       row,
-      dataView: nestedDataView,
+      dataSource: new DataViewSource(nestedDataView),
       shouldShowFieldHandler: () => true,
     });
 
@@ -350,7 +372,7 @@ describe('flattenedToNestedDocument', () => {
 
     const { tree } = flattenedToNestedDocument({
       row,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       shouldShowFieldHandler: () => true,
     });
 
@@ -369,7 +391,7 @@ describe('flattenedToNestedDocument', () => {
 
     const { tree } = flattenedToNestedDocument({
       row,
-      dataView: dataViewMock,
+      dataSource: new DataViewSource(dataViewMock),
       shouldShowFieldHandler: () => true,
     });
 
@@ -405,7 +427,7 @@ describe('flattenedToNestedDocument', () => {
 
     const { tree } = flattenedToNestedDocument({
       row,
-      dataView,
+      dataSource: new DataViewSource(dataView),
       shouldShowFieldHandler: getShouldShowFieldHandler(
         ['agent', 'agent.keyword'],
         dataView,
@@ -423,7 +445,7 @@ describe('flattenedToNestedDocument', () => {
           { _id: '1', _index: 'test', _source: undefined, fields },
           dataViewMock
         ),
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         shouldShowFieldHandler: () => true,
       });
 
@@ -483,7 +505,7 @@ describe('flattenedToNestedDocument', () => {
           { _id: '1', _index: 'test', _source: undefined, fields },
           dataViewMock
         ),
-        dataView: dataViewMock,
+        dataSource: new DataViewSource(dataViewMock),
         shouldShowFieldHandler: () => true,
         hideNulls,
       });

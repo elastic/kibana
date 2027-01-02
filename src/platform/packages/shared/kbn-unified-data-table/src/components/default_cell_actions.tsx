@@ -11,7 +11,8 @@ import type { MutableRefObject } from 'react';
 import React, { useContext } from 'react';
 import type { EuiDataGridColumnCellActionProps, EuiDataGridRefProps } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataSource } from '@kbn/data-source';
 import type { ToastsStart } from '@kbn/core/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
@@ -155,11 +156,7 @@ export const ReverseCategorizeBtn = ({
     const { field: messageFieldName, value } = getMessageFieldWithFallbacks(row?.flattened ?? {});
     return {
       targetField: messageFieldName
-        ? getDataViewFieldFromDataSource({
-            dataView: context.dataView,
-            dataSource: context.dataSource,
-            fieldName: messageFieldName,
-          })
+        ? getDataViewFieldFromDataSource(context.dataSource, messageFieldName)
         : undefined,
       rawValue: value,
     };
@@ -236,11 +233,11 @@ export function buildSummaryColumnCellActions(
   documentsDisplayMode: DocumentsDisplayMode,
   dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>,
   uiActions?: UiActionsStart,
-  dataView?: DataView
+  dataSource?: DataSource
 ) {
   const showReverseCategorize =
     uiActions?.hasAction('ACTION_REVERSE_CATEGORIZE_FIELD') === true &&
-    dataView?.isTimeBased() === true;
+    dataSource?.isTimeBased() === true;
 
   return [
     ({ Component, rowIndex, columnId }: EuiDataGridColumnCellActionProps) =>
@@ -268,7 +265,7 @@ export function buildCellActions(
   dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>,
   hideFilteringOnComputedColumns?: boolean,
   uiActions?: UiActionsStart,
-  dataView?: DataView
+  dataSource?: DataSource
 ) {
   const shouldShowFilters = shouldShowFieldFilterInOutActions({
     dataViewField: field,
@@ -279,7 +276,7 @@ export function buildCellActions(
   const showReverseCategorize =
     field.esTypes?.includes('text') === true &&
     uiActions?.hasAction('ACTION_REVERSE_CATEGORIZE_FIELD') === true &&
-    dataView?.isTimeBased() === true;
+    dataSource?.isTimeBased() === true;
 
   return [
     ...(shouldShowFilters

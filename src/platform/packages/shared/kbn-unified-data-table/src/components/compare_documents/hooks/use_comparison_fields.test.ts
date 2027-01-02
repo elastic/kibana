@@ -7,15 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { DataView } from '@kbn/data-views-plugin/public';
+import { DataViewSource } from '@kbn/data-source';
+import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { renderHook } from '@testing-library/react';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import type { UseComparisonFieldsProps } from './use_comparison_fields';
 import { MAX_COMPARISON_FIELDS, useComparisonFields } from './use_comparison_fields';
-import {
-  buildDataViewMock,
-  esqlSourceWithCustomField,
-  generateEsHits,
-} from '@kbn/discover-utils/src/__mocks__';
+import { buildDataViewMock, generateEsHits } from '@kbn/discover-utils/src/__mocks__';
 import { dataViewWithTimefieldMock } from '../../../../__mocks__/data_view_with_timefield';
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
 import { fieldList } from '@kbn/data-views-plugin/common';
@@ -37,7 +36,7 @@ const renderFields = ({
   props,
   transformHit = (hit) => hit,
 }: {
-  props?: Partial<Omit<UseComparisonFieldsProps, 'docMap'>>;
+  props?: Partial<Omit<UseComparisonFieldsProps, 'docMap'>> & { dataView?: DataView };
   transformHit?: (hit: EsHitRecord) => EsHitRecord;
 } = {}) => {
   const dataView = props?.dataView ?? dataViewWithTimefieldMock;
@@ -51,8 +50,7 @@ const renderFields = ({
     },
   } = renderHook(() =>
     useComparisonFields({
-      dataView,
-      dataSource: undefined,
+      dataSource: new DataViewSource(dataView),
       selectedFieldNames: ['message', 'extension', 'bytes'],
       selectedDocIds: ['0', '1', '2'],
       showAllFields: true,
@@ -166,7 +164,20 @@ describe('useComparisonFields', () => {
 
   it('should display computed fields from ES|QL querys (EVALS, RENAMES, etc.)', () => {
     const { comparisonFields, totalFields } = renderFields({
-      props: { dataSource: esqlSourceWithCustomField },
+      props: {
+        dataSource: createMockEsqlSource(
+          [
+            ...dataViewWithTimefieldMock.fields.map(({ name, type }) => ({
+              name,
+              type,
+              source: 'index' as const,
+            })),
+            { name: 'custom_esql_field', type: 'string', source: 'esql-result' },
+          ],
+          [],
+          dataViewWithTimefieldMock.timeFieldName
+        ),
+      },
       transformHit: (hit) => {
         hit.fields!.custom_esql_field = 'test';
         return hit;

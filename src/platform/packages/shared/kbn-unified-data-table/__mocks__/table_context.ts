@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { dataViewMock, esHitsMock } from '@kbn/discover-utils/src/__mocks__';
 import { dataViewComplexMock } from './data_view_complex';
@@ -25,6 +26,7 @@ const buildTableContext = (dataView: DataView, rows: DataTableRecord[]): DataTab
     getRowByIndex: jest.fn((index) => rows[index]),
     onFilter: jest.fn(),
     dataView,
+    dataSource: new DataViewSource(dataView),
     selectedDocsState: buildSelectedDocsState([]),
     pageIndex: 0,
     pageSize: 10,
@@ -34,8 +36,7 @@ const buildTableContext = (dataView: DataView, rows: DataTableRecord[]): DataTab
         columnId,
         fieldFormats: servicesMock.fieldFormats,
         rows,
-        dataView,
-        dataSource: undefined,
+        dataSource: new DataViewSource(dataView),
         options,
       }),
   };

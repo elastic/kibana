@@ -17,7 +17,7 @@ import {
   type EuiDataGridControlColumn,
   type EuiDataGridColumnSortingConfig,
 } from '@elastic/eui';
-import type { DataView } from '@kbn/data-views-plugin/public';
+
 import type { ToastsStart, IUiSettingsClient } from '@kbn/core/public';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { DataTableRecord } from '@kbn/discover-utils';
@@ -113,7 +113,6 @@ function buildEuiGridColumn({
   numberOfColumns,
   columnName,
   columnWidth = 0,
-  dataView,
   isSummaryOnlyColumn,
   isSortEnabled,
   isResizable,
@@ -142,7 +141,6 @@ function buildEuiGridColumn({
   numberOfColumns: number;
   columnName: string;
   columnWidth: number | undefined;
-  dataView: DataView;
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
   isResizable: boolean;
@@ -156,7 +154,7 @@ function buildEuiGridColumn({
   columnCellActions?: EuiDataGridColumnCellAction[];
   cellActionsHandling: 'replace' | 'append';
   visibleCellActions?: number;
-  dataSource?: DataSource;
+  dataSource: DataSource;
   showColumnTokens?: boolean;
   headerRowHeight?: number;
   customGridColumnsConfiguration?: CustomGridColumnsConfiguration;
@@ -168,17 +166,19 @@ function buildEuiGridColumn({
   documentsDisplayMode: DocumentsDisplayMode;
   isInteractive: boolean;
 }) {
-  const dataViewField = getDataViewFieldFromDataSource({
-    dataView,
-    dataSource,
-    fieldName: columnName,
-  });
+  const dataViewField = getDataViewFieldFromDataSource(dataSource, columnName);
   // A configured time field which doesn't match any field is a regular column, like other missing fields
-  const isTimeFieldColumn = columnName === dataView.timeFieldName && Boolean(dataViewField);
+  const isTimeFieldColumn = columnName === dataSource.timeFieldName && Boolean(dataViewField);
   const editFieldButton =
     editField &&
     dataViewField &&
-    buildEditFieldButton({ hasEditDataViewPermission, dataView, field: dataViewField, editField });
+    dataSource.kind !== 'esql' &&
+    buildEditFieldButton({
+      hasEditDataViewPermission,
+      dataView: dataSource.getDataView(),
+      field: dataViewField,
+      editField,
+    });
   const resetWidthButton: EuiListGroupItemProps | undefined =
     onResize && columnWidth > 0
       ? {
@@ -225,7 +225,7 @@ function buildEuiGridColumn({
           documentsDisplayMode,
           dataGridRef,
           uiActions,
-          dataView
+          dataSource
         );
       } else {
         cellActions = dataViewField
@@ -238,7 +238,7 @@ function buildEuiGridColumn({
               dataGridRef,
               hideFilteringOnComputedColumns,
               uiActions,
-              dataView
+              dataSource
             )
           : EMPTY_CELL_ACTIONS;
       }
@@ -262,7 +262,6 @@ function buildEuiGridColumn({
     display:
       showColumnTokens || headerRowHeight !== 1 ? (
         <DataTableColumnHeaderMemoized
-          dataView={dataView}
           columnName={columnName}
           columnDisplayName={columnDisplayName}
           dataSource={dataSource}
@@ -329,7 +328,7 @@ function buildEuiGridColumn({
   if (isTimeFieldColumn) {
     column.display = (
       <DataTableTimeColumnHeaderMemoized
-        dataView={dataView}
+        dataSource={dataSource}
         dataViewField={dataViewField}
         headerRowHeight={headerRowHeight}
         columnLabel={columnDisplay}
@@ -340,13 +339,12 @@ function buildEuiGridColumn({
     }
   }
 
-  if (column.id === SCORE_COLUMN_NAME && dataSource?.kind !== 'esql') {
+  if (column.id === SCORE_COLUMN_NAME && dataSource.kind !== 'esql') {
     column.display = (
       <DataTableScoreColumnHeaderMemoized
         columnDisplayName={columnDisplayName}
         isSorted={isSorted}
         showColumnTokens={showColumnTokens}
-        dataView={dataView}
         headerRowHeight={headerRowHeight}
         columnName={columnName}
         dataSource={dataSource}
@@ -387,7 +385,6 @@ export function getEuiGridColumns({
   cellActionsHandling,
   rowsCount,
   settings,
-  dataView,
   isSummaryOnlyColumn,
   isSortEnabled,
   services,
@@ -412,7 +409,6 @@ export function getEuiGridColumns({
   cellActionsHandling: 'replace' | 'append';
   rowsCount: number;
   settings: UnifiedDataTableSettings | undefined;
-  dataView: DataView;
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
   services: {
@@ -425,7 +421,7 @@ export function getEuiGridColumns({
   onFilter?: DocViewFilterFn;
   editField?: (fieldName: string) => void;
   visibleCellActions?: number;
-  dataSource?: DataSource;
+  dataSource: DataSource;
   showColumnTokens?: boolean;
   headerRowHeightLines: number;
   customGridColumnsConfiguration?: CustomGridColumnsConfiguration;
@@ -447,7 +443,6 @@ export function getEuiGridColumns({
       columnCellActions: columnsCellActions?.[columnIndex],
       cellActionsHandling,
       columnWidth: getColWidth(column),
-      dataView,
       isSummaryOnlyColumn,
       isSortEnabled: isSortEnabled && isInteractive,
       isResizable: isInteractive,

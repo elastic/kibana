@@ -58,9 +58,8 @@ export type CustomCellRenderer = Record<string, FunctionComponent<DataGridCellVa
 export interface CopyValueConverterProps {
   row: DataTableRecord;
   columnId: string;
-  dataView: DataView;
   fieldFormats: FieldFormatsStart;
-  dataSource?: DataSource;
+  dataSource: DataSource;
 }
 
 export type CopyValueConverter = (

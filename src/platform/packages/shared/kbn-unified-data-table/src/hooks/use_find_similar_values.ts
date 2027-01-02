@@ -30,12 +30,12 @@ export const useFindSimilarValues = ({
   dataView: DataView;
   field: DataViewField | undefined;
 }): { isAvailable: boolean; findSimilarValues: (fieldValue: string) => void } => {
-  const { queryContext, onOpenInNewTab } = useContext(UnifiedDataTableContext);
+  const { queryContext, onOpenInNewTab, dataSource } = useContext(UnifiedDataTableContext);
 
   const isAvailable =
     uiActions?.hasAction(ACTION_REVERSE_CATEGORIZE_FIELD) === true &&
     field?.esTypes?.includes('text') === true &&
-    dataView.isTimeBased();
+    dataSource.isTimeBased();
 
   const findSimilarValues = useCallback(
     (fieldValue: string) => {
