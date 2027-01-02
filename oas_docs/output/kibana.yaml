@@ -23840,6 +23840,18 @@ paths:
                   include:
                     - ai_index:*
                   query: What caused the checkout-service latency alert?
+              recallCombinedRequestExample:
+                description: Limit events and memories to one session while searching the entire readable ops-memory AI index
+                summary: Recall across all three stores
+                value:
+                  format: json
+                  include:
+                    - session_events
+                    - session_memory
+                    - ai_index:ops-memory
+                  query: What caused checkout latency and when should we roll back?
+                  session_ids:
+                    - checkout-incident-2026-12-01
               recallJsonRequestExample:
                 description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
                 summary: Recall from an AI index in JSON format
@@ -23855,6 +23867,16 @@ paths:
                   include:
                     - ai_index:ops-memory
                   query: What caused the checkout-service latency alert?
+              recallSessionEventsRequestExample:
+                description: Search the caller's user and assistant messages in one session and return JSON
+                summary: Recall messages from a session
+                value:
+                  format: json
+                  include:
+                    - session_events
+                  query: What did we check during the checkout incident?
+                  session_ids:
+                    - checkout-incident-2026-12-01
               recallSessionMemoryRequestExample:
                 description: Example request that searches the memories of one user, narrowed to one session
                 summary: Recall from session memory
@@ -23916,6 +23938,29 @@ paths:
           content:
             application/json:
               examples:
+                combinedResponseExample:
+                  description: Each result identifies its source. Only session events and memories carry a session ID
+                  summary: Results from all three stores
+                  value:
+                    results:
+                      - attributes:
+                          memory.number_of_occurrences: 2
+                        content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                        date: '2026-12-01T09:42:17.000Z'
+                        id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                        source: ai_index:ops-memory
+                      - content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
+                        date: '2026-12-01T10:05:41.000Z'
+                        id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                        session_id: checkout-incident-2026-12-01
+                        source: session_memory
+                      - content: We checked the checkout connection pool after the 3.2 deploy.
+                        date: '2026-12-01T10:01:00.000Z'
+                        id: evt-002
+                        role: assistant
+                        session_id: checkout-incident-2026-12-01
+                        source: session_events
+                    took_ms: 93
                 noResultsExample:
                   description: Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
                   summary: No results
@@ -23948,6 +23993,18 @@ paths:
                           attributes:
                             memory.number_of_occurrences: 2
                     took_ms: 48
+                sessionEventsResponseExample:
+                  description: The role identifies who sent the message
+                  summary: Recalled session event
+                  value:
+                    results:
+                      - content: We checked the checkout connection pool after the 3.2 deploy.
+                        date: '2026-12-01T10:01:00.000Z'
+                        id: evt-002
+                        role: assistant
+                        session_id: checkout-incident-2026-12-01
+                        source: session_events
+                    took_ms: 24
                 sessionMemoryResponseExample:
                   description: Session memories of the user in the default `yaml` format, most relevant first. Each result names its session
                   summary: Recalled session memories
@@ -170162,7 +170219,7 @@ components:
           description: The remembered text.
           type: string
         date:
-          description: When the memory was last revised, as an ISO 8601 timestamp.
+          description: When the memory occurred, or when it was last revised if no occurrence time was provided, as an ISO 8601 timestamp.
           type: string
         id:
           description: The memory id.

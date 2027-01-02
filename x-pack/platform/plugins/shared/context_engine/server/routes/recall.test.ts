@@ -21,6 +21,8 @@ import {
   MIN_RECALL_TOKEN_BUDGET,
   type AiIndexRecallResult,
   type RecallJsonResponse,
+  type RecallRequest,
+  type RecallResponse,
   type RecallYamlResponse,
   type SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
@@ -282,6 +284,23 @@ describe('recall routes', () => {
       expect(() => responseSchema?.validate(body)).toThrow();
     });
 
+    const exampleFile = parse(
+      fs.readFileSync(path.join(__dirname, 'examples/recall.yaml'), 'utf8')
+    );
+    const examples = exampleFile.responses[200].content['application/json'].examples;
+
+    it('validates the documented recall requests and successful responses', () => {
+      const requests = exampleFile.requestBody.content['application/json'].examples;
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+
+      for (const { value } of Object.values<{ value: RecallRequest }>(requests)) {
+        expect(validateBody({ ...value })).toMatchObject(value);
+      }
+      for (const { value } of Object.values<{ value: RecallResponse }>(examples)) {
+        expect(responseSchema?.validate(value)).toEqual(value);
+      }
+    });
+
     it('keeps YAML response examples in examples/recall.yaml aligned with formatRecallResultsAsYaml', () => {
       const aiIndexResult: AiIndexRecallResult = {
         id: '3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11',
@@ -298,11 +317,6 @@ describe('recall routes', () => {
         date: '2026-12-01T10:05:41.000Z',
         content: 'The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.',
       };
-      const exampleFile = parse(
-        fs.readFileSync(path.join(__dirname, 'examples/recall.yaml'), 'utf8')
-      );
-      const examples = exampleFile.responses[200].content['application/json'].examples;
-
       expect(examples.recallResponseExample.value.context).toBe(
         formatRecallResultsAsYaml([aiIndexResult])
       );

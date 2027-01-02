@@ -149,7 +149,10 @@ const sessionMemoryRecallResultSchema = schema.object(
       meta: { description: 'Always `session_memory`.' },
     }),
     date: schema.string({
-      meta: { description: 'When the memory was last revised, as an ISO 8601 timestamp.' },
+      meta: {
+        description:
+          'When the memory occurred, or when it was last revised if no occurrence time was provided, as an ISO 8601 timestamp.',
+      },
     }),
     content: schema.string({ meta: { description: 'The remembered text.' } }),
     attributes: schema.maybe(

@@ -578,6 +578,60 @@ when neither `user_id` nor a caller profile is available, and `kibana.saved_obje
 when `_remember` rejects a request before assigning an id). The routes record in-handler rejections,
 background write errors, `not_found`, `failed`, and Elasticsearch errors as failures.
 
+## Recall
+
+`POST /api/context_engine/_recall` searches the stores in `include` for context relevant to
+`query`. This public, experimental API requires `contextEngine:read` in the request space.
+
+To find out what happened during a checkout incident, search the conversation and the
+memories from that session alongside the team's AI index.
+
+```console
+POST kbn:/api/context_engine/_recall
+{
+  "query": "What caused checkout latency and when should we roll back?",
+  "include": ["session_events", "session_memory", "ai_index:ops-memory"],
+  "session_ids": ["checkout-incident-2026-12-01"],
+  "format": "json"
+}
+```
+
+| Store | What it returns |
+| --- | --- |
+| `session_events` | User and assistant messages with their `role` and `session_id`. |
+| `session_memory` | The latest revision of each memory, excluding forgotten memories. |
+| `ai_index:<id>` | Active, unexpired knowledge indicators from the named AI index. |
+| `ai_index:*` | Knowledge indicators from all AI indices the caller can read in the space. |
+
+Omit `user_id` to recall your own context. To recall another user's context, pass their
+profile UID in `user_id`. This requires `contextEngine:manage_memory` in the request space.
+AI index searches always use the caller's Elasticsearch privileges. An index the caller
+cannot read contributes no results, even when the caller can manage another user's memory.
+
+`session_ids` limits both session stores and leaves AI index results unchanged. Omit it to
+search every session of the selected user in this space. Including either session store
+requires `contextEngine:memoryEnabled`.
+
+The HTTP response is always JSON and includes `took_ms`. With `"format": "json"`, the
+`results` array contains one object per match. By default, the response contains a
+`context` string with a YAML document. For example, a request with
+`"include": ["session_events"]` can return the following YAML in `context`.
+
+```yaml
+results:
+  - id: evt-002
+    session_id: checkout-incident-2026-12-01
+    source: session_events
+    date: "2026-12-01T10:01:00.000Z"
+    role: assistant
+    content: We checked the checkout connection pool after the 3.2 deploy.
+```
+
+Results from all selected stores are ranked together. When more than one candidate matches,
+recall requires a supported Elastic Inference Service (EIS) reranking endpoint. The optional
+`token_budget` limits the approximate size of the returned context. It defaults to 6,000
+tokens and always keeps the top result if one exists.
+
 ## Dreaming input
 
 Dreaming reads what agents saved in the two session stores, and nothing from the AI index it
