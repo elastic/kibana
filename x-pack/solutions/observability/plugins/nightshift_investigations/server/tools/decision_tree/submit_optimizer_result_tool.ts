@@ -18,6 +18,7 @@ import {
   countsForTree,
   decisionEdgeKey,
   edgesFromWalk,
+  enforceConnectedGraph,
   enforceMinimumGraph,
   enforceNodePreservation,
   enforceParsedSizeFloor,
@@ -963,6 +964,7 @@ const persistSubmission = async ({
 
   const markdown = readResult.content.toString('utf8');
   const newMermaid = extractMermaid(markdown);
+  enforceConnectedGraph({ treeId, newMermaid });
   const newTree = parseMermaidDecisionTree(newMermaid, treeId);
   if (newTree.nodes.length === 0) {
     throw new DecisionTreeValidationError(

@@ -175,6 +175,26 @@ export const parseMermaidDecisionTree = (
   mermaidText: string,
   treeId: string = ''
 ): DecisionTreeView => {
+  const { nodes, edges } = parseMermaidGraph(mermaidText);
+  return {
+    tree_id: treeId,
+    ...pruneDisconnected(nodes, edges),
+  };
+};
+
+/**
+ * Lists the node ids that `parseMermaidDecisionTree` would silently drop because they sit in a
+ * component that is not connected to the primary root. Empty when the graph is fully connected.
+ */
+export const findDisconnectedNodeIds = (mermaidText: string): string[] => {
+  const { nodes, edges } = parseMermaidGraph(mermaidText);
+  const kept = new Set(pruneDisconnected(nodes, edges).nodes.map((node) => node.node_id));
+  return [...nodes.keys()].filter((nodeId) => !kept.has(nodeId));
+};
+
+const parseMermaidGraph = (
+  mermaidText: string
+): { nodes: Map<string, DecisionNodeView>; edges: DecisionEdgeView[] } => {
   const nodes = new Map<string, DecisionNodeView>();
   const edges: DecisionEdgeView[] = [];
 
@@ -235,10 +255,7 @@ export const parseMermaidDecisionTree = (
     }
   }
 
-  return {
-    tree_id: treeId,
-    ...pruneDisconnected(nodes, edges),
-  };
+  return { nodes, edges };
 };
 
 /**

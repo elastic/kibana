@@ -28,6 +28,7 @@ export type {
 export {
   applyEvidenceMetadata,
   extractMermaid,
+  findDisconnectedNodeIds,
   parseMermaidDecisionTree,
   parseStoredDecisionTree,
   serializeEvidenceMetadata,
@@ -68,6 +69,7 @@ export {
   DecisionTreeValidationError,
   MAX_DROPPED_NODE_RATIO,
   MIN_RETAINED_SIZE_RATIO,
+  enforceConnectedGraph,
   enforceMinimumGraph,
   enforceNodePreservation,
   enforceParsedSizeFloor,

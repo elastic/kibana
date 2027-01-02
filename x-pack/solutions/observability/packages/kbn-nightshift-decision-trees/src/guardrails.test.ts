@@ -7,6 +7,7 @@
 
 import {
   DecisionTreeValidationError,
+  enforceConnectedGraph,
   enforceMinimumGraph,
   enforceNodePreservation,
   enforceParsedSizeFloor,
@@ -210,6 +211,27 @@ describe('validateEvidenceMetadata', () => {
   it('rejects metadata still carrying a raw memory handle', () => {
     expect(() => validateEvidenceMetadata(TREE_ID, ['E1: See MEM_3'])).toThrow(
       /must resolve raw memory references/
+    );
+  });
+});
+
+describe('enforceConnectedGraph', () => {
+  it('accepts converging symptoms', () => {
+    const newMermaid = `flowchart TD
+    S1([First]) --> D1{{Shared}}
+    S2([Second]) --> D1
+    D1 --> X1((End))`;
+    expect(() => enforceConnectedGraph({ treeId: TREE_ID, newMermaid })).not.toThrow();
+  });
+
+  it('rejects a second entry point that is not connected, naming its nodes', () => {
+    const newMermaid = `flowchart TD
+    S1([First]) --> E1[Step]
+    E1 --> X1((End))
+    S3([Isolated]) --> E6[Other step]
+    E6 --> X2((Other end))`;
+    expect(() => enforceConnectedGraph({ treeId: TREE_ID, newMermaid })).toThrow(
+      /not connected to the main graph: S3, E6, X2/
     );
   });
 });
