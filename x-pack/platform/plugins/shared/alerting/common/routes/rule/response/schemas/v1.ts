@@ -168,7 +168,8 @@ export const ruleExecutionStatusSchema = schema.object({
     ],
     {
       meta: {
-        description: 'Status of rule execution.',
+        description:
+          'Status of the last rule run. `ok`: The last run found no active alerts. `active`: The last run found at least one active alert. `error`: The last run failed. `warning`: The last run completed with a warning, for example because it reached the maximum number of alerts or actions. `pending`: The rule has not run since it was created or enabled. `unknown`: The rule has no recorded run status.',
       },
     }
   ),
