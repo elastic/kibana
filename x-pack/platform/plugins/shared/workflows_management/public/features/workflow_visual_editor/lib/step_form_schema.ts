@@ -79,7 +79,8 @@ export interface StepFormField {
   /** `connector-id` fields: the step type the connectors are picked for. */
   readonly stepType?: string;
   readonly language?: StepFieldLanguage;
-  readonly options?: readonly string[];
+  /** The values a choice field accepts, with the type the schema gives them (`30`, not `"30"`). */
+  readonly options?: ReadonlyArray<z.core.util.Literal>;
   /** Schema default (from `.default()`), used to pre-fill new steps. */
   readonly defaultValue?: unknown;
   /** `list` fields: true when one value alone is valid too (`string | string[]`). */
@@ -408,17 +409,20 @@ const isScalarValueSchema = (schema: z.ZodType): boolean => {
   );
 };
 
+/** A literal may accept several values (`z.literal(['a', 'b'])`); this is true when all of them are text. */
+const isTextLiteral = (schema: z.ZodType): boolean =>
+  schema instanceof z.ZodLiteral &&
+  Array.from(schema.values).every((value) => typeof value === 'string');
+
 const isTextItemSchema = (schema: z.ZodType): boolean => {
   const inner = unwrapSchema(schema);
-  return (
-    inner instanceof z.ZodString || inner instanceof z.ZodEnum || inner instanceof z.ZodLiteral
-  );
+  return inner instanceof z.ZodString || inner instanceof z.ZodEnum || isTextLiteral(inner);
 };
 
 const textItemOptions = (schema: z.ZodType): readonly string[] | undefined => {
   const inner = unwrapSchema(schema);
   if (inner instanceof z.ZodEnum) return inner.options.map(String);
-  if (inner instanceof z.ZodLiteral) return [String(inner.value)];
+  if (inner instanceof z.ZodLiteral) return Array.from(inner.values, String);
   return undefined;
 };
 
@@ -519,7 +523,7 @@ const resolveKind = (
     return { kind: 'select', options: inner.options.map(String) };
   }
   if (inner instanceof z.ZodLiteral) {
-    return { kind: 'select', options: [String(inner.value)] };
+    return { kind: 'select', options: Array.from(inner.values) };
   }
   if (inner instanceof z.ZodBoolean) return { kind: 'boolean' };
   if (inner instanceof z.ZodNumber) return { kind: 'number' };
@@ -554,9 +558,9 @@ type ScalarClass = 'number' | 'string' | 'boolean';
 const scalarClassOf = (schema: z.ZodType): ScalarClass | undefined => {
   if (schema instanceof z.ZodNumber) return 'number';
   if (schema instanceof z.ZodBoolean) return 'boolean';
-  if (schema instanceof z.ZodString || schema instanceof z.ZodEnum) return 'string';
-  if (schema instanceof z.ZodLiteral)
-    return typeof schema.value === 'string' ? 'string' : undefined;
+  if (schema instanceof z.ZodString || schema instanceof z.ZodEnum || isTextLiteral(schema)) {
+    return 'string';
+  }
   return undefined;
 };
 
@@ -600,7 +604,9 @@ const SCALAR_LABELS: Readonly<Record<ScalarClass, string>> = {
 const literalOfKey = (member: z.ZodObject, key: string): string | undefined => {
   const field = (member.shape as Record<string, z.ZodType | undefined>)[key];
   const inner = field ? unwrapSchema(field) : undefined;
-  return inner instanceof z.ZodLiteral && typeof inner.value === 'string' ? inner.value : undefined;
+  if (!(inner instanceof z.ZodLiteral) || inner.values.size !== 1) return undefined;
+  const [value] = inner.values;
+  return typeof value === 'string' ? value : undefined;
 };
 
 /**
@@ -1043,6 +1049,23 @@ export const getStepFormSchema = (
     timeout: getStepTimeout(stepType),
     maxStepSize: STEP_MAX_STEP_SIZE_FIELD,
   };
+};
+
+/**
+ * How a dropdown shows a value: its text. When two options read the same (`1` and `"1"`), every text
+ * is shown as JSON, so that each label stands for one option.
+ */
+export const optionLabelOf = (field: StepFormField, value: unknown): string => {
+  const options = field.options ?? [];
+  const someReadTheSame = new Set(options.map(String)).size < options.length;
+  return typeof value === 'string' && someReadTheSame ? JSON.stringify(value) : String(value);
+};
+
+/** The option a dropdown label stands for, with its own type; any other text stays text. */
+export const optionValueOf = (field: StepFormField, label: string): z.core.util.Literal => {
+  const option = field.options?.find((candidate) => optionLabelOf(field, candidate) === label);
+  // `null` can be an option too, so only a missing one falls back to the text.
+  return option === undefined ? label : option;
 };
 
 /** Stable id for field rows and draft-error maps. */

@@ -44,6 +44,8 @@ const connectors = [
       count: z.number().optional(),
       flag: z.boolean().optional(),
       method: z.enum(['GET', 'POST']).optional(),
+      window: z.literal([14, 30, 90]).optional(),
+      version: z.literal([1, '1']).optional(),
       query: z.record(z.string(), z.unknown()).optional(),
       labels: z.record(z.string(), z.string()).optional(),
     }),
@@ -60,6 +62,7 @@ with:
   count: 5
   flag: true
   method: POST
+  window: 14
   query:
     a: 1
   labels:
@@ -153,6 +156,7 @@ describe('StepConfigPanel values round trip', () => {
         count: 5,
         flag: true,
         method: 'POST',
+        window: 14,
         query: { a: 1 },
         labels: { env: 'prod' },
       });
@@ -180,6 +184,41 @@ describe('StepConfigPanel values round trip', () => {
       const { writtenWith } = renderPanel();
       fireEvent.click(screen.getByTestId(field('flag')));
       expect(writtenWith().flag).toBe(false);
+    });
+
+    it('select: the chosen number, not its text', () => {
+      const { onFragmentChange, writtenWith } = renderPanel();
+      const input = within(screen.getByTestId(field('window'))).getByTestId('comboBoxSearchInput');
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByRole('option', { name: '30' }));
+      expect(writtenWith().window).toBe(30);
+      expect(onFragmentChange.mock.calls.at(-1)?.[0]).toContain('window: 30\n');
+    });
+
+    it('select: a typed number that is one of the choices, as a number', () => {
+      const { writtenWith } = renderPanel();
+      const input = within(screen.getByTestId(field('window'))).getByTestId('comboBoxSearchInput');
+      fireEvent.change(input, { target: { value: '90' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(writtenWith().window).toBe(90);
+    });
+
+    it('select: tells apart a number and a text that read the same', () => {
+      const { writtenWith } = renderPanel('name: sample\ntype: sample\nwith:\n  version: 1\n');
+      const input = within(screen.getByTestId(field('version'))).getByTestId('comboBoxSearchInput');
+      expect(input).toHaveValue('1');
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByRole('option', { name: '"1"' }));
+      expect(writtenWith().version).toBe('1');
+      expect(input).toHaveValue('"1"');
+    });
+
+    it('select: the chosen text stays text', () => {
+      const { writtenWith } = renderPanel();
+      const input = within(screen.getByTestId(field('method'))).getByTestId('comboBoxSearchInput');
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByRole('option', { name: 'GET' }));
+      expect(writtenWith().method).toBe('GET');
     });
 
     it('JSON: the parsed value, not the text', () => {

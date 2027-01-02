@@ -54,6 +54,8 @@ import {
   fieldLabelDivergesFromKey,
   isEmptyFieldValue,
   isFieldValueRepresentable,
+  optionLabelOf,
+  optionValueOf,
   type StepFormField,
   validateStepField,
 } from '../lib/step_form_schema';
@@ -543,7 +545,7 @@ export function StepFieldRow({
               <ListField
                 value={value}
                 onChange={onChange}
-                options={field.options}
+                options={field.options?.map(String)}
                 acceptsSingle={field.acceptsSingle === true}
                 catalog={referenceCatalog}
                 onInsertReference={field.options ? undefined : handleEntryPick}
@@ -608,9 +610,9 @@ export function StepFieldRow({
         </StepValidatedFormRow>
       );
     case 'select': {
-      const selectOptions = (field.options ?? []).map((o) => ({ label: o }));
-      const strVal = value === undefined || value === null ? undefined : String(value);
-      const selectedOptions = strVal !== undefined ? [{ label: strVal }] : [];
+      const selectOptions = (field.options ?? []).map((o) => ({ label: optionLabelOf(field, o) }));
+      const selectedOptions =
+        value === undefined || value === null ? [] : [{ label: optionLabelOf(field, value) }];
       return wrapRow(
         <StepValidatedFormRow {...rowProps}>
           {source === 'data' ? (
@@ -621,8 +623,8 @@ export function StepFieldRow({
               singleSelection={{ asPlainText: true }}
               options={selectOptions}
               selectedOptions={selectedOptions}
-              onChange={(opts) => onChange(opts[0]?.label ?? undefined)}
-              onCreateOption={(text) => onChange(text)}
+              onChange={(opts) => onChange(opts[0] && optionValueOf(field, opts[0].label))}
+              onCreateOption={(text) => onChange(optionValueOf(field, text))}
               isClearable={false}
               compressed
               fullWidth
