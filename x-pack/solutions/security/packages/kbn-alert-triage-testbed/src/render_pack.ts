@@ -8,6 +8,7 @@
 import { streamOf } from './event_builders';
 import type { Fields, PackScenario } from './pack';
 import { PACK_LABEL } from './pack';
+import { reseedContent } from './content_seed';
 import { BASE_DAY_MS, DAY_MS, isEarlierOccurrence, planRecords, toRecord } from './render';
 import type { PlannedRecord } from './render';
 import type { RecurrenceProfile } from './recurrence';
@@ -347,6 +348,7 @@ export const renderPack = async (
     customRules?: Map<string, PrebuiltRule>;
     enrichment?: boolean;
     recurrence?: RecurrenceProfile;
+    contentSeed?: string;
   } = {}
 ): Promise<RenderResult> => {
   const { customRules = new Map<string, PrebuiltRule>() } = options;
@@ -369,10 +371,13 @@ export const renderPack = async (
     if (problem) dropped.push(problem);
     return !problem;
   });
-  const planned = planRecords(usable, {
+  const plannedBase = planRecords(usable, {
     enrichment: options.enrichment,
     recurrence: { profile: options.recurrence ?? 'none', seed },
   });
+  const planned = options.contentSeed
+    ? reseedContent(plannedBase, options.contentSeed)
+    : plannedBase;
   const ruleIds = new Set(usable.map((scenario) => scenario.rule.ruleId));
   const recurring = (options.recurrence ?? 'none') !== 'none';
 
