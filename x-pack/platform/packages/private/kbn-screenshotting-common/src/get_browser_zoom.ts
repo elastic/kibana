@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { Size } from '../../common/layout';
+/** A capture size in CSS pixels. */
+export interface CaptureSize {
+  width: number;
+  height: number;
+}
 
 /**
  * We default to a zoom of two to bump up the resolution of the screenshot a bit.
@@ -18,6 +22,12 @@ export const DEFAULT_ZOOM = 2;
  * https://github.com/puppeteer/puppeteer/issues/359
  */
 export const MAX_HEIGHT_PX = 8000;
+
+/**
+ * Chromium/Skia cannot capture a surface wider than 16384 device pixels, so a zoom of
+ * two is only safe up to half of that width.
+ */
+export const MAX_CAPTURE_DEVICE_WIDTH_PX = 16_384;
 
 /**
  * Budget for the post-zoom raster surface that Chromium has to allocate.
@@ -37,12 +47,13 @@ export const MAX_SCALED_AREA_PX = 24_000_000;
 
 /**
  * Returns the highest zoom factor that keeps the raster surface Chromium must
- * allocate for the given layout within both the Skia height limit and the
+ * allocate for the given layout within the Skia height and width limits and the
  * pixel-area budget.
  */
-export const getBrowserZoom = ({ width, height }: Size): number => {
+export const getBrowserZoom = ({ width, height }: CaptureSize): number => {
   const withinHeightLimit = height <= MAX_HEIGHT_PX;
+  const withinWidthLimit = width * DEFAULT_ZOOM <= MAX_CAPTURE_DEVICE_WIDTH_PX;
   const withinAreaBudget = width * DEFAULT_ZOOM * (height * DEFAULT_ZOOM) <= MAX_SCALED_AREA_PX;
 
-  return withinHeightLimit && withinAreaBudget ? DEFAULT_ZOOM : 1;
+  return withinHeightLimit && withinWidthLimit && withinAreaBudget ? DEFAULT_ZOOM : 1;
 };

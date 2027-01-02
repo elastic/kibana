@@ -6,12 +6,12 @@
  */
 import path from 'path';
 import type { CustomPageSize } from 'pdfmake/interfaces';
+import { getBrowserZoom } from '@kbn/screenshotting-common';
 import type { LayoutSelectorDictionary, Size } from '../../common/layout';
 import { DEFAULT_SELECTORS } from '.';
 import type { Layout } from '.';
 import { BaseLayout } from './base_layout';
 import type { PageSizeParams, PdfImageSize } from './base_layout';
-import { getBrowserZoom } from './get_browser_zoom';
 
 export class PreserveLayout extends BaseLayout implements Layout {
   public readonly selectors: LayoutSelectorDictionary;

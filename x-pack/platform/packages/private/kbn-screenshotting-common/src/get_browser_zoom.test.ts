@@ -7,6 +7,7 @@
 
 import {
   DEFAULT_ZOOM,
+  MAX_CAPTURE_DEVICE_WIDTH_PX,
   MAX_HEIGHT_PX,
   MAX_SCALED_AREA_PX,
   getBrowserZoom,
@@ -44,6 +45,15 @@ describe('getBrowserZoom', () => {
     // Previously only height was considered, so an unbounded width kept the default
     // zoom. See https://github.com/elastic/kibana/issues/271230.
     expect(getBrowserZoom({ width: 14400, height: 1000 })).toBe(1);
+  });
+
+  it('steps down to a zoom of one when the zoomed width is wider than Skia can capture', () => {
+    // Short enough to pass the height limit and the area budget at zoom 2.
+    const width = MAX_CAPTURE_DEVICE_WIDTH_PX / DEFAULT_ZOOM + 1;
+
+    expect(scaledArea(width, 400, DEFAULT_ZOOM)).toBeLessThanOrEqual(MAX_SCALED_AREA_PX);
+    expect(getBrowserZoom({ width, height: 400 })).toBe(1);
+    expect(getBrowserZoom({ width: width - 1, height: 400 })).toBe(DEFAULT_ZOOM);
   });
 
   it('does not step down for a report exactly at the area budget', () => {

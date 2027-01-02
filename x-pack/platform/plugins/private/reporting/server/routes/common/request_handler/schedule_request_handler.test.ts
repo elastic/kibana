@@ -997,6 +997,31 @@ describe('Handle request to schedule', () => {
       `);
     });
 
+    test('disallows scheduling a PDF too large for page-render-service when it renders reports', async () => {
+      (reportingCore.getLicenseInfo as jest.Mock) = jest.fn(() => ({
+        scheduledReports: { enableLinks: true },
+        printablePdfV2: { enableLinks: true },
+      }));
+      const startDeps = await reportingCore.getPluginStartDeps();
+      jest.spyOn(reportingCore, 'getPluginStartDeps').mockResolvedValue({
+        ...startDeps,
+        pageRenderScreenshotting: startDeps.screenshotting,
+      });
+
+      expect(
+        await requestHandler.handleRequest({
+          exportTypeId: 'printablePdfV2',
+          jobParams: {
+            ...mockJobParams,
+            // Laid out at the 7680px cap, 7680 x 13100 at zoom 1 is 100.6Mpx, over the 100Mpx budget.
+            layout: { id: 'preserve_layout', dimensions: { width: 14400, height: 13100 } },
+          },
+        })
+      ).toEqual({
+        body: 'This page is too large for a PNG or PDF report. Use a print-optimized PDF, or make the dashboard smaller.',
+      });
+    });
+
     test('disallows scheduling when reportingHealth.hasPermanentEncryptionKey = false', async () => {
       jest.spyOn(reportingCore, 'getHealthInfo').mockResolvedValueOnce({
         isSufficientlySecure: true,

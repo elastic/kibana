@@ -3374,6 +3374,9 @@ importers:
       '@kbn/screenshot-mode-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/shared/screenshot_mode
+      '@kbn/screenshotting-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/private/kbn-screenshotting-common
       '@kbn/screenshotting-example-plugin':
         specifier: workspace:*
         version: link:x-pack/examples/screenshotting_example
@@ -9042,6 +9045,8 @@ importers:
   x-pack/platform/packages/private/kbn-random-sampling: {}
 
   x-pack/platform/packages/private/kbn-scout-release-testing: {}
+
+  x-pack/platform/packages/private/kbn-screenshotting-common: {}
 
   x-pack/platform/packages/private/kbn-secrets: {}
 

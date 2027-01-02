@@ -120,6 +120,11 @@ export class GenerateRequestHandler extends RequestHandler<
       return disabledErrorResponse;
     }
 
+    const tooLargeResponse = await this.checkCaptureSize(exportTypeId, jobParams);
+    if (tooLargeResponse) {
+      return tooLargeResponse;
+    }
+
     let report: Report | undefined;
     try {
       report = await this.enqueueJob(params);
