@@ -90,6 +90,13 @@ export const authorLabel = i18n.translate('xpack.agentBuilder.conversationSharin
   defaultMessage: 'Author',
 });
 
+export const serviceAccountLabel = i18n.translate(
+  'xpack.agentBuilder.conversationSharing.serviceAccount',
+  {
+    defaultMessage: 'Service account',
+  }
+);
+
 export const removeMemberLabel = i18n.translate(
   'xpack.agentBuilder.conversationSharing.removeMember',
   {

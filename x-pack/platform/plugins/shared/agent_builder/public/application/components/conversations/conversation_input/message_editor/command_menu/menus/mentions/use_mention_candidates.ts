@@ -49,8 +49,12 @@ const getConversationUserIds = (
       }
     });
   } else {
-    normalizeConversationAccessControl(conversation.access_control).entries.forEach(({ id }) =>
-      ids.push(id)
+    normalizeConversationAccessControl(conversation.access_control).entries.forEach(
+      ({ type, id }) => {
+        if (type === 'user') {
+          ids.push(id);
+        }
+      }
     );
   }
   return Array.from(new Set(ids.filter(isUserProfileId)));

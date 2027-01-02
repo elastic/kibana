@@ -98,6 +98,39 @@ describe('conversation access control query', () => {
       });
     });
 
+    it('matches a service account on its own entry type and unprefixed id', () => {
+      const filter = buildReadAccessFilter({
+        user: {
+          id: 'service_account:automation',
+          username: 'automation',
+          type: 'service_account',
+        },
+        agentIds: ['agent-1'],
+      });
+
+      expect(filter.bool.filter[0]).toEqual({
+        bool: {
+          should: expect.arrayContaining([
+            {
+              nested: {
+                path: 'access_control.entries',
+                ignore_unmapped: true,
+                query: {
+                  bool: {
+                    filter: [
+                      { term: { 'access_control.entries.type': 'service_account' } },
+                      { term: { 'access_control.entries.id': 'automation' } },
+                    ],
+                  },
+                },
+              },
+            },
+          ]),
+          minimum_should_match: 1,
+        },
+      });
+    });
+
     it('omits the shared clause entirely when the caller has no id', () => {
       expect(
         buildReadAccessFilter({ user: { username: user.username }, agentIds: ['agent-1'] })

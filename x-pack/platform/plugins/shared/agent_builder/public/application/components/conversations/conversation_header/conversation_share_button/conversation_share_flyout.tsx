@@ -19,6 +19,7 @@ import {
   ConversationAccessControlRole,
   normalizeConversationAccessControl,
   type Conversation,
+  type ConversationAccessControlEntry,
 } from '@kbn/agent-builder-common';
 import { getUserDisplayName, type UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useConversationPermissions } from '../../../../hooks/use_conversation';
@@ -39,6 +40,11 @@ import { useConversationFlyoutWidthProps } from '../../../../../flyout/conversat
 
 const SEARCH_DEBOUNCE_MS = 200;
 
+const idsOfType = (
+  entries: ConversationAccessControlEntry[],
+  type: ConversationAccessControlEntry['type']
+): string[] => entries.flatMap((entry) => (entry.type === type ? [entry.id] : []));
+
 interface ConversationShareFlyoutProps {
   conversation: Conversation;
   onClose: () => void;
@@ -54,18 +60,22 @@ export const ConversationShareFlyout: React.FC<ConversationShareFlyoutProps> = (
   const widthProps = useConversationFlyoutWidthProps();
   const [accessMode, setAccessMode] = useState(ConversationAccessControlMode.Private);
   const [memberIds, setMemberIds] = useState<string[]>([]);
+  // Service accounts are granted through the API only; the flyout lists and removes them.
+  const [serviceAccountIds, setServiceAccountIds] = useState<string[]>([]);
   const [pendingOptions, setPendingOptions] = useState<Array<EuiComboBoxOptionOption<string>>>([]);
   const [searchValue, setSearchValue] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
 
   const accessControl = normalizeConversationAccessControl(conversation.access_control);
-  const accessControlMemberIds = accessControl.entries.map((entry) => entry.id);
+  const accessControlMemberIds = idsOfType(accessControl.entries, 'user');
+  const accessControlServiceAccountIds = idsOfType(accessControl.entries, 'service_account');
 
   useEffect(() => {
     const nextAccessControl = normalizeConversationAccessControl(conversation.access_control);
 
     setAccessMode(nextAccessControl.access_mode);
-    setMemberIds(nextAccessControl.entries.map((entry) => entry.id));
+    setMemberIds(idsOfType(nextAccessControl.entries, 'user'));
+    setServiceAccountIds(idsOfType(nextAccessControl.entries, 'service_account'));
   }, [conversation.access_control]);
 
   const ownerId = conversation.user.id;
@@ -93,12 +103,14 @@ export const ConversationShareFlyout: React.FC<ConversationShareFlyoutProps> = (
       setErrorMessage(saveErrorLabel);
       setAccessMode(accessControl.access_mode);
       setMemberIds(accessControlMemberIds);
+      setServiceAccountIds(accessControlServiceAccountIds);
     },
   });
 
   const saveAccessControl = (
     nextAccessMode: ConversationAccessControlMode,
-    nextMemberIds: string[]
+    nextMemberIds: string[],
+    nextServiceAccountIds: string[] = serviceAccountIds
   ) => {
     if (!canUpdateAccessControl) {
       return;
@@ -109,20 +121,30 @@ export const ConversationShareFlyout: React.FC<ConversationShareFlyoutProps> = (
       entries:
         nextAccessMode === ConversationAccessControlMode.Public
           ? []
-          : nextMemberIds.map((id) => ({
-              type: 'user',
-              id,
-              role: ConversationAccessControlRole.Member,
-            })),
+          : [
+              ...nextMemberIds.map((id) => ({
+                type: 'user' as const,
+                id,
+                role: ConversationAccessControlRole.Member,
+              })),
+              ...nextServiceAccountIds.map((id) => ({
+                type: 'service_account' as const,
+                id,
+                role: ConversationAccessControlRole.Member,
+              })),
+            ],
     });
   };
 
   const onAccessModeChange = (nextAccessMode: ConversationAccessControlMode) => {
-    const nextMemberIds = nextAccessMode === ConversationAccessControlMode.Public ? [] : memberIds;
+    const isPublic = nextAccessMode === ConversationAccessControlMode.Public;
+    const nextMemberIds = isPublic ? [] : memberIds;
+    const nextServiceAccountIds = isPublic ? [] : serviceAccountIds;
 
     setAccessMode(nextAccessMode);
     setMemberIds(nextMemberIds);
-    saveAccessControl(nextAccessMode, nextMemberIds);
+    setServiceAccountIds(nextServiceAccountIds);
+    saveAccessControl(nextAccessMode, nextMemberIds, nextServiceAccountIds);
   };
 
   const onAddUsers = () => {
@@ -148,6 +170,14 @@ export const ConversationShareFlyout: React.FC<ConversationShareFlyoutProps> = (
     saveAccessControl(accessMode, nextMemberIds);
   };
 
+  const onRemoveServiceAccount = (id: string) => {
+    const nextServiceAccountIds = serviceAccountIds.filter(
+      (serviceAccountId) => serviceAccountId !== id
+    );
+    setServiceAccountIds(nextServiceAccountIds);
+    saveAccessControl(accessMode, memberIds, nextServiceAccountIds);
+  };
+
   const ownerProfile =
     (ownerId ? profileByUid.get(ownerId) : undefined) ??
     (conversation.user.username
@@ -165,8 +195,10 @@ export const ConversationShareFlyout: React.FC<ConversationShareFlyoutProps> = (
   const users = {
     ownerProfile,
     profiles: memberProfiles,
-    count: memberIds.length + 1,
+    serviceAccountIds: [...serviceAccountIds].sort(),
+    count: memberIds.length + serviceAccountIds.length + 1,
     onRemove: onRemoveUser,
+    onRemoveServiceAccount,
   };
 
   return (

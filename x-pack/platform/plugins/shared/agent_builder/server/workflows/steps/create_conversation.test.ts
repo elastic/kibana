@@ -192,6 +192,20 @@ describe('createConversationStepDefinition', () => {
       expect(schema.safeParse({ conversation_id: 'not-a-uuid' }).success).toBe(false);
     });
 
+    it('accepts user and service account ACL entries, and rejects other types', () => {
+      const withEntryType = (type: string) =>
+        schema.safeParse({
+          access_control: {
+            access_mode: 'private',
+            entries: [{ type, id: 'principal-1', role: 'member' }],
+          },
+        }).success;
+
+      expect(withEntryType('user')).toBe(true);
+      expect(withEntryType('service_account')).toBe(true);
+      expect(withEntryType('role')).toBe(false);
+    });
+
     it('rejects ACL entries on a public access mode', () => {
       const parsed = schema.safeParse({
         access_control: {

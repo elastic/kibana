@@ -37,10 +37,11 @@ export const ParticipantList: React.FC<ParticipantListProps> = ({ participants, 
 
   return (
     <EuiFlexGroup direction="column" gutterSize="s" responsive={false} alignItems="flexStart">
-      {visible.map(({ id }) => {
-        const profile = profiles.get(id);
+      {visible.map(({ type, id }) => {
+        const profile = type === 'user' ? profiles.get(id) : undefined;
+        const fallbackName = type === 'service_account' ? id : labels.unknownUser;
         return (
-          <EuiFlexItem key={id} grow={false}>
+          <EuiFlexItem key={`${type}:${id}`} grow={false}>
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               {profile && (
                 <EuiFlexItem grow={false}>
@@ -49,7 +50,7 @@ export const ParticipantList: React.FC<ParticipantListProps> = ({ participants, 
               )}
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
-                  {profile ? getUserDisplayName(profile.user) : labels.unknownUser}
+                  {profile ? getUserDisplayName(profile.user) : fallbackName}
                 </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>

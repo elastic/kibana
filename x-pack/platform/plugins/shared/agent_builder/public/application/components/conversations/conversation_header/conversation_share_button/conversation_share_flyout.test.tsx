@@ -335,6 +335,67 @@ describe('ConversationShareFlyout', () => {
     });
   });
 
+  describe('service accounts', () => {
+    const userEntry = {
+      type: 'user' as const,
+      id: 'member-1',
+      role: ConversationAccessControlRole.Member,
+      added_at: '2026-01-01T00:00:00.000Z',
+    };
+    const serviceAccountEntry = {
+      type: 'service_account' as const,
+      id: 'automation-account',
+      role: ConversationAccessControlRole.Member,
+      added_at: '2026-01-02T00:00:00.000Z',
+    };
+    const conversation = {
+      ...baseConversation,
+      access_control: {
+        access_mode: ConversationAccessControlMode.Private,
+        entries: [userEntry, serviceAccountEntry],
+      },
+    };
+
+    it('lists a service account after the users, marked as one', () => {
+      renderShareFlyout({ conversation });
+
+      const rows = screen.getAllByTestId('agentBuilderConversationShareMemberRow');
+
+      expect(rows.map((row) => row.textContent)).toEqual([
+        expect.stringContaining('Ethan Smith'),
+        expect.stringContaining('Alex Kim'),
+        expect.stringContaining('automation-account'),
+      ]);
+      expect(rows[2]).toHaveTextContent('Service account');
+      expect(screen.getByText('In this chat (3)')).toBeInTheDocument();
+      expect(mockUseUserProfiles).toHaveBeenCalledWith(
+        expect.objectContaining({ uids: ['owner-1', 'member-1'] })
+      );
+    });
+
+    it('keeps the service account when a user is removed', () => {
+      renderShareFlyout({ conversation });
+
+      fireEvent.click(screen.getAllByTestId('agentBuilderConversationShareRemoveMember')[0]);
+
+      expect(mutate).toHaveBeenCalledWith({
+        access_mode: ConversationAccessControlMode.Private,
+        entries: [{ type: 'service_account', id: 'automation-account', role: 'member' }],
+      });
+    });
+
+    it('removes the service account and keeps the users', () => {
+      renderShareFlyout({ conversation });
+
+      fireEvent.click(screen.getAllByTestId('agentBuilderConversationShareRemoveMember')[1]);
+
+      expect(mutate).toHaveBeenCalledWith({
+        access_mode: ConversationAccessControlMode.Private,
+        entries: [{ type: 'user', id: 'member-1', role: 'member' }],
+      });
+    });
+  });
+
   it('fetches user suggestions for restricted sharing', () => {
     renderShareFlyout();
 

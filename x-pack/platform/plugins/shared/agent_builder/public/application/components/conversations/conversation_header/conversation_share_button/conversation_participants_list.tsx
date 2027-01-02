@@ -22,7 +22,7 @@ import {
   type UserProfileWithAvatar,
 } from '@kbn/user-profile-components';
 import { useConversationPermissions } from '../../../../hooks/use_conversation';
-import { authorLabel, removeMemberLabel } from './conversation_share_i18n';
+import { authorLabel, removeMemberLabel, serviceAccountLabel } from './conversation_share_i18n';
 
 const MEMBER_ROW_MIN_HEIGHT = 50;
 
@@ -101,15 +101,19 @@ const UserAccessRow: React.FC<UserAccessRowProps> = ({
 interface ConversationParticipantsListProps {
   ownerProfile?: ParticipantProfile;
   memberProfiles: UserProfileWithAvatar[];
+  serviceAccountIds: string[];
   isSaving: boolean;
   onRemoveUser: (id: string) => void;
+  onRemoveServiceAccount: (id: string) => void;
 }
 
 export const ConversationParticipantsList: React.FC<ConversationParticipantsListProps> = ({
   ownerProfile,
   memberProfiles,
+  serviceAccountIds,
   isSaving,
   onRemoveUser,
+  onRemoveServiceAccount,
 }) => {
   const { update_access_control: canUpdateAccessControl } = useConversationPermissions();
 
@@ -120,7 +124,7 @@ export const ConversationParticipantsList: React.FC<ConversationParticipantsList
           <UserAccessRow
             profile={ownerProfile}
             badge={authorLabel}
-            hasBottomBorder={memberProfiles.length > 0}
+            hasBottomBorder={memberProfiles.length + serviceAccountIds.length > 0}
           />
         </EuiFlexItem>
       ) : null}
@@ -130,13 +134,25 @@ export const ConversationParticipantsList: React.FC<ConversationParticipantsList
           <EuiFlexItem key={profile.uid}>
             <UserAccessRow
               profile={profile}
-              hasBottomBorder={index < memberProfiles.length - 1}
+              hasBottomBorder={index < memberProfiles.length + serviceAccountIds.length - 1}
               isDisabled={isSaving}
               onRemove={canUpdateAccessControl ? () => onRemoveUser(profile.uid) : undefined}
             />
           </EuiFlexItem>
         );
       })}
+
+      {serviceAccountIds.map((id, index) => (
+        <EuiFlexItem key={`service_account:${id}`}>
+          <UserAccessRow
+            profile={{ uid: id, user: { username: id } }}
+            badge={serviceAccountLabel}
+            hasBottomBorder={index < serviceAccountIds.length - 1}
+            isDisabled={isSaving}
+            onRemove={canUpdateAccessControl ? () => onRemoveServiceAccount(id) : undefined}
+          />
+        </EuiFlexItem>
+      ))}
     </EuiFlexGroup>
   );
 };

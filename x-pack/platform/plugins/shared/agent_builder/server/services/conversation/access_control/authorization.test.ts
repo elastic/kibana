@@ -352,6 +352,61 @@ describe('conversation access control', () => {
       );
     });
 
+    const sharedWith = (entry: Pick<ConversationAccessControlEntry, 'type' | 'id'>) =>
+      conversation({
+        access_control: {
+          access_mode: ConversationAccessControlMode.Private,
+          entries: [
+            {
+              ...entry,
+              role: ConversationAccessControlRole.Member,
+              added_at: '2026-06-29T00:00:00.000Z',
+            },
+          ],
+        },
+      });
+
+    it('can converse in a private conversation shared with it, without owning it', () => {
+      const shared = sharedWith({ type: 'service_account', id: 'kibana/automation' });
+
+      expect(isConversationMember({ conversation: shared, user: serviceAccount })).toBe(true);
+      expect(hasConversationConverseAccess({ conversation: shared, user: serviceAccount })).toBe(
+        true
+      );
+      expect(hasConversationOwnerAccess({ conversation: shared, user: serviceAccount })).toBe(
+        false
+      );
+    });
+
+    it('is not matched by an entry for another service account', () => {
+      expect(
+        isConversationMember({
+          conversation: sharedWith({ type: 'service_account', id: 'kibana/other' }),
+          user: serviceAccount,
+        })
+      ).toBe(false);
+    });
+
+    it('is not matched by a user entry, even one carrying its synthetic id', () => {
+      for (const id of ['kibana/automation', 'service_account:kibana/automation']) {
+        expect(
+          isConversationMember({
+            conversation: sharedWith({ type: 'user', id }),
+            user: serviceAccount,
+          })
+        ).toBe(false);
+      }
+    });
+
+    it('does not let a user match an entry for a service account', () => {
+      expect(
+        isConversationMember({
+          conversation: sharedWith({ type: 'service_account', id: userId }),
+          user,
+        })
+      ).toBe(false);
+    });
+
     it('does not let another principal own its conversations', () => {
       const own = conversation({
         user: { id: serviceAccount.id, username: serviceAccount.username, type: 'service_account' },

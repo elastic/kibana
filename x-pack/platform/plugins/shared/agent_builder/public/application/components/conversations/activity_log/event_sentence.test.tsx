@@ -46,26 +46,26 @@ const renderSentence = (event: ConversationEvent) => {
   );
 };
 
-describe('EventSentence user count', () => {
+describe('EventSentence participant count', () => {
   it.each([
     [ConversationActivityEventType.participantsAdded, 'added'],
     [ConversationActivityEventType.participantsRemoved, 'removed'],
   ])('highlights the whole count in a %s sentence', (type, verb) => {
     const { container } = renderSentence(activityEvent(type, { participants: participants(3) }));
 
-    expect(container).toHaveTextContent(`Alex Kim ${verb} 3 users`);
-    expect(screen.getByText('3 users')).toBeInTheDocument();
+    expect(container).toHaveTextContent(`Alex Kim ${verb} 3 participants`);
+    expect(screen.getByText('3 participants')).toBeInTheDocument();
   });
 
-  it('uses the singular for one user', () => {
+  it('uses the singular for one participant', () => {
     const { container } = renderSentence(
       activityEvent(ConversationActivityEventType.participantsAdded, {
         participants: participants(1),
       })
     );
 
-    expect(container).toHaveTextContent('Alex Kim added 1 user');
-    expect(screen.getByText('1 user')).toBeInTheDocument();
+    expect(container).toHaveTextContent('Alex Kim added 1 participant');
+    expect(screen.getByText('1 participant')).toBeInTheDocument();
   });
 
   it('styles the count like the other highlighted values', () => {
@@ -74,7 +74,7 @@ describe('EventSentence user count', () => {
         participants: participants(3),
       })
     );
-    const count = screen.getByText('3 users');
+    const count = screen.getByText('3 participants');
     const actor = screen.getByText('Alex Kim');
 
     expect(count.className).toBe(actor.className);
@@ -87,7 +87,9 @@ describe('EventSentence user count', () => {
       })
     );
 
-    expect(screen.getByText('added').className).not.toBe(screen.getByText('3 users').className);
+    expect(screen.getByText('added').className).not.toBe(
+      screen.getByText('3 participants').className
+    );
   });
 
   it('highlights the visibility values the same way', () => {

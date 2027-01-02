@@ -16,9 +16,11 @@ import { agentAccessHelpLabel, usersSectionTitle } from './conversation_share_i1
 export interface ConversationShareUsers {
   ownerProfile?: ParticipantProfile;
   profiles: UserProfileWithAvatar[];
+  serviceAccountIds: string[];
   /** The author plus every invited member. */
   count: number;
   onRemove: (id: string) => void;
+  onRemoveServiceAccount: (id: string) => void;
 }
 
 interface ConversationShareUsersSectionProps {
@@ -51,8 +53,10 @@ export const ConversationShareUsersSection: React.FC<ConversationShareUsersSecti
     <ConversationParticipantsList
       ownerProfile={users.ownerProfile}
       memberProfiles={users.profiles}
+      serviceAccountIds={users.serviceAccountIds}
       isSaving={isSaving}
       onRemoveUser={users.onRemove}
+      onRemoveServiceAccount={users.onRemoveServiceAccount}
     />
   </EuiFlexGroup>
 );

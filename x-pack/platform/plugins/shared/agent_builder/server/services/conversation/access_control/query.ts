@@ -6,7 +6,7 @@
  */
 
 import type { UserIdAndName } from '@kbn/agent-builder-common';
-import { ConversationAccessControlMode } from '@kbn/agent-builder-common';
+import { ConversationAccessControlMode, toConversationPrincipal } from '@kbn/agent-builder-common';
 
 /**
  * Matches conversations marked as public.
@@ -46,6 +46,8 @@ export const buildOwnedConversationFilter = ({ user }: { user: UserIdAndName }) 
  * Matches conversations shared with the current user. Mirrors `isConversationMember`.
  */
 const buildSharedConversationFilter = ({ userId }: { userId: string }) => {
+  const { type, id } = toConversationPrincipal(userId);
+
   return {
     nested: {
       path: 'access_control.entries',
@@ -53,8 +55,8 @@ const buildSharedConversationFilter = ({ userId }: { userId: string }) => {
       query: {
         bool: {
           filter: [
-            { term: { 'access_control.entries.type': 'user' } },
-            { term: { 'access_control.entries.id': userId } },
+            { term: { 'access_control.entries.type': type } },
+            { term: { 'access_control.entries.id': id } },
           ],
         },
       },

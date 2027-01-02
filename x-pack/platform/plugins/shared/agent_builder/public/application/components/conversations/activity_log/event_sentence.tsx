@@ -43,11 +43,11 @@ const Highlight = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-const UserCount = ({ count }: { count: number }) => (
+const ParticipantCount = ({ count }: { count: number }) => (
   <Highlight>
     <FormattedMessage
-      id="xpack.agentBuilder.activityLog.userCount"
-      defaultMessage="{count, plural, one {# user} other {# users}}"
+      id="xpack.agentBuilder.activityLog.participantCount"
+      defaultMessage="{count, plural, one {# participant} other {# participants}}"
       values={{ count }}
     />
   </Highlight>
@@ -95,10 +95,10 @@ export const EventSentence: React.FC<EventSentenceProps> = ({
       return (
         <FormattedMessage
           id="xpack.agentBuilder.activityLog.participantsAdded"
-          defaultMessage="{actor} added {users}"
+          defaultMessage="{actor} added {participants}"
           values={{
             actor: actorNode,
-            users: <UserCount count={event.data.participants.length} />,
+            participants: <ParticipantCount count={event.data.participants.length} />,
           }}
         />
       );
@@ -106,10 +106,10 @@ export const EventSentence: React.FC<EventSentenceProps> = ({
       return (
         <FormattedMessage
           id="xpack.agentBuilder.activityLog.participantsRemoved"
-          defaultMessage="{actor} removed {users}"
+          defaultMessage="{actor} removed {participants}"
           values={{
             actor: actorNode,
-            users: <UserCount count={event.data.participants.length} />,
+            participants: <ParticipantCount count={event.data.participants.length} />,
           }}
         />
       );
