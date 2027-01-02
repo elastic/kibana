@@ -1,0 +1,104 @@
+{
+  "isolateDevice": {
+    "input": {
+      "deviceId": "ec8a0100-d313-4896-b3cb-02188e060bf3",
+      "message": "This computer is under investigation."
+    },
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/devices/v1/operations",
+        "status": 207,
+        "body": {
+          "multistatus": [
+            {
+              "target": "ec8a0100-d313-4896-b3cb-02188e060bf3",
+              "status": 202,
+              "operationId": "7243413413490181"
+            }
+          ],
+          "transactionId": "0000-abcdef-1234"
+        }
+      }
+    ]
+  },
+  "releaseDevice": {
+    "input": {
+      "deviceId": "ec8a0100-d313-4896-b3cb-02188e060bf3"
+    },
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/devices/v1/operations",
+        "status": 207,
+        "body": {
+          "multistatus": [
+            {
+              "target": "ec8a0100-d313-4896-b3cb-02188e060bf3",
+              "status": 202,
+              "operationId": "7243413413490181"
+            }
+          ],
+          "transactionId": "0000-abcdef-1234"
+        }
+      }
+    ]
+  },
+  "scanDevice": {
+    "input": {
+      "deviceId": "ec8a0100-d313-4896-b3cb-02188e060bf3"
+    },
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/devices/v1/operations",
+        "status": 207,
+        "body": {
+          "multistatus": [
+            {
+              "target": "ec8a0100-d313-4896-b3cb-02188e060bf3",
+              "status": 202,
+              "operationId": "7243413413490181"
+            }
+          ],
+          "transactionId": "0000-abcdef-1234"
+        }
+      }
+    ]
+  },
+  "terminateProcess": {
+    "input": {
+      "organizationId": "2fd54218-1db0-49b8-b4ad-6a2fd54218b9",
+      "deviceId": "ec8a0100-d313-4896-b3cb-02188e060bf3",
+      "os": "windows",
+      "processNames": [
+        "notepad",
+        "calc"
+      ],
+      "comment": "Terminate by name"
+    }
+  },
+  "updateIncidentStatus": {
+    "input": {
+      "incidentId": "2c902c73-e2a6-40fd-9532-257ee102e1c1",
+      "status": "closed",
+      "resolution": "incident"
+    },
+    "responses": [
+      {
+        "method": "PATCH",
+        "path": "/incidents/v1/incidents",
+        "status": 207,
+        "body": {
+          "multistatus": [
+            {
+              "target": "2c902c73-e2a6-40fd-9532-257ee102e1c1",
+              "status": 204
+            }
+          ],
+          "transactionId": "0000-d1467e4907a54c87"
+        }
+      }
+    ]
+  }
+}

@@ -91,3 +91,10 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: isolate_withsecure_device
+    type: withsecure_elements.isolateDevice
+    connector-id: __WITHSECURE_ELEMENTS_CONNECTOR_ID__
+    with:
+      deviceId: ec8a0100-d313-4896-b3cb-02188e060bf3
+      message: Your computer is isolated from the network.

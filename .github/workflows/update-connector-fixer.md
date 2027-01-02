@@ -228,6 +228,7 @@ network:
     - bigquery.googleapis.com
     - calendar-json.googleapis.com
     - cloudresourcemanager.googleapis.com
+    - connect.withsecure.com
     - container.googleapis.com
     - csrc.nist.gov
     - dac-static.atlassian.com

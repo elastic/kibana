@@ -106,6 +106,7 @@
 - [Sophos Central](/reference/connectors-kibana/sophos-central-action-type.md): Manage alerts, isolate and scan endpoints, maintain the IOC block list, monitor tamper protection status, and query XDR detections in Sophos Central.
 - [Tenable Vulnerability Management](/reference/connectors-kibana/tenable-vm-action-type.md): Search assets and vulnerabilities, run and stop scans, export findings and scan reports, and tag assets.
 - [TrendAI Vision One](/reference/connectors-kibana/trend-vision-one-action-type.md): Read Workbench alerts, Observed Attack Techniques detections, endpoints, response tasks, and sandbox analysis results.
+- [WithSecure Elements](/reference/connectors-kibana/withsecure-elements-action-type.md): Investigate incidents and devices, isolate and scan devices, end processes, and comment on, update, or close incidents in WithSecure Elements.
 
 **Email security**
 
