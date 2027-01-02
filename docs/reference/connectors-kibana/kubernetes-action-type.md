@@ -33,10 +33,13 @@ API server URL
 The connector supports four authentication methods. All of them share two optional TLS settings:
 
 Cluster CA certificate (PEM)
-:   Optional PEM-encoded certificate authority used to verify the API server certificate. Leave empty to rely on the system trust store or to disable verification.
+:   Optional. The connector uses the cluster's certificate authority (CA) certificate to verify the API server certificate. Leave this field empty if you use the system trust store or turn off verification.
 
-Verification mode
-:   How to verify the API server TLS certificate: `full` (verify certificate and hostname, the default), `certificate` (verify certificate only), or `none` (disable verification, not recommended).
+    :::{include} _snippets/upload-ca-certificate.md
+    :::
+
+:::{include} _snippets/verification-mode.md
+:::
 
 **Service account token**
 
@@ -146,5 +149,5 @@ For managed clusters (GKE, EKS, AKS), use the cloud provider credentials describ
 1. Create a service account in the target namespace, for example `kubectl create serviceaccount kibana-connector -n <namespace>`.
 2. Grant it least-privilege RBAC via a `Role`/`ClusterRole` and a `RoleBinding`/`ClusterRoleBinding` covering only the resources and verbs the connector should use.
 3. Create a token for the service account, for example `kubectl create token kibana-connector -n <namespace>` (add `--duration` as needed).
-4. Retrieve the cluster CA certificate (for example from your kubeconfig `certificate-authority-data`, base64-decoded to PEM) so the connector can verify the API server.
-5. Enter the API server URL, token, and CA certificate when configuring the connector in {{kib}}.
+4. In {{kib}}, enter the API server URL and token.
+5. If a private CA signed the API server certificate, [provide the cluster CA certificate](#kubernetes-connector-authentication). For example, decode the base64 value of `certificate-authority-data` in your kubeconfig to get the certificate in PEM format.
